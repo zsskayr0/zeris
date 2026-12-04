@@ -3,7 +3,16 @@
 use axum::Json;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use serde_json::json;
+use serde::Serialize;
+
+/// Corpo de toda resposta de erro da API.
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct CorpoErro {
+    /// Código estável para a interface decidir o que fazer (ex.: `nao_autenticado`).
+    pub erro: String,
+    /// Texto para mostrar ao usuário.
+    pub mensagem: String,
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum Erro {
@@ -11,6 +20,8 @@ pub enum Erro {
     NaoAutenticado,
     #[error("sem permissão")]
     Proibido,
+    #[error("troque a senha antes de continuar")]
+    TrocaDeSenhaPendente,
     #[error("não encontrado")]
     NaoEncontrado,
     #[error("conflito: {0}")]
@@ -36,12 +47,46 @@ impl Erro {
         match self {
             Erro::NaoAutenticado => (StatusCode::UNAUTHORIZED, "nao_autenticado"),
             Erro::Proibido => (StatusCode::FORBIDDEN, "proibido"),
+            Erro::TrocaDeSenhaPendente => (StatusCode::FORBIDDEN, "troca_de_senha_pendente"),
             Erro::NaoEncontrado => (StatusCode::NOT_FOUND, "nao_encontrado"),
             Erro::Conflito(_) => (StatusCode::CONFLICT, "conflito"),
             Erro::Invalido(_) => (StatusCode::UNPROCESSABLE_ENTITY, "invalido"),
             Erro::MuitasTentativas => (StatusCode::TOO_MANY_REQUESTS, "muitas_tentativas"),
             Erro::Sqlite(_) | Erro::Io(_) | Erro::Interno(_) => {
                 (StatusCode::INTERNAL_SERVER_ERROR, "interno")
+            }
+        }
+    }
+}
+
+/// Primeira letra maiúscula e ponto final: "a senha atual não confere" → "A senha atual não confere.".
+fn frase(texto: &str) -> String {
+    let texto = texto.trim();
+    let mut letras = texto.chars();
+    let mut s = match letras.next() {
+        Some(p) => p.to_uppercase().chain(letras).collect::<String>(),
+        None => return String::new(),
+    };
+    if !s.ends_with(['.', '!', '?']) {
+        s.push('.');
+    }
+    s
+}
+
+impl Erro {
+    /// Texto mostrado na interface. O `Display` continua sendo o texto técnico, para o log.
+    fn mensagem_usuario(&self) -> String {
+        match self {
+            Erro::NaoAutenticado => "Entre com seu login e senha.".into(),
+            Erro::Proibido => "Você não tem permissão para isso.".into(),
+            Erro::TrocaDeSenhaPendente => "Troque a senha antes de continuar.".into(),
+            Erro::NaoEncontrado => "Não encontrado.".into(),
+            Erro::Conflito(m) | Erro::Invalido(m) => frase(m),
+            Erro::MuitasTentativas => {
+                "Muitas tentativas seguidas. Espere alguns minutos e tente de novo.".into()
+            }
+            Erro::Sqlite(_) | Erro::Io(_) | Erro::Interno(_) => {
+                "Erro interno. O incidente foi registrado.".into()
             }
         }
     }
@@ -55,8 +100,25 @@ impl IntoResponse for Erro {
             tracing::error!(erro = %self, "erro interno");
             "Erro interno. O incidente foi registrado.".to_string()
         } else {
-            self.to_string()
+            self.mensagem_usuario()
         };
-        (status, Json(json!({ "erro": codigo, "mensagem": mensagem }))).into_response()
+        (status, Json(CorpoErro { erro: codigo.to_string(), mensagem })).into_response()
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn mensagens_para_o_usuario() {
+        assert_eq!(frase("a senha atual não confere"), "A senha atual não confere.");
+        assert_eq!(frase("já terminada."), "Já terminada.");
+        assert_eq!(frase(""), "");
+        assert_eq!(Erro::Invalido("ética".into()).mensagem_usuario(), "Ética.");
+        assert_eq!(
+            Erro::interno("caminho /segredo").mensagem_usuario(),
+            "Erro interno. O incidente foi registrado."
+        );
     }
 }

@@ -6,6 +6,7 @@ use std::str::FromStr;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Papel {
     /// Todos os dados + administração da plataforma (usuários, parâmetros, backup).
@@ -103,10 +104,7 @@ impl fmt::Display for ClasseSensibilidade {
 impl FromStr for Papel {
     type Err = ValorDesconhecido;
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        Papel::TODOS
-            .into_iter()
-            .find(|p| p.como_str() == s)
-            .ok_or_else(|| ValorDesconhecido(s.to_string()))
+        Papel::TODOS.into_iter().find(|p| p.como_str() == s).ok_or_else(|| ValorDesconhecido(s.to_string()))
     }
 }
 

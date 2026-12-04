@@ -56,10 +56,7 @@ impl Banco {
     }
 
     /// Executa `f` numa transação `BEGIN IMMEDIATE`. Commit se `f` retornar Ok.
-    pub fn escrever_sync<T>(
-        &self,
-        f: impl FnOnce(&Transaction<'_>) -> Result<T, Erro>,
-    ) -> Result<T, Erro> {
+    pub fn escrever_sync<T>(&self, f: impl FnOnce(&Transaction<'_>) -> Result<T, Erro>) -> Result<T, Erro> {
         let mut conn = self.escrita.lock().map_err(|_| Erro::interno("trava de escrita envenenada"))?;
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let valor = f(&tx)?;
@@ -158,7 +155,8 @@ mod testes {
             Err::<(), _>(Erro::Invalido("forçado".into()))
         });
         assert!(erro.is_err());
-        let n: i64 = banco.ler_sync(|c| Ok(c.query_row("SELECT count(*) FROM t", [], |r| r.get(0))?)).unwrap();
+        let n: i64 =
+            banco.ler_sync(|c| Ok(c.query_row("SELECT count(*) FROM t", [], |r| r.get(0))?)).unwrap();
         assert_eq!(n, 0, "a transação com erro não pode ter gravado");
     }
 }

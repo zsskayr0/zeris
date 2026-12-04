@@ -19,6 +19,7 @@ argon2 = "0.6.0"
 axum = { version = "0.8.9", features = ["macros"] }
 base64 = "0.23.1"
 clap = { version = "4.6.10", features = ["derive", "env"] }
+fs4 = "1.1.1"
 hex = "0.4.3"
 rand = "0.10.4"
 rpassword = "7.5.5"
@@ -32,8 +33,9 @@ tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "signal",
 tower-http = { version = "0.7.1", features = ["trace", "limit", "set-header", "fs"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
+utoipa = "6"
 uuid = { version = "1.29.3", features = ["v7"] }
-zeris-dominio = { path = "../zeris-dominio" }
+zeris-dominio = { path = "../zeris-dominio", features = ["openapi"] }
 
 [dev-dependencies]
 http-body-util = "0.1.5"

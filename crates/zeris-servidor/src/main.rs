@@ -34,7 +34,12 @@ enum Comando {
         /// Origens aceitas para escrita, separadas por vírgula (ex.: https://zeris.<tailnet>.ts.net).
         #[arg(long, env = "ZERIS_ORIGENS", value_delimiter = ',')]
         origens: Vec<String>,
+        /// Diretório com a interface compilada (`npm run build` em web/).
+        #[arg(long, env = "ZERIS_WEB", default_value = "web/dist")]
+        web: PathBuf,
     },
+    /// Imprime o contrato OpenAPI da API (usado para gerar os tipos da interface).
+    Openapi,
     /// Aplica migrações pendentes (com snapshot verificado antes, se o banco já existir).
     Migrate,
     /// Gera um snapshot verificado do banco em <dados>/snapshots.
@@ -105,8 +110,13 @@ fn migrar(banco: &Banco, config: &Config) -> anyhow::Result<()> {
 fn executar(cli: Cli) -> anyhow::Result<ExitCode> {
     let mut config = Config::para_dir(&cli.dados);
     match cli.comando {
-        Comando::Serve { endereco, origens } => {
+        Comando::Serve { endereco, origens, web } => {
             config.endereco = endereco;
+            if web.join("index.html").is_file() {
+                config.dir_web = Some(web);
+            } else {
+                tracing::warn!(dir = %web.display(), "interface não encontrada; servindo só a API (rode `npm run build` em web/)");
+            }
             config.origens = if origens.is_empty() { origens_locais(endereco) } else { origens };
             if !endereco.ip().is_loopback() {
                 tracing::warn!(%endereco, "escutando fora do loopback: só faça isso dentro de contêiner com a porta publicada em 127.0.0.1");
@@ -119,6 +129,9 @@ fn executar(cli: Cli) -> anyhow::Result<ExitCode> {
             }
             servir(Estado::novo(banco, blobs, config))?;
         }
+        Comando::Openapi => {
+            print!("{}", zeris_servidor::api::json());
+        }
         Comando::Migrate => {
             let (banco, _) = abrir(&config)?;
             migrar(&banco, &config)?;
@@ -128,7 +141,8 @@ fn executar(cli: Cli) -> anyhow::Result<ExitCode> {
                 bail!("rótulo só pode ter letras, números e hífen");
             }
             let (banco, _) = abrir(&config)?;
-            let caminho = banco.com_conexao_escrita(|c| snapshot::criar(c, &config.dir_snapshots(), &rotulo))?;
+            let caminho =
+                banco.com_conexao_escrita(|c| snapshot::criar(c, &config.dir_snapshots(), &rotulo))?;
             println!("{}", caminho.display());
         }
         Comando::Verificar => {
@@ -178,13 +192,10 @@ fn servir(estado: Estado) -> anyhow::Result<()> {
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
     rt.block_on(async move {
         let endereco = estado.config.endereco;
-        let ouvinte = tokio::net::TcpListener::bind(endereco)
-            .await
-            .with_context(|| format!("abrindo {endereco}"))?;
+        let ouvinte =
+            tokio::net::TcpListener::bind(endereco).await.with_context(|| format!("abrindo {endereco}"))?;
         tracing::info!(%endereco, "ZERIS no ar");
-        axum::serve(ouvinte, rotas(estado))
-            .with_graceful_shutdown(sinal_de_parada())
-            .await?;
+        axum::serve(ouvinte, rotas(estado)).with_graceful_shutdown(sinal_de_parada()).await?;
         tracing::info!("encerrado");
         Ok(())
     })

@@ -1,4 +1,7 @@
-//! Rotas HTTP, extrator de sessão e camadas de segurança.
+//! Rotas HTTP, extratores de sessão e camadas de segurança.
+//!
+//! A API fica em `/api/v1` e o contrato é gerado destas anotações (`crate::api`). A SPA é servida
+//! na mesma origem, a partir de `Config::dir_web`.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -9,18 +12,25 @@ use axum::http::request::Parts;
 use axum::http::{Method, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{any, get, post};
 use axum::{Json, Router};
-use serde::Deserialize;
-use serde_json::json;
+use serde::{Deserialize, Serialize};
+use tower_http::services::{ServeDir, ServeFile};
 
-use crate::auth::{self, Limitador, UsuarioSessao};
+use crate::auth::{self, Limitador, TrocaSenha, UsuarioSessao};
 use crate::blobs::ArmazemBlobs;
 use crate::config::Config;
 use crate::db::Banco;
-use crate::erro::Erro;
+use crate::erro::{CorpoErro, Erro};
+use crate::relogio;
+use crate::sistema::{self, EstadoSistema, Protecao};
 
 pub const COOKIE_SESSAO: &str = "zeris_sessao";
+
+/// Política de conteúdo da SPA: nada de script, estilo ou conexão fora da própria origem.
+const CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; \
+font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; \
+frame-ancestors 'none'";
 
 #[derive(Clone)]
 pub struct Estado {
@@ -28,6 +38,7 @@ pub struct Estado {
     pub blobs: ArmazemBlobs,
     pub config: Arc<Config>,
     pub limitador: Arc<Limitador>,
+    pub iniciado_em: Arc<str>,
 }
 
 impl Estado {
@@ -37,19 +48,34 @@ impl Estado {
             blobs,
             config: Arc::new(config),
             limitador: Arc::new(Limitador::novo(5, Duration::from_secs(15 * 60))),
+            iniciado_em: relogio::agora().into(),
         }
     }
 }
 
 pub fn rotas(estado: Estado) -> Router {
-    Router::new()
+    let mut app = Router::new()
         .route("/health", get(|| async { "ok" }))
         .route("/health/ready", get(pronto))
-        .route("/api/sessao", post(entrar).delete(sair))
-        .route("/api/eu", get(eu))
-        .layer(middleware::from_fn_with_state(estado.clone(), conferir_origem))
+        .route("/api/v1/sessao", post(entrar).delete(sair))
+        .route("/api/v1/eu", get(eu))
+        .route("/api/v1/eu/senha", post(trocar_senha))
+        .route("/api/v1/sistema/protecao", get(protecao))
+        .route("/api/v1/sistema/estado", get(estado_sistema))
+        // Rota de API desconhecida responde JSON, nunca a página da SPA.
+        .route("/api", any(nao_encontrado))
+        .route("/api/{*resto}", any(nao_encontrado));
+    if let Some(dir) = &estado.config.dir_web {
+        let index = dir.join("index.html");
+        app = app.fallback_service(ServeDir::new(dir).fallback(ServeFile::new(index)));
+    }
+    app.layer(middleware::from_fn_with_state(estado.clone(), conferir_origem))
         .layer(middleware::from_fn(cabecalhos_seguranca))
         .with_state(estado)
+}
+
+async fn nao_encontrado() -> Erro {
+    Erro::NaoEncontrado
 }
 
 // ---------- camadas ----------
@@ -64,7 +90,10 @@ async fn conferir_origem(State(estado): State<Estado>, req: Request, next: Next)
         if !aceita {
             return (
                 StatusCode::FORBIDDEN,
-                Json(json!({ "erro": "origem_recusada", "mensagem": "Origem da requisição não permitida." })),
+                Json(CorpoErro {
+                    erro: "origem_recusada".into(),
+                    mensagem: "Origem da requisição não permitida.".into(),
+                }),
             )
                 .into_response();
         }
@@ -73,12 +102,20 @@ async fn conferir_origem(State(estado): State<Estado>, req: Request, next: Next)
 }
 
 async fn cabecalhos_seguranca(req: Request, next: Next) -> Response {
+    // Os arquivos de `/assets/` têm hash no nome: podem ficar em cache para sempre.
+    let imutavel = req.uri().path().starts_with("/assets/");
     let mut resp = next.run(req).await;
+    let ok = resp.status().is_success();
     let h = resp.headers_mut();
     h.insert("x-content-type-options", HeaderValue::from_static("nosniff"));
     h.insert("x-frame-options", HeaderValue::from_static("DENY"));
     h.insert("referrer-policy", HeaderValue::from_static("no-referrer"));
-    h.entry(header::CACHE_CONTROL).or_insert(HeaderValue::from_static("no-store"));
+    h.insert("content-security-policy", HeaderValue::from_static(CSP));
+    if imutavel && ok {
+        h.insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=31536000, immutable"));
+    } else {
+        h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    }
     resp
 }
 
@@ -104,23 +141,36 @@ fn cookie_sessao(config: &Config, token: &str, max_age: u64) -> HeaderValue {
     .expect("cookie é ASCII")
 }
 
-/// Usuário autenticado pela sessão do cookie.
+/// Sessão válida, **mesmo com troca de senha pendente**. Use só em rotas que a troca precisa
+/// (ver quem sou, trocar a senha, sair).
+pub struct Sessao(pub UsuarioSessao);
+
+impl FromRequestParts<Estado> for Sessao {
+    type Rejection = Erro;
+
+    async fn from_request_parts(parts: &mut Parts, estado: &Estado) -> Result<Self, Self::Rejection> {
+        let token = token_do_cookie(&parts.headers).ok_or(Erro::NaoAutenticado)?;
+        let sessao =
+            estado.banco.ler(move |c| auth::buscar_sessao(c, &token)).await?.ok_or(Erro::NaoAutenticado)?;
+        if auth::precisa_renovar(&sessao) {
+            let id = sessao.sessao_id.clone();
+            let duracao = estado.config.duracao_sessao;
+            estado.banco.escrever(move |tx| auth::renovar_sessao(tx, &id, duracao)).await?;
+        }
+        Ok(Sessao(sessao))
+    }
+}
+
+/// Usuário autenticado e sem troca de senha pendente. É o extrator padrão das rotas de dados.
 pub struct Autenticado(pub UsuarioSessao);
 
 impl FromRequestParts<Estado> for Autenticado {
     type Rejection = Erro;
 
     async fn from_request_parts(parts: &mut Parts, estado: &Estado) -> Result<Self, Self::Rejection> {
-        let token = token_do_cookie(&parts.headers).ok_or(Erro::NaoAutenticado)?;
-        let sessao = estado
-            .banco
-            .ler(move |c| auth::buscar_sessao(c, &token))
-            .await?
-            .ok_or(Erro::NaoAutenticado)?;
-        if auth::precisa_renovar(&sessao) {
-            let id = sessao.sessao_id.clone();
-            let duracao = estado.config.duracao_sessao;
-            estado.banco.escrever(move |tx| auth::renovar_sessao(tx, &id, duracao)).await?;
+        let Sessao(sessao) = Sessao::from_request_parts(parts, estado).await?;
+        if sessao.trocar_senha {
+            return Err(Erro::TrocaDeSenhaPendente);
         }
         Ok(Autenticado(sessao))
     }
@@ -128,26 +178,42 @@ impl FromRequestParts<Estado> for Autenticado {
 
 // ---------- handlers ----------
 
-async fn pronto(State(estado): State<Estado>) -> Response {
-    let banco = estado
-        .banco
-        .ler(|c| Ok(c.query_row("SELECT 1", [], |r| r.get::<_, i64>(0))?))
-        .await
-        .is_ok();
+/// Prontidão do servidor: banco respondendo e diretório de documentos acessível.
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct Prontidao {
+    pub banco: bool,
+    pub disco: bool,
+}
+
+#[utoipa::path(get, path = "/health/ready", tag = "saúde",
+    responses(
+        (status = 200, description = "Pronto", body = Prontidao),
+        (status = 503, description = "Banco ou disco indisponível", body = Prontidao),
+    ))]
+pub async fn pronto(State(estado): State<Estado>) -> Response {
+    let banco = estado.banco.ler(|c| Ok(c.query_row("SELECT 1", [], |r| r.get::<_, i64>(0))?)).await.is_ok();
     let disco = estado.blobs.existe_raiz();
     let status = if banco && disco { StatusCode::OK } else { StatusCode::SERVICE_UNAVAILABLE };
-    (status, Json(json!({ "banco": banco, "disco": disco }))).into_response()
+    (status, Json(Prontidao { banco, disco })).into_response()
 }
 
-#[derive(Deserialize)]
-struct PedidoEntrar {
-    login: String,
-    senha: String,
+#[derive(Deserialize, utoipa::ToSchema)]
+pub struct PedidoEntrar {
+    pub login: String,
+    pub senha: String,
+    /// Nome do aparelho, para o usuário reconhecer a sessão depois.
     #[serde(default)]
-    dispositivo: String,
+    pub dispositivo: String,
 }
 
-async fn entrar(State(estado): State<Estado>, Json(p): Json<PedidoEntrar>) -> Result<Response, Erro> {
+#[utoipa::path(post, path = "/api/v1/sessao", tag = "sessão",
+    request_body = PedidoEntrar,
+    responses(
+        (status = 200, description = "Sessão aberta; o cookie vem em `Set-Cookie`", body = UsuarioSessao),
+        (status = 401, description = "Login ou senha não conferem", body = CorpoErro),
+        (status = 429, description = "Bloqueado por excesso de tentativas", body = CorpoErro),
+    ))]
+pub async fn entrar(State(estado): State<Estado>, Json(p): Json<PedidoEntrar>) -> Result<Response, Erro> {
     if estado.limitador.bloqueado(&p.login) {
         return Err(Erro::MuitasTentativas);
     }
@@ -166,12 +232,97 @@ async fn entrar(State(estado): State<Estado>, Json(p): Json<PedidoEntrar>) -> Re
     Ok(([(header::SET_COOKIE, cookie)], Json(sessao.usuario)).into_response())
 }
 
-async fn sair(State(estado): State<Estado>, Autenticado(sessao): Autenticado) -> Result<Response, Erro> {
+#[utoipa::path(delete, path = "/api/v1/sessao", tag = "sessão",
+    security(("sessao" = [])),
+    responses(
+        (status = 204, description = "Sessão encerrada"),
+        (status = 401, description = "Sem sessão válida", body = CorpoErro),
+    ))]
+pub async fn sair(State(estado): State<Estado>, Sessao(sessao): Sessao) -> Result<Response, Erro> {
     estado.banco.escrever(move |tx| auth::sair(tx, &sessao)).await?;
     let cookie = cookie_sessao(&estado.config, "", 0);
     Ok(([(header::SET_COOKIE, cookie)], StatusCode::NO_CONTENT).into_response())
 }
 
-async fn eu(Autenticado(sessao): Autenticado) -> Json<UsuarioSessao> {
+#[utoipa::path(get, path = "/api/v1/eu", tag = "sessão",
+    security(("sessao" = [])),
+    responses(
+        (status = 200, description = "Usuário da sessão atual", body = UsuarioSessao),
+        (status = 401, description = "Sem sessão válida", body = CorpoErro),
+    ))]
+pub async fn eu(Sessao(sessao): Sessao) -> Json<UsuarioSessao> {
     Json(sessao)
+}
+
+#[derive(Deserialize, utoipa::ToSchema)]
+pub struct PedidoTrocarSenha {
+    pub senha_atual: String,
+    pub senha_nova: String,
+}
+
+#[utoipa::path(post, path = "/api/v1/eu/senha", tag = "sessão",
+    security(("sessao" = [])),
+    request_body = PedidoTrocarSenha,
+    responses(
+        (status = 200, description = "Senha trocada; as outras sessões do usuário foram encerradas", body = UsuarioSessao),
+        (status = 401, description = "Sem sessão válida", body = CorpoErro),
+        (status = 422, description = "Senha atual errada ou senha nova fora da política", body = CorpoErro),
+        (status = 429, description = "Bloqueado por excesso de tentativas", body = CorpoErro),
+    ))]
+pub async fn trocar_senha(
+    State(estado): State<Estado>,
+    Sessao(sessao): Sessao,
+    Json(p): Json<PedidoTrocarSenha>,
+) -> Result<Json<UsuarioSessao>, Erro> {
+    // A senha atual errada conta no mesmo limite do login: a sessão não vira atalho para adivinhar.
+    if estado.limitador.bloqueado(&sessao.login) {
+        return Err(Erro::MuitasTentativas);
+    }
+    let s = sessao.clone();
+    let resultado =
+        estado.banco.escrever(move |tx| auth::trocar_senha(tx, &s, &p.senha_atual, &p.senha_nova)).await?;
+    match resultado {
+        TrocaSenha::Feita => {
+            estado.limitador.limpar(&sessao.login);
+            Ok(Json(UsuarioSessao { trocar_senha: false, ..sessao }))
+        }
+        TrocaSenha::SenhaAtualErrada => {
+            estado.limitador.registrar_falha(&sessao.login);
+            Err(Erro::Invalido("a senha atual não confere".into()))
+        }
+    }
+}
+
+#[utoipa::path(get, path = "/api/v1/sistema/protecao", tag = "sistema",
+    security(("sessao" = [])),
+    responses(
+        (status = 200, description = "Selo de backup", body = Protecao),
+        (status = 401, description = "Sem sessão válida", body = CorpoErro),
+        (status = 403, description = "Sem permissão ou troca de senha pendente", body = CorpoErro),
+    ))]
+pub async fn protecao(State(estado): State<Estado>, _: Autenticado) -> Result<Json<Protecao>, Erro> {
+    Ok(Json(estado.banco.ler(sistema::protecao).await?))
+}
+
+#[utoipa::path(get, path = "/api/v1/sistema/estado", tag = "sistema",
+    security(("sessao" = [])),
+    responses(
+        (status = 200, description = "Estado do sistema (só Direção)", body = EstadoSistema),
+        (status = 401, description = "Sem sessão válida", body = CorpoErro),
+        (status = 403, description = "Sem permissão ou troca de senha pendente", body = CorpoErro),
+    ))]
+pub async fn estado_sistema(
+    State(estado): State<Estado>,
+    Autenticado(usuario): Autenticado,
+) -> Result<Json<EstadoSistema>, Erro> {
+    if !usuario.papel.administra_plataforma() {
+        return Err(Erro::Proibido);
+    }
+    let config = estado.config.clone();
+    let iniciado_em = estado.iniciado_em.clone();
+    let r = estado
+        .banco
+        .ler(move |c| sistema::estado(c, &config.dir_snapshots(), &config.dir_dados, &iniciado_em))
+        .await?;
+    Ok(Json(r))
 }

@@ -33,8 +33,8 @@ pub struct Competencia {
 
 impl Competencia {
     pub fn nova(ano: i32, mes: u8) -> Result<Self, ErroCalendario> {
-        let mes = Month::try_from(mes)
-            .map_err(|_| ErroCalendario::Competencia(format!("{ano:04}-{mes:02}")))?;
+        let mes =
+            Month::try_from(mes).map_err(|_| ErroCalendario::Competencia(format!("{ano:04}-{mes:02}")))?;
         if !(2000..=2999).contains(&ano) {
             return Err(ErroCalendario::Competencia(format!("{ano:04}-{:02}", mes as u8)));
         }

@@ -93,10 +93,7 @@ impl FromStr for Centavos {
             1 => fracao.parse::<i64>().map_err(|_| invalido())? * 10,
             _ => fracao.parse().map_err(|_| invalido())?,
         };
-        let total = reais
-            .checked_mul(100)
-            .and_then(|v| v.checked_add(cent))
-            .ok_or(ErroDinheiro::Estouro)?;
+        let total = reais.checked_mul(100).and_then(|v| v.checked_add(cent)).ok_or(ErroDinheiro::Estouro)?;
         Ok(Centavos(if negativo { -total } else { total }))
     }
 }

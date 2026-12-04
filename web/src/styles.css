@@ -1,0 +1,67 @@
+@import "tailwindcss";
+
+/*
+ * Tokens do ZERIS (ZERIS-FRONTEND.md §1, §12; ADR 0009).
+ * Só existem as cores e tamanhos daqui: a paleta e a escala padrão do Tailwind são zeradas.
+ * Os pares de texto/fundo têm contraste conferido por teste (src/tokens.test.ts).
+ */
+@theme {
+  --color-*: initial;
+  --text-*: initial;
+  --font-*: initial;
+
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+
+  /* Escala fechada: 13 px nas grades, 14 px no corpo. */
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.125rem;
+  --text-base: 0.875rem;
+  --text-base--line-height: 1.375rem;
+  --text-lg: 1rem;
+  --text-lg--line-height: 1.5rem;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.75rem;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 2rem;
+
+  --color-fundo: #ffffff;
+  --color-superficie: #f6f6f7;
+  --color-superficie-forte: #ebebee;
+  --color-borda: #dedee3;
+  --color-borda-controle: #8b8b96;
+  --color-texto: #18181b;
+  --color-texto-suave: #55555e;
+  --color-primaria: #2747b8;
+  --color-primaria-forte: #1d388f;
+  --color-sobre-primaria: #ffffff;
+  --color-foco: #2747b8;
+  --color-perigo: #b42318;
+  --color-perigo-fundo: #fef3f2;
+  --color-aviso: #8a4300;
+  --color-aviso-fundo: #fff7e6;
+  --color-sucesso: #08703f;
+  --color-sucesso-fundo: #ecfbf2;
+  --color-info: #1d4ed8;
+  --color-info-fundo: #eff4ff;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-fundo font-sans text-base text-texto antialiased;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-foco;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}

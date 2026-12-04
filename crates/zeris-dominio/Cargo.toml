@@ -13,3 +13,7 @@ workspace = true
 serde = { version = "1.0.229", features = ["derive"] }
 thiserror = "2.0.21"
 time = { version = "0.3.55", features = ["macros", "parsing", "formatting"] }
+utoipa = { version = "6", optional = true }
+
+[features]
+openapi = ["dep:utoipa"]

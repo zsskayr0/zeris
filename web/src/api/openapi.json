@@ -1,0 +1,584 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "ZERIS",
+    "description": "API do ZERIS. Mesma origem da interface; autenticação por cookie de sessão.",
+    "license": {
+      "name": "LicenseRef-Proprietario",
+      "identifier": "LicenseRef-Proprietario"
+    },
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/v1/eu": {
+      "get": {
+        "tags": [
+          "sessão"
+        ],
+        "operationId": "eu",
+        "responses": {
+          "200": {
+            "description": "Usuário da sessão atual",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsuarioSessao"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/eu/senha": {
+      "post": {
+        "tags": [
+          "sessão"
+        ],
+        "operationId": "trocar_senha",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoTrocarSenha"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Senha trocada; as outras sessões do usuário foram encerradas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsuarioSessao"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Senha atual errada ou senha nova fora da política",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Bloqueado por excesso de tentativas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/sessao": {
+      "post": {
+        "tags": [
+          "sessão"
+        ],
+        "operationId": "entrar",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoEntrar"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Sessão aberta; o cookie vem em `Set-Cookie`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsuarioSessao"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login ou senha não conferem",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Bloqueado por excesso de tentativas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "sessão"
+        ],
+        "operationId": "sair",
+        "responses": {
+          "204": {
+            "description": "Sessão encerrada"
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/sistema/estado": {
+      "get": {
+        "tags": [
+          "sistema"
+        ],
+        "operationId": "estado_sistema",
+        "responses": {
+          "200": {
+            "description": "Estado do sistema (só Direção)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstadoSistema"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão ou troca de senha pendente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/sistema/protecao": {
+      "get": {
+        "tags": [
+          "sistema"
+        ],
+        "operationId": "protecao",
+        "responses": {
+          "200": {
+            "description": "Selo de backup",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Protecao"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão ou troca de senha pendente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "tags": [
+          "saúde"
+        ],
+        "operationId": "pronto",
+        "responses": {
+          "200": {
+            "description": "Pronto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Prontidao"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Banco ou disco indisponível",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Prontidao"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CorpoErro": {
+        "type": "object",
+        "description": "Corpo de toda resposta de erro da API.",
+        "required": [
+          "erro",
+          "mensagem"
+        ],
+        "properties": {
+          "erro": {
+            "type": "string",
+            "description": "Código estável para a interface decidir o que fazer (ex.: `nao_autenticado`)."
+          },
+          "mensagem": {
+            "type": "string",
+            "description": "Texto para mostrar ao usuário."
+          }
+        }
+      },
+      "DestinoBackup": {
+        "type": "object",
+        "required": [
+          "destino"
+        ],
+        "properties": {
+          "destino": {
+            "type": "string"
+          },
+          "ultima_falha_em": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ultima_mensagem": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ultimo_sucesso_em": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "EstadoSistema": {
+        "type": "object",
+        "description": "Ajustes › Estado do sistema (só Direção).",
+        "required": [
+          "versao_app",
+          "versao_banco",
+          "versao_banco_suportada",
+          "banco_integro",
+          "iniciado_em",
+          "usuarios_ativos",
+          "sessoes_ativas",
+          "documentos_registrados",
+          "documentos_bytes",
+          "protecao",
+          "backups"
+        ],
+        "properties": {
+          "backups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DestinoBackup"
+            }
+          },
+          "banco_integro": {
+            "type": "boolean",
+            "description": "Resultado de `PRAGMA quick_check` agora."
+          },
+          "disco_livre_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "documentos_bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "documentos_registrados": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "iniciado_em": {
+            "type": "string"
+          },
+          "protecao": {
+            "$ref": "#/components/schemas/Protecao"
+          },
+          "sessoes_ativas": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "ultimo_snapshot": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Snapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "usuarios_ativos": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "versao_app": {
+            "type": "string"
+          },
+          "versao_banco": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "versao_banco_suportada": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "Papel": {
+        "type": "string",
+        "enum": [
+          "direcao",
+          "administrativo",
+          "consulta"
+        ]
+      },
+      "PedidoEntrar": {
+        "type": "object",
+        "required": [
+          "login",
+          "senha"
+        ],
+        "properties": {
+          "dispositivo": {
+            "type": "string",
+            "description": "Nome do aparelho, para o usuário reconhecer a sessão depois."
+          },
+          "login": {
+            "type": "string"
+          },
+          "senha": {
+            "type": "string"
+          }
+        }
+      },
+      "PedidoTrocarSenha": {
+        "type": "object",
+        "required": [
+          "senha_atual",
+          "senha_nova"
+        ],
+        "properties": {
+          "senha_atual": {
+            "type": "string"
+          },
+          "senha_nova": {
+            "type": "string"
+          }
+        }
+      },
+      "Prontidao": {
+        "type": "object",
+        "description": "Prontidão do servidor: banco respondendo e diretório de documentos acessível.",
+        "required": [
+          "banco",
+          "disco"
+        ],
+        "properties": {
+          "banco": {
+            "type": "boolean"
+          },
+          "disco": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Protecao": {
+        "type": "object",
+        "description": "Selo \"protegido às HH:MM\", visível para qualquer usuário autenticado.",
+        "required": [
+          "situacao"
+        ],
+        "properties": {
+          "protegido_ate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Horário até o qual **todos** os destinos têm cópia (o menor dos últimos sucessos), em UTC."
+          },
+          "situacao": {
+            "$ref": "#/components/schemas/SituacaoProtecao"
+          }
+        }
+      },
+      "SituacaoProtecao": {
+        "type": "string",
+        "enum": [
+          "sem_backup",
+          "em_dia",
+          "atrasado"
+        ]
+      },
+      "Snapshot": {
+        "type": "object",
+        "required": [
+          "arquivo",
+          "criado_em",
+          "tamanho_bytes"
+        ],
+        "properties": {
+          "arquivo": {
+            "type": "string",
+            "description": "Só o nome do arquivo, sem o caminho no servidor."
+          },
+          "criado_em": {
+            "type": "string"
+          },
+          "tamanho_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "UsuarioSessao": {
+        "type": "object",
+        "description": "Usuário dono da sessão atual.",
+        "required": [
+          "id",
+          "login",
+          "nome",
+          "papel",
+          "trocar_senha"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "login": {
+            "type": "string"
+          },
+          "nome": {
+            "type": "string"
+          },
+          "papel": {
+            "$ref": "#/components/schemas/Papel"
+          },
+          "trocar_senha": {
+            "type": "boolean",
+            "description": "Enquanto for `true`, a API só aceita trocar a senha e sair."
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "sessao": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "zeris_sessao"
+      }
+    }
+  }
+}

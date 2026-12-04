@@ -1,0 +1,41 @@
+import { cva, type VariantProps } from "class-variance-authority";
+import { LoaderCircle } from "lucide-react";
+import type { ButtonHTMLAttributes } from "react";
+import { cn } from "@/lib/utils";
+
+const estilos = cva(
+  "inline-flex items-center justify-center gap-2 rounded-md font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-60",
+  {
+    variants: {
+      variante: {
+        primaria: "bg-primaria text-sobre-primaria hover:bg-primaria-forte",
+        secundaria: "border border-borda-controle bg-fundo text-texto hover:bg-superficie",
+        fantasma: "text-texto hover:bg-superficie-forte",
+        perigo: "bg-perigo text-sobre-primaria hover:opacity-90",
+      },
+      tamanho: {
+        normal: "h-9 px-4 text-base",
+        pequeno: "h-8 px-3 text-sm",
+      },
+    },
+    defaultVariants: { variante: "primaria", tamanho: "normal" },
+  },
+);
+
+type Props = ButtonHTMLAttributes<HTMLButtonElement> & VariantProps<typeof estilos> & { carregando?: boolean };
+
+/** Botão primitivo único (lição da auditoria de UI do ECOS). */
+export function Botao({ className, variante, tamanho, carregando, disabled, children, type, ...resto }: Props) {
+  return (
+    <button
+      type={type ?? "button"}
+      className={cn(estilos({ variante, tamanho }), className)}
+      disabled={disabled || carregando}
+      aria-busy={carregando || undefined}
+      {...resto}
+    >
+      {carregando && <LoaderCircle aria-hidden className="size-4 animate-spin" />}
+      {children}
+    </button>
+  );
+}

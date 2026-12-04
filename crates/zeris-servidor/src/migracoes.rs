@@ -13,11 +13,8 @@ pub struct Migracao {
     pub sql: &'static str,
 }
 
-pub const MIGRACOES: &[Migracao] = &[Migracao {
-    versao: 1,
-    nome: "plataforma",
-    sql: include_str!("../migracoes/0001_plataforma.sql"),
-}];
+pub const MIGRACOES: &[Migracao] =
+    &[Migracao { versao: 1, nome: "plataforma", sql: include_str!("../migracoes/0001_plataforma.sql") }];
 
 pub fn versao_suportada() -> i64 {
     MIGRACOES.last().map_or(0, |m| m.versao)

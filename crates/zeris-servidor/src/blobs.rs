@@ -84,10 +84,7 @@ pub fn detectar_mime(cab: &[u8]) -> Option<&'static str> {
     }
     if cab.len() >= 12 && &cab[4..8] == b"ftyp" {
         let marca = &cab[8..12];
-        if [b"heic", b"heix", b"mif1", b"msf1", b"hevc", b"heim", b"heis"]
-            .iter()
-            .any(|m| marca == *m)
-        {
+        if [b"heic", b"heix", b"mif1", b"msf1", b"hevc", b"heim", b"heis"].iter().any(|m| marca == *m) {
             return Some("image/heic");
         }
     }
@@ -290,7 +287,11 @@ mod testes {
         assert_eq!(g1.tamanho, dados.len() as u64);
         assert_eq!(g1.sha256, hex::encode(Sha256::digest(&dados)));
         let caminho = a.caminho(&g1.sha256).unwrap();
-        assert!(caminho.ends_with(Path::new("sha256").join(&g1.sha256[0..2]).join(&g1.sha256[2..4]).join(&g1.sha256)));
+        assert!(
+            caminho.ends_with(
+                Path::new("sha256").join(&g1.sha256[0..2]).join(&g1.sha256[2..4]).join(&g1.sha256)
+            )
+        );
         assert_eq!(fs::read(&caminho).unwrap(), dados);
 
         let g2 = a.gravar(dados.as_slice()).unwrap();

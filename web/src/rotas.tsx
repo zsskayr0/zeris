@@ -1,0 +1,74 @@
+import type { QueryClient } from "@tanstack/react-query";
+import { createRootRouteWithContext, createRoute, type ParsedLocation, redirect } from "@tanstack/react-router";
+import { z } from "zod";
+import { consultaEu } from "@/api/consultas";
+import { Casca, Raiz } from "@/telas/Casca";
+import { TelaEntrar } from "@/telas/Entrar";
+import { TelaEstadoSistema } from "@/telas/EstadoSistema";
+import { NaoEncontrada } from "@/telas/Estados";
+import { TelaInicio } from "@/telas/Inicio";
+import { TelaTrocarSenha } from "@/telas/TrocarSenha";
+
+type Contexto = { queryClient: QueryClient };
+
+/** Só aceita caminhos internos (evita redirecionamento aberto via `?voltar=`). */
+export function destinoSeguro(voltar: string | undefined): string {
+  if (!voltar || !voltar.startsWith("/") || voltar.startsWith("//") || voltar.startsWith("/\\")) return "/";
+  if (voltar.startsWith("/entrar")) return "/";
+  return voltar;
+}
+
+async function exigirSessao(queryClient: QueryClient, location: ParsedLocation) {
+  const eu = await queryClient.ensureQueryData(consultaEu);
+  if (!eu) throw redirect({ to: "/entrar", search: { voltar: location.href } });
+  return eu;
+}
+
+const raiz = createRootRouteWithContext<Contexto>()({
+  component: Raiz,
+  notFoundComponent: NaoEncontrada,
+});
+
+const rotaEntrar = createRoute({
+  getParentRoute: () => raiz,
+  path: "/entrar",
+  validateSearch: z.object({ voltar: z.string().optional() }),
+  beforeLoad: async ({ context, search }) => {
+    // Sem servidor, mostra o formulário mesmo assim; a faixa de conexão explica o problema.
+    const eu = await context.queryClient.ensureQueryData(consultaEu).catch(() => null);
+    if (eu) throw redirect({ href: destinoSeguro(search.voltar) });
+  },
+  component: TelaEntrar,
+});
+
+const rotaTrocarSenha = createRoute({
+  getParentRoute: () => raiz,
+  path: "/trocar-senha",
+  beforeLoad: async ({ context, location }) => ({ eu: await exigirSessao(context.queryClient, location) }),
+  component: TelaTrocarSenha,
+});
+
+const rotaApp = createRoute({
+  getParentRoute: () => raiz,
+  id: "app",
+  beforeLoad: async ({ context, location }) => {
+    const eu = await exigirSessao(context.queryClient, location);
+    if (eu.trocar_senha) throw redirect({ to: "/trocar-senha" });
+    return { eu };
+  },
+  component: Casca,
+});
+
+const rotaInicio = createRoute({ getParentRoute: () => rotaApp, path: "/", component: TelaInicio });
+
+const rotaEstadoSistema = createRoute({
+  getParentRoute: () => rotaApp,
+  path: "/ajustes/sistema",
+  component: TelaEstadoSistema,
+});
+
+export const arvore = raiz.addChildren([
+  rotaEntrar,
+  rotaTrocarSenha,
+  rotaApp.addChildren([rotaInicio, rotaEstadoSistema]),
+]);

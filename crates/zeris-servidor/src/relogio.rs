@@ -9,9 +9,12 @@ pub fn agora() -> String {
     formatar(OffsetDateTime::now_utc())
 }
 
+/// Sempre com 3 casas de milissegundos e `Z`: o texto tem largura fixa, então a ordem
+/// alfabética no SQLite é a ordem do tempo (`expira_em > ?` depende disso).
 pub fn formatar(t: OffsetDateTime) -> String {
-    let t = t.replace_nanosecond(t.millisecond() as u32 * 1_000_000).unwrap_or(t);
-    t.format(&Rfc3339).expect("RFC 3339 sempre formata")
+    t.to_offset(time::UtcOffset::UTC)
+        .format(format_description!("[year]-[month]-[day]T[hour]:[minute]:[second].[subsecond digits:3]Z"))
+        .expect("formato fixo")
 }
 
 pub fn ler(s: &str) -> Option<OffsetDateTime> {
@@ -21,13 +24,29 @@ pub fn ler(s: &str) -> Option<OffsetDateTime> {
 /// Carimbo para nomes de arquivo: `20261204T153012123Z`.
 pub fn carimbo_arquivo() -> String {
     OffsetDateTime::now_utc()
-        .format(format_description!(
-            "[year][month][day]T[hour][minute][second][subsecond digits:3]Z"
-        ))
+        .format(format_description!("[year][month][day]T[hour][minute][second][subsecond digits:3]Z"))
         .expect("formato fixo")
 }
 
 /// Novo identificador UUIDv7 (ordenável pelo tempo).
 pub fn novo_id() -> String {
     uuid::Uuid::now_v7().to_string()
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn formato_tem_largura_fixa_e_ordena_como_o_tempo() {
+        let base = ler("2026-12-04T14:50:00Z").unwrap();
+        let redondo = formatar(base);
+        let meio = formatar(base + time::Duration::milliseconds(500));
+        assert_eq!(redondo, "2026-12-04T14:50:00.000Z");
+        assert_eq!(meio, "2026-12-04T14:50:00.500Z");
+        assert!(redondo < meio, "a comparação de texto precisa seguir o tempo");
+        let fora_de_utc = ler("2026-12-04T11:50:00-03:00").unwrap();
+        assert_eq!(formatar(fora_de_utc), "2026-12-04T14:50:00.000Z");
+        assert_eq!(ler(&agora()).map(formatar).unwrap().len(), 24);
+    }
 }

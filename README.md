@@ -18,7 +18,15 @@ Substitui planilhas avulsas e pastas de documentos por:
 ## Estrutura
 ```
 crates/zeris-dominio   tipos e regras puras (sem I/O)
-crates/zeris-servidor  banco, blobs, HTTP e o binário `zeris`
+crates/zeris-servidor  banco, blobs, API HTTP (/api/v1) e o binário `zeris`
+web/                   interface React (SPA servida pelo próprio servidor)
+```
+
+## Rodar localmente
+```
+cd web && npm ci && npm run build && cd ..
+cargo run -p zeris-servidor -- criar-admin --login direcao --nome "Direção"
+cargo run -p zeris-servidor -- serve      # http://127.0.0.1:8480
 ```
 
 ## Licença

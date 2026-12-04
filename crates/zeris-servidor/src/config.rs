@@ -15,6 +15,8 @@ pub struct Config {
     /// [HIPÓTESE] sessão longa por dispositivo, deslizante.
     pub duracao_sessao: Duration,
     pub limite_upload_bytes: u64,
+    /// Arquivos da interface (`web/dist`). `None` = só a API.
+    pub dir_web: Option<PathBuf>,
 }
 
 impl Config {
@@ -27,6 +29,7 @@ impl Config {
             cookie_seguro: true,
             duracao_sessao: Duration::from_secs(90 * 24 * 3600),
             limite_upload_bytes: 50 * 1024 * 1024,
+            dir_web: None,
         }
     }
 

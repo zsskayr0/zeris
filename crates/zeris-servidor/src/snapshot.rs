@@ -22,9 +22,7 @@ pub fn integridade(conn: &Connection) -> Result<(), Erro> {
 pub fn criar(conn: &Connection, dir: &Path, rotulo: &str) -> Result<PathBuf, Erro> {
     std::fs::create_dir_all(dir)?;
     let destino = dir.join(format!("zeris-{rotulo}-{}.db", relogio::carimbo_arquivo()));
-    let destino_txt = destino
-        .to_str()
-        .ok_or_else(|| Erro::interno("caminho de snapshot não é UTF-8"))?;
+    let destino_txt = destino.to_str().ok_or_else(|| Erro::interno("caminho de snapshot não é UTF-8"))?;
     conn.execute("VACUUM INTO ?1", [destino_txt])?;
 
     let verificacao = Connection::open_with_flags(&destino, OpenFlags::SQLITE_OPEN_READ_ONLY)
@@ -46,8 +44,7 @@ mod testes {
     fn snapshot_tem_os_dados_e_passa_na_integridade() {
         let dir = tempfile::tempdir().unwrap();
         let conn = abrir_conexao(&dir.path().join("z.db"), false).unwrap();
-        conn.execute_batch("CREATE TABLE t (v TEXT) STRICT; INSERT INTO t VALUES ('a'), ('b');")
-            .unwrap();
+        conn.execute_batch("CREATE TABLE t (v TEXT) STRICT; INSERT INTO t VALUES ('a'), ('b');").unwrap();
         let caminho = criar(&conn, &dir.path().join("snap"), "teste").unwrap();
         let copia = Connection::open(&caminho).unwrap();
         let n: i64 = copia.query_row("SELECT count(*) FROM t", [], |r| r.get(0)).unwrap();

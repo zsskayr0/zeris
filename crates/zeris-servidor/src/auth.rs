@@ -30,8 +30,7 @@ pub fn hash_senha(senha: &str) -> Result<String, Erro> {
 }
 
 pub fn verificar_senha(hash: &str, senha: &str) -> bool {
-    PasswordHash::new(hash)
-        .is_ok_and(|h| Argon2::default().verify_password(senha.as_bytes(), &h).is_ok())
+    PasswordHash::new(hash).is_ok_and(|h| Argon2::default().verify_password(senha.as_bytes(), &h).is_ok())
 }
 
 pub fn validar_nova_senha(senha: &str) -> Result<(), Erro> {
@@ -52,16 +51,20 @@ fn novo_token() -> String {
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
 }
 
-#[derive(Debug, Clone, Serialize)]
+/// Usuário dono da sessão atual.
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct UsuarioSessao {
     pub id: String,
     pub login: String,
     pub nome: String,
     pub papel: Papel,
+    /// Enquanto for `true`, a API só aceita trocar a senha e sair.
     pub trocar_senha: bool,
     #[serde(skip)]
+    #[schema(ignore)]
     pub sessao_id: String,
     #[serde(skip)]
+    #[schema(ignore)]
     pub ultimo_uso_em: String,
 }
 
@@ -87,9 +90,8 @@ pub fn criar_usuario(
         return Err(Erro::Invalido("login e nome são obrigatórios".into()));
     }
     validar_nova_senha(senha)?;
-    let existe: Option<String> = tx
-        .query_row("SELECT id FROM usuario WHERE login = ?1", [login], |r| r.get(0))
-        .optional()?;
+    let existe: Option<String> =
+        tx.query_row("SELECT id FROM usuario WHERE login = ?1", [login], |r| r.get(0)).optional()?;
     if existe.is_some() {
         return Err(Erro::Conflito(format!("já existe usuário com o login {login:?}")));
     }
@@ -149,6 +151,57 @@ pub fn redefinir_senha(
         },
     )?;
     Ok(())
+}
+
+/// Resultado de [`trocar_senha`].
+#[derive(Debug, PartialEq, Eq)]
+pub enum TrocaSenha {
+    Feita,
+    /// A senha atual não confere; nada foi alterado.
+    SenhaAtualErrada,
+}
+
+/// Troca a senha pelo próprio usuário: confere a atual, grava a nova, encerra a exigência de
+/// troca e revoga as **outras** sessões (a atual continua valendo).
+pub fn trocar_senha(
+    tx: &Transaction<'_>,
+    sessao: &UsuarioSessao,
+    atual: &str,
+    nova: &str,
+) -> Result<TrocaSenha, Erro> {
+    let hash: String = tx
+        .query_row("SELECT senha_hash FROM usuario WHERE id = ?1", [&sessao.id], |r| r.get(0))
+        .optional()?
+        .ok_or(Erro::NaoAutenticado)?;
+    if !verificar_senha(&hash, atual) {
+        return Ok(TrocaSenha::SenhaAtualErrada);
+    }
+    validar_nova_senha(nova)?;
+    if nova == atual {
+        return Err(Erro::Invalido("a senha nova precisa ser diferente da atual".into()));
+    }
+    let agora = relogio::agora();
+    tx.execute(
+        "UPDATE usuario SET senha_hash = ?1, trocar_senha = 0, atualizado_em = ?2 WHERE id = ?3",
+        rusqlite::params![hash_senha(nova)?, agora, sessao.id],
+    )?;
+    tx.execute(
+        "UPDATE sessao SET revogada_em = ?1 WHERE usuario_id = ?2 AND id <> ?3 AND revogada_em IS NULL",
+        rusqlite::params![agora, sessao.id, sessao.sessao_id],
+    )?;
+    auditoria::registrar(
+        tx,
+        Registro {
+            acao: "mudanca",
+            entidade: "usuario",
+            entidade_id: &sessao.id,
+            usuario_id: Some(&sessao.id),
+            depois: Some(json!({ "senha": "trocada pelo próprio usuário", "trocar_senha": false })),
+            origem: "ui",
+            ..Default::default()
+        },
+    )?;
+    Ok(TrocaSenha::Feita)
 }
 
 // ---------- sessões ----------
