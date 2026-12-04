@@ -1,0 +1,23 @@
+#!/bin/sh
+# ZERIS — barra commits com padrões de dados pessoais (ADR 0016).
+# Para um falso positivo, ajuste o arquivo; não use --no-verify.
+falhou=0
+
+planilhas=$(git diff --cached --name-only --diff-filter=ACM | grep -iE '\.(xlsx|xls|xlsm|ods|csv|db|sqlite3?)$' | grep -v '^fixtures/sinteticos/')
+if [ -n "$planilhas" ]; then
+  echo "ZERIS: planilha ou banco no commit (pode ter dados reais):"
+  echo "$planilhas" | sed 's/^/  /'
+  falhou=1
+fi
+
+adicionadas=$(git diff --cached -U0 --diff-filter=ACM -- . ':(exclude).githooks/*' | grep '^+' | grep -v '^+++')
+cpf=$(echo "$adicionadas" | grep -nE '[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2}')
+tel=$(echo "$adicionadas" | grep -nE '\(?[0-9]{2}\)? ?9[0-9]{4}-?[0-9]{4}\b')
+if [ -n "$cpf" ]; then echo "ZERIS: possível CPF nas linhas adicionadas:"; echo "$cpf" | cut -c1-120; falhou=1; fi
+if [ -n "$tel" ]; then echo "ZERIS: possível telefone nas linhas adicionadas:"; echo "$tel" | cut -c1-120; falhou=1; fi
+
+if [ "$falhou" -ne 0 ]; then
+  echo "Commit recusado. Use dados sintéticos (fixtures/sinteticos/ ou o gerador)."
+  exit 1
+fi
+exit 0
