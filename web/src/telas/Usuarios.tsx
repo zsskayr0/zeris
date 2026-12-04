@@ -28,6 +28,7 @@ import { mensagemDeErro } from "@/lib/erros";
 import { formatarDataHora, formatarQuando } from "@/lib/formato";
 import { DESCRICAO_PAPEL, PAPEIS, ROTULO_PAPEL } from "@/lib/papeis";
 import { campoNome } from "@/lib/regras";
+import { usePreferencias } from "@/lib/usePreferencias";
 import { cn } from "@/lib/utils";
 import { Carregando } from "@/telas/Estados";
 
@@ -108,6 +109,7 @@ function ListaUsuarios({
   aoGerenciar: (id: string) => void;
 }) {
   const { data: eu } = useQuery(consultaEu);
+  const { preferencias } = usePreferencias();
   const idDetalhe = useId();
   return (
     <section aria-labelledby={`${idDetalhe}-titulo`} className="flex flex-col gap-2">
@@ -131,7 +133,13 @@ function ListaUsuarios({
               className="w-full rounded-2xl text-left transition-transform duration-200 ease-mola active:scale-99"
             >
               <ItemLista
-                inicio={<Avatar nome={u.nome} login={u.login} matiz={null} simbolo={null} className="size-10" />}
+                inicio={<Avatar
+                    nome={u.nome}
+                    login={u.login}
+                    matiz={u.id === eu?.id ? preferencias.avatar_matiz : null}
+                    simbolo={u.id === eu?.id ? preferencias.avatar_simbolo : null}
+                    className="size-10"
+                  />}
                 titulo={
                   <>
                     {u.nome}

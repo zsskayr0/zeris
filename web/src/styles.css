@@ -172,6 +172,39 @@ html[data-transparencia="reduzida"] .vidro-elevado { background-color: var(--col
   .vidro-elevado { background-color: var(--color-superficie-elevada); }
 }
 
+/* Amostras de cor (Aparência): o destaque no matiz da amostra, com a mesma luminosidade do tema. */
+.amostra { background-color: oklch(0.74 0.12 var(--amostra, 184)); }
+html[data-tema="claro"] .amostra { background-color: oklch(0.5 0.085 var(--amostra, 184)); }
+
+/* Régua de matiz própria (0–359): faixa com o círculo de cores e um botão redondo, sem a aparência nativa. */
+.regua-matiz {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 1.75rem;
+  border-radius: 9999px;
+  background: linear-gradient(to right, oklch(0.74 0.12 0), oklch(0.74 0.12 45), oklch(0.74 0.12 90), oklch(0.74 0.12 135),
+    oklch(0.74 0.12 180), oklch(0.74 0.12 225), oklch(0.74 0.12 270), oklch(0.74 0.12 315), oklch(0.74 0.12 359));
+  cursor: pointer;
+}
+.regua-matiz::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 9999px;
+  background: #ffffff;
+  border: 3px solid oklch(0.74 0.12 var(--matiz));
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.35);
+}
+.regua-matiz::-moz-range-thumb {
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 9999px;
+  background: #ffffff;
+  border: 3px solid oklch(0.74 0.12 var(--matiz));
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.35);
+}
+.regua-matiz:focus-visible { outline: 2px solid var(--color-foco); outline-offset: 3px; }
+
 /* Faixa que rola sem barra visível (filtros em pílulas no celular). */
 @utility sem-barra {
   scrollbar-width: none;

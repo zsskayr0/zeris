@@ -18,6 +18,26 @@ export function normalizarBusca(t: string): string {
   return t.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 }
 
+const ALTURA_LISTA = 320;
+
+/** Abre para cima quando não cabe embaixo e há mais espaço em cima. */
+function abreAcima(botao: HTMLElement | null): boolean {
+  const r = botao?.getBoundingClientRect();
+  if (!r) return false;
+  const embaixo = window.innerHeight - r.bottom;
+  return embaixo < ALTURA_LISTA && r.top > embaixo;
+}
+function colocacao(botao: HTMLElement | null, pos: { top: number; left: number }) {
+  const r = botao?.getBoundingClientRect();
+  return r && abreAcima(botao) ? { bottom: window.innerHeight - r.top + 6, left: pos.left } : { top: pos.top, left: pos.left };
+}
+function alturaMaxima(botao: HTMLElement | null): number {
+  const r = botao?.getBoundingClientRect();
+  if (!r) return ALTURA_LISTA;
+  const espaco = abreAcima(botao) ? r.top : window.innerHeight - r.bottom;
+  return Math.max(160, Math.min(ALTURA_LISTA, espaco - 16));
+}
+
 /**
  * Seletor próprio no lugar da caixa de seleção nativa (D26): botão com o valor atual e uma lista em vidro, com
  * busca quando há muitas opções. Teclado: setas, Home/End, Enter/Espaço escolhem, Esc fecha, letras saltam.
@@ -69,7 +89,7 @@ export function Seletor<V extends string>({
 
   useEffect(() => {
     if (!aberto) return;
-    (busca ? campoBusca.current : lista.current)?.focus();
+    (busca ? campoBusca.current : lista.current)?.focus({ preventScroll: true });
     const fora = (e: PointerEvent) => {
       const alvo = e.target as Node;
       if (!lista.current?.parentElement?.contains(alvo) && !botao.current?.contains(alvo)) fechar(false);
@@ -78,9 +98,15 @@ export function Seletor<V extends string>({
     return () => document.removeEventListener("pointerdown", fora);
   }, [aberto, busca, pos === null]);
 
+  // Rola só a lista (scrollIntoView rolaria a página inteira junto).
   useEffect(() => {
-    lista.current?.querySelector(`[data-indice="${ativo}"]`)?.scrollIntoView?.({ block: "nearest" });
-  }, [ativo]);
+    const l = lista.current;
+    const item = l?.querySelector<HTMLElement>(`[data-indice="${ativo}"]`);
+    if (!l || !item) return;
+    if (item.offsetTop < l.scrollTop) l.scrollTop = item.offsetTop;
+    else if (item.offsetTop + item.offsetHeight > l.scrollTop + l.clientHeight)
+      l.scrollTop = item.offsetTop + item.offsetHeight - l.clientHeight;
+  }, [ativo, aberto]);
 
   function teclas(e: KeyboardEvent) {
     const n = visiveis.length;
@@ -129,10 +155,10 @@ export function Seletor<V extends string>({
       {aberto &&
         pos &&
         createPortal(
-          <div className="fixed z-50" style={{ top: pos.top, left: pos.left, minWidth: botao.current?.offsetWidth }}>
+          <div className="fixed z-50" style={{ ...colocacao(botao.current, pos), minWidth: botao.current?.offsetWidth }}>
             <div
-              className="vidro-elevado anima-painel flex max-h-80 flex-col overflow-hidden rounded-2xl shadow-elevada"
-              style={{ "--origem": "top left" } as CSSProperties}
+              className="vidro-elevado anima-painel flex flex-col overflow-hidden rounded-2xl shadow-elevada"
+              style={{ "--origem": abreAcima(botao.current) ? "bottom left" : "top left", maxHeight: alturaMaxima(botao.current) } as CSSProperties}
             >
               {busca && (
                 <div className="flex items-center gap-2 px-3 pt-2.5 pb-1.5">
@@ -165,7 +191,7 @@ export function Seletor<V extends string>({
                 tabIndex={busca ? -1 : 0}
                 aria-activedescendant={!busca && visiveis.length ? idOpcao(ativo) : undefined}
                 onKeyDown={teclas}
-                className="flex flex-col overflow-y-auto p-1.5 outline-none"
+                className="relative flex flex-col overflow-y-auto p-1.5 outline-none"
               >
                 {visiveis.length === 0 && <p className="px-3 py-2 text-texto-fraco">Nada encontrado.</p>}
                 {visiveis.map((o, i) => {

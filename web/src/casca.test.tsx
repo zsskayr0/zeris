@@ -1,6 +1,6 @@
 // Casca v2 (D26): menu recolhível com balão próprio, menu do perfil e preferências aplicadas na hora.
 import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { App, criarApp } from "@/app";
@@ -77,6 +77,44 @@ describe("casca", () => {
     await u.click(screen.getByRole("radio", { name: "Claro" }));
     expect(document.documentElement.dataset.tema).toBe("claro");
     expect(doCookie(document.cookie.match(/zeris-pref=([^;]*)/)?.[1]).tema).toBe("claro");
+  });
+
+  it("Aparência aplica todas as opções na hora: destaque, fonte, tamanho, espaçamento, efeitos e avatar", async () => {
+    servidorFalso(rotasBasicas());
+    abrir("/conta/aparencia");
+    const u = userEvent.setup();
+    await screen.findByRole("heading", { name: "Aparência" });
+    const html = document.documentElement;
+
+    await u.click(within(screen.getByRole("group", { name: "Cor de destaque" })).getByRole("button", { name: "Violeta" }));
+    expect(html.style.getPropertyValue("--matiz")).toBe("305");
+    fireEvent.change(screen.getByRole("slider", { name: "Matiz do destaque" }), { target: { value: "12" } });
+    expect(html.style.getPropertyValue("--matiz")).toBe("12");
+    expect(await screen.findByText("Matiz 12°")).toBeInTheDocument();
+
+    await u.click(screen.getByRole("button", { name: "Fonte: Inter" }));
+    await u.click(screen.getByRole("option", { name: /Atkinson Hyperlegible/ }));
+    expect(html.dataset.fonte).toBe("legivel");
+
+    await u.click(screen.getByRole("radio", { name: "Grande" }));
+    expect(html.dataset.tamanho).toBe("grande");
+    await u.click(screen.getByRole("radio", { name: "Compacta" }));
+    expect(html.dataset.densidade).toBe("compacta");
+    await u.click(screen.getByRole("switch", { name: "Reduzir transparência" }));
+    expect(html.dataset.transparencia).toBe("reduzida");
+    await u.click(screen.getByRole("radio", { name: "Reduzido" }));
+    expect(html.dataset.movimento).toBe("reduzido");
+
+    const simbolos = screen.getByRole("group", { name: "Símbolo do avatar" });
+    await u.click(within(simbolos).getByRole("button", { name: "Gato" }));
+    expect(within(simbolos).getByRole("button", { name: "Gato" })).toHaveAttribute("aria-pressed", "true");
+
+    const cache = doCookie(document.cookie.match(/zeris-pref=([^;]*)/)?.[1]);
+    expect(cache).toMatchObject({ destaque_matiz: 12, fonte: "legivel", tamanho_texto: "grande", densidade: "compacta" });
+
+    await u.click(screen.getByRole("button", { name: "Restaurar padrão" }));
+    expect(html.style.getPropertyValue("--matiz")).toBe("184");
+    expect(html.dataset.fonte).toBe("padrao");
   });
 });
 
