@@ -49,11 +49,11 @@
   --color-texto: #e8eff8;
   --color-texto-suave: #a8b8d0;
   --color-texto-fraco: #8f9098;
-  --color-primaria: #3fb8ae;
-  --color-primaria-forte: #66cac1;
-  --color-primaria-fundo: #0b2523;
+  --color-primaria: #3fb0b8;
+  --color-primaria-forte: #66c4ca;
+  --color-primaria-fundo: #0b2325;
   --color-sobre-primaria: #000000;
-  --color-foco: #3fb8ae;
+  --color-foco: #3fb0b8;
   --color-perigo: #f25f5f;
   --color-perigo-fundo: #2a1010;
   --color-aviso: #f59e0b;
@@ -76,11 +76,11 @@ html[data-tema="claro"] {
   --color-texto: #0f1729;
   --color-texto-suave: #3d4a63;
   --color-texto-fraco: #52607c;
-  --color-primaria: #1c7a76;
-  --color-primaria-forte: #155f5c;
-  --color-primaria-fundo: #e6f4f2;
+  --color-primaria: #1c707a;
+  --color-primaria-forte: #15575f;
+  --color-primaria-fundo: #e6f4f4;
   --color-sobre-primaria: #ffffff;
-  --color-foco: #1c7a76;
+  --color-foco: #1c707a;
   --color-perigo: #b91c1c;
   --color-perigo-fundo: #fbe9e9;
   --color-aviso: #964308;
@@ -138,7 +138,7 @@ html[data-tema="claro"] {
   height: 45%;
   left: 20%;
   bottom: 5%;
-  background: radial-gradient(closest-side, rgb(63 184 174 / 0.6), transparent);
+  background: radial-gradient(closest-side, rgb(63 176 184 / 0.6), transparent);
 }
 .arte-brilho-b {
   width: 55%;
@@ -166,8 +166,8 @@ html[data-tema="claro"] {
   stroke-linecap: round;
   animation: arte-varre 9s cubic-bezier(0.45, 0, 0.25, 1) infinite;
 }
-.arte-curva-1 { color: #3fb8ae; }
-.arte-curva-2 { color: #9fe6dd; }
+.arte-curva-1 { color: #3fb0b8; }
+.arte-curva-2 { color: #9fe4e6; }
 .arte-curva-3 { color: #5b8fc7; }
 @keyframes arte-varre {
   0% { stroke-dashoffset: var(--de); }
@@ -181,7 +181,7 @@ html[data-tema="claro"] {
 /* ---- Marca animada: o bonequinho é traçado, preenche, respira, apaga e recomeça ---- */
 .marca-animada {
   overflow: visible;
-  filter: drop-shadow(0 0 10px rgb(63 184 174 / 0.65)) drop-shadow(0 0 28px rgb(28 122 118 / 0.35));
+  filter: drop-shadow(0 0 10px rgb(63 176 184 / 0.65)) drop-shadow(0 0 28px rgb(28 112 122 / 0.35));
 }
 .marca-animada-parte {
   transform-box: fill-box;
@@ -246,6 +246,6 @@ html[data-tema="claro"] {
 /* Cores fixas da arte e da marca animada (sempre sobre o painel escuro). */
 .arte-texto { color: rgb(255 255 255 / 0.92); }
 .arte-texto-suave { color: rgb(255 255 255 / 0.7); }
-.marca-grad-inicio { stop-color: #9fe6dd; }
-.marca-grad-fim { stop-color: #1c7a76; }
-.marca-traco { stroke: #66cac1; }
+.marca-grad-inicio { stop-color: #9fe4e6; }
+.marca-grad-fim { stop-color: #1c707a; }
+.marca-traco { stroke: #66c4ca; }
