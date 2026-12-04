@@ -10,6 +10,7 @@ pub mod db;
 pub mod erro;
 pub mod http;
 pub mod migracoes;
+pub mod preferencias;
 pub mod relogio;
 pub mod rotas_contas;
 pub mod sistema;

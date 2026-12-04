@@ -924,3 +924,126 @@ async fn direcao_ve_e_encerra_aparelhos_de_outra_pessoa() {
     let (s, _, _) = chamar(&a.estado, get("/api/v1/usuarios/nao-existe/sessoes", &direcao)).await;
     assert_eq!(s, StatusCode::NOT_FOUND);
 }
+
+// ---------- preferências por perfil (D26) ----------
+
+fn padroes() -> Value {
+    json!({
+        "tema": "escuro", "destaque_matiz": 184, "fonte": "padrao", "tamanho_texto": "normal",
+        "densidade": "confortavel", "menu_recolhido": false, "transparencia": "completa",
+        "movimento": "sistema", "avatar_matiz": null, "avatar_simbolo": null
+    })
+}
+
+fn patch_preferencias(cookie: &str, corpo: Value) -> Request<Body> {
+    pedir("PATCH", "/api/v1/eu/preferencias", Some(cookie), Some(corpo))
+}
+
+#[tokio::test]
+async fn preferencias_tem_padroes_e_patch_parcial() {
+    let a = ambiente();
+    let direcao = direcao_logada(&a).await;
+    let (s, _, corpo) = chamar(&a.estado, get("/api/v1/eu/preferencias", &direcao)).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(corpo, padroes());
+
+    let (s, _, corpo) = chamar(
+        &a.estado,
+        patch_preferencias(
+            &direcao,
+            json!({ "tema": "claro", "menu_recolhido": true, "avatar_simbolo": "folha" }),
+        ),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{corpo}");
+    let mut esperado = padroes();
+    esperado["tema"] = json!("claro");
+    esperado["menu_recolhido"] = json!(true);
+    esperado["avatar_simbolo"] = json!("folha");
+    assert_eq!(corpo, esperado, "devolve o objeto completo");
+
+    let (_, _, corpo) = chamar(&a.estado, patch_preferencias(&direcao, json!({ "destaque_matiz": 0 }))).await;
+    assert_eq!(corpo["destaque_matiz"], 0);
+    assert_eq!(corpo["tema"], "claro", "campo ausente não muda");
+    let (_, _, corpo) =
+        chamar(&a.estado, patch_preferencias(&direcao, json!({ "avatar_simbolo": null }))).await;
+    assert!(corpo["avatar_simbolo"].is_null(), "null limpa o símbolo");
+
+    let (_, _, corpo) = chamar(&a.estado, get("/api/v1/eu/preferencias", &direcao)).await;
+    assert_eq!(corpo["destaque_matiz"], 0);
+    assert_eq!(contar(&a, "SELECT versao FROM preferencia_usuario"), 3, "cada gravação sobe a versão");
+    assert_eq!(
+        contar(&a, "SELECT count(*) FROM auditoria WHERE entidade LIKE 'prefer%'"),
+        0,
+        "preferência visual não é auditada"
+    );
+}
+
+#[tokio::test]
+async fn preferencia_fora_do_dominio_da_422_e_nao_grava() {
+    let a = ambiente();
+    let direcao = direcao_logada(&a).await;
+    let ruins = [
+        json!({ "tema": "rosa" }),
+        json!({ "destaque_matiz": 360 }),
+        json!({ "destaque_matiz": "184" }),
+        json!({ "fonte": "Fonte Com Espaço" }),
+        json!({ "tamanho_texto": "gigante" }),
+        json!({ "densidade": "apertada" }),
+        json!({ "menu_recolhido": 1 }),
+        json!({ "transparencia": "nenhuma" }),
+        json!({ "movimento": "rapido" }),
+        json!({ "avatar_matiz": 400 }),
+        json!({ "avatar_simbolo": "" }),
+        json!({ "campo_que_nao_existe": true }),
+        json!({ "tema": "claro", "destaque_matiz": -5 }),
+    ];
+    for corpo in ruins {
+        let (s, _, r) = chamar(&a.estado, patch_preferencias(&direcao, corpo.clone())).await;
+        assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY, "{corpo}");
+        assert_eq!(r["erro"], "invalido", "{corpo}");
+        assert!(r["mensagem"].as_str().unwrap().starts_with("Preferência"), "{r}");
+    }
+    let (_, _, corpo) = chamar(&a.estado, get("/api/v1/eu/preferencias", &direcao)).await;
+    assert_eq!(corpo, padroes(), "nenhuma das tentativas gravou nada, nem em parte");
+}
+
+#[tokio::test]
+async fn preferencias_sao_por_usuario_e_vem_no_eu_e_no_login() {
+    let a = ambiente();
+    let direcao = direcao_logada(&a).await;
+    liberar_troca(&a, "consulta");
+    let consulta = entrar_e_cookie(&a, "consulta", SENHA).await;
+
+    let (s, _, _) =
+        chamar(&a.estado, patch_preferencias(&direcao, json!({ "tema": "claro", "fonte": "serifada" })))
+            .await;
+    assert_eq!(s, StatusCode::OK);
+    let (_, _, da_consulta) = chamar(&a.estado, get("/api/v1/eu/preferencias", &consulta)).await;
+    assert_eq!(da_consulta, padroes(), "a mudança de um perfil não vaza para outro");
+
+    let (_, _, eu) = chamar(&a.estado, get("/api/v1/eu", &direcao)).await;
+    assert_eq!(eu["preferencias"]["tema"], "claro");
+    assert_eq!(eu["preferencias"]["fonte"], "serifada");
+    let (_, _, eu) = chamar(&a.estado, get("/api/v1/eu", &consulta)).await;
+    assert_eq!(eu["preferencias"], padroes());
+
+    // Outro aparelho: o login já traz as preferências salvas.
+    let (_, _, login) = chamar(&a.estado, pedido_login("direcao", SENHA)).await;
+    assert_eq!(login["preferencias"]["tema"], "claro");
+
+    // Troca de senha pendente: /eu mostra as preferências, mas mudar exige a troca feita.
+    let pendente = entrar_e_cookie(&a, "direcao", SENHA).await;
+    a.estado
+        .banco
+        .escrever_sync(|tx| {
+            tx.execute("UPDATE usuario SET trocar_senha = 1 WHERE login = 'direcao'", [])?;
+            Ok(())
+        })
+        .unwrap();
+    let (s, _, _) = chamar(&a.estado, patch_preferencias(&pendente, json!({ "tema": "sistema" }))).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+    let (s, _, _) =
+        chamar(&a.estado, Request::get("/api/v1/eu/preferencias").body(Body::empty()).unwrap()).await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
+}

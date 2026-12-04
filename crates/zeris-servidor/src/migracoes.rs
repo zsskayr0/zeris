@@ -16,6 +16,7 @@ pub struct Migracao {
 pub const MIGRACOES: &[Migracao] = &[
     Migracao { versao: 1, nome: "plataforma", sql: include_str!("../migracoes/0001_plataforma.sql") },
     Migracao { versao: 2, nome: "contas", sql: include_str!("../migracoes/0002_contas.sql") },
+    Migracao { versao: 3, nome: "preferencias", sql: include_str!("../migracoes/0003_preferencias.sql") },
 ];
 
 pub fn versao_suportada() -> i64 {
@@ -192,7 +193,7 @@ mod testes {
 
         let r = migrar(&mut conn, &dir.path().join("snap")).unwrap();
         assert_eq!(r.versao_anterior, 1);
-        assert_eq!(r.aplicadas, vec![2]);
+        assert_eq!(r.aplicadas, (2..=versao_suportada()).collect::<Vec<_>>());
         assert!(r.snapshot.is_some(), "banco com schema ganha snapshot antes da migração");
 
         let depois: Vec<(i64, String)> = conn

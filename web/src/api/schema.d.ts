@@ -84,6 +84,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/eu/preferencias": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["minhas_preferencias"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["alterar_minhas_preferencias"];
+        trace?: never;
+    };
     "/api/v1/eu/senha": {
         parameters: {
             query?: never;
@@ -332,6 +348,8 @@ export interface components {
             /** @description Texto para mostrar ao usuário. */
             mensagem: string;
         };
+        /** @enum {string} */
+        Densidade: "confortavel" | "compacta";
         DestinoBackup: {
             destino: string;
             ultima_falha_em?: string | null;
@@ -392,6 +410,8 @@ export interface components {
             link: string;
         };
         /** @enum {string} */
+        Movimento: "sistema" | "completo" | "reduzido";
+        /** @enum {string} */
         Papel: "direcao" | "administrativo" | "consulta";
         PedidoAceitarLink: {
             /** @description Nome do aparelho, para o usuário reconhecer a sessão depois. */
@@ -438,6 +458,66 @@ export interface components {
             senha_atual: string;
             senha_nova: string;
         };
+        /** @description Preferências completas de um perfil. Sem nada salvo, valem os padrões. */
+        Preferencias: {
+            /**
+             * Format: int32
+             * @description Matiz do avatar, 0–359; `null` = derivado do login.
+             * @default null
+             */
+            avatar_matiz: number | null;
+            /**
+             * @description Id do símbolo no lugar das iniciais (`[a-z0-9-]{1,40}`); `null` = iniciais.
+             * @default null
+             */
+            avatar_simbolo: string | null;
+            /** @default confortavel */
+            densidade: components["schemas"]["Densidade"];
+            /**
+             * Format: int32
+             * @description Matiz da cor de destaque, 0–359.
+             * @default 184
+             */
+            destaque_matiz: number;
+            /**
+             * @description Id da fonte (`[a-z0-9-]{1,40}`). O servidor não conhece o portfólio: a interface volta ao
+             *     padrão se o id não existir.
+             * @default padrao
+             */
+            fonte: string;
+            /** @default false */
+            menu_recolhido: boolean;
+            /** @default sistema */
+            movimento: components["schemas"]["Movimento"];
+            /** @default normal */
+            tamanho_texto: components["schemas"]["TamanhoTexto"];
+            /** @default escuro */
+            tema: components["schemas"]["Tema"];
+            /** @default completa */
+            transparencia: components["schemas"]["Transparencia"];
+        };
+        /**
+         * @description Corpo do `PATCH`: só os campos que mudam; campo ausente = sem mudança. Só os campos do avatar
+         *     aceitam `null`. Campo desconhecido ou valor fora do domínio = 422, e nada é gravado.
+         */
+        PreferenciasParciais: {
+            /**
+             * Format: int32
+             * @description `null` volta ao matiz derivado do login.
+             */
+            avatar_matiz?: number | null;
+            /** @description `null` volta às iniciais. */
+            avatar_simbolo?: string | null;
+            densidade?: components["schemas"]["Densidade"];
+            /** Format: int32 */
+            destaque_matiz?: number;
+            fonte?: string;
+            menu_recolhido?: boolean;
+            movimento?: components["schemas"]["Movimento"];
+            tamanho_texto?: components["schemas"]["TamanhoTexto"];
+            tema?: components["schemas"]["Tema"];
+            transparencia?: components["schemas"]["Transparencia"];
+        };
         /** @description Prontidão do servidor: banco respondendo e diretório de documentos acessível. */
         Prontidao: {
             banco: boolean;
@@ -458,6 +538,12 @@ export interface components {
             /** Format: int64 */
             tamanho_bytes: number;
         };
+        /** @enum {string} */
+        TamanhoTexto: "pequeno" | "normal" | "grande" | "maior";
+        /** @enum {string} */
+        Tema: "escuro" | "claro" | "sistema";
+        /** @enum {string} */
+        Transparencia: "completa" | "reduzida";
         /** @description Linha da tela Ajustes › Usuários. */
         UsuarioResumo: {
             ativo: boolean;
@@ -481,6 +567,8 @@ export interface components {
             login: string;
             nome: string;
             papel: components["schemas"]["Papel"];
+            /** @description Preferências de interface do perfil, para a primeira pintura não precisar de outra chamada. */
+            preferencias: components["schemas"]["Preferencias"];
             /** @description Enquanto for `true`, a API só aceita trocar a senha e sair. */
             trocar_senha: boolean;
         };
@@ -779,6 +867,95 @@ export interface operations {
             };
             /** @description Sem sessão válida */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    minhas_preferencias: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Preferências do perfil (padrões quando nada foi salvo) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preferencias"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Troca de senha pendente */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    alterar_minhas_preferencias: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreferenciasParciais"];
+            };
+        };
+        responses: {
+            /** @description Preferências completas depois da mudança (vale a última escrita) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preferencias"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Troca de senha pendente */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Campo desconhecido ou valor fora do domínio; nada é gravado */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

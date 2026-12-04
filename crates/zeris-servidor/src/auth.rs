@@ -17,6 +17,7 @@ use zeris_dominio::Papel;
 
 use crate::auditoria::{self, Registro};
 use crate::erro::Erro;
+use crate::preferencias::{self, Preferencias};
 use crate::relogio;
 
 /// [HIPÓTESE] política mínima; revisar com o usuário.
@@ -111,6 +112,8 @@ pub struct UsuarioSessao {
     /// Enquanto for `true`, a API só aceita trocar a senha e sair.
     pub trocar_senha: bool,
     pub capacidades: Capacidades,
+    /// Preferências de interface do perfil, para a primeira pintura não precisar de outra chamada.
+    pub preferencias: Preferencias,
     #[serde(skip)]
     #[schema(ignore)]
     pub sessao_id: String,
@@ -120,7 +123,9 @@ pub struct UsuarioSessao {
 }
 
 impl UsuarioSessao {
+    #[allow(clippy::too_many_arguments)]
     fn montar(
+        conn: &Connection,
         id: String,
         login: String,
         nome: String,
@@ -130,6 +135,7 @@ impl UsuarioSessao {
         ultimo_uso_em: String,
     ) -> Result<Self, Erro> {
         let papel: Papel = papel.parse().map_err(|_| Erro::interno("papel inválido no banco"))?;
+        let preferencias = preferencias::ler(conn, &id)?;
         Ok(Self {
             id,
             login,
@@ -137,6 +143,7 @@ impl UsuarioSessao {
             papel,
             trocar_senha,
             capacidades: Capacidades::do_papel(papel),
+            preferencias,
             sessao_id,
             ultimo_uso_em,
         })
@@ -399,6 +406,7 @@ pub fn abrir_sessao(
         token,
         sessao_id: sessao_id.clone(),
         usuario: UsuarioSessao::montar(
+            tx,
             usuario_id.to_string(),
             login,
             nome,
@@ -440,7 +448,7 @@ pub fn buscar_sessao(conn: &Connection, token: &str) -> Result<Option<UsuarioSes
     let Some((id, login, nome, papel, trocar_senha, sessao_id, ultimo_uso_em)) = linha else {
         return Ok(None);
     };
-    UsuarioSessao::montar(id, login, nome, &papel, trocar_senha, sessao_id, ultimo_uso_em).map(Some)
+    UsuarioSessao::montar(conn, id, login, nome, &papel, trocar_senha, sessao_id, ultimo_uso_em).map(Some)
 }
 
 /// Sessão deslizante: renova a expiração no uso, no máximo uma vez por hora.

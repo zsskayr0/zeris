@@ -65,6 +65,10 @@ pub fn rotas(estado: Estado) -> Router {
         .route("/api/v1/eu", get(eu))
         .route("/api/v1/eu/senha", post(trocar_senha))
         .route("/api/v1/eu/sessoes", get(contas::minhas_sessoes))
+        .route(
+            "/api/v1/eu/preferencias",
+            get(contas::minhas_preferencias).patch(contas::alterar_minhas_preferencias),
+        )
         .route("/api/v1/eu/sessoes/{id}", delete(contas::encerrar_minha_sessao))
         .route(
             "/api/v1/instalacao",

@@ -17,6 +17,8 @@ use crate::rotas_contas as contas;
         http::eu,
         http::trocar_senha,
         contas::minhas_sessoes,
+        contas::minhas_preferencias,
+        contas::alterar_minhas_preferencias,
         contas::encerrar_minha_sessao,
         contas::ver_instalacao,
         contas::instalar,

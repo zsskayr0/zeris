@@ -365,6 +365,114 @@
         ]
       }
     },
+    "/api/v1/eu/preferencias": {
+      "get": {
+        "tags": [
+          "sessão"
+        ],
+        "operationId": "minhas_preferencias",
+        "responses": {
+          "200": {
+            "description": "Preferências do perfil (padrões quando nada foi salvo)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preferencias"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Troca de senha pendente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "sessão"
+        ],
+        "operationId": "alterar_minhas_preferencias",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreferenciasParciais"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Preferências completas depois da mudança (vale a última escrita)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preferencias"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Troca de senha pendente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Campo desconhecido ou valor fora do domínio; nada é gravado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
     "/api/v1/eu/senha": {
       "post": {
         "tags": [
@@ -1324,6 +1432,13 @@
           }
         }
       },
+      "Densidade": {
+        "type": "string",
+        "enum": [
+          "confortavel",
+          "compacta"
+        ]
+      },
       "DestinoBackup": {
         "type": "object",
         "required": [
@@ -1539,6 +1654,14 @@
           }
         }
       },
+      "Movimento": {
+        "type": "string",
+        "enum": [
+          "sistema",
+          "completo",
+          "reduzido"
+        ]
+      },
       "Papel": {
         "type": "string",
         "enum": [
@@ -1702,6 +1825,118 @@
           }
         }
       },
+      "Preferencias": {
+        "type": "object",
+        "description": "Preferências completas de um perfil. Sem nada salvo, valem os padrões.",
+        "properties": {
+          "avatar_matiz": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Matiz do avatar, 0–359; `null` = derivado do login.",
+            "default": null,
+            "maximum": 359,
+            "minimum": 0
+          },
+          "avatar_simbolo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Id do símbolo no lugar das iniciais (`[a-z0-9-]{1,40}`); `null` = iniciais.",
+            "default": null
+          },
+          "densidade": {
+            "$ref": "#/components/schemas/Densidade",
+            "default": "confortavel"
+          },
+          "destaque_matiz": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Matiz da cor de destaque, 0–359.",
+            "default": 184,
+            "maximum": 359,
+            "minimum": 0
+          },
+          "fonte": {
+            "type": "string",
+            "description": "Id da fonte (`[a-z0-9-]{1,40}`). O servidor não conhece o portfólio: a interface volta ao\npadrão se o id não existir.",
+            "default": "padrao"
+          },
+          "menu_recolhido": {
+            "type": "boolean",
+            "default": false
+          },
+          "movimento": {
+            "$ref": "#/components/schemas/Movimento",
+            "default": "sistema"
+          },
+          "tamanho_texto": {
+            "$ref": "#/components/schemas/TamanhoTexto",
+            "default": "normal"
+          },
+          "tema": {
+            "$ref": "#/components/schemas/Tema",
+            "default": "escuro"
+          },
+          "transparencia": {
+            "$ref": "#/components/schemas/Transparencia",
+            "default": "completa"
+          }
+        }
+      },
+      "PreferenciasParciais": {
+        "type": "object",
+        "description": "Corpo do `PATCH`: só os campos que mudam; campo ausente = sem mudança. Só os campos do avatar\naceitam `null`. Campo desconhecido ou valor fora do domínio = 422, e nada é gravado.",
+        "properties": {
+          "avatar_matiz": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "`null` volta ao matiz derivado do login.",
+            "maximum": 359,
+            "minimum": 0
+          },
+          "avatar_simbolo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`null` volta às iniciais."
+          },
+          "densidade": {
+            "$ref": "#/components/schemas/Densidade"
+          },
+          "destaque_matiz": {
+            "type": "integer",
+            "format": "int32",
+            "maximum": 359,
+            "minimum": 0
+          },
+          "fonte": {
+            "type": "string"
+          },
+          "menu_recolhido": {
+            "type": "boolean"
+          },
+          "movimento": {
+            "$ref": "#/components/schemas/Movimento"
+          },
+          "tamanho_texto": {
+            "$ref": "#/components/schemas/TamanhoTexto"
+          },
+          "tema": {
+            "$ref": "#/components/schemas/Tema"
+          },
+          "transparencia": {
+            "$ref": "#/components/schemas/Transparencia"
+          }
+        }
+      },
       "Prontidao": {
         "type": "object",
         "description": "Prontidão do servidor: banco respondendo e diretório de documentos acessível.",
@@ -1767,6 +2002,30 @@
           }
         }
       },
+      "TamanhoTexto": {
+        "type": "string",
+        "enum": [
+          "pequeno",
+          "normal",
+          "grande",
+          "maior"
+        ]
+      },
+      "Tema": {
+        "type": "string",
+        "enum": [
+          "escuro",
+          "claro",
+          "sistema"
+        ]
+      },
+      "Transparencia": {
+        "type": "string",
+        "enum": [
+          "completa",
+          "reduzida"
+        ]
+      },
       "UsuarioResumo": {
         "type": "object",
         "description": "Linha da tela Ajustes › Usuários.",
@@ -1821,7 +2080,8 @@
           "nome",
           "papel",
           "trocar_senha",
-          "capacidades"
+          "capacidades",
+          "preferencias"
         ],
         "properties": {
           "capacidades": {
@@ -1838,6 +2098,10 @@
           },
           "papel": {
             "$ref": "#/components/schemas/Papel"
+          },
+          "preferencias": {
+            "$ref": "#/components/schemas/Preferencias",
+            "description": "Preferências de interface do perfil, para a primeira pintura não precisar de outra chamada."
           },
           "trocar_senha": {
             "type": "boolean",

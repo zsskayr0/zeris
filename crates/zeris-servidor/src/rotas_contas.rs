@@ -15,6 +15,7 @@ use crate::contas::{
 };
 use crate::erro::{CorpoErro, Erro};
 use crate::http::{Autenticado, Estado, cookie_sessao};
+use crate::preferencias::{self, Preferencias, PreferenciasParciais};
 
 fn exigir_direcao(usuario: &UsuarioSessao) -> Result<(), Erro> {
     if usuario.papel.administra_plataforma() { Ok(()) } else { Err(Erro::Proibido) }
@@ -430,4 +431,37 @@ fn sem_conteudo(estado: &Estado, apagar_cookie: bool) -> Response {
     } else {
         StatusCode::NO_CONTENT.into_response()
     }
+}
+
+// ---------- minhas preferências ----------
+
+#[utoipa::path(get, path = "/api/v1/eu/preferencias", tag = "sessão",
+    security(("sessao" = [])),
+    responses(
+        (status = 200, description = "Preferências do perfil (padrões quando nada foi salvo)", body = Preferencias),
+        (status = 401, description = "Sem sessão válida", body = CorpoErro),
+        (status = 403, description = "Troca de senha pendente", body = CorpoErro),
+    ))]
+pub async fn minhas_preferencias(
+    State(estado): State<Estado>,
+    Autenticado(usuario): Autenticado,
+) -> Result<Json<Preferencias>, Erro> {
+    Ok(Json(estado.banco.ler(move |c| preferencias::ler(c, &usuario.id)).await?))
+}
+
+#[utoipa::path(patch, path = "/api/v1/eu/preferencias", tag = "sessão",
+    security(("sessao" = [])),
+    request_body = PreferenciasParciais,
+    responses(
+        (status = 200, description = "Preferências completas depois da mudança (vale a última escrita)", body = Preferencias),
+        (status = 401, description = "Sem sessão válida", body = CorpoErro),
+        (status = 403, description = "Troca de senha pendente", body = CorpoErro),
+        (status = 422, description = "Campo desconhecido ou valor fora do domínio; nada é gravado", body = CorpoErro),
+    ))]
+pub async fn alterar_minhas_preferencias(
+    State(estado): State<Estado>,
+    Autenticado(usuario): Autenticado,
+    Json(parcial): Json<serde_json::Value>,
+) -> Result<Json<Preferencias>, Erro> {
+    Ok(Json(estado.banco.escrever(move |tx| preferencias::atualizar(tx, &usuario.id, &parcial)).await?))
 }
