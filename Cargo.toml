@@ -1,0 +1,16 @@
+[workspace]
+resolver = "3"
+members = ["crates/zeris-dominio", "crates/zeris-servidor"]
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+license = "LicenseRef-Proprietario"
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
