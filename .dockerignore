@@ -1,0 +1,11 @@
+target/
+web/node_modules/
+web/dist/
+dados*/
+.git/
+.github/
+.githooks/
+**/*.db
+**/*.db-wal
+**/*.db-shm
+.env*
