@@ -14,6 +14,7 @@ pub mod migracoes;
 pub mod preferencias;
 pub mod relogio;
 pub mod rotas_contas;
+pub mod sintetico;
 pub mod sistema;
 pub mod snapshot;
 pub mod verificacao;

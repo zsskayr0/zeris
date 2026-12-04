@@ -12,7 +12,7 @@ use zeris_servidor::blobs::ArmazemBlobs;
 use zeris_servidor::config::{Config, origens_locais};
 use zeris_servidor::db::Banco;
 use zeris_servidor::http::{Estado, rotas};
-use zeris_servidor::{auth, backup, contas, migracoes, snapshot, verificacao};
+use zeris_servidor::{auth, backup, contas, migracoes, sintetico, snapshot, verificacao};
 
 #[derive(Parser)]
 #[command(name = "zeris", version, about = "ZERIS — servidor e operação")]
@@ -80,6 +80,19 @@ enum Comando {
         /// Id do snapshot do restic (padrão: o último).
         #[arg(long)]
         snapshot: Option<String>,
+    },
+    /// Desenvolvimento: popula um banco SEM usuários com dados claramente fictícios (usuários,
+    /// aparelhos, preferências e convites) e imprime logins, senha e links. Recusa banco com usuário.
+    GerarSinteticos {
+        /// Semente do sorteio (mesma semente, mesmos dados).
+        #[arg(long, default_value_t = 2026)]
+        semente: u64,
+        /// Usuários além dos três fixos (direcao, administrativo, consulta).
+        #[arg(long, default_value_t = 6)]
+        usuarios: usize,
+        /// Origem usada nos links impressos (a primeira vale).
+        #[arg(long, env = "ZERIS_ORIGENS", value_delimiter = ',')]
+        origens: Vec<String>,
     },
     /// Emergência: gera um link de redefinição de senha (uso único) e o imprime no terminal.
     /// Revoga os links de redefinição anteriores desse usuário.
@@ -259,6 +272,28 @@ fn executar(cli: Cli) -> anyhow::Result<ExitCode> {
             if !rel.ok() {
                 return Ok(ExitCode::FAILURE);
             }
+        }
+        Comando::GerarSinteticos { semente, usuarios, origens } => {
+            if !origens.is_empty() {
+                config.origens = origens;
+            }
+            let origem = config.origem_publica().context("nenhuma origem configurada")?.to_string();
+            let (banco, _) = abrir(&config)?;
+            migrar(&banco, &config)?;
+            let opcoes = sintetico::Opcoes { semente, usuarios_extras: usuarios, ..Default::default() };
+            let senha = opcoes.senha.clone();
+            let r = banco.escrever_sync(move |tx| sintetico::popular(tx, &opcoes))?;
+            println!("Dados sintéticos em {} ({}).", config.dir_dados.display(), sintetico::NOME_INSTITUICAO);
+            println!("Senha de todas as contas: {senha}");
+            for u in &r.usuarios {
+                let situacao = if u.ativo { "" } else { " (desativado)" };
+                println!("  {:<18} {:<14} {}{situacao}", u.login, u.papel.como_str(), u.nome);
+            }
+            for (nome, l) in &r.convites_pendentes {
+                println!("Convite para {nome}: {}", contas::montar_link(&origem, &l.token));
+            }
+            let (login, l) = &r.redefinicao;
+            println!("Redefinição de {login}: {}", contas::montar_link(&origem, &l.token));
         }
         Comando::GerarRedefinicao { login, origens } => {
             if !origens.is_empty() {

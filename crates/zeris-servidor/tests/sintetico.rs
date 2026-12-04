@@ -1,0 +1,106 @@
+//! Gerador de dados sintéticos: popula um banco vazio com dados claramente fictícios que o
+//! servidor aceita de ponta a ponta, e nunca toca um banco com usuários.
+
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
+use http_body_util::BodyExt;
+use serde_json::{Value, json};
+use tower::ServiceExt;
+use zeris_servidor::blobs::ArmazemBlobs;
+use zeris_servidor::config::Config;
+use zeris_servidor::db::Banco;
+use zeris_servidor::http::{Estado, rotas};
+use zeris_servidor::{migracoes, sintetico};
+
+const ORIGEM: &str = "http://127.0.0.1:8480";
+
+fn estado() -> (tempfile::TempDir, Estado) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = Config::para_dir(dir.path());
+    config.cookie_seguro = false;
+    let banco = Banco::abrir(&config.caminho_banco()).unwrap();
+    banco.com_conexao_escrita(|c| migracoes::migrar(c, &config.dir_snapshots())).unwrap();
+    let blobs =
+        ArmazemBlobs::abrir(&config.dir_blobs(), &config.dir_tmp(), config.limite_upload_bytes).unwrap();
+    (dir, Estado::novo(banco, blobs, config))
+}
+
+async fn post(estado: &Estado, caminho: &str, corpo: Value) -> (StatusCode, Value) {
+    let req = Request::post(caminho)
+        .header(header::ORIGIN, ORIGEM)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(corpo.to_string()))
+        .unwrap();
+    let resp = rotas(estado.clone()).oneshot(req).await.unwrap();
+    let status = resp.status();
+    let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+}
+
+#[tokio::test]
+async fn popula_banco_vazio_com_dados_que_o_servidor_aceita() {
+    let (_dir, estado) = estado();
+    let r = estado.banco.escrever_sync(|tx| sintetico::popular(tx, &sintetico::Opcoes::default())).unwrap();
+    assert_eq!(r.usuarios.len(), 9);
+    assert_eq!(r.usuarios.iter().filter(|u| !u.ativo).count(), 1);
+
+    for login in ["direcao", "administrativo", "consulta"] {
+        let (s, corpo) =
+            post(&estado, "/api/v1/sessao", json!({ "login": login, "senha": sintetico::SENHA_PADRAO }))
+                .await;
+        assert_eq!(s, StatusCode::OK, "{login}: {corpo}");
+        assert_eq!(corpo["trocar_senha"], false);
+    }
+    let inativo = r.usuarios.iter().find(|u| !u.ativo).unwrap();
+    let (s, _) =
+        post(&estado, "/api/v1/sessao", json!({ "login": inativo.login, "senha": sintetico::SENHA_PADRAO }))
+            .await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
+
+    let (_, link) = &r.convites_pendentes[0];
+    let (s, corpo) = post(&estado, "/api/v1/convites/consultar", json!({ "token": link.token })).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(corpo["tipo"], "cadastro");
+    let (s, corpo) =
+        post(&estado, "/api/v1/convites/consultar", json!({ "token": r.redefinicao.1.token })).await;
+    assert_eq!((s, corpo["tipo"].as_str()), (StatusCode::OK, Some("redefinicao")));
+
+    let contar = |sql: &'static str| -> i64 {
+        estado.banco.ler_sync(move |c| Ok(c.query_row(sql, [], |r| r.get(0))?)).unwrap()
+    };
+    assert_eq!(contar("SELECT count(*) FROM convite WHERE revogado_em IS NOT NULL"), 1);
+    assert_eq!(contar("SELECT count(*) FROM convite WHERE expira_em < '2026-12-01'"), 1);
+    assert!(contar("SELECT count(*) FROM sessao") > 0, "há aparelhos para a tela");
+    assert!(contar("SELECT count(*) FROM preferencia_usuario") > 0);
+    assert_eq!(
+        contar("SELECT count(*) FROM configuracao WHERE valor = 'Instituição Fictícia de Exemplo'"),
+        1
+    );
+
+    // Nada parecido com dado real: nenhum dígito em nomes (sem CPF, telefone ou documento).
+    let nomes: Vec<String> = estado
+        .banco
+        .ler_sync(|c| {
+            let mut st = c.prepare(
+                "SELECT nome FROM usuario UNION ALL SELECT nome FROM convite WHERE nome IS NOT NULL",
+            )?;
+            Ok(st.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?)
+        })
+        .unwrap();
+    assert!(nomes.iter().all(|n| !n.chars().any(|c| c.is_ascii_digit())), "{nomes:?}");
+
+    let de_novo = estado.banco.escrever_sync(|tx| sintetico::popular(tx, &sintetico::Opcoes::default()));
+    assert!(de_novo.is_err(), "nunca roda num banco com usuários");
+}
+
+#[test]
+fn mesma_semente_gera_os_mesmos_usuarios() {
+    let logins = |semente| {
+        let (_dir, estado) = estado();
+        let o = sintetico::Opcoes { semente, ..Default::default() };
+        let r = estado.banco.escrever_sync(move |tx| sintetico::popular(tx, &o)).unwrap();
+        r.usuarios.into_iter().map(|u| (u.login, u.nome)).collect::<Vec<_>>()
+    };
+    assert_eq!(logins(7), logins(7));
+    assert_ne!(logins(7), logins(8));
+}
