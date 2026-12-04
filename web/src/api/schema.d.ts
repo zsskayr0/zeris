@@ -352,6 +352,8 @@ export interface components {
         Densidade: "confortavel" | "compacta";
         DestinoBackup: {
             destino: string;
+            /** @description Fora do host (repositório remoto). Só destino externo conta para o selo. */
+            externo: boolean;
             ultima_falha_em?: string | null;
             ultima_mensagem?: string | null;
             ultimo_sucesso_em?: string | null;

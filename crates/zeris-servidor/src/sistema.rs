@@ -19,7 +19,8 @@ pub const ATRASO_TOLERADO_MIN: i64 = 90;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SituacaoProtecao {
-    /// Nenhum destino de backup registrou sucesso ainda.
+    /// Nenhum destino **externo** com sucesso ainda (repositório local não conta), ou algum
+    /// destino externo que nunca concluiu.
     SemBackup,
     /// Todos os destinos com sucesso recente.
     EmDia,
@@ -38,6 +39,8 @@ pub struct Protecao {
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct DestinoBackup {
     pub destino: String,
+    /// Fora do host (repositório remoto). Só destino externo conta para o selo.
+    pub externo: bool,
     pub ultimo_sucesso_em: Option<String>,
     pub ultima_falha_em: Option<String>,
     pub ultima_mensagem: Option<String>,
@@ -72,23 +75,27 @@ pub struct EstadoSistema {
 
 fn destinos(conn: &Connection) -> Result<Vec<DestinoBackup>, Erro> {
     let mut st = conn.prepare(
-        "SELECT destino, ultimo_sucesso_em, ultima_falha_em, ultima_mensagem FROM backup_estado ORDER BY destino",
+        "SELECT destino, externo, ultimo_sucesso_em, ultima_falha_em, ultima_mensagem FROM backup_estado ORDER BY destino",
     )?;
     let linhas = st.query_map([], |r| {
         Ok(DestinoBackup {
             destino: r.get(0)?,
-            ultimo_sucesso_em: r.get(1)?,
-            ultima_falha_em: r.get(2)?,
-            ultima_mensagem: r.get(3)?,
+            externo: r.get(1)?,
+            ultimo_sucesso_em: r.get(2)?,
+            ultima_falha_em: r.get(3)?,
+            ultima_mensagem: r.get(4)?,
         })
     })?;
     Ok(linhas.collect::<Result<_, _>>()?)
 }
 
-/// Regra pura do selo, separada para teste.
+/// Regra pura do selo, separada para teste. Só destinos externos contam.
 pub fn avaliar_protecao(destinos: &[DestinoBackup], agora: OffsetDateTime) -> Protecao {
-    let sucessos: Vec<Option<OffsetDateTime>> =
-        destinos.iter().map(|d| d.ultimo_sucesso_em.as_deref().and_then(relogio::ler)).collect();
+    let sucessos: Vec<Option<OffsetDateTime>> = destinos
+        .iter()
+        .filter(|d| d.externo)
+        .map(|d| d.ultimo_sucesso_em.as_deref().and_then(relogio::ler))
+        .collect();
     if sucessos.is_empty() || sucessos.iter().any(Option::is_none) {
         // Um destino que nunca concluiu deixa o sistema sem a garantia dos dois destinos.
         return Protecao { situacao: SituacaoProtecao::SemBackup, protegido_ate: None };
@@ -167,6 +174,7 @@ mod testes {
     fn destino(nome: &str, sucesso: Option<&str>) -> DestinoBackup {
         DestinoBackup {
             destino: nome.into(),
+            externo: true,
             ultimo_sucesso_em: sucesso.map(Into::into),
             ultima_falha_em: None,
             ultima_mensagem: None,
@@ -201,6 +209,17 @@ mod testes {
         let p = avaliar_protecao(&d, hora("2026-12-04T15:00:00.000Z"));
         assert_eq!(p.situacao, SituacaoProtecao::EmDia);
         assert_eq!(p.protegido_ate.as_deref(), Some("2026-12-04T14:50:00.000Z"));
+    }
+
+    #[test]
+    fn repositorio_local_nao_conta_para_o_selo() {
+        let local = DestinoBackup { externo: false, ..destino("teste", Some("2026-12-04T14:59:00.000Z")) };
+        let p = avaliar_protecao(&[local], hora("2026-12-04T15:00:00.000Z"));
+        assert_eq!(p.situacao, SituacaoProtecao::SemBackup);
+        let externo = destino("pc", Some("2026-12-04T14:50:00.000Z"));
+        let local = DestinoBackup { externo: false, ..destino("teste", None) };
+        let p = avaliar_protecao(&[externo, local], hora("2026-12-04T15:00:00.000Z"));
+        assert_eq!(p.situacao, SituacaoProtecao::EmDia, "o local sem sucesso também não atrapalha");
     }
 
     #[test]

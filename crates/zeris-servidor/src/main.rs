@@ -12,7 +12,7 @@ use zeris_servidor::blobs::ArmazemBlobs;
 use zeris_servidor::config::{Config, origens_locais};
 use zeris_servidor::db::Banco;
 use zeris_servidor::http::{Estado, rotas};
-use zeris_servidor::{auth, contas, migracoes, snapshot, verificacao};
+use zeris_servidor::{auth, backup, contas, migracoes, snapshot, verificacao};
 
 #[derive(Parser)]
 #[command(name = "zeris", version, about = "ZERIS — servidor e operação")]
@@ -60,6 +60,26 @@ enum Comando {
     RedefinirSenha {
         #[arg(long)]
         login: String,
+    },
+    /// Ciclo de backup: snapshot verificado do banco e restic (banco + blobs) para cada destino
+    /// de ZERIS_BACKUP_DESTINOS. Registra o resultado por destino (selo "protegido às HH:MM").
+    Backup,
+    /// Cria (`restic init`) os repositórios dos destinos que ainda não existem.
+    BackupIniciar,
+    /// `restic check` em cada destino, com registro do resultado.
+    BackupVerificar,
+    /// Restaura um backup num diretório novo (formato de diretório de dados do ZERIS) e confere
+    /// banco e blobs. Não precisa do banco atual: serve para reconstruir em outro host.
+    Restaurar {
+        /// Nome do destino em ZERIS_BACKUP_DESTINOS.
+        #[arg(long)]
+        destino: String,
+        /// Diretório de saída (inexistente ou vazio).
+        #[arg(long)]
+        para: PathBuf,
+        /// Id do snapshot do restic (padrão: o último).
+        #[arg(long)]
+        snapshot: Option<String>,
     },
     /// Emergência: gera um link de redefinição de senha (uso único) e o imprime no terminal.
     /// Revoga os links de redefinição anteriores desse usuário.
@@ -192,6 +212,54 @@ fn executar(cli: Cli) -> anyhow::Result<ExitCode> {
             banco.escrever_sync(|tx| auth::redefinir_senha(tx, &login, &senha, None, "cli"))?;
             println!("Senha redefinida e sessões de {login:?} revogadas.");
         }
+        Comando::Backup => {
+            let destinos = backup::destinos_do_ambiente()?;
+            let (banco, _) = abrir(&config)?;
+            migrar(&banco, &config)?;
+            let ciclo = backup::executar(&banco, &config, &destinos, &backup::Restic::default())?;
+            println!("snapshot do banco: {} (protegido até {})", ciclo.snapshot_banco, ciclo.protegido_ate);
+            imprimir_execucoes(&ciclo.execucoes);
+            if !ciclo.ok() {
+                return Ok(ExitCode::FAILURE);
+            }
+        }
+        Comando::BackupIniciar => {
+            let destinos = backup::destinos_do_ambiente()?;
+            if destinos.is_empty() {
+                bail!("nenhum destino de backup configurado (ZERIS_BACKUP_DESTINOS)");
+            }
+            let criados = backup::iniciar(&destinos, &backup::Restic::default())?;
+            for d in &destinos {
+                let situacao = if criados.contains(&d.nome) { "criado" } else { "já existia" };
+                println!("{}: repositório {situacao}", d.nome);
+            }
+        }
+        Comando::BackupVerificar => {
+            let destinos = backup::destinos_do_ambiente()?;
+            if destinos.is_empty() {
+                bail!("nenhum destino de backup configurado (ZERIS_BACKUP_DESTINOS)");
+            }
+            let (banco, _) = abrir(&config)?;
+            migrar(&banco, &config)?;
+            let execucoes = backup::verificar(&banco, &destinos, &backup::Restic::default())?;
+            imprimir_execucoes(&execucoes);
+            if execucoes.iter().any(|e| !e.sucesso) {
+                return Ok(ExitCode::FAILURE);
+            }
+        }
+        Comando::Restaurar { destino, para, snapshot } => {
+            let destinos = backup::destinos_do_ambiente()?;
+            let d = destinos
+                .iter()
+                .find(|d| d.nome == destino.to_ascii_lowercase())
+                .with_context(|| format!("destino {destino:?} não está em ZERIS_BACKUP_DESTINOS"))?;
+            let rel = backup::restaurar(d, &para, snapshot.as_deref(), &backup::Restic::default())?;
+            println!("{rel}");
+            println!("restaurado em {} (use --dados com este diretório)", para.display());
+            if !rel.ok() {
+                return Ok(ExitCode::FAILURE);
+            }
+        }
         Comando::GerarRedefinicao { login, origens } => {
             if !origens.is_empty() {
                 config.origens = origens;
@@ -218,6 +286,14 @@ fn executar(cli: Cli) -> anyhow::Result<ExitCode> {
         }
     }
     Ok(ExitCode::SUCCESS)
+}
+
+fn imprimir_execucoes(execucoes: &[backup::Execucao]) {
+    for e in execucoes {
+        let marca = if e.sucesso { "OK   " } else { "FALHA" };
+        let tipo = if e.externo { "externo" } else { "local, não conta no selo" };
+        println!("{marca} {} ({tipo}): {}", e.destino, e.mensagem);
+    }
 }
 
 /// Lê a senha sem eco no terminal; em entrada redirecionada, lê uma linha (para automação).

@@ -19,7 +19,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
+      # O teste do motor de backup roda contra um repositório restic local temporário.
+      - run: sudo apt-get update && sudo apt-get install -y restic
       - run: cargo test --workspace
+        env:
+          ZERIS_EXIGIR_RESTIC: "1"
 
   web:
     runs-on: ubuntu-latest

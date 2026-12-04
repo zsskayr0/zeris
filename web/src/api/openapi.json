@@ -1442,11 +1442,16 @@
       "DestinoBackup": {
         "type": "object",
         "required": [
-          "destino"
+          "destino",
+          "externo"
         ],
         "properties": {
           "destino": {
             "type": "string"
+          },
+          "externo": {
+            "type": "boolean",
+            "description": "Fora do host (repositório remoto). Só destino externo conta para o selo."
           },
           "ultima_falha_em": {
             "type": [
