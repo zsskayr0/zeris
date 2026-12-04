@@ -13,8 +13,10 @@ pub struct Migracao {
     pub sql: &'static str,
 }
 
-pub const MIGRACOES: &[Migracao] =
-    &[Migracao { versao: 1, nome: "plataforma", sql: include_str!("../migracoes/0001_plataforma.sql") }];
+pub const MIGRACOES: &[Migracao] = &[
+    Migracao { versao: 1, nome: "plataforma", sql: include_str!("../migracoes/0001_plataforma.sql") },
+    Migracao { versao: 2, nome: "contas", sql: include_str!("../migracoes/0002_contas.sql") },
+];
 
 pub fn versao_suportada() -> i64 {
     MIGRACOES.last().map_or(0, |m| m.versao)
@@ -160,5 +162,103 @@ mod testes {
         .unwrap();
         assert!(conn.execute("UPDATE auditoria SET motivo = 'x'", []).is_err());
         assert!(conn.execute("DELETE FROM auditoria", []).is_err());
+    }
+
+    /// Banco parado na 0001 com dados: a 0002 só acrescenta tabelas; nada da auditoria muda
+    /// (linhas, `seq`, triggers append-only).
+    #[test]
+    fn migra_da_0001_com_dados_preservando_a_auditoria() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut conn = abrir_conexao(&dir.path().join("z.db"), false).unwrap();
+        garantir_tabela_controle(&conn).unwrap();
+        conn.execute_batch(MIGRACOES[0].sql).unwrap();
+        conn.execute("INSERT INTO schema_migracao VALUES (1, 'plataforma', '2026-12-01T00:00:00.000Z')", [])
+            .unwrap();
+        conn.execute_batch(
+            "INSERT INTO usuario (id, login, nome, senha_hash, papel, criado_em, atualizado_em)
+             VALUES ('u1', 'sintetico', 'Pessoa Sintética', 'x', 'direcao', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z');
+             INSERT INTO auditoria (ocorrido_em, usuario_id, acao, entidade, entidade_id, origem)
+             VALUES ('2026-12-01T00:00:00.000Z', 'u1', 'criacao', 'usuario', 'u1', 'teste'),
+                    ('2026-12-01T00:00:01.000Z', 'u1', 'login', 'sessao', 's1', 'teste');",
+        )
+        .unwrap();
+        let antes: Vec<(i64, String)> = conn
+            .prepare("SELECT seq, acao FROM auditoria ORDER BY seq")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+
+        let r = migrar(&mut conn, &dir.path().join("snap")).unwrap();
+        assert_eq!(r.versao_anterior, 1);
+        assert_eq!(r.aplicadas, vec![2]);
+        assert!(r.snapshot.is_some(), "banco com schema ganha snapshot antes da migração");
+
+        let depois: Vec<(i64, String)> = conn
+            .prepare("SELECT seq, acao FROM auditoria ORDER BY seq")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(antes, depois);
+        assert!(conn.execute("UPDATE auditoria SET motivo = 'x'", []).is_err());
+        assert!(conn.execute("DELETE FROM auditoria", []).is_err());
+        conn.execute(
+            "INSERT INTO auditoria (ocorrido_em, acao, entidade, entidade_id, origem)
+             VALUES ('2026-12-04T00:00:00.000Z', 'criacao', 'convite', 'c1', 'teste')",
+            [],
+        )
+        .unwrap();
+        assert_eq!(conn.last_insert_rowid(), 3, "o seq continua de onde parou");
+    }
+
+    #[test]
+    fn convite_coerente_com_o_tipo() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut conn = abrir_conexao(&dir.path().join("z.db"), false).unwrap();
+        migrar(&mut conn, &dir.path().join("snap")).unwrap();
+        conn.execute(
+            "INSERT INTO usuario (id, login, nome, senha_hash, papel, criado_em, atualizado_em)
+             VALUES ('u1', 'sintetico', 'Pessoa Sintética', 'x', 'direcao', 't', 't')",
+            [],
+        )
+        .unwrap();
+        let inserir = |id: &str,
+                       tipo: &str,
+                       usuario: Option<&str>,
+                       nome: Option<&str>,
+                       papel: Option<&str>| {
+            conn.execute(
+                "INSERT INTO convite (id, token_hash, tipo, usuario_id, nome, papel, criado_por, criado_em, expira_em)
+                 VALUES (?1, ?1, ?2, ?3, ?4, ?5, 'u1', 't', 't')",
+                rusqlite::params![id, tipo, usuario, nome, papel],
+            )
+        };
+        assert!(inserir("a", "cadastro", None, Some("Pessoa"), Some("consulta")).is_ok());
+        assert!(inserir("b", "redefinicao", Some("u1"), None, None).is_ok());
+        assert!(inserir("c", "cadastro", Some("u1"), Some("Pessoa"), Some("consulta")).is_err());
+        assert!(inserir("d", "cadastro", None, None, Some("consulta")).is_err());
+        assert!(inserir("e", "redefinicao", None, None, None).is_err());
+        assert!(inserir("f", "redefinicao", Some("u1"), Some("Pessoa"), None).is_err());
+        assert!(inserir("g", "cadastro", None, Some("Pessoa"), Some("chefe")).is_err());
+        assert!(inserir("h", "outro", None, Some("Pessoa"), Some("consulta")).is_err());
+        assert!(
+            inserir("i", "redefinicao", Some("u1"), None, None).is_err(),
+            "uma redefinição aberta por usuário"
+        );
+        assert!(
+            conn.execute("UPDATE convite SET usado_em = 't' WHERE id = 'a'", []).is_err(),
+            "usado_em e usado_por andam juntos"
+        );
+        assert!(
+            conn.execute(
+                "UPDATE convite SET usado_em = 't', usado_por = 'u1', revogado_em = 't' WHERE id = 'a'",
+                []
+            )
+            .is_err(),
+            "usado e revogado ao mesmo tempo, não"
+        );
     }
 }

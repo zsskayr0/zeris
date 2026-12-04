@@ -26,6 +26,12 @@ pub enum Erro {
     NaoEncontrado,
     #[error("conflito: {0}")]
     Conflito(String),
+    /// Conflito com código próprio, para a interface reagir (ex.: `login_em_uso`, `ultima_direcao`).
+    #[error("conflito ({codigo}): {mensagem}")]
+    ConflitoCodigo { codigo: &'static str, mensagem: String },
+    /// Link de convite ou de redefinição que já não vale (410).
+    #[error("link indisponível: {0:?}")]
+    LinkIndisponivel(MotivoLink),
     #[error("dados inválidos: {0}")]
     Invalido(String),
     #[error("muitas tentativas; tente de novo mais tarde")]
@@ -36,6 +42,24 @@ pub enum Erro {
     Io(#[from] std::io::Error),
     #[error("erro interno: {0}")]
     Interno(String),
+}
+
+/// Por que um link de uso único deixou de valer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MotivoLink {
+    Expirado,
+    Usado,
+    Revogado,
+}
+
+impl MotivoLink {
+    pub fn codigo(self) -> &'static str {
+        match self {
+            MotivoLink::Expirado => "link_expirado",
+            MotivoLink::Usado => "link_usado",
+            MotivoLink::Revogado => "link_revogado",
+        }
+    }
 }
 
 impl Erro {
@@ -50,6 +74,8 @@ impl Erro {
             Erro::TrocaDeSenhaPendente => (StatusCode::FORBIDDEN, "troca_de_senha_pendente"),
             Erro::NaoEncontrado => (StatusCode::NOT_FOUND, "nao_encontrado"),
             Erro::Conflito(_) => (StatusCode::CONFLICT, "conflito"),
+            Erro::ConflitoCodigo { codigo, .. } => (StatusCode::CONFLICT, codigo),
+            Erro::LinkIndisponivel(m) => (StatusCode::GONE, m.codigo()),
             Erro::Invalido(_) => (StatusCode::UNPROCESSABLE_ENTITY, "invalido"),
             Erro::MuitasTentativas => (StatusCode::TOO_MANY_REQUESTS, "muitas_tentativas"),
             Erro::Sqlite(_) | Erro::Io(_) | Erro::Interno(_) => {
@@ -81,7 +107,16 @@ impl Erro {
             Erro::Proibido => "Você não tem permissão para isso.".into(),
             Erro::TrocaDeSenhaPendente => "Troque a senha antes de continuar.".into(),
             Erro::NaoEncontrado => "Não encontrado.".into(),
-            Erro::Conflito(m) | Erro::Invalido(m) => frase(m),
+            Erro::Conflito(m) | Erro::Invalido(m) | Erro::ConflitoCodigo { mensagem: m, .. } => frase(m),
+            Erro::LinkIndisponivel(MotivoLink::Expirado) => {
+                "Este link expirou. Peça um novo link à Direção.".into()
+            }
+            Erro::LinkIndisponivel(MotivoLink::Usado) => {
+                "Este link já foi usado. Peça um novo link à Direção.".into()
+            }
+            Erro::LinkIndisponivel(MotivoLink::Revogado) => {
+                "Este link foi cancelado. Peça um novo link à Direção.".into()
+            }
             Erro::MuitasTentativas => {
                 "Muitas tentativas seguidas. Espere alguns minutos e tente de novo.".into()
             }

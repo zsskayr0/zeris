@@ -5,6 +5,7 @@ use utoipa::openapi::security::{ApiKey, ApiKeyValue, SecurityScheme};
 use utoipa::{Modify, OpenApi};
 
 use crate::http::{self, COOKIE_SESSAO};
+use crate::rotas_contas as contas;
 
 #[derive(OpenApi)]
 #[openapi(
@@ -15,6 +16,21 @@ use crate::http::{self, COOKIE_SESSAO};
         http::sair,
         http::eu,
         http::trocar_senha,
+        contas::minhas_sessoes,
+        contas::encerrar_minha_sessao,
+        contas::ver_instalacao,
+        contas::instalar,
+        contas::renomear_instituicao,
+        contas::consultar_link,
+        contas::aceitar_link,
+        contas::listar_convites,
+        contas::criar_convite,
+        contas::revogar_convite,
+        contas::listar_usuarios,
+        contas::alterar_usuario,
+        contas::gerar_redefinicao,
+        contas::sessoes_do_usuario,
+        contas::encerrar_sessao_do_usuario,
         http::protecao,
         http::estado_sistema,
     ),

@@ -42,13 +42,63 @@ pub fn validar_nova_senha(senha: &str) -> Result<(), Erro> {
     Ok(())
 }
 
+/// `trim` + minúsculas: a forma gravada e comparada (a coluna também é `COLLATE NOCASE`).
+pub fn normalizar_login(login: &str) -> String {
+    login.trim().to_lowercase()
+}
+
+/// 3 a 32 caracteres `[a-z0-9._-]`, começando por letra. Recebe o login já normalizado.
+pub fn validar_login(login: &str) -> Result<(), Erro> {
+    let tamanho_ok = (3..=32).contains(&login.chars().count());
+    let comeca_com_letra = login.chars().next().is_some_and(|c| c.is_ascii_lowercase());
+    let caracteres_ok =
+        login.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '_' | '-'));
+    if tamanho_ok && comeca_com_letra && caracteres_ok {
+        Ok(())
+    } else {
+        Err(Erro::Invalido(
+            "o usuário precisa ter de 3 a 32 caracteres, começar com letra e usar só letras minúsculas, \
+             números, ponto, hífen ou sublinhado"
+                .into(),
+        ))
+    }
+}
+
+/// Nome de pessoa: obrigatório, até 120 caracteres. Devolve o nome sem espaços nas pontas.
+pub fn validar_nome(nome: &str) -> Result<String, Erro> {
+    let nome = nome.trim();
+    if nome.is_empty() {
+        return Err(Erro::Invalido("o nome é obrigatório".into()));
+    }
+    if nome.chars().count() > 120 {
+        return Err(Erro::Invalido("o nome pode ter no máximo 120 caracteres".into()));
+    }
+    Ok(nome.to_string())
+}
+
 pub fn hash_token(token: &str) -> String {
     hex::encode(Sha256::digest(token.as_bytes()))
 }
 
-fn novo_token() -> String {
+pub fn novo_token() -> String {
     let bytes: [u8; 32] = rand::random();
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
+}
+
+/// O que o usuário pode fazer na interface. A interface decide o que mostrar por aqui, sem
+/// olhar o papel; o servidor continua conferindo cada rota.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
+pub struct Capacidades {
+    /// Usuários, convites, parâmetros e estado do sistema (Direção).
+    pub administrar_plataforma: bool,
+    /// Criar e alterar dados de funcionários (Direção e Administrativo).
+    pub editar_dados: bool,
+}
+
+impl Capacidades {
+    pub fn do_papel(papel: Papel) -> Self {
+        Self { administrar_plataforma: papel.administra_plataforma(), editar_dados: papel.edita_dados() }
+    }
 }
 
 /// Usuário dono da sessão atual.
@@ -60,12 +110,37 @@ pub struct UsuarioSessao {
     pub papel: Papel,
     /// Enquanto for `true`, a API só aceita trocar a senha e sair.
     pub trocar_senha: bool,
+    pub capacidades: Capacidades,
     #[serde(skip)]
     #[schema(ignore)]
     pub sessao_id: String,
     #[serde(skip)]
     #[schema(ignore)]
     pub ultimo_uso_em: String,
+}
+
+impl UsuarioSessao {
+    fn montar(
+        id: String,
+        login: String,
+        nome: String,
+        papel: &str,
+        trocar_senha: bool,
+        sessao_id: String,
+        ultimo_uso_em: String,
+    ) -> Result<Self, Erro> {
+        let papel: Papel = papel.parse().map_err(|_| Erro::interno("papel inválido no banco"))?;
+        Ok(Self {
+            id,
+            login,
+            nome,
+            papel,
+            trocar_senha,
+            capacidades: Capacidades::do_papel(papel),
+            sessao_id,
+            ultimo_uso_em,
+        })
+    }
 }
 
 pub struct SessaoNova {
@@ -76,32 +151,70 @@ pub struct SessaoNova {
 
 // ---------- usuários ----------
 
+/// Quem aparece como autor na auditoria de uma criação de usuário.
+#[derive(Debug, Clone, Copy)]
+pub enum Autor<'a> {
+    /// Terminal ou sistema, sem usuário.
+    Nenhum,
+    Usuario(&'a str),
+    /// O próprio usuário criado (configuração inicial, registro por convite).
+    OProprio,
+}
+
+/// Dados de um usuário novo. O login é normalizado e validado aqui.
+pub struct NovoUsuario<'a> {
+    pub login: &'a str,
+    pub nome: &'a str,
+    pub papel: Papel,
+    pub senha: &'a str,
+    /// `true` exige a troca no primeiro acesso (contas criadas pelo terminal).
+    pub trocar_senha: bool,
+}
+
 pub fn criar_usuario(
     tx: &Transaction<'_>,
-    login: &str,
-    nome: &str,
-    papel: Papel,
-    senha: &str,
-    autor_id: Option<&str>,
+    novo: NovoUsuario<'_>,
+    autor: Autor<'_>,
     origem: &str,
+    contexto: Option<serde_json::Value>,
 ) -> Result<String, Erro> {
-    let login = login.trim();
-    if login.is_empty() || nome.trim().is_empty() {
-        return Err(Erro::Invalido("login e nome são obrigatórios".into()));
-    }
-    validar_nova_senha(senha)?;
+    let login = normalizar_login(novo.login);
+    validar_login(&login)?;
+    let nome = validar_nome(novo.nome)?;
+    validar_nova_senha(novo.senha)?;
     let existe: Option<String> =
-        tx.query_row("SELECT id FROM usuario WHERE login = ?1", [login], |r| r.get(0)).optional()?;
+        tx.query_row("SELECT id FROM usuario WHERE login = ?1", [&login], |r| r.get(0)).optional()?;
     if existe.is_some() {
-        return Err(Erro::Conflito(format!("já existe usuário com o login {login:?}")));
+        return Err(Erro::ConflitoCodigo {
+            codigo: "login_em_uso",
+            mensagem: format!("o usuário {login:?} já está em uso; escolha outro"),
+        });
     }
     let id = relogio::novo_id();
     let agora = relogio::agora();
     tx.execute(
         "INSERT INTO usuario (id, login, nome, senha_hash, papel, ativo, trocar_senha, criado_em, atualizado_em)
-         VALUES (?1, ?2, ?3, ?4, ?5, 1, 1, ?6, ?6)",
-        rusqlite::params![id, login, nome.trim(), hash_senha(senha)?, papel.como_str(), agora],
+         VALUES (?1, ?2, ?3, ?4, ?5, 1, ?6, ?7, ?7)",
+        rusqlite::params![
+            id,
+            login,
+            nome,
+            hash_senha(novo.senha)?,
+            novo.papel.como_str(),
+            novo.trocar_senha,
+            agora
+        ],
     )?;
+    let autor_id = match autor {
+        Autor::Nenhum => None,
+        Autor::Usuario(a) => Some(a),
+        Autor::OProprio => Some(id.as_str()),
+    };
+    let mut depois =
+        json!({ "login": login, "nome": nome, "papel": novo.papel, "trocar_senha": novo.trocar_senha });
+    if let (Some(serde_json::Value::Object(extra)), Some(d)) = (contexto, depois.as_object_mut()) {
+        d.extend(extra);
+    }
     auditoria::registrar(
         tx,
         Registro {
@@ -109,7 +222,7 @@ pub fn criar_usuario(
             entidade: "usuario",
             entidade_id: &id,
             usuario_id: autor_id,
-            depois: Some(json!({ "login": login, "nome": nome.trim(), "papel": papel })),
+            depois: Some(depois),
             origem,
             ..Default::default()
         },
@@ -127,7 +240,7 @@ pub fn redefinir_senha(
 ) -> Result<(), Erro> {
     validar_nova_senha(senha)?;
     let id: String = tx
-        .query_row("SELECT id FROM usuario WHERE login = ?1", [login.trim()], |r| r.get(0))
+        .query_row("SELECT id FROM usuario WHERE login = ?1", [normalizar_login(login)], |r| r.get(0))
         .optional()?
         .ok_or(Erro::NaoEncontrado)?;
     let agora = relogio::agora();
@@ -216,15 +329,15 @@ pub fn entrar(
     dispositivo: &str,
     duracao: Duration,
 ) -> Result<Option<SessaoNova>, Erro> {
-    let linha: Option<(String, String, String, String, String, bool, bool)> = tx
+    let linha: Option<(String, String, bool)> = tx
         .query_row(
-            "SELECT id, login, nome, senha_hash, papel, ativo, trocar_senha FROM usuario WHERE login = ?1",
-            [login.trim()],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?)),
+            "SELECT id, senha_hash, ativo FROM usuario WHERE login = ?1",
+            [normalizar_login(login)],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
         .optional()?;
 
-    let Some((id, login_db, nome, senha_hash, papel, ativo, trocar_senha)) = linha else {
+    let Some((id, senha_hash, ativo)) = linha else {
         // Gasta o mesmo tempo de uma verificação real para não revelar quais logins existem.
         let _ = verificar_senha(&HASH_FICTICIO, senha);
         return Ok(None);
@@ -243,6 +356,21 @@ pub fn entrar(
         return Ok(None);
     }
 
+    abrir_sessao(tx, &id, dispositivo, duracao).map(Some)
+}
+
+/// Abre uma sessão para o usuário (já autenticado por senha ou por link) e audita o `login`.
+pub fn abrir_sessao(
+    tx: &Transaction<'_>,
+    usuario_id: &str,
+    dispositivo: &str,
+    duracao: Duration,
+) -> Result<SessaoNova, Erro> {
+    let (login, nome, papel, trocar_senha): (String, String, String, bool) = tx.query_row(
+        "SELECT login, nome, papel, trocar_senha FROM usuario WHERE id = ?1",
+        [usuario_id],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+    )?;
     let token = novo_token();
     let sessao_id = relogio::novo_id();
     let agora_t = OffsetDateTime::now_utc();
@@ -253,7 +381,7 @@ pub fn entrar(
     tx.execute(
         "INSERT INTO sessao (id, token_hash, usuario_id, dispositivo, criada_em, ultimo_uso_em, expira_em)
          VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?6)",
-        rusqlite::params![sessao_id, hash_token(&token), id, dispositivo, agora, expira],
+        rusqlite::params![sessao_id, hash_token(&token), usuario_id, dispositivo, agora, expira],
     )?;
     auditoria::registrar(
         tx,
@@ -261,26 +389,25 @@ pub fn entrar(
             acao: "login",
             entidade: "sessao",
             entidade_id: &sessao_id,
-            usuario_id: Some(&id),
+            usuario_id: Some(usuario_id),
             depois: Some(json!({ "dispositivo": dispositivo })),
             origem: "ui",
             ..Default::default()
         },
     )?;
-    let papel = papel.parse().map_err(|_| Erro::interno("papel inválido no banco"))?;
-    Ok(Some(SessaoNova {
+    Ok(SessaoNova {
         token,
         sessao_id: sessao_id.clone(),
-        usuario: UsuarioSessao {
-            id,
-            login: login_db,
+        usuario: UsuarioSessao::montar(
+            usuario_id.to_string(),
+            login,
             nome,
-            papel,
+            &papel,
             trocar_senha,
             sessao_id,
-            ultimo_uso_em: agora,
-        },
-    }))
+            agora,
+        )?,
+    })
 }
 
 /// Hash Argon2id de uma senha aleatória descartada; usado só para igualar o tempo de resposta.
@@ -313,8 +440,7 @@ pub fn buscar_sessao(conn: &Connection, token: &str) -> Result<Option<UsuarioSes
     let Some((id, login, nome, papel, trocar_senha, sessao_id, ultimo_uso_em)) = linha else {
         return Ok(None);
     };
-    let papel = papel.parse().map_err(|_| Erro::interno("papel inválido no banco"))?;
-    Ok(Some(UsuarioSessao { id, login, nome, papel, trocar_senha, sessao_id, ultimo_uso_em }))
+    UsuarioSessao::montar(id, login, nome, &papel, trocar_senha, sessao_id, ultimo_uso_em).map(Some)
 }
 
 /// Sessão deslizante: renova a expiração no uso, no máximo uma vez por hora.

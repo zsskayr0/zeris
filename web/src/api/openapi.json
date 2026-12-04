@@ -10,6 +10,326 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/api/v1/convites": {
+      "get": {
+        "tags": [
+          "convites"
+        ],
+        "operationId": "listar_convites",
+        "responses": {
+          "200": {
+            "description": "Convites de cadastro pendentes (sem o link)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConvitePendente"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção, ou troca de senha pendente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "convites"
+        ],
+        "operationId": "criar_convite",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoConvite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Convite criado; o link aparece só aqui",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkCriado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção, ou troca de senha pendente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Nome vazio ou longo demais",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/convites/aceitar": {
+      "post": {
+        "tags": [
+          "convites"
+        ],
+        "operationId": "aceitar_link",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoAceitarLink"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Conta criada ou senha redefinida; sessão aberta e cookie em `Set-Cookie`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsuarioSessao"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Link inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`login_em_uso`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "`link_expirado`, `link_usado` ou `link_revogado`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Usuário ou senha fora das regras",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Bloqueado por excesso de tentativas com este link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/convites/consultar": {
+      "post": {
+        "tags": [
+          "convites"
+        ],
+        "operationId": "consultar_link",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoConsultarLink"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Dados do link, conforme o `tipo`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InfoLink"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Link inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "`link_expirado`, `link_usado` ou `link_revogado`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Bloqueado por excesso de tentativas com este link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/convites/{id}": {
+      "delete": {
+        "tags": [
+          "convites"
+        ],
+        "operationId": "revogar_convite",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id do convite",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Convite revogado (revogar de novo não muda nada)"
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção, ou troca de senha pendente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Convite inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`link_usado`: o convite já foi usado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
     "/api/v1/eu": {
       "get": {
         "tags": [
@@ -94,6 +414,244 @@
           },
           "429": {
             "description": "Bloqueado por excesso de tentativas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/eu/sessoes": {
+      "get": {
+        "tags": [
+          "sessão"
+        ],
+        "operationId": "minhas_sessoes",
+        "responses": {
+          "200": {
+            "description": "Aparelhos do próprio usuário; `atual` marca este",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Aparelho"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Troca de senha pendente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/eu/sessoes/{id}": {
+      "delete": {
+        "tags": [
+          "sessão"
+        ],
+        "operationId": "encerrar_minha_sessao",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id da sessão",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Aparelho encerrado; se for o atual, o cookie é apagado (equivale a sair)"
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Troca de senha pendente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sessão inexistente para este usuário",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/instalacao": {
+      "get": {
+        "tags": [
+          "instalação"
+        ],
+        "operationId": "ver_instalacao",
+        "responses": {
+          "200": {
+            "description": "Estado da instalação",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Instalacao"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "instalação"
+        ],
+        "operationId": "instalar",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoInstalacao"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Primeira conta (Direção) criada e sessão aberta; o cookie vem em `Set-Cookie`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsuarioSessao"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`instalacao_concluida` (já existe usuário) ou `login_em_uso`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Dados fora das regras",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "instalação"
+        ],
+        "operationId": "renomear_instituicao",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoRenomearInstituicao"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Nome da instituição alterado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Instalacao"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção, ou troca de senha pendente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Nome vazio ou longo demais",
             "content": {
               "application/json": {
                 "schema": {
@@ -276,6 +834,363 @@
         ]
       }
     },
+    "/api/v1/usuarios": {
+      "get": {
+        "tags": [
+          "usuários"
+        ],
+        "operationId": "listar_usuarios",
+        "responses": {
+          "200": {
+            "description": "Todos os usuários, ativos primeiro",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UsuarioResumo"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção, ou troca de senha pendente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/usuarios/{id}": {
+      "patch": {
+        "tags": [
+          "usuários"
+        ],
+        "operationId": "alterar_usuario",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id do usuário",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoAlterarUsuario"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Usuário alterado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsuarioResumo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção, ou troca de senha pendente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Usuário inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`ultima_direcao`: a última Direção ativa não pode ser rebaixada nem desativada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Nome vazio ou longo demais",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/usuarios/{id}/redefinicao": {
+      "post": {
+        "tags": [
+          "usuários"
+        ],
+        "operationId": "gerar_redefinicao",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id do usuário",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Link de redefinição criado (os anteriores desse usuário foram revogados); o link aparece só aqui",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkCriado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção, ou troca de senha pendente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Usuário inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`usuario_inativo`: reative o usuário antes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/usuarios/{id}/sessoes": {
+      "get": {
+        "tags": [
+          "usuários"
+        ],
+        "operationId": "sessoes_do_usuario",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id do usuário",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Aparelhos com sessão aberta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Aparelho"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção, ou troca de senha pendente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Usuário inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/usuarios/{id}/sessoes/{sid}": {
+      "delete": {
+        "tags": [
+          "usuários"
+        ],
+        "operationId": "encerrar_sessao_do_usuario",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id do usuário",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sid",
+            "in": "path",
+            "description": "Id da sessão",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Sessão encerrada"
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção, ou troca de senha pendente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sessão inexistente para esse usuário",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
     "/health/ready": {
       "get": {
         "tags": [
@@ -309,6 +1224,88 @@
   },
   "components": {
     "schemas": {
+      "Aparelho": {
+        "type": "object",
+        "description": "Um aparelho com sessão aberta.",
+        "required": [
+          "id",
+          "dispositivo",
+          "criada_em",
+          "ultimo_uso_em",
+          "atual"
+        ],
+        "properties": {
+          "atual": {
+            "type": "boolean",
+            "description": "`true` para a sessão desta própria requisição."
+          },
+          "criada_em": {
+            "type": "string"
+          },
+          "dispositivo": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "ultimo_uso_em": {
+            "type": "string"
+          }
+        }
+      },
+      "Capacidades": {
+        "type": "object",
+        "description": "O que o usuário pode fazer na interface. A interface decide o que mostrar por aqui, sem\nolhar o papel; o servidor continua conferindo cada rota.",
+        "required": [
+          "administrar_plataforma",
+          "editar_dados"
+        ],
+        "properties": {
+          "administrar_plataforma": {
+            "type": "boolean",
+            "description": "Usuários, convites, parâmetros e estado do sistema (Direção)."
+          },
+          "editar_dados": {
+            "type": "boolean",
+            "description": "Criar e alterar dados de funcionários (Direção e Administrativo)."
+          }
+        }
+      },
+      "ConvitePendente": {
+        "type": "object",
+        "description": "Convite de cadastro ainda pendente (sem token: o link só aparece na criação).",
+        "required": [
+          "id",
+          "nome",
+          "papel",
+          "criado_em",
+          "expira_em"
+        ],
+        "properties": {
+          "criado_em": {
+            "type": "string"
+          },
+          "criado_por": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nome de quem convidou."
+          },
+          "expira_em": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "nome": {
+            "type": "string"
+          },
+          "papel": {
+            "$ref": "#/components/schemas/Papel"
+          }
+        }
+      },
       "CorpoErro": {
         "type": "object",
         "description": "Corpo de toda resposta de erro da API.",
@@ -436,6 +1433,112 @@
           }
         }
       },
+      "InfoLink": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Convite de cadastro.",
+            "required": [
+              "nome",
+              "papel",
+              "expira_em",
+              "tipo"
+            ],
+            "properties": {
+              "convidado_por": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Nome de quem convidou."
+              },
+              "expira_em": {
+                "type": "string"
+              },
+              "nome": {
+                "type": "string"
+              },
+              "papel": {
+                "$ref": "#/components/schemas/Papel"
+              },
+              "tipo": {
+                "type": "string",
+                "enum": [
+                  "cadastro"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Redefinição de senha de um usuário existente.",
+            "required": [
+              "login",
+              "nome",
+              "expira_em",
+              "tipo"
+            ],
+            "properties": {
+              "expira_em": {
+                "type": "string"
+              },
+              "login": {
+                "type": "string"
+              },
+              "nome": {
+                "type": "string"
+              },
+              "tipo": {
+                "type": "string",
+                "enum": [
+                  "redefinicao"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "O que a tela de registro mostra antes de a pessoa preencher o formulário."
+      },
+      "Instalacao": {
+        "type": "object",
+        "description": "Estado da instalação: a interface decide entre configuração inicial e login.",
+        "required": [
+          "configurada"
+        ],
+        "properties": {
+          "configurada": {
+            "type": "boolean",
+            "description": "`true` quando já existe pelo menos um usuário."
+          },
+          "nome_instituicao": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "LinkCriado": {
+        "type": "object",
+        "description": "Link recém-gerado. O `link` aparece só nesta resposta; depois, nunca mais.",
+        "required": [
+          "id",
+          "link",
+          "expira_em"
+        ],
+        "properties": {
+          "expira_em": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "link": {
+            "type": "string",
+            "description": "`<origem pública>/convite/<token>`, para copiar ou compartilhar."
+          }
+        }
+      },
       "Papel": {
         "type": "string",
         "enum": [
@@ -443,6 +1546,88 @@
           "administrativo",
           "consulta"
         ]
+      },
+      "PedidoAceitarLink": {
+        "type": "object",
+        "required": [
+          "token",
+          "senha"
+        ],
+        "properties": {
+          "dispositivo": {
+            "type": "string",
+            "description": "Nome do aparelho, para o usuário reconhecer a sessão depois."
+          },
+          "login": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Obrigatório no cadastro (o usuário escolhido); ignorado na redefinição."
+          },
+          "senha": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          }
+        }
+      },
+      "PedidoAlterarUsuario": {
+        "type": "object",
+        "properties": {
+          "ativo": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`false` desativa: encerra as sessões e revoga os links pendentes do usuário."
+          },
+          "nome": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "papel": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Papel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "PedidoConsultarLink": {
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "O token vai no corpo, não na URL da API, para não parar em log."
+          }
+        }
+      },
+      "PedidoConvite": {
+        "type": "object",
+        "required": [
+          "nome",
+          "papel"
+        ],
+        "properties": {
+          "nome": {
+            "type": "string",
+            "description": "Nome da pessoa convidada."
+          },
+          "papel": {
+            "$ref": "#/components/schemas/Papel"
+          }
+        }
       },
       "PedidoEntrar": {
         "type": "object",
@@ -459,6 +1644,45 @@
             "type": "string"
           },
           "senha": {
+            "type": "string"
+          }
+        }
+      },
+      "PedidoInstalacao": {
+        "type": "object",
+        "required": [
+          "nome_instituicao",
+          "nome",
+          "login",
+          "senha"
+        ],
+        "properties": {
+          "dispositivo": {
+            "type": "string",
+            "description": "Nome do aparelho, para o usuário reconhecer a sessão depois."
+          },
+          "login": {
+            "type": "string"
+          },
+          "nome": {
+            "type": "string",
+            "description": "Nome da pessoa (primeira conta, papel Direção)."
+          },
+          "nome_instituicao": {
+            "type": "string"
+          },
+          "senha": {
+            "type": "string"
+          }
+        }
+      },
+      "PedidoRenomearInstituicao": {
+        "type": "object",
+        "required": [
+          "nome_instituicao"
+        ],
+        "properties": {
+          "nome_instituicao": {
             "type": "string"
           }
         }
@@ -543,6 +1767,51 @@
           }
         }
       },
+      "UsuarioResumo": {
+        "type": "object",
+        "description": "Linha da tela Ajustes › Usuários.",
+        "required": [
+          "id",
+          "login",
+          "nome",
+          "papel",
+          "ativo",
+          "criado_em",
+          "sessoes_ativas"
+        ],
+        "properties": {
+          "ativo": {
+            "type": "boolean"
+          },
+          "criado_em": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "login": {
+            "type": "string"
+          },
+          "nome": {
+            "type": "string"
+          },
+          "papel": {
+            "$ref": "#/components/schemas/Papel"
+          },
+          "sessoes_ativas": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Sessões não revogadas e não expiradas."
+          },
+          "ultimo_acesso_em": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Último uso registrado de qualquer sessão (atualizado no máximo uma vez por hora)."
+          }
+        }
+      },
       "UsuarioSessao": {
         "type": "object",
         "description": "Usuário dono da sessão atual.",
@@ -551,9 +1820,13 @@
           "login",
           "nome",
           "papel",
-          "trocar_senha"
+          "trocar_senha",
+          "capacidades"
         ],
         "properties": {
+          "capacidades": {
+            "$ref": "#/components/schemas/Capacidades"
+          },
           "id": {
             "type": "string"
           },

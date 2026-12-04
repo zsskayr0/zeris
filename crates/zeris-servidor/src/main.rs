@@ -12,7 +12,7 @@ use zeris_servidor::blobs::ArmazemBlobs;
 use zeris_servidor::config::{Config, origens_locais};
 use zeris_servidor::db::Banco;
 use zeris_servidor::http::{Estado, rotas};
-use zeris_servidor::{auth, migracoes, snapshot, verificacao};
+use zeris_servidor::{auth, contas, migracoes, snapshot, verificacao};
 
 #[derive(Parser)]
 #[command(name = "zeris", version, about = "ZERIS — servidor e operação")]
@@ -60,6 +60,15 @@ enum Comando {
     RedefinirSenha {
         #[arg(long)]
         login: String,
+    },
+    /// Emergência: gera um link de redefinição de senha (uso único) e o imprime no terminal.
+    /// Revoga os links de redefinição anteriores desse usuário.
+    GerarRedefinicao {
+        #[arg(long)]
+        login: String,
+        /// Origem pública usada no link (a primeira vale), a mesma do `serve`.
+        #[arg(long, env = "ZERIS_ORIGENS", value_delimiter = ',')]
+        origens: Vec<String>,
     },
 }
 
@@ -158,15 +167,54 @@ fn executar(cli: Cli) -> anyhow::Result<ExitCode> {
             migrar(&banco, &config)?;
             let senha = pedir_senha_nova()?;
             banco.escrever_sync(|tx| {
-                auth::criar_usuario(tx, &login, &nome, Papel::Direcao, &senha, None, "cli")
+                auth::criar_usuario(
+                    tx,
+                    auth::NovoUsuario {
+                        login: &login,
+                        nome: &nome,
+                        papel: Papel::Direcao,
+                        senha: &senha,
+                        trocar_senha: true,
+                    },
+                    auth::Autor::Nenhum,
+                    "cli",
+                    None,
+                )
             })?;
-            println!("Usuário {login:?} criado (Direção). A troca de senha será exigida no primeiro acesso.");
+            println!(
+                "Usuário {:?} criado (Direção). A troca de senha será exigida no primeiro acesso.",
+                auth::normalizar_login(&login)
+            );
         }
         Comando::RedefinirSenha { login } => {
             let (banco, _) = abrir(&config)?;
             let senha = pedir_senha_nova()?;
             banco.escrever_sync(|tx| auth::redefinir_senha(tx, &login, &senha, None, "cli"))?;
             println!("Senha redefinida e sessões de {login:?} revogadas.");
+        }
+        Comando::GerarRedefinicao { login, origens } => {
+            if !origens.is_empty() {
+                config.origens = origens;
+            }
+            let origem = config.origem_publica().context("nenhuma origem configurada")?.to_string();
+            if origens_locais(config.endereco).contains(&origem) {
+                tracing::warn!(%origem, "link com origem local; em produção passe --origens ou ZERIS_ORIGENS");
+            }
+            let (banco, _) = abrir(&config)?;
+            migrar(&banco, &config)?;
+            let link = banco
+                .escrever_sync(|tx| {
+                    let id = contas::usuario_por_login(tx, &login)?;
+                    contas::gerar_redefinicao(tx, None, &id, "cli")
+                })
+                .map_err(|e| match e {
+                    zeris_servidor::erro::Erro::NaoEncontrado => {
+                        anyhow::anyhow!("usuário {login:?} não existe")
+                    }
+                    e => e.into(),
+                })?;
+            println!("{}", contas::montar_link(&origem, &link.token));
+            eprintln!("Link de uso único para {login:?}, válido até {} (UTC).", link.expira_em);
         }
     }
     Ok(ExitCode::SUCCESS)

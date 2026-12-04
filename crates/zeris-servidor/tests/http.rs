@@ -29,14 +29,30 @@ fn ambiente() -> Ambiente {
     banco.com_conexao_escrita(|c| migracoes::migrar(c, &config.dir_snapshots())).unwrap();
     banco
         .escrever_sync(|tx| {
-            auth::criar_usuario(tx, "direcao", "Usuária Sintética", Papel::Direcao, SENHA, None, "teste")?;
-            auth::criar_usuario(tx, "consulta", "Consulta Sintética", Papel::Consulta, SENHA, None, "teste")?;
+            criar(tx, "direcao", "Usuária Sintética", Papel::Direcao)?;
+            criar(tx, "consulta", "Consulta Sintética", Papel::Consulta)?;
             Ok(())
         })
         .unwrap();
     let blobs =
         ArmazemBlobs::abrir(&config.dir_blobs(), &config.dir_tmp(), config.limite_upload_bytes).unwrap();
     Ambiente { _dir: dir, estado: Estado::novo(banco, blobs, config) }
+}
+
+/// Usuário sintético com troca de senha pendente (como o `criar-admin`).
+fn criar(
+    tx: &rusqlite::Transaction<'_>,
+    login: &str,
+    nome: &str,
+    papel: Papel,
+) -> Result<String, zeris_servidor::erro::Erro> {
+    auth::criar_usuario(
+        tx,
+        auth::NovoUsuario { login, nome, papel, senha: SENHA, trocar_senha: true },
+        auth::Autor::Nenhum,
+        "teste",
+        None,
+    )
 }
 
 async fn chamar(estado: &Estado, req: Request<Body>) -> (StatusCode, axum::http::HeaderMap, Value) {
@@ -306,4 +322,605 @@ async fn serve_a_interface_com_fallback_e_cache_certo() {
 
     let resp = rotas(estado).oneshot(pedir("/api/v1/eu")).await.unwrap();
     assert_eq!(resp.status(), StatusCode::UNAUTHORIZED, "a API não cai no fallback da interface");
+}
+
+// ---------- contas e acesso (F0) ----------
+
+fn ambiente_vazio() -> Ambiente {
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = Config::para_dir(dir.path());
+    config.cookie_seguro = false;
+    let banco = Banco::abrir(&config.caminho_banco()).unwrap();
+    banco.com_conexao_escrita(|c| migracoes::migrar(c, &config.dir_snapshots())).unwrap();
+    let blobs =
+        ArmazemBlobs::abrir(&config.dir_blobs(), &config.dir_tmp(), config.limite_upload_bytes).unwrap();
+    Ambiente { _dir: dir, estado: Estado::novo(banco, blobs, config) }
+}
+
+/// Requisição com `Origin` aceito, cookie e corpo JSON opcionais.
+fn pedir(metodo: &str, caminho: &str, cookie: Option<&str>, corpo: Option<Value>) -> Request<Body> {
+    let mut req = Request::builder().method(metodo).uri(caminho).header(header::ORIGIN, ORIGEM);
+    if let Some(c) = cookie {
+        req = req.header(header::COOKIE, c);
+    }
+    match corpo {
+        Some(v) => {
+            req.header(header::CONTENT_TYPE, "application/json").body(Body::from(v.to_string())).unwrap()
+        }
+        None => req.body(Body::empty()).unwrap(),
+    }
+}
+
+fn contar(a: &Ambiente, sql: &'static str) -> i64 {
+    a.estado.banco.ler_sync(move |c| Ok(c.query_row(sql, [], |r| r.get(0))?)).unwrap()
+}
+
+fn id_do_login(a: &Ambiente, login: &str) -> String {
+    let login = login.to_string();
+    a.estado
+        .banco
+        .ler_sync(move |c| Ok(c.query_row("SELECT id FROM usuario WHERE login = ?1", [login], |r| r.get(0))?))
+        .unwrap()
+}
+
+/// Direção já com a troca de senha feita, logada.
+async fn direcao_logada(a: &Ambiente) -> String {
+    liberar_troca(a, "direcao");
+    entrar_e_cookie(a, "direcao", SENHA).await
+}
+
+fn token_do_link(link: &str) -> String {
+    let prefixo = format!("{ORIGEM}/convite/");
+    assert!(link.starts_with(&prefixo), "link fora do formato: {link}");
+    link[prefixo.len()..].to_string()
+}
+
+async fn convidar(a: &Ambiente, cookie: &str, nome: &str, papel: &str) -> (String, String) {
+    let (s, _, corpo) = chamar(
+        &a.estado,
+        pedir("POST", "/api/v1/convites", Some(cookie), Some(json!({ "nome": nome, "papel": papel }))),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{corpo}");
+    (corpo["id"].as_str().unwrap().to_string(), token_do_link(corpo["link"].as_str().unwrap()))
+}
+
+async fn consultar(a: &Ambiente, token: &str) -> (StatusCode, Value) {
+    let (s, _, corpo) =
+        chamar(&a.estado, pedir("POST", "/api/v1/convites/consultar", None, Some(json!({ "token": token }))))
+            .await;
+    (s, corpo)
+}
+
+async fn aceitar(a: &Ambiente, corpo: Value) -> (StatusCode, axum::http::HeaderMap, Value) {
+    chamar(&a.estado, pedir("POST", "/api/v1/convites/aceitar", None, Some(corpo))).await
+}
+
+fn pedido_instalacao(login: &str) -> Request<Body> {
+    pedir(
+        "POST",
+        "/api/v1/instalacao",
+        None,
+        Some(json!({
+            "nome_instituicao": "Instituição Sintética",
+            "nome": "Pessoa Sintética",
+            "login": login,
+            "senha": SENHA,
+        })),
+    )
+}
+
+#[tokio::test]
+async fn instalacao_cria_a_primeira_direcao_uma_vez_so() {
+    let a = ambiente_vazio();
+    let (s, _, corpo) =
+        chamar(&a.estado, Request::get("/api/v1/instalacao").body(Body::empty()).unwrap()).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(corpo, json!({ "configurada": false, "nome_instituicao": null }));
+
+    let (s, h, corpo) = chamar(&a.estado, pedido_instalacao("  Dir.Sintetica ")).await;
+    assert_eq!(s, StatusCode::OK, "{corpo}");
+    assert_eq!(corpo["login"], "dir.sintetica", "login normalizado");
+    assert_eq!(corpo["papel"], "direcao");
+    assert_eq!(corpo["trocar_senha"], false);
+    assert_eq!(corpo["capacidades"], json!({ "administrar_plataforma": true, "editar_dados": true }));
+    let cookie = cookie_de(&h);
+    let (s, _, _) = chamar(&a.estado, get("/api/v1/sistema/protecao", &cookie)).await;
+    assert_eq!(s, StatusCode::OK, "entra direto, sem troca de senha");
+
+    let (_, _, corpo) =
+        chamar(&a.estado, Request::get("/api/v1/instalacao").body(Body::empty()).unwrap()).await;
+    assert_eq!(corpo, json!({ "configurada": true, "nome_instituicao": "Instituição Sintética" }));
+
+    let (s, _, corpo) = chamar(&a.estado, pedido_instalacao("outra.pessoa")).await;
+    assert_eq!(s, StatusCode::CONFLICT);
+    assert_eq!(corpo["erro"], "instalacao_concluida");
+    assert_eq!(contar(&a, "SELECT count(*) FROM usuario"), 1);
+    assert_eq!(
+        contar(&a, "SELECT count(*) FROM auditoria WHERE json_extract(depois, '$.evento') = 'instalacao'"),
+        2,
+        "criação do usuário e da configuração, na mesma transação"
+    );
+
+    let (s, _, corpo) = chamar(
+        &a.estado,
+        pedir(
+            "PATCH",
+            "/api/v1/instalacao",
+            Some(&cookie),
+            Some(json!({ "nome_instituicao": "Outro Nome Sintético" })),
+        ),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(corpo["nome_instituicao"], "Outro Nome Sintético");
+}
+
+#[tokio::test]
+async fn instalacao_recusa_dados_fora_das_regras_e_banco_com_usuario() {
+    let a = ambiente_vazio();
+    for login in ["ab", "1abc", "com espaço", "acentuação"] {
+        let (s, _, corpo) = chamar(&a.estado, pedido_instalacao(login)).await;
+        assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY, "{login}: {corpo}");
+    }
+    assert_eq!(contar(&a, "SELECT count(*) FROM usuario"), 0);
+
+    let a = ambiente();
+    let (s, _, corpo) = chamar(&a.estado, pedido_instalacao("nova.direcao")).await;
+    assert_eq!(s, StatusCode::CONFLICT, "usuário criado pelo terminal também conta");
+    assert_eq!(corpo["erro"], "instalacao_concluida");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn instalacao_em_duas_abas_ao_mesmo_tempo_so_uma_vence() {
+    let a = ambiente_vazio();
+    let tarefas: Vec<_> = (0..4)
+        .map(|i| {
+            let estado = a.estado.clone();
+            tokio::spawn(async move { chamar(&estado, pedido_instalacao(&format!("pessoa{i}"))).await.0 })
+        })
+        .collect();
+    let mut status = Vec::new();
+    for t in tarefas {
+        status.push(t.await.unwrap());
+    }
+    assert_eq!(status.iter().filter(|s| **s == StatusCode::OK).count(), 1, "{status:?}");
+    assert_eq!(status.iter().filter(|s| **s == StatusCode::CONFLICT).count(), 3, "{status:?}");
+    assert_eq!(contar(&a, "SELECT count(*) FROM usuario"), 1);
+    assert_eq!(contar(&a, "SELECT count(*) FROM configuracao"), 1);
+}
+
+#[tokio::test]
+async fn ciclo_do_convite_criar_consultar_aceitar_e_reusar() {
+    let a = ambiente();
+    let direcao = direcao_logada(&a).await;
+    let (id, token) = convidar(&a, &direcao, "Pessoa Convidada", "administrativo").await;
+
+    // O token nunca é guardado: só o hash, e nada dele na auditoria.
+    let tok = token.clone();
+    let (guardado, vazou): (i64, i64) = a
+        .estado
+        .banco
+        .ler_sync(move |c| {
+            let g = c.query_row("SELECT count(*) FROM convite WHERE token_hash = ?1", [auth::hash_token(&tok)], |r| {
+                r.get(0)
+            })?;
+            let v = c.query_row(
+                "SELECT count(*) FROM auditoria WHERE instr(coalesce(depois, '') || coalesce(antes, ''), ?1) > 0",
+                [&tok],
+                |r| r.get(0),
+            )?;
+            Ok((g, v))
+        })
+        .unwrap();
+    assert_eq!((guardado, vazou), (1, 0));
+
+    let (s, corpo) = consultar(&a, &token).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(corpo["tipo"], "cadastro");
+    assert_eq!(corpo["nome"], "Pessoa Convidada");
+    assert_eq!(corpo["papel"], "administrativo");
+    assert_eq!(corpo["convidado_por"], "Usuária Sintética");
+
+    // O link nunca reaparece nas listagens.
+    let (s, _, lista) = chamar(&a.estado, get("/api/v1/convites", &direcao)).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(lista.as_array().unwrap().len(), 1);
+    assert_eq!(lista[0]["id"], id.as_str());
+    assert_eq!(lista[0]["criado_por"], "Usuária Sintética");
+    assert!(lista[0].get("link").is_none());
+    assert!(!lista.to_string().contains(&token));
+    let (_, _, usuarios) = chamar(&a.estado, get("/api/v1/usuarios", &direcao)).await;
+    assert!(!usuarios.to_string().contains(&token));
+
+    let (s, h, corpo) =
+        aceitar(&a, json!({ "token": token, "login": " Pessoa.Convidada", "senha": "senha-da-convidada" }))
+            .await;
+    assert_eq!(s, StatusCode::OK, "{corpo}");
+    assert_eq!(corpo["login"], "pessoa.convidada");
+    assert_eq!(corpo["nome"], "Pessoa Convidada");
+    assert_eq!(corpo["papel"], "administrativo");
+    assert_eq!(corpo["trocar_senha"], false);
+    assert_eq!(corpo["capacidades"], json!({ "administrar_plataforma": false, "editar_dados": true }));
+    let convidada = cookie_de(&h);
+    let (s, _, _) = chamar(&a.estado, get("/api/v1/sistema/protecao", &convidada)).await;
+    assert_eq!(s, StatusCode::OK, "entra direto no Início");
+
+    let (s, _, corpo) =
+        aceitar(&a, json!({ "token": token, "login": "outra.pessoa", "senha": "senha-da-convidada" })).await;
+    assert_eq!(s, StatusCode::GONE);
+    assert_eq!(corpo["erro"], "link_usado");
+    let (s, corpo) = consultar(&a, &token).await;
+    assert_eq!((s, corpo["erro"].as_str()), (StatusCode::GONE, Some("link_usado")));
+
+    let (_, _, lista) = chamar(&a.estado, get("/api/v1/convites", &direcao)).await;
+    assert_eq!(lista, json!([]), "convite usado sai da lista de pendentes");
+    let (s, _, corpo) =
+        chamar(&a.estado, pedir("DELETE", &format!("/api/v1/convites/{id}"), Some(&direcao), None)).await;
+    assert_eq!((s, corpo["erro"].as_str()), (StatusCode::CONFLICT, Some("link_usado")));
+
+    let (s, _, _) = chamar(&a.estado, pedido_login("PESSOA.CONVIDADA", "senha-da-convidada")).await;
+    assert_eq!(s, StatusCode::OK, "login sem diferenciar maiúsculas");
+    assert_eq!(
+        contar(
+            &a,
+            "SELECT count(*) FROM auditoria WHERE entidade = 'convite' AND json_extract(depois, '$.evento') IN ('convite_criado', 'convite_usado')"
+        ),
+        2
+    );
+}
+
+#[tokio::test]
+async fn convite_expirado_revogado_e_inexistente() {
+    let a = ambiente();
+    let direcao = direcao_logada(&a).await;
+
+    let (id, token) = convidar(&a, &direcao, "Pessoa Atrasada", "consulta").await;
+    a.estado
+        .banco
+        .escrever_sync(move |tx| {
+            tx.execute("UPDATE convite SET expira_em = '2000-01-01T00:00:00.000Z' WHERE id = ?1", [id])?;
+            Ok(())
+        })
+        .unwrap();
+    let (s, corpo) = consultar(&a, &token).await;
+    assert_eq!((s, corpo["erro"].as_str()), (StatusCode::GONE, Some("link_expirado")));
+    let (s, _, corpo) = aceitar(&a, json!({ "token": token, "login": "atrasada", "senha": SENHA })).await;
+    assert_eq!((s, corpo["erro"].as_str()), (StatusCode::GONE, Some("link_expirado")));
+    let (_, _, lista) = chamar(&a.estado, get("/api/v1/convites", &direcao)).await;
+    assert_eq!(lista, json!([]), "expirado não é pendente");
+
+    let (id, token) = convidar(&a, &direcao, "Pessoa Desconvidada", "consulta").await;
+    let revogar = || pedir("DELETE", &format!("/api/v1/convites/{id}"), Some(&direcao), None);
+    let (s, _, _) = chamar(&a.estado, revogar()).await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let (s, _, _) = chamar(&a.estado, revogar()).await;
+    assert_eq!(s, StatusCode::NO_CONTENT, "revogar de novo não muda nada");
+    let (s, corpo) = consultar(&a, &token).await;
+    assert_eq!((s, corpo["erro"].as_str()), (StatusCode::GONE, Some("link_revogado")));
+    let (s, _, corpo) = aceitar(&a, json!({ "token": token, "login": "desconvidada", "senha": SENHA })).await;
+    assert_eq!((s, corpo["erro"].as_str()), (StatusCode::GONE, Some("link_revogado")));
+    assert_eq!(
+        contar(
+            &a,
+            "SELECT count(*) FROM auditoria WHERE json_extract(depois, '$.evento') = 'convite_revogado'"
+        ),
+        1
+    );
+
+    let (s, _) = consultar(&a, "token-que-nao-existe").await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+    let (s, _, _) =
+        chamar(&a.estado, pedir("DELETE", "/api/v1/convites/nao-existe", Some(&direcao), None)).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+    assert_eq!(contar(&a, "SELECT count(*) FROM usuario"), 2, "nenhuma conta criada");
+}
+
+#[tokio::test]
+async fn login_em_uso_e_fora_das_regras_nao_gastam_o_convite() {
+    let a = ambiente();
+    let direcao = direcao_logada(&a).await;
+    let (_, token) = convidar(&a, &direcao, "Pessoa Nova", "consulta").await;
+
+    let (s, _, corpo) = aceitar(&a, json!({ "token": token, "login": "DIRECAO", "senha": SENHA })).await;
+    assert_eq!(s, StatusCode::CONFLICT);
+    assert_eq!(corpo["erro"], "login_em_uso");
+    let (s, _, _) = aceitar(&a, json!({ "token": token, "login": "9pessoa", "senha": SENHA })).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    let (s, _, _) = aceitar(&a, json!({ "token": token, "senha": SENHA })).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY, "cadastro exige login");
+    let (s, _, _) = aceitar(&a, json!({ "token": token, "login": "pessoa.nova", "senha": "curta" })).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+
+    let (s, _, corpo) = aceitar(&a, json!({ "token": token, "login": "pessoa.nova", "senha": SENHA })).await;
+    assert_eq!(s, StatusCode::OK, "o link continua valendo: {corpo}");
+}
+
+#[tokio::test]
+async fn muitas_tentativas_com_o_mesmo_link_bloqueiam() {
+    let a = ambiente();
+    for _ in 0..5 {
+        let (s, _) = consultar(&a, "token-inventado").await;
+        assert_eq!(s, StatusCode::NOT_FOUND);
+    }
+    let (s, corpo) = consultar(&a, "token-inventado").await;
+    assert_eq!((s, corpo["erro"].as_str()), (StatusCode::TOO_MANY_REQUESTS, Some("muitas_tentativas")));
+    let (s, _, _) =
+        aceitar(&a, json!({ "token": "token-inventado", "login": "x.y.z", "senha": SENHA })).await;
+    assert_eq!(s, StatusCode::TOO_MANY_REQUESTS);
+    let (s, _) = consultar(&a, "outro-token").await;
+    assert_eq!(s, StatusCode::NOT_FOUND, "o limite é por token");
+}
+
+#[tokio::test]
+async fn redefinicao_por_link_revoga_sessoes_e_abre_uma_nova() {
+    let a = ambiente();
+    let direcao = direcao_logada(&a).await;
+    let consulta_id = id_do_login(&a, "consulta");
+    let antiga1 = entrar_e_cookie(&a, "consulta", SENHA).await;
+    let antiga2 = entrar_e_cookie(&a, "consulta", SENHA).await;
+
+    let gerar =
+        || pedir("POST", &format!("/api/v1/usuarios/{consulta_id}/redefinicao"), Some(&direcao), None);
+    let (s, _, primeiro) = chamar(&a.estado, gerar()).await;
+    assert_eq!(s, StatusCode::OK);
+    let token_velho = token_do_link(primeiro["link"].as_str().unwrap());
+    let (_, _, segundo) = chamar(&a.estado, gerar()).await;
+    let token = token_do_link(segundo["link"].as_str().unwrap());
+    let (s, corpo) = consultar(&a, &token_velho).await;
+    assert_eq!(
+        (s, corpo["erro"].as_str()),
+        (StatusCode::GONE, Some("link_revogado")),
+        "o link novo revoga o anterior"
+    );
+
+    let (s, corpo) = consultar(&a, &token).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(corpo["tipo"], "redefinicao");
+    assert_eq!(corpo["login"], "consulta");
+    assert_eq!(corpo["nome"], "Consulta Sintética");
+
+    let (s, h, corpo) =
+        aceitar(&a, json!({ "token": token, "senha": "senha-redefinida-1", "dispositivo": "celular" })).await;
+    assert_eq!(s, StatusCode::OK, "{corpo}");
+    assert_eq!(corpo["login"], "consulta");
+    assert_eq!(corpo["trocar_senha"], false, "quem redefiniu pelo link já escolheu a senha");
+    let nova = cookie_de(&h);
+    for velha in [&antiga1, &antiga2] {
+        let (s, _, _) = chamar(&a.estado, get("/api/v1/eu", velha)).await;
+        assert_eq!(s, StatusCode::UNAUTHORIZED, "sessões antigas revogadas");
+    }
+    let (s, _, _) = chamar(&a.estado, get("/api/v1/sistema/protecao", &nova)).await;
+    assert_eq!(s, StatusCode::OK, "a sessão do aparelho que usou o link vale");
+    let (_, _, aparelhos) = chamar(&a.estado, get("/api/v1/eu/sessoes", &nova)).await;
+    assert_eq!(aparelhos.as_array().unwrap().len(), 1);
+    assert_eq!(aparelhos[0]["dispositivo"], "celular");
+
+    let (s, _, _) = chamar(&a.estado, pedido_login("consulta", "senha-redefinida-1")).await;
+    assert_eq!(s, StatusCode::OK);
+    let (s, _, _) = aceitar(&a, json!({ "token": token, "senha": "outra-senha-qualquer" })).await;
+    assert_eq!(s, StatusCode::GONE, "o link de redefinição também é de uso único");
+}
+
+#[tokio::test]
+async fn ultima_direcao_nao_e_rebaixada_nem_desativada() {
+    let a = ambiente();
+    let direcao = direcao_logada(&a).await;
+    let direcao_id = id_do_login(&a, "direcao");
+    let consulta_id = id_do_login(&a, "consulta");
+    let alterar = |id: &str, corpo: Value| {
+        pedir("PATCH", &format!("/api/v1/usuarios/{id}"), Some(&direcao), Some(corpo))
+    };
+
+    for corpo in [json!({ "papel": "administrativo" }), json!({ "ativo": false })] {
+        let (s, _, r) = chamar(&a.estado, alterar(&direcao_id, corpo.clone())).await;
+        assert_eq!(s, StatusCode::CONFLICT, "{corpo}");
+        assert_eq!(r["erro"], "ultima_direcao");
+        assert!(r["mensagem"].as_str().unwrap().contains("última"));
+    }
+
+    let (s, _, r) = chamar(
+        &a.estado,
+        alterar(&consulta_id, json!({ "papel": "direcao", "nome": " Nome Sintético Novo " })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(r["papel"], "direcao");
+    assert_eq!(r["nome"], "Nome Sintético Novo");
+    let (s, _, r) = chamar(&a.estado, alterar(&direcao_id, json!({ "papel": "administrativo" }))).await;
+    assert_eq!(s, StatusCode::OK, "com outra Direção ativa, pode rebaixar");
+    assert_eq!(r["papel"], "administrativo");
+
+    let (s, _, _) = chamar(&a.estado, alterar("nao-existe", json!({ "nome": "Alguém" }))).await;
+    assert_eq!(s, StatusCode::FORBIDDEN, "quem acabou de deixar a Direção perde o acesso na hora");
+}
+
+#[tokio::test]
+async fn desativar_revoga_sessoes_e_links_pendentes() {
+    let a = ambiente();
+    let direcao = direcao_logada(&a).await;
+    liberar_troca(&a, "consulta");
+    let consulta_id = id_do_login(&a, "consulta");
+    let sessao_consulta = entrar_e_cookie(&a, "consulta", SENHA).await;
+    let (_, _, link) = chamar(
+        &a.estado,
+        pedir("POST", &format!("/api/v1/usuarios/{consulta_id}/redefinicao"), Some(&direcao), None),
+    )
+    .await;
+    let token = token_do_link(link["link"].as_str().unwrap());
+
+    let (s, _, r) = chamar(
+        &a.estado,
+        pedir(
+            "PATCH",
+            &format!("/api/v1/usuarios/{consulta_id}"),
+            Some(&direcao),
+            Some(json!({ "ativo": false })),
+        ),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(r["ativo"], false);
+    assert_eq!(r["sessoes_ativas"], 0);
+    let (s, _, _) = chamar(&a.estado, get("/api/v1/eu", &sessao_consulta)).await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
+    let (s, corpo) = consultar(&a, &token).await;
+    assert_eq!((s, corpo["erro"].as_str()), (StatusCode::GONE, Some("link_revogado")));
+    let (s, _, _) = chamar(&a.estado, pedido_login("consulta", SENHA)).await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
+    let (s, _, corpo) = chamar(
+        &a.estado,
+        pedir("POST", &format!("/api/v1/usuarios/{consulta_id}/redefinicao"), Some(&direcao), None),
+    )
+    .await;
+    assert_eq!((s, corpo["erro"].as_str()), (StatusCode::CONFLICT, Some("usuario_inativo")));
+
+    // Uma Direção desativada leva junto os convites que criou.
+    let (_, token_convite) = convidar(&a, &direcao, "Pessoa Sintética", "consulta").await;
+    let (_, _, r) = chamar(
+        &a.estado,
+        pedir(
+            "PATCH",
+            &format!("/api/v1/usuarios/{consulta_id}"),
+            Some(&direcao),
+            Some(json!({ "ativo": true, "papel": "direcao" })),
+        ),
+    )
+    .await;
+    assert_eq!(r["ativo"], true);
+    let direcao_id = id_do_login(&a, "direcao");
+    let outra = entrar_e_cookie(&a, "consulta", SENHA).await;
+    let (s, _, _) = chamar(
+        &a.estado,
+        pedir(
+            "PATCH",
+            &format!("/api/v1/usuarios/{direcao_id}"),
+            Some(&outra),
+            Some(json!({ "ativo": false })),
+        ),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    let (s, corpo) = consultar(&a, &token_convite).await;
+    assert_eq!((s, corpo["erro"].as_str()), (StatusCode::GONE, Some("link_revogado")));
+}
+
+#[tokio::test]
+async fn quem_nao_e_direcao_recebe_403() {
+    let a = ambiente();
+    liberar_troca(&a, "consulta");
+    let consulta = entrar_e_cookie(&a, "consulta", SENHA).await;
+    let alvo = id_do_login(&a, "direcao");
+    let pedidos = [
+        pedir("GET", "/api/v1/usuarios", Some(&consulta), None),
+        pedir("PATCH", &format!("/api/v1/usuarios/{alvo}"), Some(&consulta), Some(json!({ "ativo": false }))),
+        pedir("POST", &format!("/api/v1/usuarios/{alvo}/redefinicao"), Some(&consulta), None),
+        pedir("GET", &format!("/api/v1/usuarios/{alvo}/sessoes"), Some(&consulta), None),
+        pedir("DELETE", &format!("/api/v1/usuarios/{alvo}/sessoes/x"), Some(&consulta), None),
+        pedir("GET", "/api/v1/convites", Some(&consulta), None),
+        pedir(
+            "POST",
+            "/api/v1/convites",
+            Some(&consulta),
+            Some(json!({ "nome": "Alguém", "papel": "direcao" })),
+        ),
+        pedir("DELETE", "/api/v1/convites/x", Some(&consulta), None),
+        pedir("PATCH", "/api/v1/instalacao", Some(&consulta), Some(json!({ "nome_instituicao": "Outra" }))),
+    ];
+    for req in pedidos {
+        let rota = format!("{} {}", req.method(), req.uri());
+        let (s, _, corpo) = chamar(&a.estado, req).await;
+        assert_eq!(s, StatusCode::FORBIDDEN, "{rota}");
+        assert_eq!(corpo["erro"], "proibido", "{rota}");
+        assert_eq!(corpo["mensagem"], "Você não tem permissão para isso.");
+    }
+    assert_eq!(contar(&a, "SELECT count(*) FROM convite"), 0);
+
+    // Com troca de senha pendente, nem a Direção administra.
+    let direcao = entrar_e_cookie(&a, "direcao", SENHA).await;
+    let (s, _, corpo) = chamar(&a.estado, get("/api/v1/usuarios", &direcao)).await;
+    assert_eq!((s, corpo["erro"].as_str()), (StatusCode::FORBIDDEN, Some("troca_de_senha_pendente")));
+}
+
+#[tokio::test]
+async fn capacidades_e_meus_aparelhos() {
+    let a = ambiente();
+    liberar_troca(&a, "consulta");
+    let celular = entrar_e_cookie(&a, "consulta", SENHA).await;
+    let notebook = entrar_e_cookie(&a, "consulta", SENHA).await;
+
+    let (_, _, eu) = chamar(&a.estado, get("/api/v1/eu", &notebook)).await;
+    assert_eq!(eu["capacidades"], json!({ "administrar_plataforma": false, "editar_dados": false }));
+
+    let (s, _, lista) = chamar(&a.estado, get("/api/v1/eu/sessoes", &notebook)).await;
+    assert_eq!(s, StatusCode::OK);
+    let lista = lista.as_array().unwrap().clone();
+    assert_eq!(lista.len(), 2);
+    assert_eq!(lista.iter().filter(|s| s["atual"] == true).count(), 1);
+    let outra = lista.iter().find(|s| s["atual"] == false).unwrap()["id"].as_str().unwrap().to_string();
+    let atual = lista.iter().find(|s| s["atual"] == true).unwrap()["id"].as_str().unwrap().to_string();
+
+    // Sessão de outra pessoa não é "minha".
+    let direcao = direcao_logada(&a).await;
+    let (_, _, da_direcao) = chamar(&a.estado, get("/api/v1/eu/sessoes", &direcao)).await;
+    let sid_direcao = da_direcao[0]["id"].as_str().unwrap().to_string();
+    let (s, _, _) = chamar(
+        &a.estado,
+        pedir("DELETE", &format!("/api/v1/eu/sessoes/{sid_direcao}"), Some(&notebook), None),
+    )
+    .await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+
+    let (s, _, _) =
+        chamar(&a.estado, pedir("DELETE", &format!("/api/v1/eu/sessoes/{outra}"), Some(&notebook), None))
+            .await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let (s, _, _) = chamar(&a.estado, get("/api/v1/eu", &celular)).await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
+
+    let (s, h, _) =
+        chamar(&a.estado, pedir("DELETE", &format!("/api/v1/eu/sessoes/{atual}"), Some(&notebook), None))
+            .await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    assert!(
+        h.get(header::SET_COOKIE).unwrap().to_str().unwrap().contains("Max-Age=0"),
+        "encerrar o atual = sair"
+    );
+    let (s, _, _) = chamar(&a.estado, get("/api/v1/eu", &notebook)).await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn direcao_ve_e_encerra_aparelhos_de_outra_pessoa() {
+    let a = ambiente();
+    let direcao = direcao_logada(&a).await;
+    liberar_troca(&a, "consulta");
+    let consulta = entrar_e_cookie(&a, "consulta", SENHA).await;
+    let consulta_id = id_do_login(&a, "consulta");
+
+    let (_, _, usuarios) = chamar(&a.estado, get("/api/v1/usuarios", &direcao)).await;
+    let linha = usuarios.as_array().unwrap().iter().find(|u| u["login"] == "consulta").unwrap().clone();
+    assert_eq!(linha["sessoes_ativas"], 1);
+    assert_eq!(linha["ativo"], true);
+    assert!(linha["ultimo_acesso_em"].is_string());
+    assert!(linha.get("senha_hash").is_none());
+
+    let (s, _, aparelhos) =
+        chamar(&a.estado, get(&format!("/api/v1/usuarios/{consulta_id}/sessoes"), &direcao)).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(aparelhos.as_array().unwrap().len(), 1);
+    assert_eq!(aparelhos[0]["atual"], false);
+    let sid = aparelhos[0]["id"].as_str().unwrap();
+    let (s, _, _) = chamar(
+        &a.estado,
+        pedir("DELETE", &format!("/api/v1/usuarios/{consulta_id}/sessoes/{sid}"), Some(&direcao), None),
+    )
+    .await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let (s, _, _) = chamar(&a.estado, get("/api/v1/eu", &consulta)).await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
+    assert_eq!(contar(&a, "SELECT count(*) FROM auditoria WHERE acao = 'sessao_revogada'"), 1);
+
+    let (s, _, _) = chamar(&a.estado, get("/api/v1/usuarios/nao-existe/sessoes", &direcao)).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
 }

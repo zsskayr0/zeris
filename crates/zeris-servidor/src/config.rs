@@ -33,6 +33,11 @@ impl Config {
         }
     }
 
+    /// Origem dos links compartilhados (convite, redefinição): a primeira de `origens`.
+    pub fn origem_publica(&self) -> Option<&str> {
+        self.origens.first().map(String::as_str)
+    }
+
     pub fn caminho_banco(&self) -> PathBuf {
         self.dir_dados.join("db").join("zeris.db")
     }

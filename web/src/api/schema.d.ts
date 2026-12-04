@@ -4,6 +4,70 @@
  */
 
 export interface paths {
+    "/api/v1/convites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listar_convites"];
+        put?: never;
+        post: operations["criar_convite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/convites/aceitar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["aceitar_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/convites/consultar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["consultar_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/convites/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["revogar_convite"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/eu": {
         parameters: {
             query?: never;
@@ -34,6 +98,54 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/eu/sessoes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["minhas_sessoes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/eu/sessoes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["encerrar_minha_sessao"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/instalacao": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ver_instalacao"];
+        put?: never;
+        post: operations["instalar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["renomear_instituicao"];
         trace?: never;
     };
     "/api/v1/sessao": {
@@ -84,6 +196,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/usuarios": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listar_usuarios"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/usuarios/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["alterar_usuario"];
+        trace?: never;
+    };
+    "/api/v1/usuarios/{id}/redefinicao": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["gerar_redefinicao"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/usuarios/{id}/sessoes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["sessoes_do_usuario"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/usuarios/{id}/sessoes/{sid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["encerrar_sessao_do_usuario"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health/ready": {
         parameters: {
             query?: never;
@@ -104,6 +296,35 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description Um aparelho com sessão aberta. */
+        Aparelho: {
+            /** @description `true` para a sessão desta própria requisição. */
+            atual: boolean;
+            criada_em: string;
+            dispositivo: string;
+            id: string;
+            ultimo_uso_em: string;
+        };
+        /**
+         * @description O que o usuário pode fazer na interface. A interface decide o que mostrar por aqui, sem
+         *     olhar o papel; o servidor continua conferindo cada rota.
+         */
+        Capacidades: {
+            /** @description Usuários, convites, parâmetros e estado do sistema (Direção). */
+            administrar_plataforma: boolean;
+            /** @description Criar e alterar dados de funcionários (Direção e Administrativo). */
+            editar_dados: boolean;
+        };
+        /** @description Convite de cadastro ainda pendente (sem token: o link só aparece na criação). */
+        ConvitePendente: {
+            criado_em: string;
+            /** @description Nome de quem convidou. */
+            criado_por?: string | null;
+            expira_em: string;
+            id: string;
+            nome: string;
+            papel: components["schemas"]["Papel"];
+        };
         /** @description Corpo de toda resposta de erro da API. */
         CorpoErro: {
             /** @description Código estável para a interface decidir o que fazer (ex.: `nao_autenticado`). */
@@ -141,13 +362,77 @@ export interface components {
             /** Format: int64 */
             versao_banco_suportada: number;
         };
+        /** @description O que a tela de registro mostra antes de a pessoa preencher o formulário. */
+        InfoLink: {
+            /** @description Nome de quem convidou. */
+            convidado_por?: string | null;
+            expira_em: string;
+            nome: string;
+            papel: components["schemas"]["Papel"];
+            /** @enum {string} */
+            tipo: "cadastro";
+        } | {
+            expira_em: string;
+            login: string;
+            nome: string;
+            /** @enum {string} */
+            tipo: "redefinicao";
+        };
+        /** @description Estado da instalação: a interface decide entre configuração inicial e login. */
+        Instalacao: {
+            /** @description `true` quando já existe pelo menos um usuário. */
+            configurada: boolean;
+            nome_instituicao?: string | null;
+        };
+        /** @description Link recém-gerado. O `link` aparece só nesta resposta; depois, nunca mais. */
+        LinkCriado: {
+            expira_em: string;
+            id: string;
+            /** @description `<origem pública>/convite/<token>`, para copiar ou compartilhar. */
+            link: string;
+        };
         /** @enum {string} */
         Papel: "direcao" | "administrativo" | "consulta";
+        PedidoAceitarLink: {
+            /** @description Nome do aparelho, para o usuário reconhecer a sessão depois. */
+            dispositivo?: string;
+            /** @description Obrigatório no cadastro (o usuário escolhido); ignorado na redefinição. */
+            login?: string | null;
+            senha: string;
+            token: string;
+        };
+        PedidoAlterarUsuario: {
+            /** @description `false` desativa: encerra as sessões e revoga os links pendentes do usuário. */
+            ativo?: boolean | null;
+            nome?: string | null;
+            papel?: components["schemas"]["Papel"] | null;
+        };
+        PedidoConsultarLink: {
+            /** @description O token vai no corpo, não na URL da API, para não parar em log. */
+            token: string;
+        };
+        PedidoConvite: {
+            /** @description Nome da pessoa convidada. */
+            nome: string;
+            papel: components["schemas"]["Papel"];
+        };
         PedidoEntrar: {
             /** @description Nome do aparelho, para o usuário reconhecer a sessão depois. */
             dispositivo?: string;
             login: string;
             senha: string;
+        };
+        PedidoInstalacao: {
+            /** @description Nome do aparelho, para o usuário reconhecer a sessão depois. */
+            dispositivo?: string;
+            login: string;
+            /** @description Nome da pessoa (primeira conta, papel Direção). */
+            nome: string;
+            nome_instituicao: string;
+            senha: string;
+        };
+        PedidoRenomearInstituicao: {
+            nome_instituicao: string;
         };
         PedidoTrocarSenha: {
             senha_atual: string;
@@ -173,8 +458,25 @@ export interface components {
             /** Format: int64 */
             tamanho_bytes: number;
         };
+        /** @description Linha da tela Ajustes › Usuários. */
+        UsuarioResumo: {
+            ativo: boolean;
+            criado_em: string;
+            id: string;
+            login: string;
+            nome: string;
+            papel: components["schemas"]["Papel"];
+            /**
+             * Format: int64
+             * @description Sessões não revogadas e não expiradas.
+             */
+            sessoes_ativas: number;
+            /** @description Último uso registrado de qualquer sessão (atualizado no máximo uma vez por hora). */
+            ultimo_acesso_em?: string | null;
+        };
         /** @description Usuário dono da sessão atual. */
         UsuarioSessao: {
+            capacidades: components["schemas"]["Capacidades"];
             id: string;
             login: string;
             nome: string;
@@ -191,6 +493,272 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listar_convites: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Convites de cadastro pendentes (sem o link) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConvitePendente"][];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção, ou troca de senha pendente */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    criar_convite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PedidoConvite"];
+            };
+        };
+        responses: {
+            /** @description Convite criado; o link aparece só aqui */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkCriado"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção, ou troca de senha pendente */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Nome vazio ou longo demais */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    aceitar_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PedidoAceitarLink"];
+            };
+        };
+        responses: {
+            /** @description Conta criada ou senha redefinida; sessão aberta e cookie em `Set-Cookie` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsuarioSessao"];
+                };
+            };
+            /** @description Link inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `login_em_uso` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `link_expirado`, `link_usado` ou `link_revogado` */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Usuário ou senha fora das regras */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Bloqueado por excesso de tentativas com este link */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    consultar_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PedidoConsultarLink"];
+            };
+        };
+        responses: {
+            /** @description Dados do link, conforme o `tipo` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InfoLink"];
+                };
+            };
+            /** @description Link inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `link_expirado`, `link_usado` ou `link_revogado` */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Bloqueado por excesso de tentativas com este link */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    revogar_convite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id do convite */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Convite revogado (revogar de novo não muda nada) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção, ou troca de senha pendente */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Convite inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `link_usado`: o convite já foi usado */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
     eu: {
         parameters: {
             query?: never;
@@ -262,6 +830,205 @@ export interface operations {
             };
             /** @description Bloqueado por excesso de tentativas */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    minhas_sessoes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Aparelhos do próprio usuário; `atual` marca este */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Aparelho"][];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Troca de senha pendente */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    encerrar_minha_sessao: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id da sessão */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Aparelho encerrado; se for o atual, o cookie é apagado (equivale a sair) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Troca de senha pendente */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Sessão inexistente para este usuário */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    ver_instalacao: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Estado da instalação */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Instalacao"];
+                };
+            };
+        };
+    };
+    instalar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PedidoInstalacao"];
+            };
+        };
+        responses: {
+            /** @description Primeira conta (Direção) criada e sessão aberta; o cookie vem em `Set-Cookie` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsuarioSessao"];
+                };
+            };
+            /** @description `instalacao_concluida` (já existe usuário) ou `login_em_uso` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Dados fora das regras */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    renomear_instituicao: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PedidoRenomearInstituicao"];
+            };
+        };
+        responses: {
+            /** @description Nome da instituição alterado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Instalacao"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção, ou troca de senha pendente */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Nome vazio ou longo demais */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -407,6 +1174,275 @@ export interface operations {
             };
             /** @description Sem permissão ou troca de senha pendente */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    listar_usuarios: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Todos os usuários, ativos primeiro */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsuarioResumo"][];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção, ou troca de senha pendente */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    alterar_usuario: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id do usuário */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PedidoAlterarUsuario"];
+            };
+        };
+        responses: {
+            /** @description Usuário alterado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsuarioResumo"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção, ou troca de senha pendente */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Usuário inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `ultima_direcao`: a última Direção ativa não pode ser rebaixada nem desativada */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Nome vazio ou longo demais */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    gerar_redefinicao: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id do usuário */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Link de redefinição criado (os anteriores desse usuário foram revogados); o link aparece só aqui */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkCriado"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção, ou troca de senha pendente */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Usuário inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `usuario_inativo`: reative o usuário antes */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    sessoes_do_usuario: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id do usuário */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Aparelhos com sessão aberta */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Aparelho"][];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção, ou troca de senha pendente */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Usuário inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    encerrar_sessao_do_usuario: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id do usuário */
+                id: string;
+                /** @description Id da sessão */
+                sid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sessão encerrada */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção, ou troca de senha pendente */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Sessão inexistente para esse usuário */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

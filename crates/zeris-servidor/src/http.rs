@@ -12,7 +12,7 @@ use axum::http::request::Parts;
 use axum::http::{Method, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{any, get, post};
+use axum::routing::{any, delete, get, post};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use tower_http::services::{ServeDir, ServeFile};
@@ -23,6 +23,7 @@ use crate::config::Config;
 use crate::db::Banco;
 use crate::erro::{CorpoErro, Erro};
 use crate::relogio;
+use crate::rotas_contas as contas;
 use crate::sistema::{self, EstadoSistema, Protecao};
 
 pub const COOKIE_SESSAO: &str = "zeris_sessao";
@@ -38,6 +39,8 @@ pub struct Estado {
     pub blobs: ArmazemBlobs,
     pub config: Arc<Config>,
     pub limitador: Arc<Limitador>,
+    /// Tentativas com links de convite e de redefinição, contadas por token (hash).
+    pub limitador_links: Arc<Limitador>,
     pub iniciado_em: Arc<str>,
 }
 
@@ -48,6 +51,7 @@ impl Estado {
             blobs,
             config: Arc::new(config),
             limitador: Arc::new(Limitador::novo(5, Duration::from_secs(15 * 60))),
+            limitador_links: Arc::new(Limitador::novo(5, Duration::from_secs(15 * 60))),
             iniciado_em: relogio::agora().into(),
         }
     }
@@ -60,6 +64,21 @@ pub fn rotas(estado: Estado) -> Router {
         .route("/api/v1/sessao", post(entrar).delete(sair))
         .route("/api/v1/eu", get(eu))
         .route("/api/v1/eu/senha", post(trocar_senha))
+        .route("/api/v1/eu/sessoes", get(contas::minhas_sessoes))
+        .route("/api/v1/eu/sessoes/{id}", delete(contas::encerrar_minha_sessao))
+        .route(
+            "/api/v1/instalacao",
+            get(contas::ver_instalacao).post(contas::instalar).patch(contas::renomear_instituicao),
+        )
+        .route("/api/v1/convites", get(contas::listar_convites).post(contas::criar_convite))
+        .route("/api/v1/convites/consultar", post(contas::consultar_link))
+        .route("/api/v1/convites/aceitar", post(contas::aceitar_link))
+        .route("/api/v1/convites/{id}", delete(contas::revogar_convite))
+        .route("/api/v1/usuarios", get(contas::listar_usuarios))
+        .route("/api/v1/usuarios/{id}", axum::routing::patch(contas::alterar_usuario))
+        .route("/api/v1/usuarios/{id}/redefinicao", post(contas::gerar_redefinicao))
+        .route("/api/v1/usuarios/{id}/sessoes", get(contas::sessoes_do_usuario))
+        .route("/api/v1/usuarios/{id}/sessoes/{sid}", delete(contas::encerrar_sessao_do_usuario))
         .route("/api/v1/sistema/protecao", get(protecao))
         .route("/api/v1/sistema/estado", get(estado_sistema))
         // Rota de API desconhecida responde JSON, nunca a página da SPA.
@@ -133,7 +152,7 @@ fn token_do_cookie(headers: &HeaderMap) -> Option<String> {
         .filter(|v| !v.is_empty())
 }
 
-fn cookie_sessao(config: &Config, token: &str, max_age: u64) -> HeaderValue {
+pub(crate) fn cookie_sessao(config: &Config, token: &str, max_age: u64) -> HeaderValue {
     let seguro = if config.cookie_seguro { "; Secure" } else { "" };
     HeaderValue::from_str(&format!(
         "{COOKIE_SESSAO}={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={max_age}{seguro}"
