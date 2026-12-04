@@ -3,6 +3,7 @@ import { createRootRouteWithContext, createRoute, type ParsedLocation, redirect 
 import { z } from "zod";
 import { consultaEu, consultaInstalacao } from "@/api/consultas";
 import { Casca, Raiz } from "@/telas/Casca";
+import { TelaAparencia } from "@/telas/Aparencia";
 import { TelaConta } from "@/telas/Conta";
 import { TelaConvite } from "@/telas/Convite";
 import { TelaEntrar } from "@/telas/Entrar";
@@ -90,6 +91,8 @@ const rotaInicio = createRoute({ getParentRoute: () => rotaApp, path: "/", compo
 
 const rotaConta = createRoute({ getParentRoute: () => rotaApp, path: "/conta", component: TelaConta });
 
+const rotaAparencia = createRoute({ getParentRoute: () => rotaApp, path: "/conta/aparencia", component: TelaAparencia });
+
 const rotaUsuarios = createRoute({
   getParentRoute: () => rotaApp,
   path: "/ajustes/usuarios",
@@ -107,5 +110,5 @@ export const arvore = raiz.addChildren([
   rotaInstalacao,
   rotaConvite,
   rotaTrocarSenha,
-  rotaApp.addChildren([rotaInicio, rotaConta, rotaUsuarios, rotaEstadoSistema]),
+  rotaApp.addChildren([rotaInicio, rotaConta, rotaAparencia, rotaUsuarios, rotaEstadoSistema]),
 ]);

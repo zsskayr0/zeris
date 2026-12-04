@@ -61,7 +61,7 @@ export function TelaUsuarios() {
     <div className="flex max-w-5xl flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-1">
-          <h1 className="font-display text-3xl font-bold tracking-tight">Usuários</h1>
+          <h1 className="text-3xl font-bold tracking-tight">Usuários</h1>
           <p className="text-texto-suave">Quem entra no ZERIS e com que papel. Pessoas novas entram por convite.</p>
         </div>
         <Botao onClick={() => setConvidando(true)}>

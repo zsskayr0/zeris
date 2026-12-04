@@ -31,7 +31,7 @@ export function ErroDeRota({ error }: ErrorComponentProps) {
 export function NaoEncontrada() {
   return (
     <div className="mx-auto flex max-w-lg flex-col gap-3 px-4 py-10">
-      <h1 className="font-display text-3xl font-bold tracking-tight">Página não encontrada</h1>
+      <h1 className="text-3xl font-bold tracking-tight">Página não encontrada</h1>
       <p className="text-texto-suave">O endereço não existe ou mudou.</p>
       <Link to="/" className="text-primaria underline underline-offset-2">
         Ir para o Início

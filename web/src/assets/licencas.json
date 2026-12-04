@@ -1,10 +1,40 @@
 {
   "fontes": [
     {
-      "pacote": "@fontsource/inter",
+      "pacote": "@fontsource-variable/atkinson-hyperlegible-next",
+      "versao": "5.3.0",
+      "licenca": "OFL-1.1",
+      "copyright": "Copyright 2020-2024 The Atkinson Hyperlegible Next Project Authors (https://github.com/googlefonts/atkinson-hyperlegible-next) AtkinsonHyperlegibleNext-Italic[wght].ttf: Copyright 2020-2024 The Atkinson Hyperlegible Next Project Authors (https://github.com/googlefonts/atkinson-hyperlegible-next)"
+    },
+    {
+      "pacote": "@fontsource-variable/figtree",
+      "versao": "5.3.0",
+      "licenca": "OFL-1.1",
+      "copyright": "Copyright 2022 The Figtree Project Authors (https://github.com/erikdkennedy/figtree) Figtree-Italic[wght].ttf: Copyright 2022 The Figtree Project Authors (https://github.com/erikdkennedy/figtree)"
+    },
+    {
+      "pacote": "@fontsource-variable/geist",
+      "versao": "5.3.0",
+      "licenca": "OFL-1.1",
+      "copyright": "Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font) Geist-Italic[wght].ttf: Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font)"
+    },
+    {
+      "pacote": "@fontsource-variable/ibm-plex-sans",
+      "versao": "5.3.0",
+      "licenca": "OFL-1.1",
+      "copyright": "Copyright 2019 IBM Corp. All rights reserved. IBMPlexSans-Italic[wdth,wght].ttf: Copyright 2019 IBM Corp. All rights reserved."
+    },
+    {
+      "pacote": "@fontsource-variable/inter",
       "versao": "5.3.0",
       "licenca": "OFL-1.1",
       "copyright": "Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter) Inter-Italic[opsz,wght].ttf: Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)"
+    },
+    {
+      "pacote": "@fontsource-variable/plus-jakarta-sans",
+      "versao": "5.3.0",
+      "licenca": "OFL-1.1",
+      "copyright": "Copyright 2020 The Plus Jakarta Sans Project Authors (https://github.com/tokotype/PlusJakartaSans) PlusJakartaSans-Italic[wght].ttf: Copyright 2020 The Plus Jakarta Sans Project Authors (https://github.com/tokotype/PlusJakartaSans)"
     },
     {
       "pacote": "@fontsource/jetbrains-mono",

@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 
 const raiz = resolve(import.meta.dirname, "..");
 const pacote = JSON.parse(readFileSync(join(raiz, "package.json"), "utf8"));
-const fontes = Object.keys(pacote.dependencies).filter((n) => n.startsWith("@fontsource/")).sort();
+const fontes = Object.keys(pacote.dependencies).filter((n) => n.startsWith("@fontsource/") || n.startsWith("@fontsource-variable/")).sort();
 
 const textos = {};
 const itens = fontes.map((nome) => {

@@ -5,6 +5,8 @@ import { afterEach, vi } from "vitest";
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  // Cada teste começa com as preferências padrão (o cache fica num cookie, que o jsdom guarda entre testes).
+  if (typeof document !== "undefined") document.cookie = "zeris-pref=; Path=/; Max-Age=0";
 });
 
 // O jsdom não implementa rolagem; a restauração de rolagem do roteador chama scrollTo.

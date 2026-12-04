@@ -1,28 +1,27 @@
-/* Fontes livres (SIL OFL 1.1), servidas pelo próprio ZERIS: a CSP só aceita 'self'. Licenças em assets/licencas.json. */
-@import "@fontsource/inter/latin-400.css";
-@import "@fontsource/inter/latin-500.css";
-@import "@fontsource/inter/latin-600.css";
-@import "@fontsource/space-grotesk/latin-700.css";
-@import "@fontsource/jetbrains-mono/latin-400.css";
+@import "./fontes.css";
 @import "tailwindcss";
 
+/* Item de navegação da página atual (o roteador marca `aria-current="page"`). */
+@custom-variant atual (&[aria-current="page"]);
+
 /*
- * Tokens do ZERIS (ZERIS-FRONTEND.md §1, §12; ADR 0009). Identidade visual: D25.
- * Só existem as cores e tamanhos daqui: a paleta e a escala padrão do Tailwind são zeradas.
- * O tema escuro é o padrão (este bloco); o claro sobrescreve as cores em `html[data-tema="claro"]`.
- * Os pares de texto/fundo dos DOIS temas têm contraste conferido por teste (src/tokens.test.ts).
+ * Tokens do ZERIS (ZERIS-FRONTEND.md §1, §12; ADR 0009). Identidade visual: D25 e D26 (padrão Apple, vidro, sem linhas
+ * fortes, personalizável por perfil). Só existem as cores e tamanhos daqui: a paleta e a escala padrão do Tailwind
+ * são zeradas. O tema escuro é o padrão (este bloco); o claro sobrescreve as cores em `html[data-tema="claro"]`.
+ * O destaque sai do matiz escolhido no perfil (`--matiz`, 0–359) em OKLCH, com luminosidade e croma fixos por tema.
+ * Os pares de texto/fundo dos DOIS temas, e de TODOS os matizes, têm contraste conferido por teste (tokens.test.ts).
  */
 @theme {
   --color-*: initial;
   --text-*: initial;
   --font-*: initial;
 
-  /* Inter no corpo; Space Grotesk só na marca e em títulos de tela; JetBrains Mono em links e valores técnicos. */
-  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-display: "Space Grotesk", "Inter", system-ui, sans-serif;
+  /* A fonte da interface vem do perfil (`data-fonte`); a marca usa Space Grotesk; links e valores técnicos, mono. */
+  --font-sans: var(--fonte-ui);
+  --font-display: "Space Grotesk", var(--fonte-ui);
   --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
 
-  /* Escala fechada: 13 px nas grades, 14 px no corpo. */
+  /* Escala fechada: 13 px nas grades, 14 px no corpo (no tamanho "normal"; o perfil escala tudo pela raiz). */
   --text-sm: 0.8125rem;
   --text-sm--line-height: 1.125rem;
   --text-base: 0.875rem;
@@ -36,24 +35,29 @@
   --text-3xl: 1.875rem;
   --text-3xl--line-height: 2.25rem;
 
-  --shadow-elevada: 0 8px 30px rgb(0 0 0 / 0.45);
+  --shadow-elevada: 0 12px 40px rgb(0 0 0 / 0.5);
+  --shadow-suave: 0 1px 2px rgb(0 0 0 / 0.4);
 
-  /* Escuro (padrão). */
+  /* Curva de mola (subida rápida, pequena sobra e assentamento), para painéis, listas e troca de rota. */
+  --ease-mola: linear(0, 0.006, 0.025 2.8%, 0.101 6.1%, 0.539 18.9%, 0.721 25.3%, 0.849 31.5%, 0.937 38.1%, 0.968 41.8%, 0.991 45.7%, 1.006 50.1%, 1.015 55%, 1.017 63.9%, 1.001);
+  --ease-saida: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Escuro (padrão). Separação por tom e espaço; bordas só como fio quase invisível. */
   --color-fundo: #000000;
-  --color-superficie: #0d0d0d;
-  --color-superficie-elevada: #161616;
-  --color-superficie-forte: #1f1f1f;
-  --color-campo: #161616;
-  --color-borda: #2a2a2a;
-  --color-borda-controle: #767676;
-  --color-texto: #e8eff8;
-  --color-texto-suave: #a8b8d0;
-  --color-texto-fraco: #8f9098;
-  --color-primaria: #3fb0b8;
-  --color-primaria-forte: #66c4ca;
-  --color-primaria-fundo: #0b2325;
+  --color-superficie: #0f0f10;
+  --color-superficie-elevada: #19191b;
+  --color-superficie-forte: #242427;
+  --color-campo: #19191b;
+  --color-borda: #1f1f22;
+  --color-borda-controle: #77777d;
+  --color-texto: #ececf1;
+  --color-texto-suave: #a9b0bf;
+  --color-texto-fraco: #8e8e96;
+  --color-primaria: oklch(0.74 0.12 var(--matiz));
+  --color-primaria-forte: oklch(0.82 0.088 var(--matiz));
+  --color-primaria-fundo: oklch(0.27 0.045 var(--matiz));
   --color-sobre-primaria: #000000;
-  --color-foco: #3fb0b8;
+  --color-foco: oklch(0.74 0.12 var(--matiz));
   --color-perigo: #f25f5f;
   --color-perigo-fundo: #2a1010;
   --color-aviso: #f59e0b;
@@ -65,22 +69,29 @@
   --color-veu: #000000;
 }
 
+:root {
+  --matiz: 184;
+  --fonte-ui: "Inter Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  /* Opacidade do vidro: o fundo atrás aparece desfocado. */
+  --vidro-opacidade: 72%;
+}
+
 html[data-tema="claro"] {
-  --color-fundo: #eef3fa;
-  --color-superficie: #f6f9fd;
-  --color-superficie-elevada: #f6f9fd;
-  --color-superficie-forte: #d3deed;
-  --color-campo: #e2eaf5;
-  --color-borda: #b8c8dd;
-  --color-borda-controle: #667894;
+  --color-fundo: #eef2f8;
+  --color-superficie: #ffffff;
+  --color-superficie-elevada: #ffffff;
+  --color-superficie-forte: #e3e8f0;
+  --color-campo: #eef2f8;
+  --color-borda: #e2e7ef;
+  --color-borda-controle: #6b7a92;
   --color-texto: #0f1729;
   --color-texto-suave: #3d4a63;
-  --color-texto-fraco: #52607c;
-  --color-primaria: #1c707a;
-  --color-primaria-forte: #15575f;
-  --color-primaria-fundo: #e6f4f4;
+  --color-texto-fraco: #55627c;
+  --color-primaria: oklch(0.5 0.085 var(--matiz));
+  --color-primaria-forte: oklch(0.42 0.072 var(--matiz));
+  --color-primaria-fundo: oklch(0.95 0.022 var(--matiz));
   --color-sobre-primaria: #ffffff;
-  --color-foco: #1c707a;
+  --color-foco: oklch(0.5 0.085 var(--matiz));
   --color-perigo: #b91c1c;
   --color-perigo-fundo: #fbe9e9;
   --color-aviso: #964308;
@@ -90,9 +101,27 @@ html[data-tema="claro"] {
   --color-info: #1f5c9e;
   --color-info-fundo: #e3edf9;
   --color-veu: #0f1729;
-  --shadow-elevada: 0 10px 28px rgb(28 55 90 / 0.16);
+  --shadow-elevada: 0 16px 44px rgb(28 45 80 / 0.16);
+  --shadow-suave: 0 1px 2px rgb(28 45 80 / 0.08);
+  --vidro-opacidade: 78%;
   color-scheme: light;
 }
+
+/* Fonte da interface, por perfil. */
+html[data-fonte="sistema"] { --fonte-ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+html[data-fonte="geist"] { --fonte-ui: "Geist Variable", system-ui, sans-serif; }
+html[data-fonte="jakarta"] { --fonte-ui: "Plus Jakarta Sans Variable", system-ui, sans-serif; }
+html[data-fonte="figtree"] { --fonte-ui: "Figtree Variable", system-ui, sans-serif; }
+html[data-fonte="plex"] { --fonte-ui: "IBM Plex Sans Variable", system-ui, sans-serif; }
+html[data-fonte="legivel"] { --fonte-ui: "Atkinson Hyperlegible Next Variable", system-ui, sans-serif; }
+
+/* Tamanho do texto: tudo é em rem, então escalar a raiz escala a interface inteira. */
+html[data-tamanho="pequeno"] { font-size: 93.75%; }
+html[data-tamanho="grande"] { font-size: 112.5%; }
+html[data-tamanho="maior"] { font-size: 125%; }
+
+/* Densidade: o espaçamento do Tailwind é múltiplo de `--spacing`. */
+html[data-densidade="compacta"] { --spacing: 0.2rem; }
 
 @layer base {
   html {
@@ -101,6 +130,7 @@ html[data-tema="claro"] {
   }
   body {
     @apply bg-fundo font-sans text-base text-texto antialiased;
+    font-feature-settings: "cv11", "ss01";
   }
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-foco;
@@ -110,16 +140,78 @@ html[data-tema="claro"] {
   }
   * {
     scrollbar-width: thin;
+    -webkit-tap-highlight-color: transparent;
   }
-  @media (prefers-reduced-motion: reduce) {
-    *,
-    *::before,
-    *::after {
-      animation-duration: 0.01ms !important;
-      animation-iteration-count: 1 !important;
-      transition-duration: 0.01ms !important;
-    }
+  ::selection {
+    @apply bg-primaria/30;
   }
+}
+
+/* Vidro (D26): superfície translúcida com desfoque. Sem suporte ou com transparência reduzida, vira sólida. */
+@utility vidro {
+  background-color: color-mix(in oklab, var(--color-superficie) var(--vidro-opacidade), transparent);
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+  backdrop-filter: blur(22px) saturate(170%);
+}
+/* Vidro da cor do fundo: invisível parado, desfoca o conteúdo que rola por baixo (topo das telas). */
+@utility vidro-fundo {
+  background-color: color-mix(in oklab, var(--color-fundo) 76%, transparent);
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+  backdrop-filter: blur(22px) saturate(170%);
+}
+@utility vidro-elevado {
+  background-color: color-mix(in oklab, var(--color-superficie-elevada) 82%, transparent);
+  -webkit-backdrop-filter: blur(28px) saturate(170%);
+  backdrop-filter: blur(28px) saturate(170%);
+}
+html[data-transparencia="reduzida"] .vidro { background-color: var(--color-superficie); backdrop-filter: none; -webkit-backdrop-filter: none; }
+html[data-transparencia="reduzida"] .vidro-fundo { background-color: var(--color-fundo); backdrop-filter: none; -webkit-backdrop-filter: none; }
+html[data-transparencia="reduzida"] .vidro-elevado { background-color: var(--color-superficie-elevada); backdrop-filter: none; -webkit-backdrop-filter: none; }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .vidro { background-color: var(--color-superficie); }
+  .vidro-elevado { background-color: var(--color-superficie-elevada); }
+}
+
+/* Área segura do celular (barra inferior sobre o indicador de início do iPhone). */
+@utility area-segura-inferior {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+/* Avatar: iniciais ou símbolo sobre a cor do perfil (matiz próprio; contraste conferido por teste). */
+.avatar {
+  background-color: oklch(0.5 0.085 var(--avatar-matiz, 184));
+  color: #ffffff;
+}
+
+/* Movimento: entrada de rota, de painéis e de itens de lista, com mola. Desligado com movimento reduzido. */
+@keyframes surgir {
+  from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.995); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes surgir-escala {
+  from { opacity: 0; transform: scale(0.96) translate3d(0, -4px, 0); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes sumir-escala {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: scale(0.97); }
+}
+@keyframes subir {
+  from { opacity: 0; transform: translate3d(0, 16px, 0) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+.anima-rota { animation: surgir 420ms var(--ease-mola) both; }
+.anima-painel { animation: surgir-escala 260ms var(--ease-mola) both; transform-origin: var(--origem, top right); }
+.anima-subir { animation: subir 380ms var(--ease-mola) both; }
+.anima-item { animation: surgir 360ms var(--ease-mola) both; animation-delay: calc(min(var(--i, 0), 12) * 28ms); }
+
+html[data-movimento="reduzido"] *,
+html[data-movimento="reduzido"] *::before,
+html[data-movimento="reduzido"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-delay: 0ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
 }
 
 /* ---- Entrada: painel de arte. Sempre escuro: é arte, não acompanha o tema. ---- */
@@ -138,7 +230,7 @@ html[data-tema="claro"] {
   height: 45%;
   left: 20%;
   bottom: 5%;
-  background: radial-gradient(closest-side, rgb(63 176 184 / 0.6), transparent);
+  background: radial-gradient(closest-side, oklch(0.74 0.12 var(--matiz) / 0.6), transparent);
 }
 .arte-brilho-b {
   width: 55%;
@@ -166,8 +258,8 @@ html[data-tema="claro"] {
   stroke-linecap: round;
   animation: arte-varre 9s cubic-bezier(0.45, 0, 0.25, 1) infinite;
 }
-.arte-curva-1 { color: #3fb0b8; }
-.arte-curva-2 { color: #9fe4e6; }
+.arte-curva-1 { color: oklch(0.74 0.12 var(--matiz)); }
+.arte-curva-2 { color: oklch(0.88 0.058 var(--matiz)); }
 .arte-curva-3 { color: #5b8fc7; }
 @keyframes arte-varre {
   0% { stroke-dashoffset: var(--de); }
@@ -181,7 +273,7 @@ html[data-tema="claro"] {
 /* ---- Marca animada: o bonequinho é traçado, preenche, respira, apaga e recomeça ---- */
 .marca-animada {
   overflow: visible;
-  filter: drop-shadow(0 0 10px rgb(63 176 184 / 0.65)) drop-shadow(0 0 28px rgb(28 112 122 / 0.35));
+  filter: drop-shadow(0 0 10px oklch(0.74 0.12 var(--matiz) / 0.65)) drop-shadow(0 0 28px oklch(0.5 0.085 var(--matiz) / 0.35));
 }
 .marca-animada-parte {
   transform-box: fill-box;
@@ -234,7 +326,7 @@ html[data-tema="claro"] {
   to { opacity: 1; transform: none; }
 }
 
-@media (prefers-reduced-motion: reduce) {
+html[data-movimento="reduzido"] {
   .arte-linha-luz { animation: none; stroke-dashoffset: -0.6; }
   .arte-brilho { animation: none; }
   .marca-animada-parte { animation: none; }
@@ -246,6 +338,6 @@ html[data-tema="claro"] {
 /* Cores fixas da arte e da marca animada (sempre sobre o painel escuro). */
 .arte-texto { color: rgb(255 255 255 / 0.92); }
 .arte-texto-suave { color: rgb(255 255 255 / 0.7); }
-.marca-grad-inicio { stop-color: #9fe4e6; }
-.marca-grad-fim { stop-color: #1c707a; }
-.marca-traco { stroke: #66c4ca; }
+.marca-grad-inicio { stop-color: oklch(0.88 0.058 var(--matiz)); }
+.marca-grad-fim { stop-color: oklch(0.5 0.085 var(--matiz)); }
+.marca-traco { stroke: oklch(0.82 0.088 var(--matiz)); }

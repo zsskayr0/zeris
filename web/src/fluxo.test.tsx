@@ -124,7 +124,7 @@ describe("casca e papéis", () => {
     expect(screen.getAllByText("Sem backup externo").length).toBeGreaterThan(0);
 
     const menu = screen.getByRole("navigation", { name: "Principal" });
-    await u.click(within(menu).getByRole("link", { name: "Estado do sistema" }));
+    await u.click(within(menu).getByRole("link", { name: "Sistema" }));
     expect(await screen.findByRole("heading", { name: "Estado do sistema" })).toBeInTheDocument();
     expect(await screen.findByText("Nenhum destino de backup configurado.")).toBeInTheDocument();
     expect(screen.getByText("Íntegro")).toBeInTheDocument();
@@ -139,7 +139,8 @@ describe("casca e papéis", () => {
     });
     abrir("/");
     expect(await screen.findByText("Nenhuma pendência.")).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Estado do sistema" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Sistema" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Usuários" })).not.toBeInTheDocument();
   });
 
   it("a recusa do servidor aparece mesmo se alguém abrir o endereço direto", async () => {
@@ -168,7 +169,7 @@ describe("casca e papéis", () => {
     const u = userEvent.setup();
     await screen.findByRole("heading", { name: "Início" });
     valida = false;
-    await u.click(screen.getByRole("link", { name: "Estado do sistema" }));
+    await u.click(screen.getByRole("link", { name: "Sistema" }));
     expect(await screen.findByRole("button", { name: "Entrar" })).toBeInTheDocument();
     expect(app.router.state.location.pathname).toBe("/entrar");
   });

@@ -8,10 +8,10 @@ export function Cartao({ titulo, acao, children, className }: {
   className?: string;
 }) {
   return (
-    <section className={cn("rounded-2xl border border-borda bg-superficie", className)}>
+    <section className={cn("rounded-2xl bg-superficie shadow-suave", className)}>
       {(titulo || acao) && (
-        <header className="flex items-center justify-between gap-4 border-b border-borda px-5 py-4">
-          {titulo && <h2 className="text-lg font-semibold">{titulo}</h2>}
+        <header className="flex items-center justify-between gap-4 px-5 pt-4 pb-1">
+          {titulo && <h2 className="text-lg font-semibold tracking-tight">{titulo}</h2>}
           {acao}
         </header>
       )}

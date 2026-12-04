@@ -12,7 +12,7 @@ const registro = JSON.parse(readFileSync(new URL("./assets/licencas.json", impor
 };
 
 describe("licenças das fontes", () => {
-  const fontes = Object.entries(pacote.dependencies).filter(([n]) => n.startsWith("@fontsource/"));
+  const fontes = Object.entries(pacote.dependencies).filter(([n]) => n.startsWith("@fontsource/") || n.startsWith("@fontsource-variable/"));
 
   it.each(fontes)("%s está registrada na versão instalada, com licença livre e texto", (nome, versao) => {
     const item = registro.fontes.find((f) => f.pacote === nome);

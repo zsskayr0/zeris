@@ -4,12 +4,12 @@ import type { ButtonHTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
 
 const estilos = cva(
-  "inline-flex items-center justify-center gap-2 rounded-xl font-semibold whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-60",
+  "inline-flex items-center justify-center gap-2 rounded-xl font-semibold whitespace-nowrap transition-all duration-200 ease-mola active:scale-97 disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100",
   {
     variants: {
       variante: {
         primaria: "bg-primaria text-sobre-primaria hover:bg-primaria-forte",
-        secundaria: "border border-borda-controle bg-superficie-elevada text-texto hover:bg-superficie-forte",
+        secundaria: "bg-texto/8 text-texto hover:bg-texto/12",
         fantasma: "text-texto-suave hover:bg-superficie-forte hover:text-texto",
         perigo: "bg-perigo text-sobre-primaria hover:opacity-90",
       },

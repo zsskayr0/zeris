@@ -440,20 +440,15 @@ describe("Minha conta", () => {
     const app = abrir("/");
     const u = userEvent.setup();
 
-    await u.click(await screen.findByRole("link", { name: "Minha conta" }));
+    // O menu do perfil (avatar) leva a Minha conta.
+    await u.click(await screen.findByRole("button", { name: /^Perfil de / }));
+    expect(screen.getByRole("menu", { name: "Perfil" })).toBeInTheDocument();
+    await u.click(screen.getByRole("menuitem", { name: "Minha conta" }));
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Minha conta" })).toBeInTheDocument();
     expect(screen.getByText("Consulta")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Trocar senha" })).toHaveAttribute("href", "/trocar-senha");
     expect(await screen.findByText("Este aparelho")).toBeInTheDocument();
-
-    // Aparência: escuro por padrão; a escolha vai para um cookie e vale na hora.
-    expect(screen.getByRole("radio", { name: /Escuro/ })).toBeChecked();
-    await u.click(screen.getByRole("radio", { name: /Claro/ }));
-    expect(document.documentElement.dataset.tema).toBe("claro");
-    expect(document.cookie).toContain("zeris-tema=claro");
-    await u.click(screen.getByRole("radio", { name: /Escuro/ }));
-    expect(document.documentElement.dataset.tema).toBe("escuro");
-    expect(document.cookie).toContain("zeris-tema=escuro");
 
     await u.click(screen.getByRole("button", { name: "Encerrar Android · Chrome" }));
     expect(await screen.findByRole("button", { name: "Sair deste aparelho" })).toBeInTheDocument();

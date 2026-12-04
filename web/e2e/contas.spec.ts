@@ -48,7 +48,8 @@ test("instalação, convite, registro e login do convidado", async ({ page, brow
   });
 
   await test.step("a Direção sai; a entrada mostra a instituição", async () => {
-    await page.getByRole("button", { name: "Sair" }).click();
+    await page.getByRole("button", { name: /^Perfil de / }).click();
+    await page.getByRole("menuitem", { name: "Sair" }).click();
     await expect(page.getByRole("heading", { name: "Entrar" })).toBeVisible();
     await expect(page.getByRole("main").getByText("Casa Sintética E2E")).toBeVisible();
   });
@@ -70,7 +71,8 @@ test("instalação, convite, registro e login do convidado", async ({ page, brow
   });
 
   await test.step("o convidado sai e entra de novo com o usuário escolhido", async () => {
-    await convidado.getByRole("button", { name: "Sair" }).click();
+    await convidado.getByRole("button", { name: /^Perfil de / }).click();
+    await convidado.getByRole("menuitem", { name: "Sair" }).click();
     await entrar(convidado, "bruno.s", SENHA_BRUNO);
     await expect(convidado.getByRole("heading", { name: "Início" })).toBeVisible();
   });

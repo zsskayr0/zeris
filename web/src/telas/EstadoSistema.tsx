@@ -144,7 +144,7 @@ export function TelaEstadoSistema() {
     <div className="flex max-w-5xl flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <h1 className="font-display text-3xl font-bold tracking-tight">Estado do sistema</h1>
+          <h1 className="text-3xl font-bold tracking-tight">Estado do sistema</h1>
           <p className="text-texto-suave">Backup, banco de dados, documentos e servidor.</p>
         </div>
         <Botao variante="secundaria" carregando={consulta.isFetching} onClick={() => void consulta.refetch()}>

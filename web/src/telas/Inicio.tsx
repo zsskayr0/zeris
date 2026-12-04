@@ -25,7 +25,7 @@ export function TelaInicio() {
   return (
     <div className="flex max-w-3xl flex-col gap-6">
       <div className="flex flex-col gap-1">
-        <h1 className="font-display text-3xl font-bold tracking-tight">Início</h1>
+        <h1 className="text-3xl font-bold tracking-tight">Início</h1>
         <p className="text-texto-suave">Olá, {eu.nome.split(" ")[0]}.</p>
       </div>
       <section aria-labelledby="pendencias" className="flex flex-col gap-2">
