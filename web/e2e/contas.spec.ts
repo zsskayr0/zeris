@@ -50,7 +50,7 @@ test("instalação, convite, registro e login do convidado", async ({ page, brow
   await test.step("a Direção sai; a entrada mostra a instituição", async () => {
     await page.getByRole("button", { name: "Sair" }).click();
     await expect(page.getByRole("heading", { name: "Entrar" })).toBeVisible();
-    await expect(page.getByText("Casa Sintética E2E")).toBeVisible();
+    await expect(page.getByRole("main").getByText("Casa Sintética E2E")).toBeVisible();
   });
 
   // O convidado usa outro aparelho: contexto novo, sem o cookie da Direção.

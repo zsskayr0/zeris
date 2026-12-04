@@ -7,6 +7,7 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { api, chamar, ErroApi, ErroDeRede } from "@/api/cliente";
 import { chaves, consultaInstalacao } from "@/api/consultas";
+import { PalcoEntrada } from "@/componentes/PalcoEntrada";
 import { Aviso } from "@/componentes/ui/aviso";
 import { Botao } from "@/componentes/ui/botao";
 import { Campo } from "@/componentes/ui/campo";
@@ -28,17 +29,6 @@ export function mensagemDeEntrada(e: unknown): string {
   return e instanceof Error ? e.message : "Não foi possível entrar.";
 }
 
-/** Coluna de apresentação da entrada e da configuração inicial. O nome da instituição vem do banco (D24). */
-export function Apresentacao({ instituicao }: { instituicao?: string | null | undefined }) {
-  return (
-    <section className="flex flex-col justify-center gap-3 bg-primaria px-6 py-8 text-sobre-primaria md:px-12">
-      <h1 className="text-2xl font-semibold tracking-wide">ZERIS</h1>
-      {instituicao && <p className="text-xl">{instituicao}</p>}
-      <p className="max-w-md">Pessoas, documentos e o fechamento do mês num lugar só.</p>
-    </section>
-  );
-}
-
 function EsqueciSenha() {
   const [aberto, setAberto] = useState(false);
   const id = useId();
@@ -47,7 +37,7 @@ function EsqueciSenha() {
     <div className="flex flex-col gap-2">
       <button
         type="button"
-        className="inline-flex items-center gap-1 self-start text-primaria underline underline-offset-2"
+        className="inline-flex items-center gap-1 self-center rounded-md text-sm font-medium text-primaria hover:underline hover:underline-offset-2"
         aria-expanded={aberto}
         aria-controls={id}
         onClick={() => setAberto((a) => !a)}
@@ -87,41 +77,38 @@ export function TelaEntrar() {
 
   const erros = form.formState.errors;
   return (
-    <div className="grid min-h-dvh md:grid-cols-2">
-      <Apresentacao instituicao={instalacao?.nome_instituicao} />
-      <main id="conteudo" className="flex items-start justify-center bg-superficie px-4 py-10 md:items-center">
-        <div className="flex w-full max-w-sm flex-col gap-6 rounded-lg border border-borda bg-fundo px-6 py-8">
-          <div className="flex flex-col gap-1">
-            <h2 className="text-xl font-semibold">Entrar</h2>
-            <p className="text-texto-suave">Use o usuário e a senha que você escolheu no convite.</p>
-          </div>
-          <form className="flex flex-col gap-4" noValidate onSubmit={form.handleSubmit((d) => entrar.mutate(d))}>
-            <Campo
-              rotulo="Usuário"
-              autoComplete="username"
-              autoCapitalize="none"
-              spellCheck={false}
-              autoFocus
-              erro={erros.login?.message}
-              {...form.register("login")}
-            />
-            <Campo
-              rotulo="Senha"
-              type="password"
-              autoComplete="current-password"
-              erro={erros.senha?.message}
-              {...form.register("senha")}
-            />
-            <div aria-live="assertive">
-              {entrar.isError && <Aviso tom="perigo">{mensagemDeEntrada(entrar.error)}</Aviso>}
-            </div>
-            <Botao type="submit" carregando={entrar.isPending}>
-              Entrar
-            </Botao>
-          </form>
-          <EsqueciSenha />
+    <PalcoEntrada instituicao={instalacao?.nome_instituicao}>
+      <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-1 text-center">
+          <h1 className="text-2xl font-semibold">Entrar</h1>
+          <p className="text-texto-suave">Use o usuário e a senha que você escolheu no convite.</p>
         </div>
-      </main>
-    </div>
+        <form className="flex flex-col gap-4" noValidate onSubmit={form.handleSubmit((d) => entrar.mutate(d))}>
+          <Campo
+            rotulo="Usuário"
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            autoFocus
+            erro={erros.login?.message}
+            {...form.register("login")}
+          />
+          <Campo
+            rotulo="Senha"
+            type="password"
+            autoComplete="current-password"
+            erro={erros.senha?.message}
+            {...form.register("senha")}
+          />
+          <div aria-live="assertive">
+            {entrar.isError && <Aviso tom="perigo">{mensagemDeEntrada(entrar.error)}</Aviso>}
+          </div>
+          <Botao type="submit" className="mt-1" carregando={entrar.isPending}>
+            Entrar
+          </Botao>
+        </form>
+        <EsqueciSenha />
+      </div>
+    </PalcoEntrada>
   );
 }

@@ -5,7 +5,8 @@ import type { ReactNode } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { api, chamar, ErroApi, ErroDeRede, eErroApi, type InfoLink } from "@/api/cliente";
-import { chaves, consultaConvite, consultaEu } from "@/api/consultas";
+import { chaves, consultaConvite, consultaEu, consultaInstalacao } from "@/api/consultas";
+import { PalcoEntrada } from "@/componentes/PalcoEntrada";
 import { Aviso } from "@/componentes/ui/aviso";
 import { Botao } from "@/componentes/ui/botao";
 import { Campo } from "@/componentes/ui/campo";
@@ -48,13 +49,11 @@ function linkIndisponivel(e: unknown): boolean {
 }
 
 function Moldura({ children }: { children: ReactNode }) {
+  const { data: instalacao } = useQuery(consultaInstalacao);
   return (
-    <main id="conteudo" className="flex min-h-dvh items-start justify-center bg-superficie px-4 pt-16 md:pt-28">
-      <div className="flex w-full max-w-sm flex-col gap-6 rounded-lg border border-borda bg-fundo px-6 py-8">
-        <p className="text-lg font-semibold tracking-wide">ZERIS</p>
-        {children}
-      </div>
-    </main>
+    <PalcoEntrada instituicao={instalacao?.nome_instituicao}>
+      <div className="flex flex-col gap-6">{children}</div>
+    </PalcoEntrada>
   );
 }
 
@@ -83,7 +82,7 @@ export function TelaConvite() {
         <Aviso tom="aviso" titulo={titulo}>
           <p>{texto}</p>
         </Aviso>
-        <Link to="/entrar" className="text-primaria underline underline-offset-2">
+        <Link to="/entrar" className="self-center font-medium text-primaria underline underline-offset-2">
           Ir para a entrada
         </Link>
       </Moldura>
@@ -126,7 +125,7 @@ function Formulario({ token, info, conectadoComo }: { token: string; info: InfoL
         <Aviso tom="aviso" titulo={titulo}>
           <p>{texto}</p>
         </Aviso>
-        <Link to="/entrar" className="text-primaria underline underline-offset-2">
+        <Link to="/entrar" className="self-center font-medium text-primaria underline underline-offset-2">
           Ir para a entrada
         </Link>
       </Moldura>
@@ -141,7 +140,7 @@ function Formulario({ token, info, conectadoComo }: { token: string; info: InfoL
       <div className="flex flex-col gap-2">
         {info.tipo === "cadastro" ? (
           <>
-            <h1 className="text-xl font-semibold">Olá, {info.nome}</h1>
+            <h1 className="text-2xl font-semibold">Olá, {info.nome}</h1>
             <p>
               {info.convidado_por ? `${info.convidado_por} convidou você` : "Você foi convidado(a)"} para entrar no
               ZERIS como <strong>{ROTULO_PAPEL[info.papel]}</strong>. Escolha o seu usuário e a sua senha.
@@ -149,7 +148,7 @@ function Formulario({ token, info, conectadoComo }: { token: string; info: InfoL
           </>
         ) : (
           <>
-            <h1 className="text-xl font-semibold">Senha nova</h1>
+            <h1 className="text-2xl font-semibold">Senha nova</h1>
             <p>
               Defina uma senha nova para <strong>{info.login}</strong> ({info.nome}).
             </p>

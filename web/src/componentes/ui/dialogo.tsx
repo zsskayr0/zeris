@@ -43,7 +43,7 @@ export function Dialogo({
       aria-describedby={descricao ? idDescricao : undefined}
       onClose={aoFechar}
       className={cn(
-        "m-auto w-full max-w-lg rounded-lg border border-borda bg-fundo p-0 text-texto backdrop:bg-texto/40",
+        "m-auto w-full max-w-lg rounded-2xl border border-borda bg-superficie-elevada p-0 text-texto shadow-elevada backdrop:bg-veu/70",
         className,
       )}
     >
@@ -51,7 +51,7 @@ export function Dialogo({
         <div className="flex max-h-dvh flex-col">
           <header className="flex items-start justify-between gap-4 border-b border-borda px-5 py-4">
             <div className="flex flex-col gap-1">
-              <h2 id={idTitulo} className="text-lg font-semibold">
+              <h2 id={idTitulo} className="text-xl font-semibold">
                 {titulo}
               </h2>
               {descricao && (
@@ -63,7 +63,7 @@ export function Dialogo({
             <button
               type="button"
               onClick={aoFechar}
-              className="rounded-md p-1 text-texto-suave hover:bg-superficie-forte"
+              className="rounded-lg p-1 text-texto-suave hover:bg-superficie-forte hover:text-texto"
               aria-label="Fechar"
             >
               <X aria-hidden className="size-5" />

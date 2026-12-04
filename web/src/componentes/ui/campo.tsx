@@ -18,8 +18,8 @@ export const Campo = forwardRef<HTMLInputElement, Props>(function Campo(
   const idErro = `${idCampo}-erro`;
   const descritores = [dica ? idDica : null, erro ? idErro : null].filter(Boolean).join(" ") || undefined;
   return (
-    <div className="flex flex-col gap-1">
-      <label htmlFor={idCampo} className="font-medium">
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={idCampo} className="text-sm font-semibold">
         {rotulo}
       </label>
       <input
@@ -28,14 +28,14 @@ export const Campo = forwardRef<HTMLInputElement, Props>(function Campo(
         aria-invalid={erro ? true : undefined}
         aria-describedby={descritores}
         className={cn(
-          "h-9 rounded-md border border-borda-controle bg-fundo px-3 text-base text-texto",
+          "h-11 rounded-lg border border-borda-controle bg-campo px-3 text-base text-texto transition-colors focus-visible:border-primaria",
           erro && "border-perigo",
           className,
         )}
         {...resto}
       />
       {dica && (
-        <p id={idDica} className="text-sm text-texto-suave">
+        <p id={idDica} className="text-sm text-texto-fraco">
           {dica}
         </p>
       )}

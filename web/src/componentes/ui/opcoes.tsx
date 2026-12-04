@@ -20,11 +20,11 @@ function OpcoesInterno<V extends string>(
   const id = useId();
   return (
     <fieldset className={cn("flex flex-col gap-2", className)} aria-describedby={erro ? `${id}-erro` : undefined}>
-      <legend className="mb-1 font-medium">{legenda}</legend>
+      <legend className="mb-1 text-sm font-semibold">{legenda}</legend>
       {opcoes.map((o) => (
         <label
           key={o.valor}
-          className="flex cursor-pointer gap-3 rounded-md border border-borda-controle px-3 py-2 hover:bg-superficie has-checked:border-primaria has-checked:bg-info-fundo"
+          className="flex cursor-pointer gap-3 rounded-xl border border-borda-controle bg-campo px-3 py-2.5 transition-colors hover:bg-superficie-forte has-checked:border-primaria has-checked:bg-primaria-fundo"
         >
           <input ref={ref} type="radio" value={o.valor} className="mt-1 accent-primaria" {...entrada} />
           <span className="flex flex-col">

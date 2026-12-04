@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleCheck, CircleMinus, UserPlus } from "lucide-react";
+import { CircleCheck, CircleMinus, Settings2, UserPlus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -61,7 +61,7 @@ export function TelaUsuarios() {
     <div className="flex max-w-5xl flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-semibold">Usuários</h1>
+          <h1 className="font-display text-3xl font-bold tracking-tight">Usuários</h1>
           <p className="text-texto-suave">Quem entra no ZERIS e com que papel. Pessoas novas entram por convite.</p>
         </div>
         <Botao onClick={() => setConvidando(true)}>
@@ -94,12 +94,12 @@ function TabelaUsuarios({ usuarios, aoGerenciar }: { usuarios: UsuarioResumo[]; 
         <table className="w-full text-left">
           <thead className="text-sm text-texto-suave">
             <tr>
-              <th scope="col" className="py-2 pr-4 font-medium">Nome</th>
-              <th scope="col" className="hidden py-2 pr-4 font-medium md:table-cell">Usuário</th>
-              <th scope="col" className="py-2 pr-4 font-medium">Papel</th>
-              <th scope="col" className="py-2 pr-4 font-medium">Situação</th>
-              <th scope="col" className="hidden py-2 pr-4 font-medium md:table-cell">Último acesso</th>
-              <th scope="col" className="hidden py-2 pr-4 font-medium md:table-cell">Aparelhos</th>
+              <th scope="col" className="py-2 pr-3 md:pr-4 font-medium">Nome</th>
+              <th scope="col" className="hidden py-2 pr-3 md:pr-4 font-medium md:table-cell">Usuário</th>
+              <th scope="col" className="py-2 pr-3 md:pr-4 font-medium">Papel</th>
+              <th scope="col" className="py-2 pr-3 md:pr-4 font-medium">Situação</th>
+              <th scope="col" className="hidden py-2 pr-3 md:pr-4 font-medium md:table-cell">Último acesso</th>
+              <th scope="col" className="hidden py-2 pr-3 md:pr-4 font-medium md:table-cell">Aparelhos</th>
               <th scope="col" className="py-2 font-medium">
                 <span className="sr-only">Ações</span>
               </th>
@@ -108,23 +108,25 @@ function TabelaUsuarios({ usuarios, aoGerenciar }: { usuarios: UsuarioResumo[]; 
           <tbody className="divide-y divide-borda">
             {usuarios.map((u) => (
               <tr key={u.id}>
-                <td className="py-2 pr-4">
+                <td className="py-2 pr-3 md:pr-4">
                   <span className="font-medium">{u.nome}</span>
                   {u.id === eu?.id && <span className="text-texto-suave"> (você)</span>}
                   <span className="block text-sm text-texto-suave md:hidden">{u.login}</span>
                 </td>
-                <td className="hidden py-2 pr-4 md:table-cell">{u.login}</td>
-                <td className="py-2 pr-4">{ROTULO_PAPEL[u.papel]}</td>
-                <td className="py-2 pr-4">
+                <td className="hidden py-2 pr-3 md:pr-4 md:table-cell">{u.login}</td>
+                <td className="py-2 pr-3 md:pr-4">{ROTULO_PAPEL[u.papel]}</td>
+                <td className="py-2 pr-3 md:pr-4">
                   <Situacao ativo={u.ativo} />
                 </td>
-                <td className="hidden py-2 pr-4 tabular-nums md:table-cell">
+                <td className="hidden py-2 pr-3 md:pr-4 tabular-nums md:table-cell">
                   {u.ultimo_acesso_em ? formatarQuando(u.ultimo_acesso_em) : <span className="text-texto-suave">nunca</span>}
                 </td>
-                <td className="hidden py-2 pr-4 tabular-nums md:table-cell">{u.sessoes_ativas}</td>
+                <td className="hidden py-2 pr-3 md:pr-4 tabular-nums md:table-cell">{u.sessoes_ativas}</td>
                 <td className="py-2 text-right">
-                  <Botao variante="secundaria" tamanho="pequeno" onClick={() => aoGerenciar(u.id)} aria-label={`Gerenciar ${u.nome}`}>
-                    Gerenciar
+                  <Botao variante="secundaria" tamanho="pequeno" className="max-md:px-2" onClick={() => aoGerenciar(u.id)} aria-label={`Gerenciar ${u.nome}`}>
+                    {/* No celular, só o ícone: a coluna não cabe na tela de 375 px. */}
+                    <Settings2 aria-hidden className="size-4 md:hidden" />
+                    <span className="hidden md:inline">Gerenciar</span>
                   </Botao>
                 </td>
               </tr>

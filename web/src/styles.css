@@ -1,17 +1,26 @@
+/* Fontes livres (SIL OFL 1.1), servidas pelo próprio ZERIS: a CSP só aceita 'self'. Licenças em assets/licencas.json. */
+@import "@fontsource/inter/latin-400.css";
+@import "@fontsource/inter/latin-500.css";
+@import "@fontsource/inter/latin-600.css";
+@import "@fontsource/space-grotesk/latin-700.css";
+@import "@fontsource/jetbrains-mono/latin-400.css";
 @import "tailwindcss";
 
 /*
- * Tokens do ZERIS (ZERIS-FRONTEND.md §1, §12; ADR 0009).
+ * Tokens do ZERIS (ZERIS-FRONTEND.md §1, §12; ADR 0009). Identidade visual: D25.
  * Só existem as cores e tamanhos daqui: a paleta e a escala padrão do Tailwind são zeradas.
- * Os pares de texto/fundo têm contraste conferido por teste (src/tokens.test.ts).
+ * O tema escuro é o padrão (este bloco); o claro sobrescreve as cores em `html[data-tema="claro"]`.
+ * Os pares de texto/fundo dos DOIS temas têm contraste conferido por teste (src/tokens.test.ts).
  */
 @theme {
   --color-*: initial;
   --text-*: initial;
   --font-*: initial;
 
-  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: ui-monospace, "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+  /* Inter no corpo; Space Grotesk só na marca e em títulos de tela; JetBrains Mono em links e valores técnicos. */
+  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Space Grotesk", "Inter", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
 
   /* Escala fechada: 13 px nas grades, 14 px no corpo. */
   --text-sm: 0.8125rem;
@@ -24,31 +33,71 @@
   --text-xl--line-height: 1.75rem;
   --text-2xl: 1.5rem;
   --text-2xl--line-height: 2rem;
+  --text-3xl: 1.875rem;
+  --text-3xl--line-height: 2.25rem;
 
-  --color-fundo: #ffffff;
-  --color-superficie: #f6f6f7;
-  --color-superficie-forte: #ebebee;
-  --color-borda: #dedee3;
-  --color-borda-controle: #8b8b96;
-  --color-texto: #18181b;
-  --color-texto-suave: #55555e;
-  --color-primaria: #2747b8;
-  --color-primaria-forte: #1d388f;
+  --shadow-elevada: 0 8px 30px rgb(0 0 0 / 0.45);
+
+  /* Escuro (padrão). */
+  --color-fundo: #000000;
+  --color-superficie: #0d0d0d;
+  --color-superficie-elevada: #161616;
+  --color-superficie-forte: #1f1f1f;
+  --color-campo: #161616;
+  --color-borda: #2a2a2a;
+  --color-borda-controle: #767676;
+  --color-texto: #e8eff8;
+  --color-texto-suave: #a8b8d0;
+  --color-texto-fraco: #8f9098;
+  --color-primaria: #3fb8a9;
+  --color-primaria-forte: #66cabd;
+  --color-primaria-fundo: #0b2522;
+  --color-sobre-primaria: #000000;
+  --color-foco: #3fb8a9;
+  --color-perigo: #f25f5f;
+  --color-perigo-fundo: #2a1010;
+  --color-aviso: #f59e0b;
+  --color-aviso-fundo: #261a06;
+  --color-sucesso: #22c55e;
+  --color-sucesso-fundo: #0b2214;
+  --color-info: #8fb4dc;
+  --color-info-fundo: #0f1b2a;
+  --color-veu: #000000;
+}
+
+html[data-tema="claro"] {
+  --color-fundo: #eef3fa;
+  --color-superficie: #f6f9fd;
+  --color-superficie-elevada: #f6f9fd;
+  --color-superficie-forte: #d3deed;
+  --color-campo: #e2eaf5;
+  --color-borda: #b8c8dd;
+  --color-borda-controle: #667894;
+  --color-texto: #0f1729;
+  --color-texto-suave: #3d4a63;
+  --color-texto-fraco: #52607c;
+  --color-primaria: #1c7a72;
+  --color-primaria-forte: #155f59;
+  --color-primaria-fundo: #e6f4f1;
   --color-sobre-primaria: #ffffff;
-  --color-foco: #2747b8;
-  --color-perigo: #b42318;
-  --color-perigo-fundo: #fef3f2;
-  --color-aviso: #8a4300;
-  --color-aviso-fundo: #fff7e6;
-  --color-sucesso: #08703f;
-  --color-sucesso-fundo: #ecfbf2;
-  --color-info: #1d4ed8;
-  --color-info-fundo: #eff4ff;
+  --color-foco: #1c7a72;
+  --color-perigo: #b91c1c;
+  --color-perigo-fundo: #fbe9e9;
+  --color-aviso: #964308;
+  --color-aviso-fundo: #fbf0e2;
+  --color-sucesso: #156a2e;
+  --color-sucesso-fundo: #e3f4e8;
+  --color-info: #1f5c9e;
+  --color-info-fundo: #e3edf9;
+  --color-veu: #0f1729;
+  --shadow-elevada: 0 10px 28px rgb(28 55 90 / 0.16);
+  color-scheme: light;
 }
 
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;
+    color-scheme: dark;
   }
   body {
     @apply bg-fundo font-sans text-base text-texto antialiased;
@@ -56,12 +105,147 @@
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-foco;
   }
+  ::placeholder {
+    @apply text-texto-fraco;
+  }
+  * {
+    scrollbar-width: thin;
+  }
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
     *::after {
       animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
     }
   }
 }
+
+/* ---- Entrada: painel de arte. Sempre escuro: é arte, não acompanha o tema. ---- */
+.arte-entrada {
+  background: #04090a;
+}
+.arte-brilho {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(70px);
+  opacity: 0.35;
+  animation: arte-deriva 26s ease-in-out infinite alternate;
+}
+.arte-brilho-a {
+  width: 60%;
+  height: 45%;
+  left: 20%;
+  bottom: 5%;
+  background: radial-gradient(closest-side, rgb(63 184 169 / 0.6), transparent);
+}
+.arte-brilho-b {
+  width: 55%;
+  height: 40%;
+  right: -5%;
+  top: 8%;
+  background: radial-gradient(closest-side, rgb(60 120 190 / 0.5), transparent);
+  animation-duration: 32s;
+  animation-direction: alternate-reverse;
+}
+.arte-vinheta {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 60% 45%, transparent 35%, rgb(4 9 10 / 0.78) 100%);
+  pointer-events: none;
+}
+.arte-linha-base {
+  fill: none;
+  stroke: rgb(255 255 255 / 0.07);
+  stroke-width: 1.2;
+}
+.arte-linha-luz {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  animation: arte-varre 9s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+}
+.arte-curva-1 { color: #3fb8a9; }
+.arte-curva-2 { color: #9fe6da; }
+.arte-curva-3 { color: #5b8fc7; }
+@keyframes arte-varre {
+  0% { stroke-dashoffset: var(--de); }
+  75%, 100% { stroke-dashoffset: var(--ate); }
+}
+@keyframes arte-deriva {
+  from { transform: translate3d(-4%, 3%, 0) scale(1); }
+  to { transform: translate3d(5%, -4%, 0) scale(1.12); }
+}
+
+/* ---- Marca animada: o bonequinho é traçado, preenche, respira, apaga e recomeça ---- */
+.marca-animada {
+  overflow: visible;
+  filter: drop-shadow(0 0 10px rgb(63 184 169 / 0.65)) drop-shadow(0 0 28px rgb(28 122 114 / 0.35));
+}
+.marca-animada-parte {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: marca-respira 6s ease-in-out infinite;
+  animation-delay: calc(var(--i) * 0.5s);
+}
+.marca-animada-traco {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: marca-traca 8s cubic-bezier(0.5, 0, 0.2, 1) infinite;
+  animation-delay: calc(var(--i) * 0.45s);
+}
+.marca-animada-preenchimento {
+  fill-opacity: 0;
+  animation: marca-enche 8s ease infinite;
+  animation-delay: calc(var(--i) * 0.45s);
+}
+@keyframes marca-traca {
+  0% { stroke-dashoffset: 1; stroke-opacity: 1; }
+  22% { stroke-dashoffset: 0; stroke-opacity: 1; }
+  32%, 100% { stroke-dashoffset: 0; stroke-opacity: 0; }
+}
+@keyframes marca-enche {
+  0%, 18% { fill-opacity: 0; }
+  32%, 78% { fill-opacity: 1; }
+  92%, 100% { fill-opacity: 0; }
+}
+@keyframes marca-respira {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(0, -2px) scale(1.035); }
+}
+
+/* ---- Troca de etapa (configuração inicial): entra deslizando, filhos em cascata. ---- */
+.etapa-entrando {
+  animation: etapa-entra 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.etapa-entrando > * {
+  animation: etapa-cascata 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.etapa-entrando > :nth-child(2) { animation-delay: 70ms; }
+.etapa-entrando > :nth-child(3) { animation-delay: 140ms; }
+.etapa-entrando > :nth-child(n + 4) { animation-delay: 210ms; }
+@keyframes etapa-entra {
+  from { opacity: 0; transform: translate3d(28px, 0, 0) scale(0.985); filter: blur(6px); }
+  to { opacity: 1; transform: none; filter: blur(0); }
+}
+@keyframes etapa-cascata {
+  from { opacity: 0; transform: translate3d(0, 14px, 0); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arte-linha-luz { animation: none; stroke-dashoffset: -0.6; }
+  .arte-brilho { animation: none; }
+  .marca-animada-parte { animation: none; }
+  .marca-animada-traco { animation: none; stroke-opacity: 0; }
+  .marca-animada-preenchimento { animation: none; fill-opacity: 1; }
+  .etapa-entrando, .etapa-entrando > * { animation: none; }
+}
+
+/* Cores fixas da arte e da marca animada (sempre sobre o painel escuro). */
+.arte-texto { color: rgb(255 255 255 / 0.92); }
+.arte-texto-suave { color: rgb(255 255 255 / 0.7); }
+.marca-grad-inicio { stop-color: #9fe6da; }
+.marca-grad-fim { stop-color: #1c7a72; }
+.marca-traco { stroke: #66cabd; }

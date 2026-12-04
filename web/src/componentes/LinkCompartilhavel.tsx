@@ -39,8 +39,8 @@ export function LinkCompartilhavel({ link, expiraEm, mensagem }: { link: string;
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-col gap-1">
-        <label htmlFor={id} className="font-medium">
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={id} className="text-sm font-semibold">
           Link
         </label>
         <input
@@ -49,7 +49,7 @@ export function LinkCompartilhavel({ link, expiraEm, mensagem }: { link: string;
           readOnly
           value={link}
           onFocus={(e) => e.currentTarget.select()}
-          className="h-9 rounded-md border border-borda-controle bg-superficie px-3 font-mono text-sm text-texto"
+          className="h-11 rounded-lg border border-borda-controle bg-campo px-3 font-mono text-sm text-texto"
         />
       </div>
       <div className="flex flex-wrap gap-2">
@@ -67,7 +67,7 @@ export function LinkCompartilhavel({ link, expiraEm, mensagem }: { link: string;
             href={`https://wa.me/?text=${encodeURIComponent(texto)}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex h-9 items-center gap-2 rounded-md border border-borda-controle bg-fundo px-4 font-medium text-texto hover:bg-superficie"
+            className="inline-flex h-10 items-center gap-2 rounded-xl border border-borda-controle bg-superficie-elevada px-4 font-semibold text-texto hover:bg-superficie-forte"
           >
             <MessageCircle aria-hidden className="size-4" />
             Enviar pelo WhatsApp

@@ -4,7 +4,8 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { api, chamar, ErroApi, ErroDeRede } from "@/api/cliente";
-import { chaves, consultaEu } from "@/api/consultas";
+import { chaves, consultaEu, consultaInstalacao } from "@/api/consultas";
+import { PalcoEntrada } from "@/componentes/PalcoEntrada";
 import { Aviso } from "@/componentes/ui/aviso";
 import { Botao } from "@/componentes/ui/botao";
 import { Campo } from "@/componentes/ui/campo";
@@ -27,6 +28,7 @@ type Dados = z.infer<typeof esquema>;
 
 export function TelaTrocarSenha() {
   const { data: eu } = useQuery(consultaEu);
+  const { data: instalacao } = useQuery(consultaInstalacao);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const sair = useSair();
@@ -57,10 +59,10 @@ export function TelaTrocarSenha() {
         : null;
 
   return (
-    <main id="conteudo" className="flex min-h-dvh items-start justify-center bg-superficie px-4 pt-16 md:pt-28">
-      <div className="flex w-full max-w-sm flex-col gap-6 rounded-lg border border-borda bg-fundo px-6 py-8">
-        <div className="flex flex-col gap-1">
-          <h1 className="text-xl font-semibold">Trocar senha</h1>
+    <PalcoEntrada instituicao={instalacao?.nome_instituicao}>
+      <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-1 text-center">
+          <h1 className="text-2xl font-semibold">Trocar senha</h1>
           <p className="text-texto-suave">{eu.nome}</p>
         </div>
         {obrigatoria && <Aviso tom="info">Por segurança, defina uma senha só sua antes de continuar.</Aviso>}
@@ -105,11 +107,11 @@ export function TelaTrocarSenha() {
             Sair sem trocar
           </Botao>
         ) : (
-          <Link to="/conta" className="text-center text-primaria underline underline-offset-2">
+          <Link to="/conta" className="self-center font-medium text-primaria underline underline-offset-2">
             Voltar para Minha conta
           </Link>
         )}
       </div>
-    </main>
+    </PalcoEntrada>
   );
 }

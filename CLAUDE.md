@@ -48,7 +48,9 @@ Não copie essa documentação para dentro do repositório: ele é público.
 | Acesso | Papéis `direcao`, `administrativo`, `consulta`; o acesso sensível é registrado em `acesso_sensivel` (ADR 0013) |
 
 ## Interface (`web/`)
-- Cores e tamanhos só pelos tokens de `web/src/styles.css`; a paleta padrão do Tailwind está zerada. O contraste AA dos pares é conferido em `tokens.test.ts`.
+- Cores e tamanhos só pelos tokens de `web/src/styles.css`; a paleta padrão do Tailwind está zerada. O contraste AA dos pares, nos dois temas, é conferido em `tokens.test.ts`.
+- Tema escuro por padrão; o claro sobrescreve as cores em `html[data-tema="claro"]`. A escolha (Minha conta › Aparência) fica no cookie `zeris-tema`, lido antes da pintura por `web/public/tema-inicial.js` (sem localStorage).
+- Fontes OFL servidas pelo próprio ZERIS (`@fontsource`, só subconjunto latino): Inter no corpo, Space Grotesk na marca e nos títulos de tela, JetBrains Mono em links e valores técnicos. Mudou uma fonte? Rode `npm run licencas` (gera `src/assets/licencas.json`; `licencas.test.ts` confere).
 - `convencoes.test.ts` barra classe arbitrária (`w-[…]`), cor literal, `window.confirm`, `<select>` nativo, `dangerouslySetInnerHTML` e `localStorage`.
 - Componentes primitivos em `web/src/componentes/ui/` (`Botao`, `Campo`, `Aviso`, `Cartao`); status sempre com ícone + texto.
 - Diálogos com `Dialogo` (`<dialog>` nativo); escolha entre poucas opções com `Opcoes` (rádios com descrição).

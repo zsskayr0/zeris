@@ -7,6 +7,7 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { api, chamar, eErroApi, type UsuarioSessao } from "@/api/cliente";
 import { chaves } from "@/api/consultas";
+import { PalcoEntrada } from "@/componentes/PalcoEntrada";
 import { Aviso } from "@/componentes/ui/aviso";
 import { Botao } from "@/componentes/ui/botao";
 import { Campo } from "@/componentes/ui/campo";
@@ -22,7 +23,6 @@ import {
   senhasConferem,
 } from "@/lib/regras";
 import { cn } from "@/lib/utils";
-import { Apresentacao } from "@/telas/Entrar";
 
 const esquema = z
   .object({
@@ -101,133 +101,131 @@ export function TelaInstalacao() {
   const erroGeral = instalar.isError && !eErroApi(instalar.error, 409, "login_em_uso") && !jaConfigurada;
 
   return (
-    <div className="grid min-h-dvh md:grid-cols-2">
-      <Apresentacao instituicao={etapa === 3 ? form.getValues("nome_instituicao") : null} />
-      <main id="conteudo" className="flex items-start justify-center bg-superficie px-4 py-10 md:items-center">
-        <div className="flex w-full max-w-md flex-col gap-6 rounded-lg border border-borda bg-fundo px-6 py-8">
-          <div className="flex flex-col gap-3">
-            <p className="text-sm font-medium text-texto-suave">Configuração inicial</p>
-            <Etapas atual={etapa} />
-          </div>
-
-          {etapa === 0 && (
-            <div className="flex flex-col gap-4">
-              <h2 className="text-xl font-semibold">Boas-vindas ao ZERIS</h2>
-              <p>
-                O ZERIS reúne o cadastro das pessoas, os documentos e o fechamento do mês. Nesta configuração você dá
-                nome à instituição e cria a primeira conta, com o papel Direção.
-              </p>
-              <p className="text-texto-suave">Depois, as outras pessoas entram por convite seu.</p>
-              <Botao className="self-start" onClick={() => setEtapa(1)}>
-                Começar
-              </Botao>
-            </div>
-          )}
-
-          {(etapa === 1 || etapa === 2) && (
-            <form
-              noValidate
-              className="flex flex-col gap-4"
-              onSubmit={(ev) => {
-                if (etapa === 1) {
-                  ev.preventDefault();
-                  void avancar();
-                } else void form.handleSubmit((d) => instalar.mutate(d))(ev);
-              }}
-            >
-              {etapa === 1 && (
-                <>
-                  <h2 ref={titulo} tabIndex={-1} className="text-xl font-semibold outline-none">
-                    Instituição
-                  </h2>
-                  <Campo
-                    rotulo="Nome da instituição"
-                    dica="Aparece na tela de entrada do ZERIS."
-                    autoComplete="organization"
-                    erro={erros.nome_instituicao?.message}
-                    {...form.register("nome_instituicao")}
-                  />
-                </>
-              )}
-              {etapa === 2 && (
-                <>
-                  <h2 ref={titulo} tabIndex={-1} className="text-xl font-semibold outline-none">
-                    Sua conta
-                  </h2>
-                  <Aviso tom="info">
-                    <p>Esta conta terá o papel Direção: vê todos os dados e administra usuários e o sistema.</p>
-                  </Aviso>
-                  <Campo rotulo="Seu nome" autoComplete="name" erro={erros.nome?.message} {...form.register("nome")} />
-                  <Campo
-                    rotulo="Usuário"
-                    autoComplete="username"
-                    autoCapitalize="none"
-                    spellCheck={false}
-                    dica={REGRA_USUARIO}
-                    erro={erros.login?.message}
-                    {...form.register("login")}
-                  />
-                  <Campo
-                    rotulo="Senha"
-                    type="password"
-                    autoComplete="new-password"
-                    dica={REGRA_SENHA}
-                    erro={erros.senha?.message}
-                    {...form.register("senha")}
-                  />
-                  <Campo
-                    rotulo="Repita a senha"
-                    type="password"
-                    autoComplete="new-password"
-                    erro={erros.confirmacao?.message}
-                    {...form.register("confirmacao")}
-                  />
-                  <div aria-live="assertive" className="empty:hidden">
-                    {jaConfigurada && (
-                      <Aviso tom="perigo" titulo="Este ZERIS já foi configurado.">
-                        <p>
-                          Outra pessoa terminou a configuração antes.{" "}
-                          <Link to="/entrar" className="underline underline-offset-2">
-                            Ir para a entrada
-                          </Link>
-                        </p>
-                      </Aviso>
-                    )}
-                    {erroGeral && <Aviso tom="perigo">{mensagemDeErro(instalar.error)}</Aviso>}
-                  </div>
-                </>
-              )}
-              <div className="flex justify-between gap-2">
-                <Botao variante="fantasma" onClick={() => setEtapa((e) => e - 1)} disabled={instalar.isPending}>
-                  Voltar
-                </Botao>
-                <Botao type="submit" carregando={instalar.isPending}>
-                  {etapa === 2 ? "Criar conta" : "Continuar"}
-                </Botao>
-              </div>
-            </form>
-          )}
-
-          {etapa === 3 && criado && (
-            <div className="flex flex-col gap-4">
-              <h2 ref={titulo} tabIndex={-1} className="text-xl font-semibold outline-none">
-                Tudo pronto
-              </h2>
-              <Aviso tom="sucesso">
-                <p>
-                  A instituição está configurada e você já entrou como <strong>{criado.login}</strong>.
-                </p>
-              </Aviso>
-              <p className="text-texto-suave">
-                Para dar acesso às outras pessoas, vá em Ajustes › Usuários e use “Convidar pessoa”.
-              </p>
-              <Botao className="self-start" onClick={() => void navigate({ to: "/" })}>
-                Ir para o Início
-              </Botao>
-            </div>
-          )}
+    <PalcoEntrada instituicao={etapa === 3 ? form.getValues("nome_instituicao") : null}>
+      <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-3">
+          <p className="text-sm font-medium text-texto-suave">Configuração inicial</p>
+          <Etapas atual={etapa} />
         </div>
-      </main>
-    </div>
+
+        {etapa === 0 && (
+          <div key={etapa} className="etapa-entrando flex flex-col gap-4">
+            <h1 className="text-2xl font-semibold">Boas-vindas ao ZERIS</h1>
+            <p>
+              O ZERIS reúne o cadastro das pessoas, os documentos e o fechamento do mês. Nesta configuração você dá
+              nome à instituição e cria a primeira conta, com o papel Direção.
+            </p>
+            <p className="text-texto-suave">Depois, as outras pessoas entram por convite seu.</p>
+            <Botao className="self-start" onClick={() => setEtapa(1)}>
+              Começar
+            </Botao>
+          </div>
+        )}
+
+        {(etapa === 1 || etapa === 2) && (
+          <form
+            key={etapa}
+            noValidate
+            className="etapa-entrando flex flex-col gap-4"
+            onSubmit={(ev) => {
+              if (etapa === 1) {
+                ev.preventDefault();
+                void avancar();
+              } else void form.handleSubmit((d) => instalar.mutate(d))(ev);
+            }}
+          >
+            {etapa === 1 && (
+              <>
+                <h1 ref={titulo} tabIndex={-1} className="text-2xl font-semibold outline-none">
+                  Instituição
+                </h1>
+                <Campo
+                  rotulo="Nome da instituição"
+                  dica="Aparece na tela de entrada do ZERIS."
+                  autoComplete="organization"
+                  erro={erros.nome_instituicao?.message}
+                  {...form.register("nome_instituicao")}
+                />
+              </>
+            )}
+            {etapa === 2 && (
+              <>
+                <h1 ref={titulo} tabIndex={-1} className="text-2xl font-semibold outline-none">
+                  Sua conta
+                </h1>
+                <Aviso tom="info">
+                  <p>Esta conta terá o papel Direção: vê todos os dados e administra usuários e o sistema.</p>
+                </Aviso>
+                <Campo rotulo="Seu nome" autoComplete="name" erro={erros.nome?.message} {...form.register("nome")} />
+                <Campo
+                  rotulo="Usuário"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  dica={REGRA_USUARIO}
+                  erro={erros.login?.message}
+                  {...form.register("login")}
+                />
+                <Campo
+                  rotulo="Senha"
+                  type="password"
+                  autoComplete="new-password"
+                  dica={REGRA_SENHA}
+                  erro={erros.senha?.message}
+                  {...form.register("senha")}
+                />
+                <Campo
+                  rotulo="Repita a senha"
+                  type="password"
+                  autoComplete="new-password"
+                  erro={erros.confirmacao?.message}
+                  {...form.register("confirmacao")}
+                />
+                <div aria-live="assertive" className="empty:hidden">
+                  {jaConfigurada && (
+                    <Aviso tom="perigo" titulo="Este ZERIS já foi configurado.">
+                      <p>
+                        Outra pessoa terminou a configuração antes.{" "}
+                        <Link to="/entrar" className="underline underline-offset-2">
+                          Ir para a entrada
+                        </Link>
+                      </p>
+                    </Aviso>
+                  )}
+                  {erroGeral && <Aviso tom="perigo">{mensagemDeErro(instalar.error)}</Aviso>}
+                </div>
+              </>
+            )}
+            <div className="flex justify-between gap-2">
+              <Botao variante="fantasma" onClick={() => setEtapa((e) => e - 1)} disabled={instalar.isPending}>
+                Voltar
+              </Botao>
+              <Botao type="submit" carregando={instalar.isPending}>
+                {etapa === 2 ? "Criar conta" : "Continuar"}
+              </Botao>
+            </div>
+          </form>
+        )}
+
+        {etapa === 3 && criado && (
+          <div key={etapa} className="etapa-entrando flex flex-col gap-4">
+            <h1 ref={titulo} tabIndex={-1} className="text-2xl font-semibold outline-none">
+              Tudo pronto
+            </h1>
+            <Aviso tom="sucesso">
+              <p>
+                A instituição está configurada e você já entrou como <strong>{criado.login}</strong>.
+              </p>
+            </Aviso>
+            <p className="text-texto-suave">
+              Para dar acesso às outras pessoas, vá em Ajustes › Usuários e use “Convidar pessoa”.
+            </p>
+            <Botao className="self-start" onClick={() => void navigate({ to: "/" })}>
+              Ir para o Início
+            </Botao>
+          </div>
+        )}
+      </div>
+    </PalcoEntrada>
   );
 }

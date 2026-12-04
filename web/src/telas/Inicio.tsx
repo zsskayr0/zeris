@@ -25,7 +25,7 @@ export function TelaInicio() {
   return (
     <div className="flex max-w-3xl flex-col gap-6">
       <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold">Início</h1>
+        <h1 className="font-display text-3xl font-bold tracking-tight">Início</h1>
         <p className="text-texto-suave">Olá, {eu.nome.split(" ")[0]}.</p>
       </div>
       <section aria-labelledby="pendencias" className="flex flex-col gap-2">
@@ -38,12 +38,12 @@ export function TelaInicio() {
             Nenhuma pendência.
           </p>
         ) : (
-          <ul className="divide-y divide-borda rounded-lg border border-borda">
+          <ul className="divide-y divide-borda overflow-hidden rounded-2xl border border-borda bg-superficie">
             {pendencias.map((p) => (
               <li key={p.chave}>
                 <Link
                   to="/ajustes/sistema"
-                  className="flex items-center gap-3 px-4 py-3 hover:bg-superficie"
+                  className="flex items-center gap-3 px-5 py-4 transition-colors hover:bg-superficie-elevada"
                 >
                   <ShieldAlert aria-hidden className="size-4 shrink-0 text-aviso" />
                   <span className="flex flex-1 flex-col">

@@ -47,7 +47,7 @@ describe("entrar", () => {
     const app = abrir("/ajustes/sistema");
     const u = userEvent.setup();
 
-    expect(await screen.findByRole("heading", { name: "ZERIS" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Entrar" })).toBeInTheDocument();
     expect(app.router.state.location.pathname).toBe("/entrar");
     expect(app.router.state.location.search).toEqual({ voltar: "/ajustes/sistema" });
 

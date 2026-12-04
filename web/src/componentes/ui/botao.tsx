@@ -4,18 +4,18 @@ import type { ButtonHTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
 
 const estilos = cva(
-  "inline-flex items-center justify-center gap-2 rounded-md font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-60",
+  "inline-flex items-center justify-center gap-2 rounded-xl font-semibold whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-60",
   {
     variants: {
       variante: {
         primaria: "bg-primaria text-sobre-primaria hover:bg-primaria-forte",
-        secundaria: "border border-borda-controle bg-fundo text-texto hover:bg-superficie",
-        fantasma: "text-texto hover:bg-superficie-forte",
+        secundaria: "border border-borda-controle bg-superficie-elevada text-texto hover:bg-superficie-forte",
+        fantasma: "text-texto-suave hover:bg-superficie-forte hover:text-texto",
         perigo: "bg-perigo text-sobre-primaria hover:opacity-90",
       },
       tamanho: {
-        normal: "h-9 px-4 text-base",
-        pequeno: "h-8 px-3 text-sm",
+        normal: "h-10 px-4 text-base",
+        pequeno: "h-8 rounded-lg px-3 text-sm",
       },
     },
     defaultVariants: { variante: "primaria", tamanho: "normal" },
@@ -24,7 +24,7 @@ const estilos = cva(
 
 type Props = ButtonHTMLAttributes<HTMLButtonElement> & VariantProps<typeof estilos> & { carregando?: boolean };
 
-/** Botão primitivo único (lição da auditoria de UI do ECOS). */
+/** Botão primitivo único: todo botão da interface passa por aqui. */
 export function Botao({ className, variante, tamanho, carregando, disabled, children, type, ...resto }: Props) {
   return (
     <button

@@ -3,12 +3,12 @@ import { Link, Outlet, useNavigate } from "@tanstack/react-router";
 import { House, LogOut, ServerCog, UserRound, UsersRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { api, chamar, eErroApi } from "@/api/cliente";
-import { chaves, consultaEu } from "@/api/consultas";
+import { chaves, consultaEu, consultaInstalacao } from "@/api/consultas";
 import { FaixaConexao } from "@/componentes/FaixaConexao";
+import { SeloMarca } from "@/componentes/marca/Marca";
 import { SeloProtecao } from "@/componentes/SeloProtecao";
 import { Botao } from "@/componentes/ui/botao";
 import { ROTULO_PAPEL } from "@/lib/papeis";
-
 
 /** Moldura de todas as telas: a faixa de conexão fica sempre no topo. */
 export function Raiz() {
@@ -30,8 +30,8 @@ function ItemMenu({ to, icone, children }: { to: Destino; icone: ReactNode; chil
     <Link
       to={to}
       activeOptions={{ exact: true }}
-      className="flex items-center gap-2 rounded-md px-3 py-2 text-texto hover:bg-superficie-forte"
-      activeProps={{ className: "bg-superficie-forte font-semibold", "aria-current": "page" }}
+      className="flex shrink-0 items-center gap-2.5 rounded-xl px-3 py-2 font-medium whitespace-nowrap text-texto-suave transition-colors hover:bg-superficie-elevada hover:text-texto"
+      activeProps={{ className: "bg-primaria-fundo font-semibold text-primaria hover:bg-primaria-fundo hover:text-primaria", "aria-current": "page" }}
     >
       {icone}
       {children}
@@ -64,22 +64,37 @@ export async function aoSair(queryClient: QueryClient, navigate: ReturnType<type
 /**
  * Navegação lateral (ZERIS-FRONTEND §2). Só aparecem as seções que já existem, e as de Ajustes conforme as
  * `capacidades` que o servidor devolve (a interface não deduz permissão do papel).
+ * No celular a mesma barra vira um topo: marca e conta na primeira linha, selo de proteção, e o menu em linha. É um DOM só (a ordem visual muda com `order`), para não repetir a navegação.
  */
 export function Casca() {
   const { data: eu } = useQuery(consultaEu);
+  const { data: instalacao } = useQuery(consultaInstalacao);
   const sair = useSair();
   if (!eu) return null;
   return (
-    <div className="flex min-h-dvh flex-col md:flex-row">
-      <aside className="flex flex-col gap-4 border-b border-borda bg-superficie px-3 py-4 md:w-60 md:shrink-0 md:border-r md:border-b-0">
-        <p className="px-3 text-lg font-semibold tracking-wide">ZERIS</p>
-        <nav aria-label="Principal" className="flex flex-col gap-1">
+    <div className="flex min-h-dvh flex-col bg-fundo md:flex-row">
+      <aside className="flex flex-wrap items-center gap-x-2 gap-y-3 border-b border-borda bg-superficie px-4 py-3 md:sticky md:top-0 md:h-dvh md:w-64 md:shrink-0 md:flex-col md:flex-nowrap md:items-stretch md:gap-6 md:border-r md:border-b-0 md:px-3 md:py-5">
+        <div className="order-1 flex min-w-0 flex-1 items-center gap-3 md:flex-none md:px-2">
+          <SeloMarca />
+          <div className="flex min-w-0 flex-col">
+            <p className="font-display text-xl leading-tight font-bold">ZERIS</p>
+            {instalacao?.nome_instituicao && (
+              <p className="truncate text-sm text-texto-fraco">{instalacao.nome_instituicao}</p>
+            )}
+          </div>
+        </div>
+        <nav
+          aria-label="Principal"
+          className="order-4 flex w-full flex-wrap gap-1 md:order-2 md:flex-col md:flex-nowrap"
+        >
           <ItemMenu to="/" icone={<House aria-hidden className="size-4" />}>
             Início
           </ItemMenu>
           {eu.capacidades.administrar_plataforma && (
             <>
-              <p className="mt-3 px-3 text-sm font-medium text-texto-suave">Ajustes</p>
+              <p className="mt-4 mb-1 hidden px-3 text-sm font-semibold tracking-wide text-texto-fraco uppercase md:block">
+                Ajustes
+              </p>
               <ItemMenu to="/ajustes/usuarios" icone={<UsersRound aria-hidden className="size-4" />}>
                 Usuários
               </ItemMenu>
@@ -89,29 +104,29 @@ export function Casca() {
             </>
           )}
         </nav>
-        <div className="mt-auto flex flex-col gap-2 border-t border-borda px-3 pt-4">
-          <SeloProtecao />
-          <p className="text-sm">
+        <div className="max-md:contents md:order-3 md:mt-auto md:flex md:flex-col md:gap-3 md:border-t md:border-borda md:px-2 md:pt-4">
+          <SeloProtecao className="w-full max-md:order-3 md:w-auto" />
+          <p className="hidden text-sm md:block">
             <span className="font-medium">{eu.nome}</span>
             <span className="text-texto-suave"> · {ROTULO_PAPEL[eu.papel]}</span>
           </p>
-          <div className="flex flex-wrap gap-1">
+          <div className="flex gap-1 max-md:order-2">
             <Link
               to="/conta"
-              className="inline-flex h-8 items-center gap-2 rounded-md px-2 text-sm text-texto hover:bg-superficie-forte"
-              activeProps={{ className: "bg-superficie-forte font-semibold", "aria-current": "page" }}
+              className="inline-flex h-8 items-center gap-2 rounded-lg px-2 text-sm font-medium text-texto-suave transition-colors hover:bg-superficie-elevada hover:text-texto"
+              activeProps={{ className: "bg-primaria-fundo text-primaria hover:bg-primaria-fundo hover:text-primaria", "aria-current": "page" }}
             >
               <UserRound aria-hidden className="size-4" />
-              Minha conta
+              <span className="sr-only md:not-sr-only">Minha conta</span>
             </Link>
             <Botao variante="fantasma" tamanho="pequeno" carregando={sair.isPending} onClick={() => sair.mutate()}>
               {!sair.isPending && <LogOut aria-hidden className="size-4" />}
-              Sair
+              <span className="sr-only md:not-sr-only">Sair</span>
             </Botao>
           </div>
         </div>
       </aside>
-      <main id="conteudo" className="min-w-0 flex-1 px-4 py-6 md:px-8">
+      <main id="conteudo" className="min-w-0 flex-1 px-4 py-6 md:px-10 md:py-8">
         <Outlet />
       </main>
     </div>

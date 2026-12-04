@@ -26,7 +26,7 @@ export function ListaAparelhos({
             <span className="flex flex-wrap items-center gap-x-2 font-medium">
               {a.dispositivo || "Aparelho sem nome"}
               {a.atual && (
-                <span className="rounded-sm bg-info-fundo px-1.5 text-sm font-normal whitespace-nowrap">Este aparelho</span>
+                <span className="rounded-md bg-primaria-fundo px-1.5 text-sm font-medium whitespace-nowrap text-primaria">Este aparelho</span>
               )}
             </span>
             <span className="text-sm text-texto-suave">

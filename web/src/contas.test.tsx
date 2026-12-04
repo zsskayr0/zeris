@@ -102,7 +102,8 @@ describe("entrada e configuração inicial", () => {
     const u = userEvent.setup();
     expect(await screen.findByRole("heading", { name: "Entrar" })).toBeInTheDocument();
     expect(app.router.state.location.pathname).toBe("/entrar");
-    expect(screen.getByText("Casa Sintética")).toBeInTheDocument();
+    // A arte (decorativa, aria-hidden) repete o nome; o que conta é o da coluna do formulário.
+    expect(within(screen.getByRole("main")).getByText("Casa Sintética")).toBeInTheDocument();
 
     const esqueci = screen.getByRole("button", { name: "Esqueci minha senha" });
     expect(esqueci).toHaveAttribute("aria-expanded", "false");
@@ -444,6 +445,15 @@ describe("Minha conta", () => {
     expect(screen.getByText("Consulta")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Trocar senha" })).toHaveAttribute("href", "/trocar-senha");
     expect(await screen.findByText("Este aparelho")).toBeInTheDocument();
+
+    // Aparência: escuro por padrão; a escolha vai para um cookie e vale na hora.
+    expect(screen.getByRole("radio", { name: /Escuro/ })).toBeChecked();
+    await u.click(screen.getByRole("radio", { name: /Claro/ }));
+    expect(document.documentElement.dataset.tema).toBe("claro");
+    expect(document.cookie).toContain("zeris-tema=claro");
+    await u.click(screen.getByRole("radio", { name: /Escuro/ }));
+    expect(document.documentElement.dataset.tema).toBe("escuro");
+    expect(document.cookie).toContain("zeris-tema=escuro");
 
     await u.click(screen.getByRole("button", { name: "Encerrar Android · Chrome" }));
     expect(await screen.findByRole("button", { name: "Sair deste aparelho" })).toBeInTheDocument();
