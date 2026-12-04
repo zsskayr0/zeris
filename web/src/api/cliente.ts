@@ -7,6 +7,12 @@ export type UsuarioSessao = Esquemas["UsuarioSessao"];
 export type Papel = Esquemas["Papel"];
 export type Protecao = Esquemas["Protecao"];
 export type EstadoSistema = Esquemas["EstadoSistema"];
+export type Instalacao = Esquemas["Instalacao"];
+export type InfoLink = Esquemas["InfoLink"];
+export type LinkCriado = Esquemas["LinkCriado"];
+export type UsuarioResumo = Esquemas["UsuarioResumo"];
+export type ConvitePendente = Esquemas["ConvitePendente"];
+export type Aparelho = Esquemas["Aparelho"];
 
 /** A API respondeu com erro (corpo `CorpoErro`). */
 export class ErroApi extends Error {

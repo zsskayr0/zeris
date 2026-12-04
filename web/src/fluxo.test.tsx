@@ -51,10 +51,10 @@ describe("entrar", () => {
     expect(app.router.state.location.pathname).toBe("/entrar");
     expect(app.router.state.location.search).toEqual({ voltar: "/ajustes/sistema" });
 
-    await u.type(screen.getByLabelText("Login"), "direcao");
+    await u.type(screen.getByLabelText("Usuário"), "direcao");
     await u.type(screen.getByLabelText("Senha"), "senha-sintetica-errada");
     await u.click(screen.getByRole("button", { name: "Entrar" }));
-    expect(await screen.findByText("Login ou senha não conferem.")).toBeInTheDocument();
+    expect(await screen.findByText("Usuário ou senha não conferem.")).toBeInTheDocument();
     expect(screen.getByLabelText("Senha")).toHaveValue("");
 
     await u.type(screen.getByLabelText("Senha"), "senha-sintetica-123");
@@ -69,7 +69,7 @@ describe("entrar", () => {
     abrir("/entrar");
     const u = userEvent.setup();
     await u.click(await screen.findByRole("button", { name: "Entrar" }));
-    expect(await screen.findByText("Informe o login.")).toBeInTheDocument();
+    expect(await screen.findByText("Informe o usuário.")).toBeInTheDocument();
     expect(screen.getByText("Informe a senha.")).toBeInTheDocument();
     expect(chamadas).not.toContain("POST /api/v1/sessao");
   });

@@ -1,13 +1,17 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { createRootRouteWithContext, createRoute, type ParsedLocation, redirect } from "@tanstack/react-router";
 import { z } from "zod";
-import { consultaEu } from "@/api/consultas";
+import { consultaEu, consultaInstalacao } from "@/api/consultas";
 import { Casca, Raiz } from "@/telas/Casca";
+import { TelaConta } from "@/telas/Conta";
+import { TelaConvite } from "@/telas/Convite";
 import { TelaEntrar } from "@/telas/Entrar";
 import { TelaEstadoSistema } from "@/telas/EstadoSistema";
 import { NaoEncontrada } from "@/telas/Estados";
 import { TelaInicio } from "@/telas/Inicio";
+import { TelaInstalacao } from "@/telas/Instalacao";
 import { TelaTrocarSenha } from "@/telas/TrocarSenha";
+import { TelaUsuarios } from "@/telas/Usuarios";
 
 type Contexto = { queryClient: QueryClient };
 
@@ -35,10 +39,33 @@ const rotaEntrar = createRoute({
   validateSearch: z.object({ voltar: z.string().optional() }),
   beforeLoad: async ({ context, search }) => {
     // Sem servidor, mostra o formulário mesmo assim; a faixa de conexão explica o problema.
-    const eu = await context.queryClient.ensureQueryData(consultaEu).catch(() => null);
+    const [eu, instalacao] = await Promise.all([
+      context.queryClient.ensureQueryData(consultaEu).catch(() => null),
+      context.queryClient.ensureQueryData(consultaInstalacao).catch(() => null),
+    ]);
     if (eu) throw redirect({ href: destinoSeguro(search.voltar) });
+    if (instalacao && !instalacao.configurada) throw redirect({ to: "/instalacao" });
   },
   component: TelaEntrar,
+});
+
+/** Configuração inicial: só enquanto não há nenhum usuário (D24). */
+const rotaInstalacao = createRoute({
+  getParentRoute: () => raiz,
+  path: "/instalacao",
+  beforeLoad: async ({ context }) => {
+    // Busca de novo: outra aba pode ter terminado a configuração.
+    const instalacao = await context.queryClient.fetchQuery({ ...consultaInstalacao, staleTime: 0 }).catch(() => null);
+    if (instalacao?.configurada) throw redirect({ to: "/entrar" });
+  },
+  component: TelaInstalacao,
+});
+
+/** Registro por convite ou redefinição de senha (D22). Pública: quem abre ainda não tem conta. */
+const rotaConvite = createRoute({
+  getParentRoute: () => raiz,
+  path: "/convite/$token",
+  component: TelaConvite,
 });
 
 const rotaTrocarSenha = createRoute({
@@ -61,6 +88,14 @@ const rotaApp = createRoute({
 
 const rotaInicio = createRoute({ getParentRoute: () => rotaApp, path: "/", component: TelaInicio });
 
+const rotaConta = createRoute({ getParentRoute: () => rotaApp, path: "/conta", component: TelaConta });
+
+const rotaUsuarios = createRoute({
+  getParentRoute: () => rotaApp,
+  path: "/ajustes/usuarios",
+  component: TelaUsuarios,
+});
+
 const rotaEstadoSistema = createRoute({
   getParentRoute: () => rotaApp,
   path: "/ajustes/sistema",
@@ -69,6 +104,8 @@ const rotaEstadoSistema = createRoute({
 
 export const arvore = raiz.addChildren([
   rotaEntrar,
+  rotaInstalacao,
+  rotaConvite,
   rotaTrocarSenha,
-  rotaApp.addChildren([rotaInicio, rotaEstadoSistema]),
+  rotaApp.addChildren([rotaInicio, rotaConta, rotaUsuarios, rotaEstadoSistema]),
 ]);

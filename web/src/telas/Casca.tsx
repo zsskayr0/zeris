@@ -1,18 +1,14 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate } from "@tanstack/react-router";
-import { House, KeyRound, LogOut, ServerCog } from "lucide-react";
+import { House, LogOut, ServerCog, UserRound, UsersRound } from "lucide-react";
 import type { ReactNode } from "react";
-import { api, chamar, eErroApi, type Papel } from "@/api/cliente";
+import { api, chamar, eErroApi } from "@/api/cliente";
 import { chaves, consultaEu } from "@/api/consultas";
 import { FaixaConexao } from "@/componentes/FaixaConexao";
 import { SeloProtecao } from "@/componentes/SeloProtecao";
 import { Botao } from "@/componentes/ui/botao";
+import { ROTULO_PAPEL } from "@/lib/papeis";
 
-export const ROTULO_PAPEL: Record<Papel, string> = {
-  direcao: "Direção",
-  administrativo: "Administrativo",
-  consulta: "Consulta",
-};
 
 /** Moldura de todas as telas: a faixa de conexão fica sempre no topo. */
 export function Raiz() {
@@ -27,7 +23,9 @@ export function Raiz() {
   );
 }
 
-function ItemMenu({ to, icone, children }: { to: "/" | "/ajustes/sistema"; icone: ReactNode; children: ReactNode }) {
+type Destino = "/" | "/ajustes/usuarios" | "/ajustes/sistema" | "/conta";
+
+function ItemMenu({ to, icone, children }: { to: Destino; icone: ReactNode; children: ReactNode }) {
   return (
     <Link
       to={to}
@@ -52,15 +50,21 @@ export function useSair() {
         if (!eErroApi(e, 401)) throw e; // sessão já encerrada conta como saída
       }
     },
-    onSuccess: async () => {
-      queryClient.clear();
-      queryClient.setQueryData(chaves.eu, null);
-      await navigate({ to: "/entrar" });
-    },
+    onSuccess: () => aoSair(queryClient, navigate),
   });
 }
 
-/** Navegação lateral (ZERIS-FRONTEND §2). Só aparecem as seções que já existem. */
+/** Depois de sair (ou de encerrar o aparelho atual): esquece tudo e volta ao login. */
+export async function aoSair(queryClient: QueryClient, navigate: ReturnType<typeof useNavigate>) {
+  queryClient.clear();
+  queryClient.setQueryData(chaves.eu, null);
+  await navigate({ to: "/entrar" });
+}
+
+/**
+ * Navegação lateral (ZERIS-FRONTEND §2). Só aparecem as seções que já existem, e as de Ajustes conforme as
+ * `capacidades` que o servidor devolve (a interface não deduz permissão do papel).
+ */
 export function Casca() {
   const { data: eu } = useQuery(consultaEu);
   const sair = useSair();
@@ -73,9 +77,12 @@ export function Casca() {
           <ItemMenu to="/" icone={<House aria-hidden className="size-4" />}>
             Início
           </ItemMenu>
-          {eu.papel === "direcao" && (
+          {eu.capacidades.administrar_plataforma && (
             <>
               <p className="mt-3 px-3 text-sm font-medium text-texto-suave">Ajustes</p>
+              <ItemMenu to="/ajustes/usuarios" icone={<UsersRound aria-hidden className="size-4" />}>
+                Usuários
+              </ItemMenu>
               <ItemMenu to="/ajustes/sistema" icone={<ServerCog aria-hidden className="size-4" />}>
                 Estado do sistema
               </ItemMenu>
@@ -90,11 +97,12 @@ export function Casca() {
           </p>
           <div className="flex flex-wrap gap-1">
             <Link
-              to="/trocar-senha"
+              to="/conta"
               className="inline-flex h-8 items-center gap-2 rounded-md px-2 text-sm text-texto hover:bg-superficie-forte"
+              activeProps={{ className: "bg-superficie-forte font-semibold", "aria-current": "page" }}
             >
-              <KeyRound aria-hidden className="size-4" />
-              Trocar senha
+              <UserRound aria-hidden className="size-4" />
+              Minha conta
             </Link>
             <Botao variante="fantasma" tamanho="pequeno" carregando={sair.isPending} onClick={() => sair.mutate()}>
               {!sair.isPending && <LogOut aria-hidden className="size-4" />}

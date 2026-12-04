@@ -10,7 +10,7 @@ export function TelaInicio() {
   if (!eu) return null;
 
   const pendencias: Array<{ chave: string; titulo: string; detalhe: string }> = [];
-  if (eu.papel === "direcao" && protecao && protecao.situacao !== "em_dia") {
+  if (eu.capacidades.administrar_plataforma && protecao && protecao.situacao !== "em_dia") {
     pendencias.push(
       protecao.situacao === "sem_backup"
         ? {

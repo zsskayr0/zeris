@@ -8,15 +8,14 @@ import { chaves, consultaEu } from "@/api/consultas";
 import { Aviso } from "@/componentes/ui/aviso";
 import { Botao } from "@/componentes/ui/botao";
 import { Campo } from "@/componentes/ui/campo";
+import { campoSenhaNova, REGRA_SENHA } from "@/lib/regras";
 import { useSair } from "@/telas/Casca";
 
-/** Espelha `SENHA_MIN_CARACTERES` (crates/zeris-servidor/src/auth.rs). Quem decide é o servidor. */
-export const SENHA_MIN = 10;
 
 const esquema = z
   .object({
     senha_atual: z.string().min(1, "Informe a senha atual."),
-    senha_nova: z.string().min(SENHA_MIN, `Use pelo menos ${SENHA_MIN} caracteres.`),
+    senha_nova: campoSenhaNova,
     confirmacao: z.string(),
   })
   .refine((v) => v.senha_nova === v.confirmacao, { path: ["confirmacao"], message: "As senhas não conferem." })
@@ -40,8 +39,10 @@ export function TelaTrocarSenha() {
     mutationFn: ({ senha_atual, senha_nova }: Dados) =>
       chamar(api.POST("/api/v1/eu/senha", { body: { senha_atual, senha_nova } })),
     onSuccess: async (atualizado) => {
+      const vinhaDaConta = !eu?.trocar_senha;
       queryClient.setQueryData(chaves.eu, atualizado);
-      await navigate({ to: "/" });
+      void queryClient.invalidateQueries({ queryKey: chaves.minhasSessoes });
+      await navigate({ to: vinhaDaConta ? "/conta" : "/" });
     },
   });
 
@@ -82,7 +83,7 @@ export function TelaTrocarSenha() {
             rotulo="Senha nova"
             type="password"
             autoComplete="new-password"
-            dica={`Pelo menos ${SENHA_MIN} caracteres. Uma frase curta é mais fácil de lembrar.`}
+            dica={REGRA_SENHA}
             erro={erros.senha_nova?.message}
             {...form.register("senha_nova")}
           />
@@ -104,8 +105,8 @@ export function TelaTrocarSenha() {
             Sair sem trocar
           </Botao>
         ) : (
-          <Link to="/" className="text-center text-primaria underline underline-offset-2">
-            Voltar
+          <Link to="/conta" className="text-center text-primaria underline underline-offset-2">
+            Voltar para Minha conta
           </Link>
         )}
       </div>

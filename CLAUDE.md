@@ -51,7 +51,10 @@ Não copie essa documentação para dentro do repositório: ele é público.
 - Cores e tamanhos só pelos tokens de `web/src/styles.css`; a paleta padrão do Tailwind está zerada. O contraste AA dos pares é conferido em `tokens.test.ts`.
 - `convencoes.test.ts` barra classe arbitrária (`w-[…]`), cor literal, `window.confirm`, `<select>` nativo, `dangerouslySetInnerHTML` e `localStorage`.
 - Componentes primitivos em `web/src/componentes/ui/` (`Botao`, `Campo`, `Aviso`, `Cartao`); status sempre com ícone + texto.
+- Diálogos com `Dialogo` (`<dialog>` nativo); escolha entre poucas opções com `Opcoes` (rádios com descrição).
+- O menu e as telas de Ajustes seguem `eu.capacidades`, nunca `eu.papel`.
 - Testes de fluxo usam `teste/servidor.ts` (fetch falso) e `createMemoryHistory`.
+- Fluxos críticos em `web/e2e/` (Playwright) contra o servidor real com banco temporário (`e2e/servidor.mjs`); só dados sintéticos.
 
 ## Comandos
 ```
@@ -67,6 +70,7 @@ npm ci
 npm test                 # Vitest
 npm run build            # tsc + Vite → web/dist
 npm run gerar:api        # contrato OpenAPI → tipos TypeScript
+npm run e2e              # Playwright (precisa de web/dist; ZERIS_PW_CANAL=msedge usa o Edge instalado)
 ```
 
 Desenvolvimento com recarga da interface (dois terminais):
