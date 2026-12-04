@@ -26,11 +26,21 @@ describe("convenções de interface", () => {
     ["classe arbitrária do Tailwind (use um token)", /\b[a-z][\w-]*-\[[^\]\s]+\]/],
     ["cor literal (use um token)", /#[0-9a-fA-F]{3,8}\b|rgba?\(/],
     ["window.confirm/alert/prompt (ZERIS-FRONTEND §1)", /\b(window\.)?(confirm|alert|prompt)\(/],
-    ["<select> nativo (use lista com busca)", /<select\b/],
+    ["<select> nativo (use <Seletor>, D26)", /<select\b/],
     ["innerHTML perigoso", /dangerouslySetInnerHTML/],
     ["localStorage/sessionStorage (a casca não guarda dados, D3)", /\b(localStorage|sessionStorage)\b/],
+    ["dica nativa do navegador via title= (use <Dica>, D26)", /\stitle=/],
+    ["seletor nativo de data/hora/cor/arquivo (D26)", /type=["'](date|time|datetime-local|month|week|color|file)["']/],
+    ["<datalist> nativo (use <Seletor>, D26)", /<datalist\b/],
   ])("sem %s", (_nome, padrao) => {
     const ocorrencias = fontes.filter((f) => padrao.test(f.texto)).map((f) => f.caminho);
     expect(ocorrencias).toEqual([]);
+  });
+
+  it("todo <form> tem noValidate (os balões de validação do navegador não aparecem, D26)", () => {
+    const semNoValidate = fontes.flatMap((f) =>
+      [...f.texto.matchAll(/<form\b[^>]*>/g)].filter((m) => !/\bnoValidate\b/.test(m[0])).map(() => f.caminho),
+    );
+    expect(semNoValidate).toEqual([]);
   });
 });

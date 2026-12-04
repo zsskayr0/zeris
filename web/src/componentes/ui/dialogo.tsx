@@ -3,8 +3,9 @@ import { type ReactNode, useEffect, useId, useRef } from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * Diálogo modal sobre o `<dialog>` nativo: o navegador cuida do foco preso, do Esc e de devolver o foco a
- * quem abriu. O conteúdo só existe enquanto está aberto, então cada abertura começa do zero.
+ * Diálogo modal sobre o `<dialog>` (foco preso, Esc e foco devolvido ficam com o navegador), com aparência
+ * própria: vidro sobre véu desfocado; no celular, painel que sobe de baixo. Nada da moldura nativa aparece.
+ * O conteúdo só existe enquanto está aberto, então cada abertura começa do zero.
  */
 export function Dialogo({
   aberto,
@@ -42,16 +43,22 @@ export function Dialogo({
       aria-labelledby={idTitulo}
       aria-describedby={descricao ? idDescricao : undefined}
       onClose={aoFechar}
+      onClick={(e) => {
+        // Clique no véu (fora da caixa) fecha, como nos painéis do sistema.
+        if (e.target === e.currentTarget) aoFechar();
+      }}
       className={cn(
-        "m-auto w-full max-w-lg rounded-2xl border border-borda bg-superficie-elevada p-0 text-texto shadow-elevada backdrop:bg-veu/70",
+        "dialogo vidro-elevado w-full max-w-lg overflow-hidden p-0 text-texto shadow-elevada",
+        "max-sm:mx-0 max-sm:mt-auto max-sm:mb-0 max-sm:max-w-none max-sm:rounded-t-3xl sm:m-auto sm:rounded-3xl",
         className,
       )}
     >
       {aberto && (
-        <div className="flex max-h-dvh flex-col">
-          <header className="flex items-start justify-between gap-4 border-b border-borda px-5 py-4">
+        <div className="flex max-h-dvh flex-col max-sm:area-segura-inferior">
+          <div aria-hidden className="mx-auto mt-2 h-1.5 w-10 rounded-full bg-texto/20 sm:hidden" />
+          <header className="flex items-start justify-between gap-4 px-6 pt-5 pb-2">
             <div className="flex flex-col gap-1">
-              <h2 id={idTitulo} className="text-xl font-semibold">
+              <h2 id={idTitulo} className="text-xl font-semibold tracking-tight">
                 {titulo}
               </h2>
               {descricao && (
@@ -63,13 +70,13 @@ export function Dialogo({
             <button
               type="button"
               onClick={aoFechar}
-              className="rounded-lg p-1 text-texto-suave hover:bg-superficie-forte hover:text-texto"
+              className="grid size-8 shrink-0 place-items-center rounded-full bg-texto/8 text-texto-suave transition-colors hover:bg-texto/14 hover:text-texto"
               aria-label="Fechar"
             >
-              <X aria-hidden className="size-5" />
+              <X aria-hidden className="size-4" />
             </button>
           </header>
-          <div className="flex flex-col gap-5 overflow-y-auto px-5 py-4">{children}</div>
+          <div className="flex flex-col gap-5 overflow-y-auto px-6 pt-2 pb-6">{children}</div>
         </div>
       )}
     </dialog>

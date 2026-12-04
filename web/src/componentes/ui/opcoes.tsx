@@ -24,9 +24,16 @@ function OpcoesInterno<V extends string>(
       {opcoes.map((o) => (
         <label
           key={o.valor}
-          className="flex cursor-pointer gap-3 rounded-xl border border-borda-controle bg-campo px-3 py-2.5 transition-colors hover:bg-superficie-forte has-checked:border-primaria has-checked:bg-primaria-fundo"
+          className="group relative flex cursor-pointer items-start gap-3 rounded-2xl bg-texto/6 px-3.5 py-3 ring-primaria transition-all duration-200 hover:bg-texto/10 has-checked:bg-primaria-fundo has-checked:ring-2 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-foco active:scale-99"
         >
-          <input ref={ref} type="radio" value={o.valor} className="mt-1 accent-primaria" {...entrada} />
+          {/* Rádio próprio: o nativo fica invisível por cima do cartão, para o clique, o teclado e o leitor de tela. */}
+          <input ref={ref} type="radio" value={o.valor} className="peer absolute inset-0 size-full cursor-pointer appearance-none rounded-2xl opacity-0" {...entrada} />
+          <span
+            aria-hidden
+            className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border-2 border-borda-controle transition-colors peer-checked:border-primaria peer-checked:bg-primaria"
+          >
+            <span className="size-2 rounded-full bg-sobre-primaria opacity-0 group-has-checked:opacity-100" />
+          </span>
           <span className="flex flex-col">
             <span className="font-medium">{o.rotulo}</span>
             {o.descricao && <span className="text-sm text-texto-suave">{o.descricao}</span>}

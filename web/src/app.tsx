@@ -2,6 +2,7 @@ import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@ta
 import { createRouter, type RouterHistory, RouterProvider } from "@tanstack/react-router";
 import { ErroDeRede, eErroApi } from "@/api/cliente";
 import { chaves } from "@/api/consultas";
+import { ProvedorAvisos } from "@/componentes/ui/avisos";
 import { Carregando, ErroDeRota } from "@/telas/Estados";
 import { arvore } from "@/rotas";
 
@@ -59,7 +60,9 @@ declare module "@tanstack/react-router" {
 export function App({ app }: { app: ReturnType<typeof criarApp> }) {
   return (
     <QueryClientProvider client={app.queryClient}>
-      <RouterProvider router={app.router} />
+      <ProvedorAvisos>
+        <RouterProvider router={app.router} />
+      </ProvedorAvisos>
     </QueryClientProvider>
   );
 }

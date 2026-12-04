@@ -205,6 +205,18 @@ html[data-transparencia="reduzida"] .vidro-elevado { background-color: var(--col
 .anima-subir { animation: subir 380ms var(--ease-mola) both; }
 .anima-item { animation: surgir 360ms var(--ease-mola) both; animation-delay: calc(min(var(--i, 0), 12) * 28ms); }
 
+/* Diálogo: vidro sobre um véu desfocado; no celular vira painel que sobe de baixo. */
+.dialogo[open] { animation: subir 380ms var(--ease-mola) both; }
+.dialogo::backdrop {
+  background-color: color-mix(in oklab, var(--color-veu, #000) 45%, transparent);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  animation: veu 260ms ease-out both;
+}
+@keyframes veu { from { opacity: 0; } }
+html[data-transparencia="reduzida"] .dialogo::backdrop { background-color: color-mix(in oklab, var(--color-veu, #000) 70%, transparent); backdrop-filter: none; -webkit-backdrop-filter: none; }
+html[data-movimento="reduzido"] .dialogo::backdrop { animation: none; }
+
 html[data-movimento="reduzido"] *,
 html[data-movimento="reduzido"] *::before,
 html[data-movimento="reduzido"] *::after {
