@@ -18,7 +18,8 @@ RUN cargo build --release --locked -p zeris-servidor
 
 # ---- execução ----
 FROM debian:bookworm-slim
-RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin zeris \
+RUN groupadd --system --gid 10001 zeris \
+    && useradd --system --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin zeris \
     && install -d -o zeris -g zeris /data
 COPY --from=servidor /src/target/release/zeris /usr/local/bin/zeris
 COPY --from=web /src/web/dist /app/web
