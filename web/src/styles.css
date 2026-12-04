@@ -172,6 +172,12 @@ html[data-transparencia="reduzida"] .vidro-elevado { background-color: var(--col
   .vidro-elevado { background-color: var(--color-superficie-elevada); }
 }
 
+/* Faixa que rola sem barra visível (filtros em pílulas no celular). */
+@utility sem-barra {
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
+}
+
 /* Área segura do celular (barra inferior sobre o indicador de início do iPhone). */
 @utility area-segura-inferior {
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));

@@ -47,15 +47,15 @@ export function TelaConta() {
             </div>
           ))}
         </dl>
-        <p className="mt-3 text-sm text-texto-suave">O nome e o papel são alterados pela Direção.</p>
+        <p className="mt-3 text-sm text-texto-fraco">Nome e papel: só a Direção altera.</p>
       </Cartao>
 
       <Cartao titulo="Senha">
         <div className="flex flex-col gap-2">
-          <p className="text-texto-suave">Ao trocar a senha, os outros aparelhos conectados saem da conta.</p>
+          <p className="text-texto-suave">Os outros aparelhos saem da conta.</p>
           <Link
             to="/trocar-senha"
-            className="inline-flex h-10 items-center gap-2 self-start rounded-xl border border-borda-controle bg-superficie-elevada px-4 font-semibold text-texto transition-colors hover:bg-superficie-forte"
+            className="inline-flex h-10 items-center gap-2 self-start rounded-xl bg-texto/8 px-4 font-semibold text-texto transition-all duration-200 ease-mola hover:bg-texto/12 active:scale-97"
           >
             <KeyRound aria-hidden className="size-4" />
             Trocar senha
@@ -65,9 +65,7 @@ export function TelaConta() {
 
       <Cartao titulo="Meus aparelhos">
         <div className="flex flex-col gap-3">
-          <p className="text-texto-suave">
-            Onde a sua conta está conectada agora. Se não reconhecer um aparelho, encerre-o e troque a senha.
-          </p>
+          <p className="text-texto-suave">Não reconhece algum? Encerre e troque a senha.</p>
           {sessoes.isPending ? (
             <Carregando />
           ) : sessoes.isError ? (

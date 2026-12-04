@@ -96,7 +96,7 @@ export function TelaTrocarSenha() {
             erro={erros.confirmacao?.message}
             {...form.register("confirmacao")}
           />
-          <p className="text-sm text-texto-suave">As outras sessões abertas com o seu login serão encerradas.</p>
+          <p className="text-sm text-texto-suave">Os outros aparelhos saem da conta.</p>
           <div aria-live="assertive">{erroServidor && <Aviso tom="perigo">{erroServidor}</Aviso>}</div>
           <Botao type="submit" carregando={trocar.isPending}>
             Salvar senha nova

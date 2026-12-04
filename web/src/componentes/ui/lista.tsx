@@ -80,7 +80,7 @@ export function Lista<T>({
         </div>
       )}
       {filtros.length > 0 && (
-        <div role="group" aria-label="Filtros" className="flex flex-wrap gap-1.5">
+        <div role="group" aria-label="Filtros" className="sem-barra -mx-1 flex gap-1.5 overflow-x-auto px-1 sm:flex-wrap">
           {[{ id: null, rotulo: "Todos" }, ...filtros].map((f) => (
             <button
               key={f.id ?? "todos"}
@@ -88,7 +88,7 @@ export function Lista<T>({
               aria-pressed={filtro === f.id}
               onClick={() => setFiltro(f.id)}
               className={cn(
-                "h-8 rounded-full px-3.5 text-sm font-medium transition-all duration-200 ease-mola active:scale-95",
+                "h-8 shrink-0 rounded-full px-3.5 text-sm font-medium transition-all duration-200 ease-mola active:scale-95",
                 filtro === f.id ? "bg-texto text-fundo" : "bg-texto/6 text-texto-suave hover:bg-texto/10 hover:text-texto",
               )}
             >

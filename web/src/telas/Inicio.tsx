@@ -16,9 +16,9 @@ export function TelaInicio() {
         ? {
             chave: "backup",
             titulo: "Backup externo ainda não configurado",
-            detalhe: "Sem backup comprovado, o sistema não recebe dados reais.",
+            detalhe: "Sem backup comprovado, nada de dados reais.",
           }
-        : { chave: "backup", titulo: "Backup atrasado", detalhe: "O último backup externo passou do intervalo esperado." },
+        : { chave: "backup", titulo: "Backup atrasado", detalhe: "O último backup externo passou do prazo." },
     );
   }
 
@@ -29,28 +29,30 @@ export function TelaInicio() {
         <p className="text-texto-suave">Olá, {eu.nome.split(" ")[0]}.</p>
       </div>
       <section aria-labelledby="pendencias" className="flex flex-col gap-2">
-        <h2 id="pendencias" className="text-lg font-semibold">
+        <h2 id="pendencias" className="px-1 text-sm font-semibold text-texto-suave">
           Pendências
         </h2>
         {pendencias.length === 0 ? (
-          <p className="flex items-center gap-2 text-texto-suave">
-            <CircleCheck aria-hidden className="size-4 text-sucesso" />
+          <p className="anima-item flex items-center gap-3 rounded-3xl bg-superficie px-5 py-4 text-texto-suave shadow-suave">
+            <CircleCheck aria-hidden className="size-5 text-sucesso" />
             Nenhuma pendência.
           </p>
         ) : (
-          <ul className="divide-y divide-borda overflow-hidden rounded-2xl border border-borda bg-superficie">
+          <ul className="flex flex-col gap-0.5 rounded-3xl bg-superficie p-2 shadow-suave">
             {pendencias.map((p) => (
-              <li key={p.chave}>
+              <li key={p.chave} className="anima-item">
                 <Link
                   to="/ajustes/sistema"
-                  className="flex items-center gap-3 px-5 py-4 transition-colors hover:bg-superficie-elevada"
+                  className="flex items-center gap-3 rounded-2xl px-3 py-3 transition-all duration-200 ease-mola hover:bg-texto/4 active:scale-99"
                 >
-                  <ShieldAlert aria-hidden className="size-4 shrink-0 text-aviso" />
+                  <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-aviso-fundo text-aviso">
+                    <ShieldAlert className="size-5" />
+                  </span>
                   <span className="flex flex-1 flex-col">
                     <span className="font-medium">{p.titulo}</span>
                     <span className="text-sm text-texto-suave">{p.detalhe}</span>
                   </span>
-                  <ChevronRight aria-hidden className="size-4 text-texto-suave" />
+                  <ChevronRight aria-hidden className="size-5 text-texto-fraco" />
                 </Link>
               </li>
             ))}

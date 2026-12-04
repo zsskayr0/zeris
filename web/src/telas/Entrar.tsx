@@ -47,10 +47,7 @@ function EsqueciSenha() {
       </button>
       <div id={id} hidden={!aberto}>
         <Aviso tom="info">
-          <p>
-            Peça à Direção um link para definir uma senha nova. O ZERIS não envia e-mail: a Direção gera o link em
-            Ajustes › Usuários e manda para você, pelo WhatsApp por exemplo.
-          </p>
+          <p>Peça à Direção um link para definir uma senha nova.</p>
         </Aviso>
       </div>
     </div>
@@ -81,7 +78,6 @@ export function TelaEntrar() {
       <div className="flex flex-col gap-6">
         <div className="flex flex-col gap-1 text-center">
           <h1 className="text-2xl font-semibold">Entrar</h1>
-          <p className="text-texto-suave">Use o usuário e a senha que você escolheu no convite.</p>
         </div>
         <form className="flex flex-col gap-4" noValidate onSubmit={form.handleSubmit((d) => entrar.mutate(d))}>
           <Campo

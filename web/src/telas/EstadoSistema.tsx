@@ -49,10 +49,7 @@ function Conteudo({ e }: { e: EstadoSistema }) {
           </p>
           {e.backups.length === 0 ? (
             <Aviso tom="aviso" titulo="Nenhum destino de backup configurado.">
-              <p>
-                O backup contínuo para o PC e para o armazenamento externo entra junto com a VPS. Até o primeiro
-                ensaio de restauração passar, o sistema não recebe dados reais.
-              </p>
+              <p>Entra junto com a VPS. Até a primeira restauração de teste, nada de dados reais.</p>
             </Aviso>
           ) : (
             <div className="overflow-x-auto">
@@ -65,7 +62,7 @@ function Conteudo({ e }: { e: EstadoSistema }) {
                     <th scope="col" className="py-2 font-medium">Mensagem</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-borda tabular-nums">
+                <tbody className="tabular-nums">
                   {e.backups.map((d) => (
                     <tr key={d.destino}>
                       <td className="py-2 pr-4 font-medium">{d.destino}</td>
@@ -129,8 +126,7 @@ function Conteudo({ e }: { e: EstadoSistema }) {
       <Cartao titulo="Verificações">
         <Aviso tom="info" titulo="Ainda não agendadas.">
           <p>
-            A verificação diária dos documentos e a restauração de teste entram com o backup. Por enquanto, a
-            conferência é manual, com o comando <code className="font-mono">zeris verificar</code> no servidor.
+            Entram com o backup. Por enquanto, rode <code className="font-mono">zeris verificar</code> no servidor.
           </p>
         </Aviso>
       </Cartao>
@@ -143,10 +139,7 @@ export function TelaEstadoSistema() {
   return (
     <div className="flex max-w-5xl flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <h1 className="text-3xl font-bold tracking-tight">Estado do sistema</h1>
-          <p className="text-texto-suave">Backup, banco de dados, documentos e servidor.</p>
-        </div>
+        <h1 className="text-3xl font-bold tracking-tight">Estado do sistema</h1>
         <Botao variante="secundaria" carregando={consulta.isFetching} onClick={() => void consulta.refetch()}>
           {!consulta.isFetching && <RefreshCw aria-hidden className="size-4" />}
           Atualizar

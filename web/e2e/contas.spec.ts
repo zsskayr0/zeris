@@ -90,8 +90,9 @@ test("instalação, convite, registro e login do convidado", async ({ page, brow
     await entrar(page, "ana.direcao", SENHA_ANA);
     await expect(page.getByRole("heading", { name: "Início" })).toBeVisible();
     await page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Usuários" }).click();
-    const linha = page.getByRole("row", { name: /Bruno Sintético/ });
-    await expect(linha.getByText("Administrativo")).toBeVisible();
+    const lista = page.getByRole("list", { name: "Pessoas com acesso" });
+    const linha = lista.getByRole("listitem").filter({ hasText: "Bruno Sintético" });
+    await expect(linha.getByText(/Administrativo/)).toBeVisible();
     await expect(linha.getByText("Ativo", { exact: true })).toBeVisible();
     await expect(page.getByText("Nenhum convite esperando resposta.")).toBeVisible();
   });

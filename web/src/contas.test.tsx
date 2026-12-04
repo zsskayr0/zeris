@@ -304,9 +304,9 @@ describe("Ajustes › Usuários", () => {
     abrir("/ajustes/usuarios");
     const u = userEvent.setup();
 
-    const tabela = await screen.findByRole("table");
-    expect(within(tabela).getByText("Bruno Sintético")).toBeInTheDocument();
-    expect(within(tabela).getByText("(você)")).toBeInTheDocument();
+    const lista = await screen.findByRole("list", { name: "Pessoas com acesso" });
+    expect(within(lista).getByText("Bruno Sintético")).toBeInTheDocument();
+    expect(within(lista).getByText("(você)")).toBeInTheDocument();
     expect(await screen.findByText("Nenhum convite esperando resposta.")).toBeInTheDocument();
 
     await u.click(screen.getByRole("button", { name: "Convidar pessoa" }));

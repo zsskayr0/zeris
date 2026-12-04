@@ -111,11 +111,7 @@ export function TelaInstalacao() {
         {etapa === 0 && (
           <div key={etapa} className="etapa-entrando flex flex-col gap-4">
             <h1 className="text-2xl font-semibold">Boas-vindas ao ZERIS</h1>
-            <p>
-              O ZERIS reúne o cadastro das pessoas, os documentos e o fechamento do mês. Nesta configuração você dá
-              nome à instituição e cria a primeira conta, com o papel Direção.
-            </p>
-            <p className="text-texto-suave">Depois, as outras pessoas entram por convite seu.</p>
+            <p>Pessoas, documentos e fechamento do mês num lugar só. Dê nome à instituição e crie a conta da Direção.</p>
             <Botao className="self-start" onClick={() => setEtapa(1)}>
               Começar
             </Botao>
@@ -154,7 +150,7 @@ export function TelaInstalacao() {
                   Sua conta
                 </h1>
                 <Aviso tom="info">
-                  <p>Esta conta terá o papel Direção: vê todos os dados e administra usuários e o sistema.</p>
+                  <p>Esta conta será da Direção: vê tudo e administra o sistema.</p>
                 </Aviso>
                 <Campo rotulo="Seu nome" autoComplete="name" erro={erros.nome?.message} {...form.register("nome")} />
                 <Campo
@@ -217,9 +213,7 @@ export function TelaInstalacao() {
                 A instituição está configurada e você já entrou como <strong>{criado.login}</strong>.
               </p>
             </Aviso>
-            <p className="text-texto-suave">
-              Para dar acesso às outras pessoas, vá em Ajustes › Usuários e use “Convidar pessoa”.
-            </p>
+            <p className="text-texto-suave">Os outros entram por convite, em Ajustes › Usuários.</p>
             <Botao className="self-start" onClick={() => void navigate({ to: "/" })}>
               Ir para o Início
             </Botao>

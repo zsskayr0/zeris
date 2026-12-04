@@ -78,10 +78,7 @@ export function LinkCompartilhavel({ link, expiraEm, mensagem }: { link: string;
         {situacao}
       </p>
       <Aviso tom="aviso">
-        <p>
-          Este link vale até {formatarDataHora(expiraEm)}, para uma pessoa só. Ele não aparece de novo depois que esta
-          janela fechar.
-        </p>
+        <p>Vale até {formatarDataHora(expiraEm)}, para uma pessoa só. Não aparece de novo.</p>
       </Aviso>
     </div>
   );

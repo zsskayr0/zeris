@@ -158,9 +158,7 @@ function Formulario({ token, info, conectadoComo }: { token: string; info: InfoL
       </div>
       {conectadoComo && (
         <Aviso tom="info">
-          <p>
-            Este aparelho está conectado como {conectadoComo}. Ao continuar, ele passa a entrar com a conta deste link.
-          </p>
+          <p>Este aparelho está como {conectadoComo}. Ao continuar, passa para a conta deste link.</p>
         </Aviso>
       )}
       <form className="flex flex-col gap-4" noValidate onSubmit={form.handleSubmit((d) => aceitar.mutate(d))}>
@@ -195,7 +193,7 @@ function Formulario({ token, info, conectadoComo }: { token: string; info: InfoL
           erro={erros.confirmacao?.message}
           {...form.register("confirmacao")}
         />
-        {!cadastro && <p className="text-sm text-texto-suave">As sessões abertas com este usuário serão encerradas.</p>}
+        {!cadastro && <p className="text-sm text-texto-suave">Os aparelhos conectados saem da conta.</p>}
         <div aria-live="assertive">{erroGeral && <Aviso tom="perigo">{erroGeral}</Aviso>}</div>
         <Botao type="submit" carregando={aceitar.isPending}>
           {cadastro ? "Criar minha conta" : "Salvar senha nova"}

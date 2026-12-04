@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleCheck, CircleMinus, Settings2, UserPlus } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { ChevronRight, CircleCheck, CircleMinus, Mail, MailCheck, Trash2, UserPlus } from "lucide-react";
+import { type ReactNode, useId, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import {
@@ -16,16 +16,19 @@ import {
 import { chaves, consultaConvites, consultaEu, consultaSessoesDoUsuario, consultaUsuarios } from "@/api/consultas";
 import { LinkCompartilhavel } from "@/componentes/LinkCompartilhavel";
 import { ListaAparelhos } from "@/componentes/ListaAparelhos";
+import { Avatar } from "@/componentes/Avatar";
 import { Aviso } from "@/componentes/ui/aviso";
 import { Botao } from "@/componentes/ui/botao";
 import { Campo } from "@/componentes/ui/campo";
-import { Cartao } from "@/componentes/ui/cartao";
 import { Dialogo } from "@/componentes/ui/dialogo";
+import { Dica } from "@/componentes/ui/dica";
+import { type Filtro, ItemLista, Lista } from "@/componentes/ui/lista";
 import { Opcoes } from "@/componentes/ui/opcoes";
 import { mensagemDeErro } from "@/lib/erros";
 import { formatarDataHora, formatarQuando } from "@/lib/formato";
 import { DESCRICAO_PAPEL, PAPEIS, ROTULO_PAPEL } from "@/lib/papeis";
 import { campoNome } from "@/lib/regras";
+import { cn } from "@/lib/utils";
 import { Carregando } from "@/telas/Estados";
 
 const OPCOES_PAPEL = PAPEIS.map((p) => ({ valor: p, rotulo: ROTULO_PAPEL[p], descricao: DESCRICAO_PAPEL[p] }));
@@ -34,12 +37,17 @@ const campoPapel = z.enum(["direcao", "administrativo", "consulta"], { message: 
 function Situacao({ ativo }: { ativo: boolean }) {
   const Icone = ativo ? CircleCheck : CircleMinus;
   return (
-    <span className={ativo ? "inline-flex items-center gap-1.5 text-sucesso" : "inline-flex items-center gap-1.5 text-texto-suave"}>
+    <span className={cn("inline-flex items-center gap-1.5 text-sm", ativo ? "text-sucesso" : "text-texto-suave")}>
       <Icone aria-hidden className="size-4" />
       {ativo ? "Ativo" : "Desativado"}
     </span>
   );
 }
+
+const FILTROS_USUARIO: Filtro<UsuarioResumo>[] = [
+  ...PAPEIS.map((p) => ({ id: p, rotulo: ROTULO_PAPEL[p], aceita: (u: UsuarioResumo) => u.ativo && u.papel === p })),
+  { id: "desativados", rotulo: "Desativados", aceita: (u) => !u.ativo },
+];
 
 /** Ajustes › Usuários (Direção): quem entra, com que papel, e os convites em aberto (D22). */
 export function TelaUsuarios() {
@@ -47,7 +55,6 @@ export function TelaUsuarios() {
   const [convidando, setConvidando] = useState(false);
   const [selecionado, setSelecionado] = useState<string | null>(null);
 
-  if (usuarios.isPending) return <Carregando />;
   if (usuarios.isError) {
     return eErroApi(usuarios.error, 403) ? (
       <Aviso tom="aviso">Só a Direção gerencia os usuários.</Aviso>
@@ -55,22 +62,20 @@ export function TelaUsuarios() {
       <Aviso tom="perigo">{mensagemDeErro(usuarios.error)}</Aviso>
     );
   }
-  const usuario = usuarios.data.find((u) => u.id === selecionado) ?? null;
+  const usuario = usuarios.data?.find((u) => u.id === selecionado) ?? null;
 
   return (
-    <div className="flex max-w-5xl flex-col gap-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex flex-col gap-1">
-          <h1 className="text-3xl font-bold tracking-tight">Usuários</h1>
-          <p className="text-texto-suave">Quem entra no ZERIS e com que papel. Pessoas novas entram por convite.</p>
-        </div>
-        <Botao onClick={() => setConvidando(true)}>
+    <div className="flex flex-col gap-8">
+      <div className="flex items-center justify-between gap-4">
+        <h1 className="text-3xl font-bold tracking-tight">Usuários</h1>
+        <Botao onClick={() => setConvidando(true)} aria-label="Convidar pessoa">
           <UserPlus aria-hidden className="size-4" />
-          Convidar pessoa
+          <span className="max-sm:hidden">Convidar pessoa</span>
+          <span className="sm:hidden">Convidar</span>
         </Botao>
       </div>
 
-      <TabelaUsuarios usuarios={usuarios.data} aoGerenciar={setSelecionado} />
+      <ListaUsuarios usuarios={usuarios.data} aoGerenciar={setSelecionado} />
       <ConvitesPendentes />
 
       <DialogoConvidar aberto={convidando} aoFechar={() => setConvidando(false)} />
@@ -86,55 +91,77 @@ export function TelaUsuarios() {
   );
 }
 
-function TabelaUsuarios({ usuarios, aoGerenciar }: { usuarios: UsuarioResumo[]; aoGerenciar: (id: string) => void }) {
-  const { data: eu } = useQuery(consultaEu);
+/** Título de seção das telas (sem cartão nem linha): texto pequeno acima do grupo. */
+function TituloSecao({ id, children }: { id: string; children: ReactNode }) {
   return (
-    <Cartao titulo="Pessoas com acesso">
-      <div className="overflow-x-auto">
-        <table className="w-full text-left">
-          <thead className="text-sm text-texto-suave">
-            <tr>
-              <th scope="col" className="py-2 pr-3 md:pr-4 font-medium">Nome</th>
-              <th scope="col" className="hidden py-2 pr-3 md:pr-4 font-medium md:table-cell">Usuário</th>
-              <th scope="col" className="py-2 pr-3 md:pr-4 font-medium">Papel</th>
-              <th scope="col" className="py-2 pr-3 md:pr-4 font-medium">Situação</th>
-              <th scope="col" className="hidden py-2 pr-3 md:pr-4 font-medium md:table-cell">Último acesso</th>
-              <th scope="col" className="hidden py-2 pr-3 md:pr-4 font-medium md:table-cell">Aparelhos</th>
-              <th scope="col" className="py-2 font-medium">
-                <span className="sr-only">Ações</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-borda">
-            {usuarios.map((u) => (
-              <tr key={u.id}>
-                <td className="py-2 pr-3 md:pr-4">
-                  <span className="font-medium">{u.nome}</span>
-                  {u.id === eu?.id && <span className="text-texto-suave"> (você)</span>}
-                  <span className="block text-sm text-texto-suave md:hidden">{u.login}</span>
-                </td>
-                <td className="hidden py-2 pr-3 md:pr-4 md:table-cell">{u.login}</td>
-                <td className="py-2 pr-3 md:pr-4">{ROTULO_PAPEL[u.papel]}</td>
-                <td className="py-2 pr-3 md:pr-4">
-                  <Situacao ativo={u.ativo} />
-                </td>
-                <td className="hidden py-2 pr-3 md:pr-4 tabular-nums md:table-cell">
-                  {u.ultimo_acesso_em ? formatarQuando(u.ultimo_acesso_em) : <span className="text-texto-suave">nunca</span>}
-                </td>
-                <td className="hidden py-2 pr-3 md:pr-4 tabular-nums md:table-cell">{u.sessoes_ativas}</td>
-                <td className="py-2 text-right">
-                  <Botao variante="secundaria" tamanho="pequeno" className="max-md:px-2" onClick={() => aoGerenciar(u.id)} aria-label={`Gerenciar ${u.nome}`}>
-                    {/* No celular, só o ícone: a coluna não cabe na tela de 375 px. */}
-                    <Settings2 aria-hidden className="size-4 md:hidden" />
-                    <span className="hidden md:inline">Gerenciar</span>
-                  </Botao>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+    <h2 id={id} className="px-1 text-sm font-semibold text-texto-suave">
+      {children}
+    </h2>
+  );
+}
+
+function ListaUsuarios({
+  usuarios,
+  aoGerenciar,
+}: {
+  usuarios: UsuarioResumo[] | undefined;
+  aoGerenciar: (id: string) => void;
+}) {
+  const { data: eu } = useQuery(consultaEu);
+  const idDetalhe = useId();
+  return (
+    <section aria-labelledby={`${idDetalhe}-titulo`} className="flex flex-col gap-2">
+      <TituloSecao id={`${idDetalhe}-titulo`}>Pessoas com acesso</TituloSecao>
+      <div className="rounded-3xl bg-superficie p-2 shadow-suave sm:p-3">
+        <Lista
+          rotulo="Pessoas com acesso"
+          itens={usuarios}
+          carregando={usuarios === undefined}
+          chave={(u) => u.id}
+          textoBusca={(u) => `${u.nome} ${u.login}`}
+          filtros={FILTROS_USUARIO}
+          vazio={<p>Ninguém ainda.</p>}
+        >
+          {(u) => (
+            <button
+              type="button"
+              onClick={() => aoGerenciar(u.id)}
+              aria-label={`Gerenciar ${u.nome}`}
+              aria-describedby={`${idDetalhe}-${u.id}`}
+              className="w-full rounded-2xl text-left transition-transform duration-200 ease-mola active:scale-99"
+            >
+              <ItemLista
+                inicio={<Avatar nome={u.nome} login={u.login} matiz={null} simbolo={null} className="size-10" />}
+                titulo={
+                  <>
+                    {u.nome}
+                    {u.id === eu?.id && <span className="font-normal text-texto-suave"> (você)</span>}
+                  </>
+                }
+                detalhe={
+                  <span id={`${idDetalhe}-${u.id}`}>
+                    {u.login} · {ROTULO_PAPEL[u.papel]}
+                    {!u.ativo && " · Desativado"}
+                    <span className="max-md:hidden">
+                      {" · "}
+                      {u.ultimo_acesso_em ? `último acesso ${formatarQuando(u.ultimo_acesso_em)}` : "nunca entrou"}
+                    </span>
+                  </span>
+                }
+                fim={
+                  <>
+                    <span className="max-sm:hidden">
+                      <Situacao ativo={u.ativo} />
+                    </span>
+                    <ChevronRight aria-hidden className="size-5 shrink-0 text-texto-fraco" />
+                  </>
+                }
+              />
+            </button>
+          )}
+        </Lista>
       </div>
-    </Cartao>
+    </section>
   );
 }
 
@@ -142,6 +169,7 @@ function ConvitesPendentes() {
   const convites = useQuery(consultaConvites);
   const queryClient = useQueryClient();
   const [confirmando, setConfirmando] = useState<string | null>(null);
+  const id = useId();
 
   const revogar = useMutation({
     mutationFn: (id: string) => chamar(api.DELETE("/api/v1/convites/{id}", { params: { path: { id } } })),
@@ -152,36 +180,45 @@ function ConvitesPendentes() {
   });
 
   return (
-    <Cartao titulo="Convites pendentes">
-      {convites.isPending ? (
-        <Carregando />
-      ) : convites.isError ? (
-        <Aviso tom="perigo">{mensagemDeErro(convites.error)}</Aviso>
-      ) : convites.data.length === 0 ? (
-        <p className="text-texto-suave">Nenhum convite esperando resposta.</p>
-      ) : (
-        <ul className="flex flex-col divide-y divide-borda">
-          {convites.data.map((c) => (
-            <ItemConvite
-              key={c.id}
-              convite={c}
-              confirmando={confirmando === c.id}
-              revogando={revogar.isPending && revogar.variables === c.id}
-              aoPedirRevogar={() => setConfirmando(c.id)}
-              aoCancelar={() => setConfirmando(null)}
-              aoRevogar={() => revogar.mutate(c.id)}
-            />
-          ))}
-        </ul>
-      )}
-      <div aria-live="assertive" className="empty:hidden">
-        {revogar.isError && (
-          <Aviso tom="perigo" className="mt-3">
-            {eErroApi(revogar.error, 409, "link_usado") ? "Esse convite acabou de ser usado." : mensagemDeErro(revogar.error)}
-          </Aviso>
+    <section aria-labelledby={id} className="flex flex-col gap-2">
+      <TituloSecao id={id}>Convites pendentes</TituloSecao>
+      <div className="rounded-3xl bg-superficie p-2 shadow-suave sm:p-3">
+        {convites.isError ? (
+          <Aviso tom="perigo">{mensagemDeErro(convites.error)}</Aviso>
+        ) : (
+          <Lista
+            rotulo="Convites pendentes"
+            itens={convites.data}
+            carregando={convites.isPending}
+            chave={(c) => c.id}
+            vazio={
+              <>
+                <MailCheck aria-hidden className="size-6 text-texto-fraco" />
+                <p>Nenhum convite esperando resposta.</p>
+              </>
+            }
+          >
+            {(c) => (
+              <ItemConvite
+                convite={c}
+                confirmando={confirmando === c.id}
+                revogando={revogar.isPending && revogar.variables === c.id}
+                aoPedirRevogar={() => setConfirmando(c.id)}
+                aoCancelar={() => setConfirmando(null)}
+                aoRevogar={() => revogar.mutate(c.id)}
+              />
+            )}
+          </Lista>
         )}
+        <div aria-live="assertive" className="empty:hidden">
+          {revogar.isError && (
+            <Aviso tom="perigo" className="mt-3">
+              {eErroApi(revogar.error, 409, "link_usado") ? "Esse convite acabou de ser usado." : mensagemDeErro(revogar.error)}
+            </Aviso>
+          )}
+        </div>
       </div>
-    </Cartao>
+    </section>
   );
 }
 
@@ -195,32 +232,42 @@ function ItemConvite(p: {
 }) {
   const c = p.convite;
   return (
-    <li className="flex flex-wrap items-center gap-3 py-2">
-      <div className="flex min-w-0 flex-1 flex-col">
-        <span className="font-medium">
+    <ItemLista
+      inicio={
+        <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-texto/8 text-texto-suave">
+          <Mail className="size-5" />
+        </span>
+      }
+      titulo={
+        <>
           {c.nome} <span className="font-normal text-texto-suave">· {ROTULO_PAPEL[c.papel]}</span>
-        </span>
-        <span className="text-sm text-texto-suave">
-          {c.criado_por ? `Convidado por ${c.criado_por}` : "Gerado no terminal"} em {formatarDataHora(c.criado_em)} ·
-          vale até {formatarDataHora(c.expira_em)}
-        </span>
-      </div>
-      {p.confirmando ? (
-        <div className="flex flex-wrap items-center gap-2" role="group" aria-label={`Revogar o convite de ${c.nome}`}>
-          <span className="text-sm">O link deixa de valer.</span>
-          <Botao variante="perigo" tamanho="pequeno" carregando={p.revogando} onClick={p.aoRevogar}>
-            Revogar
-          </Botao>
-          <Botao variante="fantasma" tamanho="pequeno" onClick={p.aoCancelar} disabled={p.revogando}>
-            Manter
-          </Botao>
-        </div>
-      ) : (
-        <Botao variante="secundaria" tamanho="pequeno" onClick={p.aoPedirRevogar} aria-label={`Revogar o convite de ${c.nome}`}>
-          Revogar
-        </Botao>
-      )}
-    </li>
+        </>
+      }
+      detalhe={`${c.criado_por ? `Convidado por ${c.criado_por}` : "Gerado no terminal"} · vale até ${formatarDataHora(c.expira_em)}`}
+      fim={
+        p.confirmando ? (
+          <div className="anima-painel flex items-center gap-1.5" role="group" aria-label={`Revogar o convite de ${c.nome}`}>
+            <Botao variante="perigo" tamanho="pequeno" carregando={p.revogando} onClick={p.aoRevogar}>
+              Revogar
+            </Botao>
+            <Botao variante="fantasma" tamanho="pequeno" onClick={p.aoCancelar} disabled={p.revogando}>
+              Manter
+            </Botao>
+          </div>
+        ) : (
+          <Dica texto="Revogar convite" lado="acima">
+            <button
+              type="button"
+              onClick={p.aoPedirRevogar}
+              aria-label={`Revogar o convite de ${c.nome}`}
+              className="grid size-9 place-items-center rounded-full text-texto-suave transition-colors hover:bg-perigo-fundo hover:text-perigo"
+            >
+              <Trash2 aria-hidden className="size-4" />
+            </button>
+          </Dica>
+        )
+      }
+    />
   );
 }
 
@@ -320,7 +367,7 @@ function GerenciarUsuario({ usuario }: { usuario: UsuarioResumo }) {
 
 function Secao({ titulo, children }: { titulo: string; children: ReactNode }) {
   return (
-    <section className="flex flex-col gap-3 border-t border-borda pt-4">
+    <section className="flex flex-col gap-3 rounded-2xl bg-texto/4 p-4">
       <h3 className="font-semibold">{titulo}</h3>
       {children}
     </section>
@@ -381,10 +428,7 @@ function SecaoRedefinicao({ usuario }: { usuario: UsuarioResumo }) {
         />
       ) : (
         <>
-          <p className="text-texto-suave">
-            Gere um link para a pessoa definir uma senha nova. Um link anterior, se houver, deixa de valer. Quando ela
-            usar o link, os aparelhos conectados saem da conta.
-          </p>
+          <p className="text-texto-suave">Um link para a pessoa criar senha nova. Os aparelhos dela saem da conta.</p>
           <div aria-live="assertive" className="empty:hidden">
             {gerar.isError && <Aviso tom="perigo">{mensagemDeErro(gerar.error)}</Aviso>}
           </div>
@@ -457,10 +501,7 @@ function SecaoSituacao({
   if (!usuario.ativo) {
     return (
       <Secao titulo="Acesso">
-        <p className="text-texto-suave">
-          A conta está desativada. Ao reativar, a pessoa volta a entrar com a senha que já tinha; se não lembrar, gere
-          um link de senha nova.
-        </p>
+        <p className="text-texto-suave">Conta desativada. Ao reativar, a pessoa volta com a senha que já tinha.</p>
         <div aria-live="assertive" className="empty:hidden">{erro}</div>
         <Botao variante="secundaria" className="self-start" carregando={alterar.isPending} onClick={() => alterar.mutate(true)}>
           Reativar conta
@@ -470,10 +511,7 @@ function SecaoSituacao({
   }
   return (
     <Secao titulo="Acesso">
-      <p className="text-texto-suave">
-        Desativar tira o acesso na hora: encerra os aparelhos conectados e cancela os links pendentes da pessoa. O
-        histórico dela continua guardado, e a conta pode ser reativada.
-      </p>
+      <p className="text-texto-suave">Tira o acesso na hora. O histórico fica guardado e a conta pode voltar.</p>
       {souEu && <Aviso tom="aviso">Esta é a sua conta. Se desativar, você sai do ZERIS agora.</Aviso>}
       <div aria-live="assertive" className="empty:hidden">{erro}</div>
       {confirmando ? (
