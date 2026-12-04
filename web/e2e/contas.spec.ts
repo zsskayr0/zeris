@@ -96,4 +96,22 @@ test("instalação, convite, registro e login do convidado", async ({ page, brow
     await expect(linha.getByText("Ativo", { exact: true })).toBeVisible();
     await expect(page.getByText("Nenhum convite esperando resposta.")).toBeVisible();
   });
+
+  await test.step("a aparência escolhida é do perfil: vale ao entrar em outro aparelho (D26)", async () => {
+    await page.getByRole("button", { name: /^Perfil de / }).click();
+    await page.getByRole("menuitem", { name: "Aparência" }).click();
+    const salvo = page.waitForResponse((r) => r.url().endsWith("/api/v1/eu/preferencias") && r.request().method() === "PATCH");
+    await page.getByRole("radio", { name: "Claro" }).click();
+    await page.getByRole("group", { name: "Cor de destaque" }).getByRole("button", { name: "Violeta" }).click();
+    expect((await salvo).status()).toBe(200);
+
+    const novo = await browser.newContext();
+    const p = await novo.newPage();
+    await p.goto("/");
+    await entrar(p, "ana.direcao", SENHA_ANA);
+    await expect(p.getByRole("heading", { name: "Início" })).toBeVisible();
+    await expect(p.locator("html")).toHaveAttribute("data-tema", "claro");
+    await expect(p.locator("html")).toHaveAttribute("style", /--matiz:\s*305/);
+    await novo.close();
+  });
 });

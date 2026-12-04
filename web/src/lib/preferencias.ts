@@ -1,5 +1,5 @@
 // Preferências visuais por perfil (D26; spec F0-interface-v2 §2).
-// A fonte da verdade é o servidor; o cookie `zeris-pref` é só um cache para a primeira pintura, lido por
+// A fonte da verdade é o servidor (lib/usePreferencias.ts); o cookie `zeris-pref` é só um cache para a primeira pintura, lido por
 // `public/preferencias-iniciais.js` antes do React (a casca não usa armazenamento local do navegador, D3).
 
 export type Tema = "escuro" | "claro" | "sistema";

@@ -1,11 +1,15 @@
 // Casca v2 (D26): menu recolhível com balão próprio, menu do perfil e preferências aplicadas na hora.
 import { createMemoryHistory } from "@tanstack/react-router";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { App, criarApp } from "@/app";
 import { doCookie, paraCookie, PADRAO } from "@/lib/preferencias";
-import { pronto, servidorFalso, usuario } from "@/teste/servidor";
+import { ESPERA_ENVIO } from "@/lib/usePreferencias";
+import { pronto, semSessao, servidorFalso, usuario } from "@/teste/servidor";
+
+// Deixa o envio pendente de um teste (com pausa de ESPERA_ENVIO) sair antes de o próximo trocar o servidor falso.
+afterEach(() => new Promise((r) => setTimeout(r, ESPERA_ENVIO + 50)));
 
 function abrir(caminho: string) {
   const app = criarApp(createMemoryHistory({ initialEntries: [caminho] }));
@@ -123,5 +127,87 @@ describe("cache das preferências", () => {
     const p = { ...PADRAO, tema: "claro" as const, destaque_matiz: 12, fonte: "geist", menu_recolhido: true };
     expect(doCookie(paraCookie(p))).toEqual({ ...p, avatar_matiz: null, avatar_simbolo: null });
     expect(doCookie("t=roxo.m=999.f=comic")).toEqual(PADRAO);
+  });
+});
+
+describe("preferências no servidor (sincronizadas entre aparelhos)", () => {
+  const cache = () => doCookie(document.cookie.match(/zeris-pref=([^;]*)/)?.[1]);
+
+  it("ao entrar, adota as preferências do perfil e atualiza o cache do aparelho", async () => {
+    const doPerfil = { ...PADRAO, tema: "claro" as const, destaque_matiz: 270, fonte: "geist", avatar_simbolo: "gato" };
+    servidorFalso({
+      ...rotasBasicas(),
+      "GET /api/v1/eu": () => ({ status: 200, corpo: { ...usuario("direcao"), preferencias: doPerfil } }),
+    });
+    abrir("/");
+    await screen.findByRole("heading", { name: "Início" });
+    await waitFor(() => expect(document.documentElement.dataset.tema).toBe("claro"));
+    expect(document.documentElement.style.getPropertyValue("--matiz")).toBe("270");
+    expect(document.documentElement.dataset.fonte).toBe("geist");
+    expect(cache()).toMatchObject({ tema: "claro", destaque_matiz: 270, fonte: "geist" });
+  });
+
+  it("ao entrar pela tela de login (que limpa o cache), aplica as preferências do perfil", async () => {
+    const doPerfil = { ...PADRAO, tema: "claro" as const, destaque_matiz: 25 };
+    let logado = false;
+    servidorFalso({
+      ...rotasBasicas(),
+      "GET /api/v1/eu": () =>
+        logado ? { status: 200, corpo: { ...usuario("direcao"), preferencias: doPerfil } } : semSessao(),
+      "POST /api/v1/sessao": () => {
+        logado = true;
+        return { status: 200, corpo: { ...usuario("direcao"), preferencias: doPerfil } };
+      },
+    });
+    abrir("/entrar");
+    const u = userEvent.setup();
+    await u.type(await screen.findByLabelText("Usuário"), "direcao");
+    await u.type(screen.getByLabelText("Senha", { exact: true }), "frase-sintetica");
+    await u.click(screen.getByRole("button", { name: "Entrar" }));
+    await screen.findByRole("heading", { name: "Início" });
+    await waitFor(() => expect(document.documentElement.dataset.tema).toBe("claro"));
+    expect(document.documentElement.style.getPropertyValue("--matiz")).toBe("25");
+  });
+
+  it("junta as mudanças seguidas num PATCH só e guarda a resposta", async () => {
+    const corpos: unknown[] = [];
+    let noServidor = { ...PADRAO };
+    servidorFalso({
+      ...rotasBasicas(),
+      "GET /api/v1/eu": () => ({ status: 200, corpo: { ...usuario("direcao"), preferencias: noServidor } }),
+      "PATCH /api/v1/eu/preferencias": async (req) => {
+        const corpo = (await req.json()) as Partial<typeof PADRAO>;
+        corpos.push(corpo);
+        noServidor = { ...noServidor, ...corpo };
+        return { status: 200, corpo: noServidor };
+      },
+    });
+    abrir("/conta/aparencia");
+    const u = userEvent.setup();
+    await screen.findByRole("heading", { name: "Aparência" });
+    const cores = screen.getByRole("group", { name: "Cor de destaque" });
+    await u.click(within(cores).getByRole("button", { name: "Azul" }));
+    await u.click(within(cores).getByRole("button", { name: "Rosa" }));
+    await u.click(screen.getByRole("radio", { name: "Claro" }));
+    await waitFor(() => expect(corpos).toHaveLength(1));
+    expect(corpos[0]).toEqual({ destaque_matiz: 345, tema: "claro" });
+    expect(document.documentElement.style.getPropertyValue("--matiz")).toBe("345");
+
+    await u.click(within(screen.getByRole("group", { name: "Cor do avatar" })).getByRole("button", { name: "Automática" }));
+    await waitFor(() => expect(corpos).toHaveLength(2));
+    expect(corpos[1]).toEqual({ avatar_matiz: null });
+  });
+
+  it("se o servidor recusar, avisa e a escolha continua valendo neste aparelho", async () => {
+    servidorFalso({
+      ...rotasBasicas(),
+      "PATCH /api/v1/eu/preferencias": () => ({ status: 500, corpo: { erro: "interno", mensagem: "Falhou." } }),
+    });
+    abrir("/conta/aparencia");
+    const u = userEvent.setup();
+    await screen.findByRole("heading", { name: "Aparência" });
+    await u.click(screen.getByRole("radio", { name: "Claro" }));
+    expect(await screen.findByRole("alert", {}, { timeout: 2000 })).toHaveTextContent(/Não foi possível guardar a aparência/);
+    expect(document.documentElement.dataset.tema).toBe("claro");
   });
 });

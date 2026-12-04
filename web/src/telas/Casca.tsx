@@ -11,13 +11,14 @@ import { SeloProtecao } from "@/componentes/SeloProtecao";
 import { Dica } from "@/componentes/ui/dica";
 import { ItemMenu, Menu, SeparadorMenu } from "@/componentes/ui/menu";
 import { ROTULO_PAPEL } from "@/lib/papeis";
-import { useAcompanharAparelho, usePreferencias } from "@/lib/usePreferencias";
+import { useAcompanharAparelho, usePreferencias, useSincronizarPreferencias } from "@/lib/usePreferencias";
 import { cn } from "@/lib/utils";
 
 /** Moldura de todas as telas: a faixa de conexão fica sempre no topo. */
 export function Raiz() {
   const { preferencias } = usePreferencias();
   useAcompanharAparelho(preferencias);
+  useSincronizarPreferencias();
   return (
     <>
       <a href="#conteudo" className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-fundo focus:px-3 focus:py-2">
