@@ -11,7 +11,7 @@ import { ROTULO_PAPEL } from "@/lib/papeis";
 import { aoSair } from "@/telas/Casca";
 import { Carregando } from "@/telas/Estados";
 
-/** Minha conta: dados, senha e os aparelhos conectados (spec F0 §5.6). */
+/** Perfil: dados, senha e os aparelhos conectados (spec F0 §5.6). */
 export function TelaConta() {
   const { data: eu } = useQuery(consultaEu);
   const sessoes = useQuery(consultaMinhasSessoes);
@@ -30,7 +30,7 @@ export function TelaConta() {
   if (!eu) return null;
   return (
     <div className="flex max-w-3xl flex-col gap-6">
-      <h2 className="text-2xl font-bold tracking-tight">Minha conta</h2>
+      <h2 className="text-2xl font-bold tracking-tight">Perfil</h2>
 
       <Cartao titulo="Seus dados">
         <dl className="flex flex-col gap-2">

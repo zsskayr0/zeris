@@ -103,7 +103,7 @@ function atalhoConfig(path: string, secao: Secao) {
   });
 }
 const atalhos = [
-  atalhoConfig("/conta", "conta"),
+  atalhoConfig("/conta", "perfil"),
   atalhoConfig("/conta/aparencia", "aparencia"),
   atalhoConfig("/ajustes/usuarios", "usuarios"),
   atalhoConfig("/ajustes/sistema", "sistema"),

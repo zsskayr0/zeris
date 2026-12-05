@@ -18,6 +18,7 @@ import {
   type TamanhoTexto,
   type Tema,
 } from "@/lib/preferencias";
+import { ROTULO_PAPEL } from "@/lib/papeis";
 import { usePreferencias } from "@/lib/usePreferencias";
 import { cn } from "@/lib/utils";
 
@@ -65,7 +66,7 @@ const OPCOES_FONTE = FONTES.map((f) => ({
   estilo: { fontFamily: `${f.familia}, system-ui` },
 }));
 
-/** Minha conta › Aparência: tudo vale na hora, no ZERIS inteiro; a prévia ao lado mostra o efeito junto. */
+/** Configurações › Aparência: tudo vale na hora, no ZERIS inteiro; a prévia ao lado mostra o efeito junto. */
 export function TelaAparencia() {
   const { preferencias: p, mudar } = usePreferencias();
   const { data: eu } = useQuery(consultaEu);
@@ -81,7 +82,7 @@ export function TelaAparencia() {
       </div>
       <div className="grid items-start gap-8 lg:grid-cols-5">
         <div className="flex flex-col gap-8 lg:col-span-3">
-          <Grupo titulo="Perfil">
+          <Grupo titulo="Avatar">
             <div className="flex items-center gap-4">
               {eu && (
                 <Avatar
@@ -190,7 +191,11 @@ export function TelaAparencia() {
 
         <aside aria-label="Prévia" className="flex flex-col gap-2 lg:sticky lg:top-0 lg:col-span-2">
           <h3 className="px-1 text-sm font-semibold text-texto-suave">Prévia</h3>
-          <Previa nome={eu?.nome ?? ""} login={eu?.login ?? ""} avatarMatiz={p.avatar_matiz} avatarSimbolo={p.avatar_simbolo} />
+          <Previa
+            nome={eu?.nome ?? ""}
+            login={eu?.login ?? ""}
+            papel={eu ? ROTULO_PAPEL[eu.papel] : ""}
+            avatarMatiz={p.avatar_matiz} avatarSimbolo={p.avatar_simbolo} />
         </aside>
       </div>
     </div>
@@ -282,11 +287,13 @@ function ReguaMatiz({ valor, aoMudar }: { valor: number; aoMudar: (m: number) =>
 function Previa({
   nome,
   login,
+  papel,
   avatarMatiz,
   avatarSimbolo,
 }: {
   nome: string;
   login: string;
+  papel: string;
   avatarMatiz: number | null;
   avatarSimbolo: string | null;
 }) {
@@ -296,7 +303,7 @@ function Previa({
         <Avatar nome={nome} login={login} matiz={avatarMatiz} simbolo={avatarSimbolo} />
         <div className="flex flex-col">
           <span className="font-semibold">{nome}</span>
-          <span className="text-sm text-texto-suave">Direção</span>
+          <span className="text-sm text-texto-suave">{papel}</span>
         </div>
       </div>
       <p className="text-2xl font-bold tracking-tight">Fechamento do mês</p>

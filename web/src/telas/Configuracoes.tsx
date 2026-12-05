@@ -3,28 +3,30 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight, type LucideIcon, Palette, ServerCog, UserRound, UsersRound, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { consultaEu } from "@/api/consultas";
+import { Avatar } from "@/componentes/Avatar";
+import { ROTULO_PAPEL } from "@/lib/papeis";
+import { usePreferencias } from "@/lib/usePreferencias";
 import { cn } from "@/lib/utils";
 import { TelaAparencia } from "@/telas/Aparencia";
 import { TelaConta } from "@/telas/Conta";
 import { TelaEstadoSistema } from "@/telas/EstadoSistema";
 import { TelaUsuarios } from "@/telas/Usuarios";
 
-export const SECOES = ["conta", "aparencia", "usuarios", "sistema"] as const;
+export const SECOES = ["perfil", "aparencia", "usuarios", "sistema"] as const;
 export type Secao = (typeof SECOES)[number];
 
 type Item = { id: Secao; rotulo: string; Icone: LucideIcon; Tela: () => ReactNode };
 type Grupo = { titulo: string; itens: Item[] };
 
-/** Grupos como no ECOS: primeiro quem eu sou, depois a instituição (só para quem administra). */
+const PERFIL: Item = { id: "perfil", rotulo: "Perfil", Icone: UserRound, Tela: TelaConta };
+
+/**
+ * Como no ECOS: o Perfil no topo (quem eu sou) e, abaixo, as configurações. Usuários e Sistema só para quem
+ * administra (`capacidades.administrar_plataforma`, nunca o papel).
+ */
 function montarGrupos(administra: boolean): Grupo[] {
   return [
-    {
-      titulo: "Conta",
-      itens: [
-        { id: "conta", rotulo: "Minha conta", Icone: UserRound, Tela: TelaConta },
-        { id: "aparencia", rotulo: "Aparência", Icone: Palette, Tela: TelaAparencia },
-      ],
-    },
+    { titulo: "Preferências", itens: [{ id: "aparencia", rotulo: "Aparência", Icone: Palette, Tela: TelaAparencia }] },
     ...(administra
       ? [
           {
@@ -63,14 +65,12 @@ export function JanelaConfiguracoes() {
   const busca = useSearch({ strict: false }) as { config?: string };
   const { data: eu } = useQuery(consultaEu);
   const { trocar, fechar } = useConfiguracoes();
+  const { preferencias } = usePreferencias();
   const grupos = montarGrupos(eu?.capacidades.administrar_plataforma === true);
-  const itens = grupos.flatMap((g) => g.itens);
   // Link direto para uma seção fora do menu desta pessoa: a seção abre e mostra a recusa do servidor (a interface
-  // não deduz permissão). Nome desconhecido: abre em Minha conta.
-  const pedida = montarGrupos(true)
-    .flatMap((g) => g.itens)
-    .find((i) => i.id === busca.config);
-  const atual = pedida ?? (busca.config !== undefined ? itens[0] : undefined);
+  // não deduz permissão). Nome desconhecido (inclusive o antigo `conta`): abre no Perfil.
+  const pedida = [PERFIL, ...montarGrupos(true).flatMap((g) => g.itens)].find((i) => i.id === busca.config);
+  const atual = pedida ?? (busca.config !== undefined ? PERFIL : undefined);
   const aberto = atual !== undefined && !!eu;
   const ref = useRef<HTMLDialogElement>(null);
   const [indice, setIndice] = useState(false);
@@ -105,6 +105,33 @@ export function JanelaConfiguracoes() {
               <h2 className="text-xl font-bold tracking-tight">Configurações</h2>
               <BotaoFechar aoFechar={fechar} />
             </div>
+            {eu && (
+              <button
+                type="button"
+                aria-label="Perfil"
+                aria-describedby="config-perfil-nome"
+                aria-current={atual.id === "perfil" ? "page" : undefined}
+                onClick={() => {
+                  trocar("perfil");
+                  setIndice(false);
+                }}
+                className={cn(
+                  "flex items-center gap-3 rounded-2xl p-2.5 text-left transition-colors max-md:bg-texto/4 max-md:p-3",
+                  atual.id === "perfil" ? "md:bg-primaria-fundo" : "hover:bg-texto/6",
+                )}
+              >
+                <Avatar nome={eu.nome} login={eu.login} matiz={preferencias.avatar_matiz} simbolo={preferencias.avatar_simbolo} className="size-11 text-base" />
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span id="config-perfil-nome" className="truncate font-semibold">
+                    {eu.nome}
+                  </span>
+                  <span className={cn("text-sm", atual.id === "perfil" ? "md:text-primaria" : "text-texto-suave")}>
+                    Perfil · {ROTULO_PAPEL[eu.papel]}
+                  </span>
+                </span>
+                <ChevronRight aria-hidden className="size-4 text-texto-fraco md:hidden" />
+              </button>
+            )}
             {grupos.map((g) => (
               <div key={g.titulo} className="flex flex-col gap-0.5">
                 <p className="px-3 pb-1 text-sm font-semibold text-texto-fraco">{g.titulo}</p>

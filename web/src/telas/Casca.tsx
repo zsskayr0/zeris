@@ -1,6 +1,6 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
-import { House, LogOut, Palette, PanelLeftClose, PanelLeftOpen, Settings, UserRound } from "lucide-react";
+import { House, LogOut, PanelLeftClose, PanelLeftOpen, Settings, UserRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { api, chamar, eErroApi } from "@/api/cliente";
 import { chaves, consultaEu, consultaInstalacao } from "@/api/consultas";
@@ -167,17 +167,12 @@ export function Casca() {
                   <p className="truncate text-sm text-texto-suave">{ROTULO_PAPEL[eu.papel]}</p>
                 </div>
               </div>
-              <ItemMenu icone={<UserRound aria-hidden className="size-4" />} aoEscolher={() => config.abrir("conta")}>
-                Minha conta
+              <ItemMenu icone={<UserRound aria-hidden className="size-4" />} aoEscolher={() => config.abrir("perfil")}>
+                Perfil
               </ItemMenu>
-              <ItemMenu icone={<Palette aria-hidden className="size-4" />} aoEscolher={() => config.abrir("aparencia")}>
-                Aparência
+              <ItemMenu icone={<Settings aria-hidden className="size-4" />} aoEscolher={() => config.abrir("aparencia")}>
+                Configurações
               </ItemMenu>
-              {eu.capacidades.administrar_plataforma && (
-                <ItemMenu icone={<Settings aria-hidden className="size-4" />} aoEscolher={() => config.abrir("usuarios")}>
-                  Configurações
-                </ItemMenu>
-              )}
               <SeparadorMenu />
               <ItemMenu icone={<LogOut aria-hidden className="size-4" />} aoEscolher={() => sair.mutate()}>
                 Sair

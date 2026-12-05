@@ -33,8 +33,11 @@ test("instalação, convite, registro e login do convidado", async ({ page, brow
   await test.step("a Direção convida uma pessoa e recebe o link uma vez", async () => {
     await page.getByRole("button", { name: /^Perfil de / }).click();
     await page.getByRole("menuitem", { name: "Configurações" }).click();
+    await expect(page).toHaveURL(/\?config=aparencia$/);
+    const janela = page.getByRole("dialog", { name: "Configurações" });
+    await janela.getByRole("button", { name: "Usuários" }).click();
     await expect(page).toHaveURL(/\?config=usuarios$/);
-    await expect(page.getByRole("dialog", { name: "Configurações" }).getByRole("heading", { name: "Usuários" })).toBeVisible();
+    await expect(janela.getByRole("heading", { name: "Usuários" })).toBeVisible();
     await page.getByRole("button", { name: "Convidar pessoa" }).click();
     const dialogo = page.getByRole("dialog", { name: "Convidar pessoa" });
     await dialogo.getByLabel("Nome da pessoa").fill("Bruno Sintético");
@@ -74,8 +77,15 @@ test("instalação, convite, registro e login do convidado", async ({ page, brow
     await expect(convidado.getByRole("heading", { name: "Início" })).toBeVisible();
     await expect(convidado.getByText("Olá, Bruno.")).toBeVisible();
     await convidado.getByRole("button", { name: /^Perfil de / }).click();
-    await expect(convidado.getByRole("menuitem", { name: "Configurações" })).toHaveCount(0);
+    // Configurações vale para todos, mas sem Usuários nem Sistema para quem não administra.
+    await convidado.getByRole("menuitem", { name: "Configurações" }).click();
+    const secoes = convidado.getByRole("navigation", { name: "Seções das configurações" });
+    await expect(secoes.getByRole("button", { name: "Aparência" })).toBeVisible();
+    await expect(secoes.getByRole("button", { name: "Perfil" })).toBeVisible();
+    await expect(secoes.getByRole("button", { name: "Usuários" })).toHaveCount(0);
+    await expect(secoes.getByRole("button", { name: "Sistema" })).toHaveCount(0);
     await convidado.keyboard.press("Escape");
+    await expect(convidado.getByRole("dialog", { name: "Configurações" })).toBeHidden();
   });
 
   await test.step("o convidado sai e entra de novo com o usuário escolhido", async () => {

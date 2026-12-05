@@ -3,7 +3,7 @@ import type { Aparelho } from "@/api/cliente";
 import { Botao } from "@/componentes/ui/botao";
 import { formatarDataHora, formatarQuando } from "@/lib/formato";
 
-/** Aparelhos com sessão aberta, com o atual marcado. Serve para "Minha conta" e para Ajustes › Usuários. */
+/** Aparelhos com sessão aberta, com o atual marcado. Serve para o Perfil e para Configurações › Usuários. */
 export function ListaAparelhos({
   aparelhos,
   aoEncerrar,

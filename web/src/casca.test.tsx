@@ -57,18 +57,18 @@ describe("casca", () => {
     await u.click(avatar);
     const menu = screen.getByRole("menu", { name: "Perfil" });
     const itens = within(menu).getAllByRole("menuitem");
-    expect(itens.map((i) => i.textContent)).toEqual(["Minha conta", "Aparência", "Configurações", "Sair"]);
+    expect(itens.map((i) => i.textContent)).toEqual(["Perfil", "Configurações", "Sair"]);
     expect(itens[0]).toHaveFocus();
     await u.keyboard("{ArrowDown}");
     expect(itens[1]).toHaveFocus();
     await u.keyboard("{ArrowUp}{ArrowUp}");
-    expect(itens[3]).toHaveFocus();
+    expect(itens[2]).toHaveFocus();
     await u.keyboard("{Escape}");
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     expect(avatar).toHaveFocus();
 
     await u.click(avatar);
-    await u.click(screen.getByRole("menuitem", { name: "Aparência" }));
+    await u.click(screen.getByRole("menuitem", { name: "Configurações" }));
     expect(await screen.findByRole("heading", { name: "Aparência" })).toBeInTheDocument();
   });
 
@@ -86,14 +86,24 @@ describe("casca", () => {
     await u.click(screen.getByRole("menuitem", { name: "Configurações" }));
     const janela = await screen.findByRole("dialog", { name: "Configurações" });
     expect(janela).toHaveAttribute("open");
-    expect(app.router.state.location.search).toEqual({ config: "usuarios" });
-    expect(await within(janela).findByRole("heading", { name: "Usuários" })).toBeInTheDocument();
-    // A tela de baixo continua lá.
-    expect(screen.getByRole("heading", { name: "Início", hidden: true })).toBeInTheDocument();
-
-    await u.click(within(janela).getByRole("button", { name: "Aparência" }));
+    // Configurações abre na primeira configuração: Aparência.
     expect(app.router.state.location.search).toEqual({ config: "aparencia" });
     expect(await within(janela).findByRole("heading", { name: "Aparência" })).toBeInTheDocument();
+    // A tela de baixo continua lá.
+    expect(screen.getByRole("heading", { name: "Início", hidden: true })).toBeInTheDocument();
+    // Perfil no topo; abaixo, as configurações (Usuários e Sistema porque esta pessoa administra).
+    const secoes = within(janela).getByRole("navigation", { name: "Seções das configurações" });
+    expect(within(secoes).getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual([
+      "Fechar configurações",
+      "Perfil",
+      "Aparência",
+      "Usuários",
+      "Sistema",
+    ]);
+
+    await u.click(within(janela).getByRole("button", { name: "Usuários" }));
+    expect(app.router.state.location.search).toEqual({ config: "usuarios" });
+    expect(await within(janela).findByRole("heading", { name: "Usuários" })).toBeInTheDocument();
 
     await u.click(within(janela).getAllByRole("button", { name: "Fechar configurações" })[0]!);
     await waitFor(() => expect(janela).not.toHaveAttribute("open"));
@@ -101,8 +111,10 @@ describe("casca", () => {
 
     // Abrir empilha no histórico; o "voltar" fecha.
     await u.click(screen.getByRole("button", { name: /^Perfil de / }));
-    await u.click(screen.getByRole("menuitem", { name: "Minha conta" }));
+    await u.click(screen.getByRole("menuitem", { name: "Perfil" }));
     await waitFor(() => expect(janela).toHaveAttribute("open"));
+    expect(app.router.state.location.search).toEqual({ config: "perfil" });
+    expect(within(janela).getByRole("button", { name: "Perfil" })).toHaveAttribute("aria-current", "page");
     app.router.history.back();
     await waitFor(() => expect(janela).not.toHaveAttribute("open"));
     expect(app.router.state.location.pathname).toBe("/");
@@ -115,6 +127,9 @@ describe("casca", () => {
     expect(app.router.state.location.pathname).toBe("/");
     expect(app.router.state.location.search).toEqual({ config: "sistema" });
     expect(within(janela).getByRole("button", { name: "Sistema" })).toHaveAttribute("aria-current", "page");
+    app.router.history.push("/conta");
+    await waitFor(() => expect(app.router.state.location.search).toEqual({ config: "perfil" }));
+    expect(await within(janela).findByRole("heading", { name: "Perfil" })).toBeInTheDocument();
   });
 
   it("Aparência troca o tema na hora e guarda no cache", async () => {

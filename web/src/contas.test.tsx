@@ -393,13 +393,13 @@ describe("Ajustes › Usuários", () => {
     });
     abrir("/ajustes/usuarios");
     expect(await screen.findByText("Só a Direção gerencia os usuários.")).toBeInTheDocument();
-    // A janela abre a seção pedida (e mostra a recusa), mas o menu dela não oferece Usuários nem Sistema.
+    // A janela abre a seção pedida (e mostra a recusa), mas o menu dela não oferece Usuários nem Sistema:
+    // para quem não administra, só Perfil e Aparência.
     const secoes = screen.getByRole("navigation", { name: "Seções das configurações" });
     expect(within(secoes).queryByRole("button", { name: "Usuários" })).not.toBeInTheDocument();
     expect(within(secoes).queryByRole("button", { name: "Sistema" })).not.toBeInTheDocument();
+    expect(within(secoes).getByRole("button", { name: "Perfil" })).toBeInTheDocument();
     expect(within(secoes).getByRole("button", { name: "Aparência" })).toBeInTheDocument();
-    await userEvent.setup().click(screen.getByRole("button", { name: /^Perfil de / }));
-    expect(screen.queryByRole("menuitem", { name: "Configurações" })).not.toBeInTheDocument();
   });
 
   it("o menu segue as capacidades, não o papel", async () => {
@@ -419,7 +419,7 @@ describe("Ajustes › Usuários", () => {
   });
 });
 
-describe("Minha conta", () => {
+describe("Perfil", () => {
   it("mostra os dados, encerra outro aparelho e sai pelo atual", async () => {
     let aparelhos = [
       { id: "a1", dispositivo: "Windows · Edge", criada_em: "2026-12-04T10:00:00.000Z", ultimo_uso_em: "2026-12-04T15:00:00.000Z", atual: true },
@@ -444,12 +444,14 @@ describe("Minha conta", () => {
     const app = abrir("/");
     const u = userEvent.setup();
 
-    // O menu do perfil (avatar) leva a Minha conta.
+    // O menu do perfil (avatar) leva ao Perfil, dentro da janela de Configurações.
     await u.click(await screen.findByRole("button", { name: /^Perfil de / }));
     expect(screen.getByRole("menu", { name: "Perfil" })).toBeInTheDocument();
-    await u.click(screen.getByRole("menuitem", { name: "Minha conta" }));
+    await u.click(screen.getByRole("menuitem", { name: "Perfil" }));
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
-    expect(await screen.findByRole("heading", { name: "Minha conta" })).toBeInTheDocument();
+    const janela = await screen.findByRole("dialog", { name: "Configurações" });
+    expect(await within(janela).findByRole("heading", { name: "Perfil" })).toBeInTheDocument();
+    expect(app.router.state.location.search).toEqual({ config: "perfil" });
     expect(screen.getByText("Consulta")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Trocar senha" })).toHaveAttribute("href", "/trocar-senha");
     expect(await screen.findByText("Este aparelho")).toBeInTheDocument();
