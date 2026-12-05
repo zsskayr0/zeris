@@ -139,7 +139,7 @@ export function TelaEstadoSistema() {
   return (
     <div className="flex max-w-5xl flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-3xl font-bold tracking-tight">Estado do sistema</h1>
+        <h2 className="text-2xl font-bold tracking-tight">Estado do sistema</h2>
         <Botao variante="secundaria" carregando={consulta.isFetching} onClick={() => void consulta.refetch()}>
           {!consulta.isFetching && <RefreshCw aria-hidden className="size-4" />}
           Atualizar

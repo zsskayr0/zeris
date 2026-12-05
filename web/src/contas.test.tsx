@@ -67,8 +67,8 @@ describe("entrada e configuração inicial", () => {
 
     await u.click(screen.getByRole("button", { name: "Ir para o Início" }));
     expect(await screen.findByRole("heading", { name: "Início" })).toBeInTheDocument();
-    const menu = screen.getByRole("navigation", { name: "Principal" });
-    expect(within(menu).getByRole("link", { name: "Usuários" })).toBeInTheDocument();
+    await u.click(screen.getByRole("button", { name: /^Perfil de / }));
+    expect(screen.getByRole("menuitem", { name: "Configurações" })).toBeInTheDocument();
   });
 
   it("outra aba terminou a configuração antes: avisa e leva à entrada", async () => {
@@ -332,7 +332,7 @@ describe("Ajustes › Usuários", () => {
     expect(texto).toContain("Carla Sintética");
 
     await u.click(within(dialogo).getByRole("button", { name: "Concluir" }));
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Convidar pessoa" })).not.toBeInTheDocument();
     expect(await screen.findByText(/Convidado por Pessoa Sintética/)).toBeInTheDocument();
 
     await u.click(screen.getByRole("button", { name: "Revogar o convite de Carla Sintética" }));
@@ -393,9 +393,13 @@ describe("Ajustes › Usuários", () => {
     });
     abrir("/ajustes/usuarios");
     expect(await screen.findByText("Só a Direção gerencia os usuários.")).toBeInTheDocument();
-    const menu = screen.getByRole("navigation", { name: "Principal" });
-    expect(within(menu).queryByRole("link", { name: "Usuários" })).not.toBeInTheDocument();
-    expect(within(menu).queryByRole("link", { name: "Estado do sistema" })).not.toBeInTheDocument();
+    // A janela abre a seção pedida (e mostra a recusa), mas o menu dela não oferece Usuários nem Sistema.
+    const secoes = screen.getByRole("navigation", { name: "Seções das configurações" });
+    expect(within(secoes).queryByRole("button", { name: "Usuários" })).not.toBeInTheDocument();
+    expect(within(secoes).queryByRole("button", { name: "Sistema" })).not.toBeInTheDocument();
+    expect(within(secoes).getByRole("button", { name: "Aparência" })).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole("button", { name: /^Perfil de / }));
+    expect(screen.queryByRole("menuitem", { name: "Configurações" })).not.toBeInTheDocument();
   });
 
   it("o menu segue as capacidades, não o papel", async () => {

@@ -253,6 +253,18 @@ html[data-tema="claro"] .amostra { background-color: oklch(0.5 0.085 var(--amost
   animation: veu 260ms ease-out both;
 }
 @keyframes veu { from { opacity: 0; } }
+/* Janela de Configurações: grande e centralizada no computador; tela inteira no celular. */
+.janela-config {
+  margin: auto;
+  width: min(68rem, calc(100vw - 4rem));
+  height: min(48rem, calc(100dvh - 4rem));
+  max-width: none;
+  max-height: none;
+  border-radius: 1.75rem;
+}
+@media (max-width: 47.99rem) {
+  .janela-config { width: 100vw; height: 100dvh; border-radius: 0; }
+}
 html[data-transparencia="reduzida"] .dialogo::backdrop { background-color: color-mix(in oklab, var(--color-veu, #000) 70%, transparent); backdrop-filter: none; -webkit-backdrop-filter: none; }
 html[data-movimento="reduzido"] .dialogo::backdrop { animation: none; }
 

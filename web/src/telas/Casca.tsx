@@ -1,6 +1,6 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
-import { House, LogOut, Palette, PanelLeftClose, PanelLeftOpen, ServerCog, UserRound, UsersRound } from "lucide-react";
+import { House, LogOut, Palette, PanelLeftClose, PanelLeftOpen, Settings, UserRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { api, chamar, eErroApi } from "@/api/cliente";
 import { chaves, consultaEu, consultaInstalacao } from "@/api/consultas";
@@ -13,6 +13,7 @@ import { ItemMenu, Menu, SeparadorMenu } from "@/componentes/ui/menu";
 import { ROTULO_PAPEL } from "@/lib/papeis";
 import { useAcompanharAparelho, usePreferencias, useSincronizarPreferencias } from "@/lib/usePreferencias";
 import { cn } from "@/lib/utils";
+import { JanelaConfiguracoes, useConfiguracoes } from "@/telas/Configuracoes";
 
 /** Moldura de todas as telas: a faixa de conexão fica sempre no topo. */
 export function Raiz() {
@@ -30,7 +31,7 @@ export function Raiz() {
   );
 }
 
-type Destino = "/" | "/ajustes/usuarios" | "/ajustes/sistema";
+type Destino = "/";
 
 /**
  * Item de navegação. No computador: linha com ícone e nome (recolhido, só o ícone, com o nome num balão).
@@ -86,7 +87,7 @@ export function Casca() {
   const { data: eu } = useQuery(consultaEu);
   const { data: instalacao } = useQuery(consultaInstalacao);
   const { preferencias, mudar } = usePreferencias();
-  const navigate = useNavigate();
+  const config = useConfiguracoes();
   const caminho = useRouterState({ select: (s) => s.location.pathname });
   const sair = useSair();
   if (!eu) return null;
@@ -111,22 +112,12 @@ export function Casca() {
         </div>
         <nav
           aria-label="Principal"
-          className="max-md:vidro max-md:area-segura-inferior fixed inset-x-0 bottom-0 z-30 flex gap-1 border-t border-borda px-2 pt-1.5 md:static md:flex-col md:border-0 md:p-0"
+          // No celular a barra inferior só aparece quando houver mais de uma área (hoje só o Início).
+          className="max-md:hidden md:flex md:flex-col md:gap-1"
         >
           <ItemNav to="/" icone={icone(House)} recolhido={recolhido}>
             Início
           </ItemNav>
-          {eu.capacidades.administrar_plataforma && (
-            <>
-              <p className={cn("mt-4 mb-1 px-3 text-sm font-semibold text-texto-fraco max-md:hidden", recolhido && "sr-only")}>Ajustes</p>
-              <ItemNav to="/ajustes/usuarios" icone={icone(UsersRound)} recolhido={recolhido}>
-                Usuários
-              </ItemNav>
-              <ItemNav to="/ajustes/sistema" icone={icone(ServerCog)} recolhido={recolhido}>
-                Sistema
-              </ItemNav>
-            </>
-          )}
         </nav>
         <div className={cn("mt-auto flex max-md:hidden", recolhido ? "justify-center" : "px-1")}>
           <Dica texto={recolhido ? "Expandir menu" : "Recolher menu"}>
@@ -176,12 +167,17 @@ export function Casca() {
                   <p className="truncate text-sm text-texto-suave">{ROTULO_PAPEL[eu.papel]}</p>
                 </div>
               </div>
-              <ItemMenu icone={<UserRound aria-hidden className="size-4" />} aoEscolher={() => void navigate({ to: "/conta" })}>
+              <ItemMenu icone={<UserRound aria-hidden className="size-4" />} aoEscolher={() => config.abrir("conta")}>
                 Minha conta
               </ItemMenu>
-              <ItemMenu icone={<Palette aria-hidden className="size-4" />} aoEscolher={() => void navigate({ to: "/conta/aparencia" })}>
+              <ItemMenu icone={<Palette aria-hidden className="size-4" />} aoEscolher={() => config.abrir("aparencia")}>
                 Aparência
               </ItemMenu>
+              {eu.capacidades.administrar_plataforma && (
+                <ItemMenu icone={<Settings aria-hidden className="size-4" />} aoEscolher={() => config.abrir("usuarios")}>
+                  Configurações
+                </ItemMenu>
+              )}
               <SeparadorMenu />
               <ItemMenu icone={<LogOut aria-hidden className="size-4" />} aoEscolher={() => sair.mutate()}>
                 Sair
@@ -189,11 +185,12 @@ export function Casca() {
             </Menu>
           </div>
         </header>
-        <main id="conteudo" className="min-w-0 flex-1 px-4 pt-4 pb-28 md:px-10 md:pt-6 md:pb-10">
+        <main id="conteudo" className="min-w-0 flex-1 px-4 pt-4 pb-10 md:px-10 md:pt-6">
           <div key={caminho} className="anima-rota mx-auto w-full max-w-5xl">
             <Outlet />
           </div>
         </main>
+        <JanelaConfiguracoes />
       </div>
     </div>
   );

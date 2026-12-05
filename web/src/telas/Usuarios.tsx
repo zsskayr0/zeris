@@ -68,7 +68,7 @@ export function TelaUsuarios() {
   return (
     <div className="flex flex-col gap-8">
       <div className="flex items-center justify-between gap-4">
-        <h1 className="text-3xl font-bold tracking-tight">Usuários</h1>
+        <h2 className="text-2xl font-bold tracking-tight">Usuários</h2>
         <Botao onClick={() => setConvidando(true)} aria-label="Convidar pessoa">
           <UserPlus aria-hidden className="size-4" />
           <span className="max-sm:hidden">Convidar pessoa</span>
@@ -95,9 +95,9 @@ export function TelaUsuarios() {
 /** Título de seção das telas (sem cartão nem linha): texto pequeno acima do grupo. */
 function TituloSecao({ id, children }: { id: string; children: ReactNode }) {
   return (
-    <h2 id={id} className="px-1 text-sm font-semibold text-texto-suave">
+    <h3 id={id} className="px-1 text-sm font-semibold text-texto-suave">
       {children}
-    </h2>
+    </h3>
   );
 }
 

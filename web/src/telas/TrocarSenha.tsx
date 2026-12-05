@@ -44,7 +44,7 @@ export function TelaTrocarSenha() {
       const vinhaDaConta = !eu?.trocar_senha;
       queryClient.setQueryData(chaves.eu, atualizado);
       void queryClient.invalidateQueries({ queryKey: chaves.minhasSessoes });
-      await navigate({ to: vinhaDaConta ? "/conta" : "/" });
+      await navigate({ to: "/", search: vinhaDaConta ? { config: "conta" } : {} });
     },
   });
 
@@ -107,7 +107,7 @@ export function TelaTrocarSenha() {
             Sair sem trocar
           </Botao>
         ) : (
-          <Link to="/conta" className="self-center font-medium text-primaria underline underline-offset-2">
+          <Link to="/" search={{ config: "conta" }} className="self-center font-medium text-primaria underline underline-offset-2">
             Voltar para Minha conta
           </Link>
         )}

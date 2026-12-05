@@ -11,7 +11,7 @@ export function Cartao({ titulo, acao, children, className }: {
     <section className={cn("rounded-2xl bg-superficie shadow-suave", className)}>
       {(titulo || acao) && (
         <header className="flex items-center justify-between gap-4 px-5 pt-4 pb-1">
-          {titulo && <h2 className="text-lg font-semibold tracking-tight">{titulo}</h2>}
+          {titulo && <h3 className="text-lg font-semibold tracking-tight">{titulo}</h3>}
           {acao}
         </header>
       )}

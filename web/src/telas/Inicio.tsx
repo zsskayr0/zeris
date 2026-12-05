@@ -42,7 +42,8 @@ export function TelaInicio() {
             {pendencias.map((p) => (
               <li key={p.chave} className="anima-item">
                 <Link
-                  to="/ajustes/sistema"
+                  to="/"
+                  search={{ config: "sistema" }}
                   className="flex items-center gap-3 rounded-2xl px-3 py-3 transition-all duration-200 ease-mola hover:bg-texto/4 active:scale-99"
                 >
                   <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-aviso-fundo text-aviso">

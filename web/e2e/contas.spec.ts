@@ -31,8 +31,10 @@ test("instalação, convite, registro e login do convidado", async ({ page, brow
 
   let link = "";
   await test.step("a Direção convida uma pessoa e recebe o link uma vez", async () => {
-    await page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Usuários" }).click();
-    await expect(page.getByRole("heading", { name: "Usuários" })).toBeVisible();
+    await page.getByRole("button", { name: /^Perfil de / }).click();
+    await page.getByRole("menuitem", { name: "Configurações" }).click();
+    await expect(page).toHaveURL(/\?config=usuarios$/);
+    await expect(page.getByRole("dialog", { name: "Configurações" }).getByRole("heading", { name: "Usuários" })).toBeVisible();
     await page.getByRole("button", { name: "Convidar pessoa" }).click();
     const dialogo = page.getByRole("dialog", { name: "Convidar pessoa" });
     await dialogo.getByLabel("Nome da pessoa").fill("Bruno Sintético");
@@ -48,6 +50,10 @@ test("instalação, convite, registro e login do convidado", async ({ page, brow
   });
 
   await test.step("a Direção sai; a entrada mostra a instituição", async () => {
+    // Esc fecha a janela de Configurações e tira o ?config= da URL.
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: "Configurações" })).toBeHidden();
+    await expect(page).toHaveURL(/\/$/);
     await page.getByRole("button", { name: /^Perfil de / }).click();
     await page.getByRole("menuitem", { name: "Sair" }).click();
     await expect(page.getByRole("heading", { name: "Entrar" })).toBeVisible();
@@ -67,7 +73,9 @@ test("instalação, convite, registro e login do convidado", async ({ page, brow
     await convidado.getByRole("button", { name: "Criar minha conta" }).click();
     await expect(convidado.getByRole("heading", { name: "Início" })).toBeVisible();
     await expect(convidado.getByText("Olá, Bruno.")).toBeVisible();
-    await expect(convidado.getByRole("navigation", { name: "Principal" }).getByText("Ajustes")).toHaveCount(0);
+    await convidado.getByRole("button", { name: /^Perfil de / }).click();
+    await expect(convidado.getByRole("menuitem", { name: "Configurações" })).toHaveCount(0);
+    await convidado.keyboard.press("Escape");
   });
 
   await test.step("o convidado sai e entra de novo com o usuário escolhido", async () => {
@@ -89,7 +97,7 @@ test("instalação, convite, registro e login do convidado", async ({ page, brow
   await test.step("a Direção vê a pessoa nova ativa e nenhum convite pendente", async () => {
     await entrar(page, "ana.direcao", SENHA_ANA);
     await expect(page.getByRole("heading", { name: "Início" })).toBeVisible();
-    await page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Usuários" }).click();
+    await page.goto("/ajustes/usuarios"); // endereço antigo: abre a janela na seção certa
     const lista = page.getByRole("list", { name: "Pessoas com acesso" });
     const linha = lista.getByRole("listitem").filter({ hasText: "Bruno Sintético" });
     await expect(linha.getByText(/Administrativo/)).toBeVisible();
@@ -98,8 +106,7 @@ test("instalação, convite, registro e login do convidado", async ({ page, brow
   });
 
   await test.step("a aparência escolhida é do perfil: vale ao entrar em outro aparelho (D26)", async () => {
-    await page.getByRole("button", { name: /^Perfil de / }).click();
-    await page.getByRole("menuitem", { name: "Aparência" }).click();
+    await page.getByRole("dialog", { name: "Configurações" }).getByRole("button", { name: "Aparência" }).click();
     const salvo = page.waitForResponse((r) => r.url().endsWith("/api/v1/eu/preferencias") && r.request().method() === "PATCH");
     await page.getByRole("radio", { name: "Claro" }).click();
     await page.getByRole("group", { name: "Cor de destaque" }).getByRole("button", { name: "Violeta" }).click();

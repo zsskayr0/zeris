@@ -30,7 +30,7 @@ export function TelaConta() {
   if (!eu) return null;
   return (
     <div className="flex max-w-3xl flex-col gap-6">
-      <h1 className="text-3xl font-bold tracking-tight">Minha conta</h1>
+      <h2 className="text-2xl font-bold tracking-tight">Minha conta</h2>
 
       <Cartao titulo="Seus dados">
         <dl className="flex flex-col gap-2">

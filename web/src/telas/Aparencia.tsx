@@ -73,7 +73,7 @@ export function TelaAparencia() {
   return (
     <div className="flex flex-col gap-8">
       <div className="flex items-center justify-between gap-4">
-        <h1 className="text-3xl font-bold tracking-tight">Aparência</h1>
+        <h2 className="text-2xl font-bold tracking-tight">Aparência</h2>
         <Botao variante="fantasma" onClick={() => mudar(PADRAO)}>
           <RotateCcw aria-hidden className="size-4" />
           Restaurar padrão
@@ -188,8 +188,8 @@ export function TelaAparencia() {
           </Grupo>
         </div>
 
-        <aside aria-label="Prévia" className="flex flex-col gap-2 lg:sticky lg:top-24 lg:col-span-2">
-          <h2 className="px-1 text-sm font-semibold text-texto-suave">Prévia</h2>
+        <aside aria-label="Prévia" className="flex flex-col gap-2 lg:sticky lg:top-0 lg:col-span-2">
+          <h3 className="px-1 text-sm font-semibold text-texto-suave">Prévia</h3>
           <Previa nome={eu?.nome ?? ""} login={eu?.login ?? ""} avatarMatiz={p.avatar_matiz} avatarSimbolo={p.avatar_simbolo} />
         </aside>
       </div>
@@ -201,9 +201,9 @@ function Grupo({ titulo, children }: { titulo: string; children: ReactNode }) {
   const id = useId();
   return (
     <section aria-labelledby={id} className="flex flex-col gap-2">
-      <h2 id={id} className="px-1 text-sm font-semibold text-texto-suave">
+      <h3 id={id} className="px-1 text-sm font-semibold text-texto-suave">
         {titulo}
-      </h2>
+      </h3>
       <div className="flex flex-col gap-5 rounded-3xl bg-superficie p-5 shadow-suave">{children}</div>
     </section>
   );

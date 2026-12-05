@@ -123,9 +123,11 @@ describe("casca e papéis", () => {
     expect(await screen.findByText("Backup externo ainda não configurado")).toBeInTheDocument();
     expect(screen.getAllByText("Sem backup externo").length).toBeGreaterThan(0);
 
-    const menu = screen.getByRole("navigation", { name: "Principal" });
-    await u.click(within(menu).getByRole("link", { name: "Sistema" }));
-    expect(await screen.findByRole("heading", { name: "Estado do sistema" })).toBeInTheDocument();
+    // A pendência leva à janela de Configurações, já na seção Sistema.
+    await u.click(screen.getByRole("link", { name: /Backup externo ainda não configurado/ }));
+    const janela = await screen.findByRole("dialog", { name: "Configurações" });
+    expect(await within(janela).findByRole("heading", { name: "Estado do sistema" })).toBeInTheDocument();
+    expect(within(janela).getByRole("button", { name: "Sistema" })).toHaveAttribute("aria-current", "page");
     expect(await screen.findByText("Nenhum destino de backup configurado.")).toBeInTheDocument();
     expect(screen.getByText("Íntegro")).toBeInTheDocument();
     expect(screen.getByText("100 GB")).toBeInTheDocument();
@@ -168,8 +170,9 @@ describe("casca e papéis", () => {
     const app = abrir("/");
     const u = userEvent.setup();
     await screen.findByRole("heading", { name: "Início" });
+    const pendencia = await screen.findByRole("link", { name: /Backup externo ainda não configurado/ });
     valida = false;
-    await u.click(screen.getByRole("link", { name: "Sistema" }));
+    await u.click(pendencia);
     expect(await screen.findByRole("button", { name: "Entrar" })).toBeInTheDocument();
     expect(app.router.state.location.pathname).toBe("/entrar");
   });
