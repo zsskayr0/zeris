@@ -1,19 +1,22 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { KeyRound } from "lucide-react";
+import { KeyRound, ShieldCheck } from "lucide-react";
 import { api, type Aparelho, chamar } from "@/api/cliente";
 import { chaves, consultaEu, consultaMinhasSessoes } from "@/api/consultas";
+import { Avatar } from "@/componentes/Avatar";
+import { Cabecalho, Linha, Secao } from "@/componentes/config/pecas";
 import { ListaAparelhos } from "@/componentes/ListaAparelhos";
 import { Aviso } from "@/componentes/ui/aviso";
-import { Cartao } from "@/componentes/ui/cartao";
 import { mensagemDeErro } from "@/lib/erros";
 import { ROTULO_PAPEL } from "@/lib/papeis";
+import { usePreferencias } from "@/lib/usePreferencias";
 import { aoSair } from "@/telas/Casca";
 import { Carregando } from "@/telas/Estados";
 
 /** Perfil: dados, senha e os aparelhos conectados (spec F0 §5.6). */
 export function TelaConta() {
   const { data: eu } = useQuery(consultaEu);
+  const { preferencias } = usePreferencias();
   const sessoes = useQuery(consultaMinhasSessoes);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -29,59 +32,56 @@ export function TelaConta() {
 
   if (!eu) return null;
   return (
-    <div className="flex max-w-3xl flex-col gap-6">
-      <h2 className="text-2xl font-bold tracking-tight">Perfil</h2>
+    <div className="flex flex-col gap-6">
+      <Cabecalho titulo="Perfil" />
 
-      <Cartao titulo="Seus dados">
-        <dl className="flex flex-col gap-2">
-          {(
-            [
-              ["Nome", eu.nome],
-              ["Usuário", eu.login],
-              ["Papel", ROTULO_PAPEL[eu.papel]],
-            ] as const
-          ).map(([rotulo, valor]) => (
-            <div key={rotulo} className="flex flex-col sm:flex-row sm:gap-6">
-              <dt className="text-texto-suave sm:w-44 sm:shrink-0">{rotulo}</dt>
-              <dd>{valor}</dd>
-            </div>
-          ))}
-        </dl>
-        <p className="mt-3 text-sm text-texto-fraco">Nome e papel: só a Direção altera.</p>
-      </Cartao>
+      <div data-config="nome" className="flex flex-col items-center gap-3 text-center">
+        <Avatar nome={eu.nome} login={eu.login} matiz={preferencias.avatar_matiz} simbolo={preferencias.avatar_simbolo} className="size-18 text-2xl" />
+        <div data-config="usuario" className="flex min-w-0 flex-col">
+          <span className="font-display text-2xl break-words">{eu.nome}</span>
+          <span className="text-texto-fraco">@{eu.login}</span>
+        </div>
+      </div>
 
-      <Cartao titulo="Senha">
-        <div className="flex flex-col gap-2">
-          <p className="text-texto-suave">Os outros aparelhos saem da conta.</p>
+      <Secao titulo="Conta">
+        <Linha Icone={ShieldCheck} titulo="Papel" descricao="Nome e papel: só a Direção altera.">
+          <span className="text-texto-suave">{ROTULO_PAPEL[eu.papel]}</span>
+        </Linha>
+        <Linha Icone={KeyRound} titulo="Senha" descricao="Ao trocar, os outros aparelhos saem da conta.">
           <Link
             to="/trocar-senha"
-            className="inline-flex h-10 items-center gap-2 self-start rounded-xl bg-texto/8 px-4 font-semibold text-texto transition-all duration-200 ease-mola hover:bg-texto/12 active:scale-97"
+            className="inline-flex h-8 items-center rounded-lg bg-texto/8 px-3 text-xs font-semibold transition-colors hover:bg-texto/12"
           >
-            <KeyRound aria-hidden className="size-4" />
             Trocar senha
           </Link>
-        </div>
-      </Cartao>
+        </Linha>
+      </Secao>
 
-      <Cartao titulo="Meus aparelhos">
-        <div className="flex flex-col gap-3">
-          <p className="text-texto-suave">Não reconhece algum? Encerre e troque a senha.</p>
+      <div className="flex flex-col gap-2">
+        <Secao titulo="Aparelhos conectados">
           {sessoes.isPending ? (
-            <Carregando />
+            <div className="px-4 py-3">
+              <Carregando />
+            </div>
           ) : sessoes.isError ? (
-            <Aviso tom="perigo">{mensagemDeErro(sessoes.error)}</Aviso>
+            <div className="p-3">
+              <Aviso tom="perigo">{mensagemDeErro(sessoes.error)}</Aviso>
+            </div>
           ) : (
-            <ListaAparelhos
-              aparelhos={sessoes.data}
-              encerrando={encerrar.isPending ? (encerrar.variables?.id ?? null) : null}
-              aoEncerrar={(a) => encerrar.mutate(a)}
-            />
+            <div className="px-4 py-1">
+              <ListaAparelhos
+                aparelhos={sessoes.data}
+                encerrando={encerrar.isPending ? (encerrar.variables?.id ?? null) : null}
+                aoEncerrar={(a) => encerrar.mutate(a)}
+              />
+            </div>
           )}
-          <div aria-live="assertive" className="empty:hidden">
-            {encerrar.isError && <Aviso tom="perigo">{mensagemDeErro(encerrar.error)}</Aviso>}
-          </div>
+        </Secao>
+        <div aria-live="assertive" className="empty:hidden">
+          {encerrar.isError && <Aviso tom="perigo">{mensagemDeErro(encerrar.error)}</Aviso>}
         </div>
-      </Cartao>
+        <p className="px-1 text-xs text-texto-fraco">Não reconhece algum? Encerre e troque a senha.</p>
+      </div>
     </div>
   );
 }

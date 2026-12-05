@@ -2,7 +2,7 @@ import { type KeyboardEvent, type ReactNode, useRef } from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * Controle segmentado (estilo Apple): escolha única entre poucas opções, numa pílula com o item ativo destacado.
+ * Controle segmentado: células de largura igual e um realce que desliza entre elas.
  * Semântica de grupo de rádios: setas mudam a escolha, só o item ativo recebe Tab.
  */
 export function Segmentos<V extends string>({
@@ -36,8 +36,13 @@ export function Segmentos<V extends string>({
       role="radiogroup"
       aria-label={rotulo}
       onKeyDown={teclas}
-      className={cn("relative inline-grid auto-cols-fr grid-flow-col rounded-xl bg-texto/8 p-1", className)}
+      className={cn("trilho relative inline-grid max-w-full auto-cols-fr grid-flow-col overflow-hidden rounded-lg border border-borda p-1", className)}
     >
+      <span
+        aria-hidden
+        className="trilho-realce absolute inset-y-1 left-1 rounded-md border border-borda shadow-suave transition-transform duration-500 ease-saida"
+        style={{ width: `calc((100% - 0.5rem) / ${opcoes.length})`, transform: `translateX(${indice * 100}%)` }}
+      />
       {opcoes.map((o) => {
         const ativo = o.valor === valor;
         return (
@@ -49,8 +54,8 @@ export function Segmentos<V extends string>({
             tabIndex={ativo ? 0 : -1}
             onClick={() => aoMudar(o.valor)}
             className={cn(
-              "flex items-center justify-center gap-2 rounded-lg px-3 py-1.5 text-sm font-semibold whitespace-nowrap transition-all duration-300 ease-mola",
-              ativo ? "bg-superficie-elevada text-texto shadow-suave" : "text-texto-suave hover:text-texto",
+              "relative z-10 flex h-8 items-center justify-center gap-1.5 rounded-md px-2.5 text-xs font-medium whitespace-nowrap transition-colors",
+              ativo ? "text-texto" : "text-texto-fraco hover:text-texto-suave",
             )}
           >
             {o.icone}

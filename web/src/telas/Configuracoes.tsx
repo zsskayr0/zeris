@@ -1,40 +1,58 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { ChevronLeft, ChevronRight, type LucideIcon, Palette, ServerCog, UserRound, UsersRound, X } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  type LucideIcon,
+  Palette,
+  ServerCog,
+  Settings,
+  UserRound,
+  UsersRound,
+  X,
+} from "lucide-react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { consultaEu } from "@/api/consultas";
-import { Avatar } from "@/componentes/Avatar";
-import { ROTULO_PAPEL } from "@/lib/papeis";
-import { usePreferencias } from "@/lib/usePreferencias";
+import { buscarConfiguracoes, type Resultado } from "@/lib/busca-config";
 import { cn } from "@/lib/utils";
 import { TelaAparencia } from "@/telas/Aparencia";
+import { CampoBusca, ResultadosBusca } from "@/telas/BuscaConfiguracoes";
 import { TelaConta } from "@/telas/Conta";
 import { TelaEstadoSistema } from "@/telas/EstadoSistema";
 import { TelaUsuarios } from "@/telas/Usuarios";
 
 export const SECOES = ["perfil", "aparencia", "usuarios", "sistema"] as const;
 export type Secao = (typeof SECOES)[number];
+/** `indice` é a lista de seções, a primeira tela no celular; no computador, abre a Aparência. */
+export type Destino = Secao | "indice";
 
-type Item = { id: Secao; rotulo: string; Icone: LucideIcon; Tela: () => ReactNode };
+type Item = { id: Secao; rotulo: string; grupo: string; Icone: LucideIcon; Tela: () => ReactNode };
 type Grupo = { titulo: string; itens: Item[] };
 
-const PERFIL: Item = { id: "perfil", rotulo: "Perfil", Icone: UserRound, Tela: TelaConta };
-
 /**
- * Como no ECOS: o Perfil no topo (quem eu sou) e, abaixo, as configurações. Usuários e Sistema só para quem
+ * O Perfil no topo (quem eu sou) e, abaixo, as configurações. Usuários e Sistema só para quem
  * administra (`capacidades.administrar_plataforma`, nunca o papel).
  */
 function montarGrupos(administra: boolean): Grupo[] {
+  const item = (id: Secao, rotulo: string, grupo: string, Icone: LucideIcon, Tela: Item["Tela"]): Item => ({
+    id,
+    rotulo,
+    grupo,
+    Icone,
+    Tela,
+  });
   return [
-    { titulo: "Preferências", itens: [{ id: "aparencia", rotulo: "Aparência", Icone: Palette, Tela: TelaAparencia }] },
+    { titulo: "", itens: [item("perfil", "Perfil", "", UserRound, TelaConta)] },
+    { titulo: "Preferências", itens: [item("aparencia", "Aparência", "Preferências", Palette, TelaAparencia)] },
     ...(administra
       ? [
           {
             titulo: "Instituição",
             itens: [
-              { id: "usuarios", rotulo: "Usuários", Icone: UsersRound, Tela: TelaUsuarios },
-              { id: "sistema", rotulo: "Sistema", Icone: ServerCog, Tela: TelaEstadoSistema },
-            ] satisfies Item[],
+              item("usuarios", "Usuários", "Instituição", UsersRound, TelaUsuarios),
+              item("sistema", "Sistema", "Instituição", ServerCog, TelaEstadoSistema),
+            ],
           },
         ]
       : []),
@@ -46,154 +64,238 @@ export function useConfiguracoes() {
   const navigate = useNavigate();
   return {
     /** Abrir empilha uma entrada no histórico: o "voltar" do navegador fecha a janela. */
-    abrir: (secao: Secao) =>
-      void navigate({ to: ".", search: (s: Record<string, unknown>) => ({ ...s, config: secao }) } as never),
+    abrir: (destino: Destino) =>
+      void navigate({ to: ".", search: (s: Record<string, unknown>) => ({ ...s, config: destino }) } as never),
     /** Trocar de seção e fechar substituem a entrada, para o "voltar" não passear pelas seções. */
-    trocar: (secao: Secao) =>
-      void navigate({ to: ".", search: (s: Record<string, unknown>) => ({ ...s, config: secao }), replace: true } as never),
+    trocar: (destino: Destino) =>
+      void navigate({ to: ".", search: (s: Record<string, unknown>) => ({ ...s, config: destino }), replace: true } as never),
     fechar: () =>
       void navigate({ to: ".", search: ({ config: _, ...s }: Record<string, unknown>) => s, replace: true } as never),
   };
 }
 
+/** Tempo da animação de saída (`.config-camada[data-saindo]` em styles.css). */
+const DURACAO_SAIDA = 240;
+
+/** Ao chegar pela busca, rola até a opção e a destaca por um instante. A tela pode ainda estar carregando. */
+function useDestacarOpcao(raiz: HTMLElement | null, alvo: { ancora: string } | null) {
+  useEffect(() => {
+    if (!raiz || !alvo?.ancora) return;
+    let tentativas = 0;
+    const procurar = window.setInterval(() => {
+      const el = raiz.querySelector<HTMLElement>(`[data-config="${alvo.ancora}"]`);
+      if (!el && ++tentativas < 30) return;
+      window.clearInterval(procurar);
+      if (!el) return;
+      el.scrollIntoView?.({ behavior: "smooth", block: "center" });
+      const aceso = "color-mix(in oklab, var(--color-primaria) 22%, transparent)";
+      el.animate?.([{ backgroundColor: aceso }, { backgroundColor: aceso, offset: 0.6 }, { backgroundColor: "transparent" }], {
+        duration: 2200,
+        easing: "ease-out",
+      });
+    }, 100);
+    return () => window.clearInterval(procurar);
+  }, [raiz, alvo]);
+}
+
 /**
- * Configurações (D26): janela flutuante sobre a tela atual, com o fundo desfocado. Seções numa barra lateral
- * (no celular, a janela ocupa a tela e a lista de seções vira o índice). Usa o `<dialog>` modal: foco preso,
- * Esc fecha e o foco volta para quem abriu; nada da moldura nativa aparece.
+ * Configurações (D26): janela flutuante sobre a tela atual, com véu desfocado; barra lateral com
+ * busca e grupos, conteúdo com rolagem própria. No celular, folha de tela inteira: primeiro a lista, depois a seção.
+ * A camada é um `<dialog>` modal (foco preso e devolvido); o véu e a janela são nossos, para animar entrada e saída.
  */
 export function JanelaConfiguracoes() {
-  const busca = useSearch({ strict: false }) as { config?: string };
+  const { config } = useSearch({ strict: false }) as { config?: string };
   const { data: eu } = useQuery(consultaEu);
   const { trocar, fechar } = useConfiguracoes();
-  const { preferencias } = usePreferencias();
-  const grupos = montarGrupos(eu?.capacidades.administrar_plataforma === true);
+  const aberto = config !== undefined && !!eu;
+
+  // Durante a saída a URL já não tem `?config=`: a janela continua mostrando o que mostrava.
+  const ultimo = useRef(config);
+  if (config !== undefined) ultimo.current = config;
+  const destino = ultimo.current;
+
+  const [fase, setFase] = useState<"fechada" | "aberta">("fechada");
+  const montada = aberto || fase === "aberta";
+  const saindo = !aberto && montada;
+
+  const [consulta, setConsulta] = useState("");
+  const [destacar, setDestacar] = useState<{ ancora: string } | null>(null);
+  const camada = useRef<HTMLDialogElement>(null);
+  const janela = useRef<HTMLDivElement>(null);
+  const [conteudo, setConteudo] = useState<HTMLDivElement | null>(null);
+
+  const administra = eu?.capacidades.administrar_plataforma === true;
+  const grupos = useMemo(() => montarGrupos(administra), [administra]);
+  const resultados = useMemo(() => buscarConfiguracoes(consulta, grupos.flatMap((g) => g.itens)), [consulta, grupos]);
   // Link direto para uma seção fora do menu desta pessoa: a seção abre e mostra a recusa do servidor (a interface
   // não deduz permissão). Nome desconhecido (inclusive o antigo `conta`): abre no Perfil.
-  const pedida = [PERFIL, ...montarGrupos(true).flatMap((g) => g.itens)].find((i) => i.id === busca.config);
-  const atual = pedida ?? (busca.config !== undefined ? PERFIL : undefined);
-  const aberto = atual !== undefined && !!eu;
-  const ref = useRef<HTMLDialogElement>(null);
-  const [indice, setIndice] = useState(false);
+  const todas = montarGrupos(true).flatMap((g) => g.itens);
+  const atual = todas.find((i) => i.id === (destino === "indice" ? "aparencia" : destino)) ?? todas[0]!;
+  const naLista = destino === "indice";
+
+  useDestacarOpcao(conteudo, destacar);
 
   useEffect(() => {
-    const d = ref.current;
+    const d = camada.current;
     if (!d) return;
-    if (aberto && !d.open) d.showModal();
-    if (!aberto && d.open) d.close();
-    if (!aberto) setIndice(false);
+    if (aberto) {
+      if (!d.open) {
+        d.showModal();
+        // O foco começa na janela (e não na busca, que abriria o teclado no celular).
+        janela.current?.focus();
+      }
+      setFase("aberta");
+      return;
+    }
+    const encerrar = () => {
+      if (d.open) d.close();
+      setFase("fechada");
+      setConsulta("");
+      setDestacar(null);
+    };
+    if (!d.open || document.documentElement.dataset.movimento === "reduzido") {
+      encerrar();
+      return;
+    }
+    const espera = window.setTimeout(encerrar, DURACAO_SAIDA);
+    return () => window.clearTimeout(espera);
   }, [aberto]);
+
+  const ir = (id: Secao) => {
+    setDestacar(null);
+    trocar(id);
+  };
+  const abrirResultado = (r: Resultado<Item>) => {
+    trocar(r.secao.id);
+    setDestacar({ ancora: r.ancora });
+  };
 
   return (
     <dialog
-      ref={ref}
+      ref={camada}
       aria-label="Configurações"
-      // O React propaga o "close" dos diálogos de dentro (convidar, gerenciar) até aqui: só o desta janela fecha.
+      data-saindo={saindo || undefined}
+      // O React propaga eventos dos diálogos de dentro (convidar, gerenciar) até aqui: só os desta camada contam.
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || e.defaultPrevented) return;
+        if ((e.target as HTMLElement).closest("dialog") !== e.currentTarget) return;
+        e.preventDefault();
+        fechar();
+      }}
+      onCancel={(e) => {
+        if (e.target !== e.currentTarget) return;
+        e.preventDefault();
+        fechar();
+      }}
       onClose={(e) => e.target === e.currentTarget && aberto && fechar()}
-      onClick={(e) => e.target === e.currentTarget && fechar()}
-      className="dialogo janela-config vidro-fundo overflow-hidden p-0 text-texto shadow-elevada ring-1 ring-texto/10"
+      className="config-camada text-texto"
     >
-      {aberto && atual && (
-        <div className="flex h-full min-h-0">
-          <nav
-            aria-label="Seções das configurações"
-            className={cn(
-              "flex w-full shrink-0 flex-col gap-5 overflow-y-auto px-3 py-5 md:w-60 md:bg-texto/3",
-              !indice && "max-md:hidden",
-            )}
-          >
-            <div className="flex items-center justify-between px-2">
-              <h2 className="text-xl font-bold tracking-tight">Configurações</h2>
-              <BotaoFechar aoFechar={fechar} />
-            </div>
-            {eu && (
+      {montada && (
+        <>
+          <div aria-hidden className="config-veu" onClick={fechar} />
+          <div ref={janela} tabIndex={-1} className="config-janela flex flex-col overflow-hidden bg-fundo shadow-nav outline-none">
+            <header className="flex h-9 shrink-0 items-center gap-2 border-b border-borda bg-superficie pr-1.5 pl-3.5 max-md:hidden">
+              <Settings aria-hidden className="size-3.5 shrink-0 text-texto-fraco" strokeWidth={1.75} />
+              <span className="min-w-0 flex-1 truncate text-xs font-medium text-texto-suave">Configurações</span>
               <button
                 type="button"
-                aria-label="Perfil"
-                aria-describedby="config-perfil-nome"
-                aria-current={atual.id === "perfil" ? "page" : undefined}
-                onClick={() => {
-                  trocar("perfil");
-                  setIndice(false);
-                }}
+                onClick={fechar}
+                aria-label="Fechar configurações"
+                className="grid size-7 place-items-center rounded-md text-texto-fraco transition-colors hover:bg-superficie-forte hover:text-texto"
+              >
+                <X aria-hidden className="size-4" strokeWidth={1.75} />
+              </button>
+            </header>
+
+            <div className="flex min-h-0 flex-1">
+              <div
                 className={cn(
-                  "flex items-center gap-3 rounded-2xl p-2.5 text-left transition-colors max-md:bg-texto/4 max-md:p-3",
-                  atual.id === "perfil" ? "md:bg-primaria-fundo" : "hover:bg-texto/6",
+                  "flex w-64 shrink-0 flex-col border-r border-borda bg-superficie/60 max-md:w-full max-md:border-r-0 max-md:bg-fundo",
+                  !naLista && "max-md:hidden",
                 )}
               >
-                <Avatar nome={eu.nome} login={eu.login} matiz={preferencias.avatar_matiz} simbolo={preferencias.avatar_simbolo} className="size-11 text-base" />
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span id="config-perfil-nome" className="truncate font-semibold">
-                    {eu.nome}
-                  </span>
-                  <span className={cn("text-sm", atual.id === "perfil" ? "md:text-primaria" : "text-texto-suave")}>
-                    Perfil · {ROTULO_PAPEL[eu.papel]}
-                  </span>
-                </span>
-                <ChevronRight aria-hidden className="size-4 text-texto-fraco md:hidden" />
-              </button>
-            )}
-            {grupos.map((g) => (
-              <div key={g.titulo} className="flex flex-col gap-0.5">
-                <p className="px-3 pb-1 text-sm font-semibold text-texto-fraco">{g.titulo}</p>
-                {g.itens.map(({ id, rotulo, Icone }) => (
+                <div className="area-segura-superior flex items-center gap-1 px-3 md:hidden">
                   <button
-                    key={id}
                     type="button"
-                    aria-current={id === atual.id ? "page" : undefined}
-                    onClick={() => {
-                      trocar(id);
-                      setIndice(false);
-                    }}
-                    className={cn(
-                      "flex items-center gap-3 rounded-xl px-3 py-2.5 text-left font-medium transition-colors",
-                      "max-md:bg-texto/4 max-md:py-3.5",
-                      id === atual.id ? "md:bg-primaria-fundo md:text-primaria" : "text-texto-suave hover:bg-texto/6 hover:text-texto",
-                      "max-md:text-texto",
-                    )}
+                    onClick={fechar}
+                    aria-label="Fechar configurações"
+                    className="grid size-10 place-items-center rounded-full active:bg-superficie-forte"
                   >
-                    <Icone aria-hidden className="size-5 shrink-0" strokeWidth={1.75} />
-                    <span className="flex-1">{rotulo}</span>
-                    <ChevronRight aria-hidden className="size-4 text-texto-fraco md:hidden" />
+                    <ArrowLeft aria-hidden className="size-5" />
                   </button>
-                ))}
+                  <h2 className="font-display text-xl">Configurações</h2>
+                </div>
+                <CampoBusca
+                  valor={consulta}
+                  aoMudar={setConsulta}
+                  aoConfirmar={() => resultados[0] && abrirResultado(resultados[0])}
+                  className="mx-2 mt-3 mb-2 shrink-0 max-md:mx-4 max-md:mb-4"
+                />
+                {consulta.trim() ? (
+                  <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-4 max-md:px-4">
+                    <ResultadosBusca resultados={resultados} aoAbrir={abrirResultado} />
+                  </div>
+                ) : (
+                  <nav aria-label="Seções das configurações" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pt-1 pb-4 max-md:px-4">
+                    {grupos.map((g) => (
+                      <div key={g.titulo} className="mb-4 max-md:mb-6">
+                        {g.titulo && (
+                          <p className="mb-1 px-3 text-2xs font-semibold tracking-wide text-texto-fraco uppercase max-md:mb-2 max-md:px-0 max-md:text-xs">
+                            {g.titulo}
+                          </p>
+                        )}
+                        <div className="flex flex-col max-md:divide-y max-md:divide-borda max-md:rounded-2xl max-md:bg-superficie">
+                          {g.itens.map(({ id, rotulo, Icone }) => {
+                            const ativo = id === atual.id;
+                            return (
+                              <button
+                                key={id}
+                                type="button"
+                                aria-current={ativo ? "page" : undefined}
+                                onClick={() => ir(id)}
+                                className={cn(
+                                  "flex items-center gap-2.5 rounded-md px-3 py-1.5 text-left transition-colors max-md:gap-3 max-md:rounded-none max-md:px-4 max-md:py-3.5 max-md:first:rounded-t-2xl max-md:last:rounded-b-2xl",
+                                  // Na lista (`indice`), o computador já mostra a Aparência ao lado: marca ela.
+                                  id === atual.id
+                                    ? "md:bg-superficie-forte md:font-medium"
+                                    : "text-texto-suave hover:bg-superficie-forte/50 hover:text-texto",
+                                  "max-md:text-texto",
+                                )}
+                              >
+                                <Icone aria-hidden className="size-4 shrink-0 max-md:size-4.5" strokeWidth={1.75} />
+                                <span className="min-w-0 flex-1 truncate">{rotulo}</span>
+                                <ChevronRight aria-hidden className="size-4 text-texto-fraco md:hidden" />
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                  </nav>
+                )}
               </div>
-            ))}
-          </nav>
-          <div className={cn("relative flex min-w-0 flex-1 flex-col", indice && "max-md:hidden")}>
-            <div className="flex items-center justify-between gap-2 px-4 pt-4 md:hidden">
-              <button
-                type="button"
-                onClick={() => setIndice(true)}
-                className="-ml-1 flex items-center gap-1 rounded-xl py-1.5 pr-3 pl-1 font-medium text-primaria md:hidden"
-              >
-                <ChevronLeft aria-hidden className="size-5" />
-                <span className="sr-only">Voltar para </span>
-                Configurações
-              </button>
-              <BotaoFechar aoFechar={fechar} />
-            </div>
-            <div key={atual.id} className="anima-rota min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-2 pb-10 md:px-8 md:pt-7">
-              <atual.Tela />
+
+              <div className={cn("flex min-w-0 flex-1 flex-col", naLista && "max-md:hidden")}>
+                <div className="area-segura-superior flex items-center px-3 md:hidden">
+                  <button
+                    type="button"
+                    onClick={() => trocar("indice")}
+                    className="flex h-10 items-center gap-1 rounded-lg pr-3 pl-1 text-texto-fraco active:bg-superficie-forte"
+                  >
+                    <ChevronLeft aria-hidden className="size-4.5" />
+                    Voltar
+                  </button>
+                </div>
+                <div ref={setConteudo} key={atual.id} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+                  <div className="mx-auto w-full max-w-352 px-4 pt-3 pb-10 md:px-5 md:pt-5">
+                    <atual.Tela />
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
-        </div>
+        </>
       )}
     </dialog>
-  );
-}
-
-function BotaoFechar({ aoFechar, className }: { aoFechar: () => void; className?: string }) {
-  return (
-    <button
-      type="button"
-      onClick={aoFechar}
-      aria-label="Fechar configurações"
-      className={cn(
-        "grid size-8 shrink-0 place-items-center rounded-full bg-texto/8 text-texto-suave transition-colors hover:bg-texto/14 hover:text-texto",
-        className,
-      )}
-    >
-      <X aria-hidden className="size-4" />
-    </button>
   );
 }

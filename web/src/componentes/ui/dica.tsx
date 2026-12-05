@@ -1,6 +1,7 @@
 import { type CSSProperties, cloneElement, type FocusEvent, type MouseEvent, type ReactElement, type Ref, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { type Lado, TRANSLADO, usePosicao } from "@/componentes/ui/flutuante";
+import { destinoPortal } from "@/componentes/ui/portal";
 
 type Gatilho = ReactElement<{
   ref?: Ref<HTMLElement>;
@@ -70,7 +71,7 @@ export function Dica({
               {texto}
             </div>
           </div>,
-          document.body,
+          destinoPortal(ancora.current),
         )}
     </>
   );

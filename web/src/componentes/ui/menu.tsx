@@ -15,6 +15,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { type Lado, TRANSLADO, usePosicao } from "@/componentes/ui/flutuante";
+import { destinoPortal } from "@/componentes/ui/portal";
 import { cn } from "@/lib/utils";
 
 const Fechar = createContext<() => void>(() => {});
@@ -106,7 +107,7 @@ export function Menu({
               aria-label={rotulo}
               onKeyDown={teclas}
               className={cn(
-                "vidro-elevado anima-painel flex min-w-56 flex-col rounded-2xl p-1.5 text-texto shadow-elevada",
+                "anima-menu flex w-64 flex-col rounded-xl border border-borda bg-superficie p-1.5 text-texto shadow-nav",
                 className,
               )}
               style={{ "--origem": pos.origem } as CSSProperties}
@@ -114,7 +115,7 @@ export function Menu({
               <Fechar.Provider value={() => fechar()}>{children}</Fechar.Provider>
             </div>
           </div>,
-          document.body,
+          destinoPortal(ancora.current),
         )}
     </>
   );
@@ -143,11 +144,13 @@ export function ItemMenu({
         aoEscolher();
       }}
       className={cn(
-        "flex items-center gap-3 rounded-xl px-3 py-2 text-left font-medium outline-none transition-colors hover:bg-texto/8 focus-visible:bg-texto/8",
-        perigo && "text-perigo",
+        "flex min-h-10 items-center gap-3 rounded-lg px-3 text-left outline-none transition-colors",
+        perigo
+          ? "text-perigo hover:bg-perigo/10 focus-visible:bg-perigo/10"
+          : "text-texto-suave hover:bg-superficie-forte/60 hover:text-texto focus-visible:bg-superficie-forte/60 focus-visible:text-texto",
       )}
     >
-      {icone && <span className={cn("grid size-4 place-items-center", !perigo && "text-texto-suave")}>{icone}</span>}
+      {icone && <span className="grid size-4 place-items-center">{icone}</span>}
       {children}
     </button>
   );
@@ -155,5 +158,5 @@ export function ItemMenu({
 
 /** Separação por espaço e tom, sem linha forte. */
 export function SeparadorMenu() {
-  return <div role="separator" className="mx-3 my-1 h-px bg-texto/8" />;
+  return <div role="separator" className="my-1 h-px bg-borda" />;
 }

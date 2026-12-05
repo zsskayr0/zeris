@@ -14,6 +14,7 @@ import {
   type UsuarioResumo,
 } from "@/api/cliente";
 import { chaves, consultaConvites, consultaEu, consultaSessoesDoUsuario, consultaUsuarios } from "@/api/consultas";
+import { Cabecalho } from "@/componentes/config/pecas";
 import { LinkCompartilhavel } from "@/componentes/LinkCompartilhavel";
 import { ListaAparelhos } from "@/componentes/ListaAparelhos";
 import { Avatar } from "@/componentes/Avatar";
@@ -24,6 +25,7 @@ import { Dialogo } from "@/componentes/ui/dialogo";
 import { Dica } from "@/componentes/ui/dica";
 import { type Filtro, ItemLista, Lista } from "@/componentes/ui/lista";
 import { Opcoes } from "@/componentes/ui/opcoes";
+import { ancoraDe } from "@/lib/busca-config";
 import { mensagemDeErro } from "@/lib/erros";
 import { formatarDataHora, formatarQuando } from "@/lib/formato";
 import { DESCRICAO_PAPEL, PAPEIS, ROTULO_PAPEL } from "@/lib/papeis";
@@ -66,15 +68,14 @@ export function TelaUsuarios() {
   const usuario = usuarios.data?.find((u) => u.id === selecionado) ?? null;
 
   return (
-    <div className="flex flex-col gap-8">
-      <div className="flex items-center justify-between gap-4">
-        <h2 className="text-2xl font-bold tracking-tight">Usuários</h2>
-        <Botao onClick={() => setConvidando(true)} aria-label="Convidar pessoa">
-          <UserPlus aria-hidden className="size-4" />
+    <div className="flex flex-col gap-6">
+      <Cabecalho titulo="Usuários">
+        <Botao tamanho="pequeno" onClick={() => setConvidando(true)} aria-label="Convidar pessoa">
+          <UserPlus aria-hidden className="size-3.5" />
           <span className="max-sm:hidden">Convidar pessoa</span>
           <span className="sm:hidden">Convidar</span>
         </Botao>
-      </div>
+      </Cabecalho>
 
       <ListaUsuarios usuarios={usuarios.data} aoGerenciar={setSelecionado} />
       <ConvitesPendentes />
@@ -95,7 +96,7 @@ export function TelaUsuarios() {
 /** Título de seção das telas (sem cartão nem linha): texto pequeno acima do grupo. */
 function TituloSecao({ id, children }: { id: string; children: ReactNode }) {
   return (
-    <h3 id={id} className="px-1 text-sm font-semibold text-texto-suave">
+    <h3 id={id} className="text-xs font-semibold tracking-wide text-texto-fraco uppercase">
       {children}
     </h3>
   );
@@ -112,9 +113,9 @@ function ListaUsuarios({
   const { preferencias } = usePreferencias();
   const idDetalhe = useId();
   return (
-    <section aria-labelledby={`${idDetalhe}-titulo`} className="flex flex-col gap-2">
+    <section aria-labelledby={`${idDetalhe}-titulo`} data-config={ancoraDe("Pessoas com acesso")} className="flex flex-col gap-2">
       <TituloSecao id={`${idDetalhe}-titulo`}>Pessoas com acesso</TituloSecao>
-      <div className="rounded-3xl bg-superficie p-2 shadow-suave sm:p-3">
+      <div className="rounded-2xl border border-borda bg-superficie p-2">
         <Lista
           rotulo="Pessoas com acesso"
           itens={usuarios}
@@ -188,9 +189,9 @@ function ConvitesPendentes() {
   });
 
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-2">
+    <section aria-labelledby={id} data-config={ancoraDe("Convites pendentes")} className="flex flex-col gap-2">
       <TituloSecao id={id}>Convites pendentes</TituloSecao>
-      <div className="rounded-3xl bg-superficie p-2 shadow-suave sm:p-3">
+      <div className="rounded-2xl border border-borda bg-superficie p-2">
         {convites.isError ? (
           <Aviso tom="perigo">{mensagemDeErro(convites.error)}</Aviso>
         ) : (
@@ -376,7 +377,7 @@ function GerenciarUsuario({ usuario }: { usuario: UsuarioResumo }) {
 function Secao({ titulo, children }: { titulo: string; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-3 rounded-2xl bg-texto/4 p-4">
-      <h3 className="font-semibold">{titulo}</h3>
+      <h3 className="text-xs font-semibold tracking-wide text-texto-fraco uppercase">{titulo}</h3>
       {children}
     </section>
   );

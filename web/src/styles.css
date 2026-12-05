@@ -21,7 +21,12 @@
   --font-display: "Space Grotesk", var(--fonte-ui);
   --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
 
-  /* Escala fechada: 13 px nas grades, 14 px no corpo (no tamanho "normal"; o perfil escala tudo pela raiz). */
+  /* Escala fechada: 13 px nas grades, 14 px no corpo (no tamanho "normal"; o perfil escala tudo pela raiz). 11 e 12 px
+   * só nos rótulos de grupo e textos de apoio das Configurações. */
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
   --text-sm: 0.8125rem;
   --text-sm--line-height: 1.125rem;
   --text-base: 0.875rem;
@@ -37,6 +42,8 @@
 
   --shadow-elevada: 0 12px 40px rgb(0 0 0 / 0.5);
   --shadow-suave: 0 1px 2px rgb(0 0 0 / 0.4);
+  /* Janelas e menus flutuantes. */
+  --shadow-nav: 0 8px 30px rgb(0 0 0 / 0.35);
 
   /* Curva de mola (subida rápida, pequena sobra e assentamento), para painéis, listas e troca de rota. */
   --ease-mola: linear(0, 0.006, 0.025 2.8%, 0.101 6.1%, 0.539 18.9%, 0.721 25.3%, 0.849 31.5%, 0.937 38.1%, 0.968 41.8%, 0.991 45.7%, 1.006 50.1%, 1.015 55%, 1.017 63.9%, 1.001);
@@ -253,18 +260,6 @@ html[data-tema="claro"] .amostra { background-color: oklch(0.5 0.085 var(--amost
   animation: veu 260ms ease-out both;
 }
 @keyframes veu { from { opacity: 0; } }
-/* Janela de Configurações: grande e centralizada no computador; tela inteira no celular. */
-.janela-config {
-  margin: auto;
-  width: min(68rem, calc(100vw - 4rem));
-  height: min(48rem, calc(100dvh - 4rem));
-  max-width: none;
-  max-height: none;
-  border-radius: 1.75rem;
-}
-@media (max-width: 47.99rem) {
-  .janela-config { width: 100vw; height: 100dvh; border-radius: 0; }
-}
 html[data-transparencia="reduzida"] .dialogo::backdrop { background-color: color-mix(in oklab, var(--color-veu, #000) 70%, transparent); backdrop-filter: none; -webkit-backdrop-filter: none; }
 html[data-movimento="reduzido"] .dialogo::backdrop { animation: none; }
 
@@ -276,6 +271,76 @@ html[data-movimento="reduzido"] *::after {
   animation-iteration-count: 1 !important;
   transition-duration: 0.01ms !important;
 }
+
+/*
+ * Configurações. A camada é um <dialog> modal transparente do tamanho da tela; o véu e a janela são
+ * elementos próprios, para animar a entrada e a saída.
+ */
+.config-camada {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: hidden;
+}
+.config-camada[open] { display: flex; align-items: center; justify-content: center; }
+.config-camada::backdrop { background: transparent; }
+.config-veu {
+  position: absolute;
+  inset: 0;
+  background-color: rgb(0 0 0 / 0.45);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  animation: veu 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+html[data-transparencia="reduzida"] .config-veu { background-color: rgb(0 0 0 / 0.7); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.config-janela {
+  position: relative;
+  /* Fatia da tela: nunca menor que 70 x 35 rem enquanto couber. */
+  width: min(100vw - 4rem, max(70rem, 75vw));
+  height: min(100dvh - 4rem, max(35rem, 85dvh));
+  border: 1px solid var(--color-borda);
+  border-radius: 1rem;
+  animation: janela-entra 220ms ease-out both;
+}
+.config-camada[data-saindo] .config-veu { animation: veu-sai 200ms ease-in both; }
+.config-camada[data-saindo] .config-janela {
+  pointer-events: none;
+  transform-origin: 50% 45%;
+  animation: config-sai 240ms cubic-bezier(0.4, 0, 0.7, 0.2) forwards;
+}
+@keyframes veu-sai { to { opacity: 0; } }
+@keyframes janela-entra { from { opacity: 0; } }
+@keyframes config-sai { to { opacity: 0; transform: translateY(14px) scale(0.955); filter: blur(2px); } }
+@keyframes folha-entra { from { transform: translateY(100%); } }
+@keyframes folha-sai { to { transform: translateY(100%); } }
+/* Celular: folha de tela inteira, que sobe da base. */
+@media (max-width: 47.99rem) {
+  .config-janela { width: 100%; height: 100%; border: 0; border-radius: 0; animation: folha-entra 300ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+  .config-camada[data-saindo] .config-janela { animation: folha-sai 200ms ease-in both; }
+}
+.area-segura-superior { padding-top: max(0.75rem, env(safe-area-inset-top)); }
+.sem-limpar-nativo::-webkit-search-cancel-button { display: none; }
+
+/* Menu da conta: surge de leve. */
+.anima-menu { animation: menu-entra 180ms ease-out; }
+@keyframes menu-entra { from { opacity: 0; transform: translateY(4px); } }
+
+/* Segmentados: trilho num tom e realce noutro (no claro, o realce é o mais claro). */
+.trilho { background-color: var(--color-superficie-elevada); }
+.trilho-realce { background-color: var(--color-superficie-forte); }
+html[data-tema="claro"] .trilho { background-color: var(--color-superficie-forte); }
+html[data-tema="claro"] .trilho-realce { background-color: var(--color-superficie); }
+
+/* Troca de tema com View Transitions: o fade é do conjunto, sem transição de cor por elemento nem mistura do navegador. */
+html[data-trocando-tema] * { transition: none !important; }
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 
 /* ---- Entrada: painel de arte. Sempre escuro: é arte, não acompanha o tema. ---- */
 .arte-entrada {

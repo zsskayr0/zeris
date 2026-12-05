@@ -94,7 +94,6 @@ describe("casca", () => {
     // Perfil no topo; abaixo, as configurações (Usuários e Sistema porque esta pessoa administra).
     const secoes = within(janela).getByRole("navigation", { name: "Seções das configurações" });
     expect(within(secoes).getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual([
-      "Fechar configurações",
       "Perfil",
       "Aparência",
       "Usuários",
@@ -118,6 +117,36 @@ describe("casca", () => {
     app.router.history.back();
     await waitFor(() => expect(janela).not.toHaveAttribute("open"));
     expect(app.router.state.location.pathname).toBe("/");
+  });
+
+  it("busca nas configurações leva à seção; Esc limpa a busca e, depois, fecha a janela", async () => {
+    servidorFalso(rotasBasicas());
+    const app = abrir("/?config=perfil");
+    const janela = await screen.findByRole("dialog", { name: "Configurações" });
+    const u = userEvent.setup();
+    const busca = within(janela).getByRole("searchbox", { name: "Buscar nas configurações" });
+
+    await u.type(busca, "transparencia");
+    await u.click(within(janela).getByRole("button", { name: /Reduzir transparência.*Preferências/ }));
+    await waitFor(() => expect(app.router.state.location.search).toEqual({ config: "aparencia" }));
+    expect(await within(janela).findByRole("switch", { name: "Reduzir transparência" })).toBeInTheDocument();
+
+    await u.type(busca, "{Escape}");
+    expect(busca).toHaveValue("");
+    expect(janela).toHaveAttribute("open");
+    await u.keyboard("{Escape}");
+    await waitFor(() => expect(janela).not.toHaveAttribute("open"));
+    expect(app.router.state.location.search).toEqual({});
+  });
+
+  it("o véu fecha a janela; `?config=indice` é a lista de seções (primeira tela no celular)", async () => {
+    servidorFalso(rotasBasicas());
+    const app = abrir("/?config=indice");
+    const janela = await screen.findByRole("dialog", { name: "Configurações" });
+    expect(await within(janela).findByRole("heading", { name: "Aparência" })).toBeInTheDocument();
+    fireEvent.click(janela.querySelector(".config-veu")!);
+    await waitFor(() => expect(janela).not.toHaveAttribute("open"));
+    expect(app.router.state.location.search).toEqual({});
   });
 
   it("endereços antigos abrem a seção certa", async () => {

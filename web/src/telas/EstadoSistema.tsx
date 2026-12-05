@@ -3,10 +3,10 @@ import { CircleCheck, CircleX, RefreshCw } from "lucide-react";
 import type { ReactNode } from "react";
 import { eErroApi, type EstadoSistema } from "@/api/cliente";
 import { consultaEstado } from "@/api/consultas";
+import { Cabecalho, Secao } from "@/componentes/config/pecas";
 import { descreverProtecao } from "@/componentes/SeloProtecao";
 import { Aviso } from "@/componentes/ui/aviso";
 import { Botao } from "@/componentes/ui/botao";
-import { Cartao } from "@/componentes/ui/cartao";
 import { formatarBytes, formatarDataHora, formatarInteiro } from "@/lib/formato";
 import { cn } from "@/lib/utils";
 import { Carregando } from "@/telas/Estados";
@@ -23,11 +23,11 @@ function Indicador({ ok, sim, nao }: { ok: boolean; sim: string; nao: string }) 
 
 function Linhas({ itens }: { itens: Array<[string, ReactNode]> }) {
   return (
-    <dl className="flex flex-col gap-2">
+    <dl className="divide-y divide-borda">
       {itens.map(([rotulo, valor]) => (
-        <div key={rotulo} className="flex flex-col sm:flex-row sm:gap-6">
-          <dt className="text-texto-suave sm:w-44 sm:shrink-0">{rotulo}</dt>
-          <dd className="tabular-nums">{valor}</dd>
+        <div key={rotulo} className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 px-4 py-2">
+          <dt className="font-medium">{rotulo}</dt>
+          <dd className="text-texto-suave tabular-nums">{valor}</dd>
         </div>
       ))}
     </dl>
@@ -40,9 +40,9 @@ function Conteudo({ e }: { e: EstadoSistema }) {
   const selo = descreverProtecao(e.protecao);
   const corSelo = { sucesso: "text-sucesso", perigo: "text-perigo", aviso: "text-aviso" }[selo.tom];
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      <Cartao titulo="Proteção dos dados" className="lg:col-span-2">
-        <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-6">
+      <Secao titulo="Proteção dos dados">
+        <div className="flex flex-col gap-3 px-4 py-3">
           <p className={cn("flex items-center gap-2 font-medium", corSelo)}>
             <selo.Icone aria-hidden className="size-5" />
             {selo.texto}
@@ -76,9 +76,9 @@ function Conteudo({ e }: { e: EstadoSistema }) {
             </div>
           )}
         </div>
-      </Cartao>
+      </Secao>
 
-      <Cartao titulo="Banco de dados">
+      <Secao titulo="Banco de dados">
         <Linhas
           itens={[
             ["Integridade", <Indicador ok={e.banco_integro} sim="Íntegro" nao="Com problema" />],
@@ -100,9 +100,9 @@ function Conteudo({ e }: { e: EstadoSistema }) {
             ],
           ]}
         />
-      </Cartao>
+      </Secao>
 
-      <Cartao titulo="Documentos e disco">
+      <Secao titulo="Documentos e disco">
         <Linhas
           itens={[
             ["Documentos guardados", formatarInteiro(e.documentos_registrados)],
@@ -110,9 +110,9 @@ function Conteudo({ e }: { e: EstadoSistema }) {
             ["Espaço livre no disco", e.disco_livre_bytes == null ? "—" : formatarBytes(e.disco_livre_bytes)],
           ]}
         />
-      </Cartao>
+      </Secao>
 
-      <Cartao titulo="Servidor">
+      <Secao titulo="Servidor">
         <Linhas
           itens={[
             ["Versão do ZERIS", e.versao_app],
@@ -121,15 +121,17 @@ function Conteudo({ e }: { e: EstadoSistema }) {
             ["Sessões abertas", formatarInteiro(e.sessoes_ativas)],
           ]}
         />
-      </Cartao>
+      </Secao>
 
-      <Cartao titulo="Verificações">
-        <Aviso tom="info" titulo="Ainda não agendadas.">
-          <p>
-            Entram com o backup. Por enquanto, rode <code className="font-mono">zeris verificar</code> no servidor.
-          </p>
-        </Aviso>
-      </Cartao>
+      <Secao titulo="Verificações">
+        <div className="p-3">
+          <Aviso tom="info" titulo="Ainda não agendadas.">
+            <p>
+              Entram com o backup. Por enquanto, rode <code className="font-mono">zeris verificar</code> no servidor.
+            </p>
+          </Aviso>
+        </div>
+      </Secao>
     </div>
   );
 }
@@ -137,14 +139,13 @@ function Conteudo({ e }: { e: EstadoSistema }) {
 export function TelaEstadoSistema() {
   const consulta = useQuery(consultaEstado);
   return (
-    <div className="flex max-w-5xl flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-2xl font-bold tracking-tight">Estado do sistema</h2>
-        <Botao variante="secundaria" carregando={consulta.isFetching} onClick={() => void consulta.refetch()}>
-          {!consulta.isFetching && <RefreshCw aria-hidden className="size-4" />}
+    <div className="flex flex-col gap-6">
+      <Cabecalho titulo="Estado do sistema">
+        <Botao variante="secundaria" tamanho="pequeno" carregando={consulta.isFetching} onClick={() => void consulta.refetch()}>
+          {!consulta.isFetching && <RefreshCw aria-hidden className="size-3.5" />}
           Atualizar
         </Botao>
-      </div>
+      </Cabecalho>
       {consulta.isPending ? (
         <Carregando />
       ) : consulta.isError ? (

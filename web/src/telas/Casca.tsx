@@ -1,6 +1,6 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
-import { House, LogOut, PanelLeftClose, PanelLeftOpen, Settings, UserRound } from "lucide-react";
+import { ChevronDown, House, LogOut, PanelLeftClose, PanelLeftOpen, Settings, UserRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { api, chamar, eErroApi } from "@/api/cliente";
 import { chaves, consultaEu, consultaInstalacao } from "@/api/consultas";
@@ -148,33 +148,33 @@ export function Casca() {
                 <button
                   type="button"
                   aria-label={`Perfil de ${eu.nome}`}
-                  className="rounded-full transition-transform duration-200 ease-mola hover:scale-105 active:scale-95"
+                  className="group flex h-9 items-center gap-1 rounded-lg px-1 transition-colors hover:bg-texto/8"
                 >
-                  <Avatar nome={eu.nome} login={eu.login} matiz={preferencias.avatar_matiz} simbolo={preferencias.avatar_simbolo} />
+                  <Avatar nome={eu.nome} login={eu.login} matiz={preferencias.avatar_matiz} simbolo={preferencias.avatar_simbolo} className="size-7.5 text-xs" />
+                  <ChevronDown aria-hidden className="size-3.5 text-texto-fraco transition-transform duration-200 group-aria-expanded:rotate-180" />
                 </button>
               }
             >
-              <div className="flex items-center gap-3 px-3 pt-2 pb-3">
-                <Avatar
-                  nome={eu.nome}
-                  login={eu.login}
-                  matiz={preferencias.avatar_matiz}
-                  simbolo={preferencias.avatar_simbolo}
-                  className="size-11 text-base"
-                />
+              <div className="flex items-center gap-3 px-3 py-2.5">
+                <Avatar nome={eu.nome} login={eu.login} matiz={preferencias.avatar_matiz} simbolo={preferencias.avatar_simbolo} className="size-8 text-xs" />
                 <div className="flex min-w-0 flex-col">
                   <p className="truncate font-semibold">{eu.nome}</p>
-                  <p className="truncate text-sm text-texto-suave">{ROTULO_PAPEL[eu.papel]}</p>
+                  <p className="truncate text-xs text-texto-fraco">{ROTULO_PAPEL[eu.papel]}</p>
                 </div>
               </div>
-              <ItemMenu icone={<UserRound aria-hidden className="size-4" />} aoEscolher={() => config.abrir("perfil")}>
+              <SeparadorMenu />
+              <ItemMenu icone={<UserRound aria-hidden className="size-4" strokeWidth={1.8} />} aoEscolher={() => config.abrir("perfil")}>
                 Perfil
               </ItemMenu>
-              <ItemMenu icone={<Settings aria-hidden className="size-4" />} aoEscolher={() => config.abrir("aparencia")}>
+              <ItemMenu
+                icone={<Settings aria-hidden className="size-4" strokeWidth={1.8} />}
+                // No celular, a lista de seções vem primeiro; no computador, a Aparência já aparece ao lado.
+                aoEscolher={() => config.abrir(globalThis.matchMedia?.("(max-width: 47.99rem)").matches ? "indice" : "aparencia")}
+              >
                 Configurações
               </ItemMenu>
               <SeparadorMenu />
-              <ItemMenu icone={<LogOut aria-hidden className="size-4" />} aoEscolher={() => sair.mutate()}>
+              <ItemMenu perigo icone={<LogOut aria-hidden className="size-4" strokeWidth={1.8} />} aoEscolher={() => sair.mutate()}>
                 Sair
               </ItemMenu>
             </Menu>

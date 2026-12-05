@@ -3,6 +3,7 @@ import { type CSSProperties, type KeyboardEvent, type ReactNode, useEffect, useI
 import { createPortal } from "react-dom";
 import { usePosicao } from "@/componentes/ui/flutuante";
 import { cn } from "@/lib/utils";
+import { destinoPortal } from "@/componentes/ui/portal";
 
 export type OpcaoSeletor<V extends string> = {
   valor: V;
@@ -224,7 +225,7 @@ export function Seletor<V extends string>({
               </div>
             </div>
           </div>,
-          document.body,
+          destinoPortal(botao.current),
         )}
     </>
   );
