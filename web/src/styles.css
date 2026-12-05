@@ -218,6 +218,49 @@ html[data-tema="claro"] .amostra { background-color: oklch(0.5 0.085 var(--amost
 }
 .regua-matiz:focus-visible { outline: 2px solid var(--color-foco); outline-offset: 3px; }
 
+/* Régua neutra (zoom do recorte): trilho preenchido até o valor (`--progresso`), botão branco. */
+.regua {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 0.375rem;
+  border-radius: 9999px;
+  background: linear-gradient(to right, var(--color-primaria) var(--progresso, 0%), color-mix(in oklab, var(--color-texto) 15%, transparent) var(--progresso, 0%));
+  cursor: pointer;
+}
+.regua::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 9999px;
+  background: #ffffff;
+  box-shadow: 0 1px 6px rgb(0 0 0 / 0.35);
+  transition: transform 160ms var(--ease-mola);
+}
+.regua::-moz-range-thumb {
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 0;
+  border-radius: 9999px;
+  background: #ffffff;
+  box-shadow: 0 1px 6px rgb(0 0 0 / 0.35);
+}
+.regua:active::-webkit-slider-thumb { transform: scale(1.15); }
+.regua:disabled { opacity: 0.4; cursor: default; }
+.regua:focus-visible { outline: 2px solid var(--color-foco); outline-offset: 4px; }
+
+/* Recorte da foto: a imagem entra com mola; o zoom e os passos de teclado deslizam (o arrasto segue o dedo). */
+.recorte-imagem { animation: recorte-entra 420ms var(--ease-mola) both; }
+@keyframes recorte-entra { from { opacity: 0; scale: 0.92; } }
+.recorte-suave { transition: width 180ms var(--ease-mola), height 180ms var(--ease-mola), transform 180ms var(--ease-mola); }
+/* Fora do círculo, escurecido: é como a foto aparece no avatar. */
+.recorte-mascara {
+  border-radius: 9999px;
+  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.75), 0 0 0 100vmax rgb(0 0 0 / 0.5);
+  opacity: 0;
+  transition: opacity 300ms ease-out 120ms;
+}
+.recorte-mascara-visivel { opacity: 1; }
+
 /* Faixa que rola sem barra visível (filtros em pílulas no celular). */
 @utility sem-barra {
   scrollbar-width: none;

@@ -131,4 +131,54 @@ test("instalação, convite, registro e login do convidado", async ({ page, brow
     await expect(p.locator("html")).toHaveAttribute("style", /--matiz:\s*305/);
     await novo.close();
   });
+
+  await test.step("foto de perfil: escolher, enquadrar, enviar e remover", async () => {
+    // Imagem sintética desenhada no próprio navegador (faixas de cor), 900 x 600.
+    const base64 = await page.evaluate(() => {
+      const c = document.createElement("canvas");
+      c.width = 900;
+      c.height = 600;
+      const ctx = c.getContext("2d")!;
+      ["steelblue", "seagreen", "goldenrod"].forEach((cor, i) => {
+        ctx.fillStyle = cor;
+        ctx.fillRect(i * 300, 0, 300, 600);
+      });
+      return c.toDataURL("image/png").split(",")[1]!;
+    });
+    const janela = page.getByRole("dialog", { name: "Configurações" });
+    await janela.getByRole("button", { name: "Perfil" }).click();
+    await janela.getByTestId("entrada-arquivo").setInputFiles({
+      name: "sintetica.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(base64, "base64"),
+    });
+    const recorte = page.getByRole("dialog", { name: "Ajustar foto" });
+    const moldura = recorte.getByRole("group", { name: "Enquadramento da foto" });
+    await expect(moldura.locator("img")).toBeVisible();
+    // Arrasta para a direita e aproxima pelo botão.
+    const caixa = (await moldura.boundingBox())!;
+    await page.mouse.move(caixa.x + caixa.width / 2, caixa.y + caixa.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(caixa.x + caixa.width / 2 + 60, caixa.y + caixa.height / 2, { steps: 5 });
+    await page.mouse.up();
+    await recorte.getByRole("button", { name: "Aproximar" }).click();
+
+    const enviado = page.waitForResponse((r) => r.url().endsWith("/api/v1/eu/foto") && r.request().method() === "PUT");
+    await recorte.getByRole("button", { name: "Usar foto" }).click();
+    const resposta = await enviado;
+    expect(resposta.status()).toBe(200);
+    expect(resposta.request().headers()["content-type"]).toBe("application/octet-stream");
+    const { foto } = (await resposta.json()) as { foto: string };
+    await expect(recorte).toBeHidden();
+    // O aviso aparece na frente da janela de Configurações.
+    await expect(janela.getByText("Foto atualizada.")).toBeVisible();
+    // A foto aparece na casca (atrás da janela) e no Perfil, e carrega de verdade.
+    const fotos = page.locator(`img[src$="/foto?v=${foto}"]`);
+    await expect(fotos).toHaveCount(2);
+    expect(await fotos.first().evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(512);
+
+    await janela.getByRole("button", { name: "Remover foto" }).click();
+    await expect(janela.getByText("Foto removida.")).toBeVisible();
+    await expect(fotos).toHaveCount(0);
+  });
 });

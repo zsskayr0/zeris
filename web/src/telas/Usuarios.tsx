@@ -31,6 +31,7 @@ import { formatarDataHora, formatarQuando } from "@/lib/formato";
 import { DESCRICAO_PAPEL, PAPEIS, ROTULO_PAPEL } from "@/lib/papeis";
 import { campoNome } from "@/lib/regras";
 import { usePreferencias } from "@/lib/usePreferencias";
+import { urlFoto } from "@/lib/foto";
 import { cn } from "@/lib/utils";
 import { Carregando } from "@/telas/Estados";
 
@@ -139,6 +140,7 @@ function ListaUsuarios({
                     login={u.login}
                     matiz={u.id === eu?.id ? preferencias.avatar_matiz : null}
                     simbolo={u.id === eu?.id ? preferencias.avatar_simbolo : null}
+                    foto={urlFoto(u.id, u.foto)}
                     className="size-10"
                   />}
                 titulo={

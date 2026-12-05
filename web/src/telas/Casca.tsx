@@ -12,6 +12,7 @@ import { Dica } from "@/componentes/ui/dica";
 import { ItemMenu, Menu, SeparadorMenu } from "@/componentes/ui/menu";
 import { ROTULO_PAPEL } from "@/lib/papeis";
 import { useAcompanharAparelho, usePreferencias, useSincronizarPreferencias } from "@/lib/usePreferencias";
+import { urlFoto } from "@/lib/foto";
 import { cn } from "@/lib/utils";
 import { JanelaConfiguracoes, useConfiguracoes } from "@/telas/Configuracoes";
 
@@ -150,13 +151,13 @@ export function Casca() {
                   aria-label={`Perfil de ${eu.nome}`}
                   className="group flex h-9 items-center gap-1 rounded-lg px-1 transition-colors hover:bg-texto/8"
                 >
-                  <Avatar nome={eu.nome} login={eu.login} matiz={preferencias.avatar_matiz} simbolo={preferencias.avatar_simbolo} className="size-7.5 text-xs" />
+                  <Avatar nome={eu.nome} login={eu.login} matiz={preferencias.avatar_matiz} simbolo={preferencias.avatar_simbolo} foto={urlFoto(eu.id, eu.foto)} className="size-7.5 text-xs" />
                   <ChevronDown aria-hidden className="size-3.5 text-texto-fraco transition-transform duration-200 group-aria-expanded:rotate-180" />
                 </button>
               }
             >
               <div className="flex items-center gap-3 px-3 py-2.5">
-                <Avatar nome={eu.nome} login={eu.login} matiz={preferencias.avatar_matiz} simbolo={preferencias.avatar_simbolo} className="size-8 text-xs" />
+                <Avatar nome={eu.nome} login={eu.login} matiz={preferencias.avatar_matiz} simbolo={preferencias.avatar_simbolo} foto={urlFoto(eu.id, eu.foto)} className="size-8 text-xs" />
                 <div className="flex min-w-0 flex-col">
                   <p className="truncate font-semibold">{eu.nome}</p>
                   <p className="truncate text-xs text-texto-fraco">{ROTULO_PAPEL[eu.papel]}</p>
