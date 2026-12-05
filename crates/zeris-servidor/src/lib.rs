@@ -9,6 +9,7 @@ pub mod config;
 pub mod contas;
 pub mod db;
 pub mod erro;
+pub mod foto;
 pub mod http;
 pub mod migracoes;
 pub mod preferencias;

@@ -564,12 +564,15 @@ pub struct UsuarioResumo {
     pub ultimo_acesso_em: Option<String>,
     /// Sessões não revogadas e não expiradas.
     pub sessoes_ativas: i64,
+    /// SHA-256 da foto de perfil (em `/api/v1/usuarios/{id}/foto`); `null` = mostrar as iniciais.
+    pub foto: Option<String>,
 }
 
 const SQL_USUARIO_RESUMO: &str = "SELECT u.id, u.login, u.nome, u.papel, u.ativo, u.criado_em,
         (SELECT max(s.ultimo_uso_em) FROM sessao s WHERE s.usuario_id = u.id),
         (SELECT count(*) FROM sessao s
-          WHERE s.usuario_id = u.id AND s.revogada_em IS NULL AND s.expira_em > ?1)
+          WHERE s.usuario_id = u.id AND s.revogada_em IS NULL AND s.expira_em > ?1),
+        u.foto_sha256
    FROM usuario u";
 
 fn ler_resumo(r: &rusqlite::Row<'_>) -> rusqlite::Result<UsuarioResumo> {
@@ -586,6 +589,7 @@ fn ler_resumo(r: &rusqlite::Row<'_>) -> rusqlite::Result<UsuarioResumo> {
         criado_em: r.get(5)?,
         ultimo_acesso_em: r.get(6)?,
         sessoes_ativas: r.get(7)?,
+        foto: r.get(8)?,
     })
 }
 

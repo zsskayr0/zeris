@@ -21,6 +21,7 @@ base64 = "0.23.1"
 clap = { version = "4.6.10", features = ["derive", "env"] }
 fs4 = "1.1.1"
 hex = "0.4.3"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 rand = "0.10.4"
 rpassword = "7.5.5"
 rusqlite = { version = "0.43.0", features = ["bundled", "backup"] }

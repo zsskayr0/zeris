@@ -6,15 +6,16 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use axum::extract::{FromRequestParts, Request, State};
+use axum::extract::{DefaultBodyLimit, FromRequestParts, Request, State};
 use axum::http::header::{self, HeaderMap, HeaderValue};
 use axum::http::request::Parts;
 use axum::http::{Method, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{any, delete, get, post};
+use axum::routing::{any, delete, get, post, put};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
+use tokio::sync::Semaphore;
 use tower_http::services::{ServeDir, ServeFile};
 
 use crate::auth::{self, Limitador, TrocaSenha, UsuarioSessao};
@@ -22,6 +23,7 @@ use crate::blobs::ArmazemBlobs;
 use crate::config::Config;
 use crate::db::Banco;
 use crate::erro::{CorpoErro, Erro};
+use crate::foto;
 use crate::relogio;
 use crate::rotas_contas as contas;
 use crate::sistema::{self, EstadoSistema, Protecao};
@@ -41,6 +43,8 @@ pub struct Estado {
     pub limitador: Arc<Limitador>,
     /// Tentativas com links de convite e de redefinição, contadas por token (hash).
     pub limitador_links: Arc<Limitador>,
+    /// Uma imagem processada por vez, para vários envios juntos não esgotarem a memória.
+    pub vez_da_imagem: Arc<Semaphore>,
     pub iniciado_em: Arc<str>,
 }
 
@@ -52,6 +56,7 @@ impl Estado {
             config: Arc::new(config),
             limitador: Arc::new(Limitador::novo(5, Duration::from_secs(15 * 60))),
             limitador_links: Arc::new(Limitador::novo(5, Duration::from_secs(15 * 60))),
+            vez_da_imagem: Arc::new(Semaphore::new(1)),
             iniciado_em: relogio::agora().into(),
         }
     }
@@ -70,6 +75,13 @@ pub fn rotas(estado: Estado) -> Router {
             get(contas::minhas_preferencias).patch(contas::alterar_minhas_preferencias),
         )
         .route("/api/v1/eu/sessoes/{id}", delete(contas::encerrar_minha_sessao))
+        .route(
+            "/api/v1/eu/foto",
+            put(contas::enviar_minha_foto)
+                .delete(contas::remover_minha_foto)
+                .layer(DefaultBodyLimit::max(foto::LIMITE_ENTRADA_BYTES)),
+        )
+        .route("/api/v1/usuarios/{id}/foto", get(contas::ver_foto))
         .route(
             "/api/v1/instalacao",
             get(contas::ver_instalacao).post(contas::instalar).patch(contas::renomear_instituicao),
@@ -133,11 +145,12 @@ async fn cabecalhos_seguranca(req: Request, next: Next) -> Response {
     h.insert("x-content-type-options", HeaderValue::from_static("nosniff"));
     h.insert("x-frame-options", HeaderValue::from_static("DENY"));
     h.insert("referrer-policy", HeaderValue::from_static("no-referrer"));
-    h.insert("content-security-policy", HeaderValue::from_static(CSP));
+    // Uma rota pode definir política própria (ex.: arquivos); senão vale o padrão.
+    h.entry("content-security-policy").or_insert(HeaderValue::from_static(CSP));
     if imutavel && ok {
         h.insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=31536000, immutable"));
     } else {
-        h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        h.entry(header::CACHE_CONTROL).or_insert(HeaderValue::from_static("no-store"));
     }
     resp
 }

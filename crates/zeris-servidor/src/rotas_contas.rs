@@ -2,8 +2,10 @@
 //! usuários e aparelhos. As regras ficam em [`crate::contas`]; aqui só HTTP e permissão.
 
 use axum::Json;
+use axum::body::Bytes;
+use axum::extract::rejection::BytesRejection;
 use axum::extract::{Path, State};
-use axum::http::{StatusCode, header};
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 use zeris_dominio::Papel;
@@ -14,6 +16,7 @@ use crate::contas::{
     UsuarioResumo,
 };
 use crate::erro::{CorpoErro, Erro};
+use crate::foto::{self, FotoPerfil};
 use crate::http::{Autenticado, Estado, cookie_sessao};
 use crate::preferencias::{self, Preferencias, PreferenciasParciais};
 
@@ -464,4 +467,113 @@ pub async fn alterar_minhas_preferencias(
     Json(parcial): Json<serde_json::Value>,
 ) -> Result<Json<Preferencias>, Erro> {
     Ok(Json(estado.banco.escrever(move |tx| preferencias::atualizar(tx, &usuario.id, &parcial)).await?))
+}
+
+// ---------- foto de perfil ----------
+
+#[utoipa::path(put, path = "/api/v1/eu/foto", tag = "sessão",
+    security(("sessao" = [])),
+    request_body(content = Vec<u8>, content_type = "application/octet-stream",
+        description = "Os bytes de uma imagem JPEG, PNG ou WebP (até 8 MB e 8000×8000 px). O tipo é conferido pelo conteúdo."),
+    responses(
+        (status = 200, description = "Foto recodificada (JPEG quadrado, sem metadados) e guardada", body = FotoPerfil),
+        (status = 401, description = "Sem sessão válida", body = CorpoErro),
+        (status = 403, description = "Troca de senha pendente", body = CorpoErro),
+        (status = 413, description = "`arquivo_grande_demais`", body = CorpoErro),
+        (status = 422, description = "`formato_nao_aceito`, `imagem_dimensoes` ou `imagem_invalida`", body = CorpoErro),
+    ))]
+pub async fn enviar_minha_foto(
+    State(estado): State<Estado>,
+    Autenticado(usuario): Autenticado,
+    corpo: Result<Bytes, BytesRejection>,
+) -> Result<Json<FotoPerfil>, Erro> {
+    let corpo = corpo.map_err(|e| {
+        if e.status() == StatusCode::PAYLOAD_TOO_LARGE {
+            let mb = foto::LIMITE_ENTRADA_BYTES / (1024 * 1024);
+            Erro::GrandeDemais(format!("a imagem pode ter no máximo {mb} MB"))
+        } else {
+            Erro::Invalido("o envio da imagem foi interrompido".into())
+        }
+    })?;
+    let vez = estado
+        .vez_da_imagem
+        .clone()
+        .acquire_owned()
+        .await
+        .map_err(|e| Erro::interno(format!("fila de imagens fechada: {e}")))?;
+    let blobs = estado.blobs.clone();
+    // Protocolo do ADR 0003: o arquivo é gravado antes de o banco apontar para ele.
+    let blob = tokio::task::spawn_blocking(move || {
+        let _vez = vez;
+        let jpeg = foto::processar(&corpo)?;
+        blobs.gravar(jpeg.as_slice()).map_err(|e| Erro::interno(format!("falha ao guardar a foto: {e}")))
+    })
+    .await
+    .map_err(|e| Erro::interno(format!("tarefa de imagem falhou: {e}")))??;
+    let sha256 = blob.sha256.clone();
+    estado.banco.escrever(move |tx| foto::definir(tx, &usuario.id, &blob)).await?;
+    Ok(Json(FotoPerfil { foto: sha256 }))
+}
+
+#[utoipa::path(delete, path = "/api/v1/eu/foto", tag = "sessão",
+    security(("sessao" = [])),
+    responses(
+        (status = 204, description = "Sem foto: voltam as iniciais (remover de novo não muda nada)"),
+        (status = 401, description = "Sem sessão válida", body = CorpoErro),
+        (status = 403, description = "Troca de senha pendente", body = CorpoErro),
+    ))]
+pub async fn remover_minha_foto(
+    State(estado): State<Estado>,
+    Autenticado(usuario): Autenticado,
+) -> Result<StatusCode, Erro> {
+    estado.banco.escrever(move |tx| foto::remover(tx, &usuario.id)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `If-None-Match` contém o `ETag` atual (aceita lista, `W/` e `*`).
+fn ja_tem(cabecalhos: &HeaderMap, etag: &str) -> bool {
+    cabecalhos
+        .get_all(header::IF_NONE_MATCH)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(','))
+        .map(|v| v.trim())
+        .any(|v| v == "*" || v.strip_prefix("W/").unwrap_or(v) == etag)
+}
+
+#[utoipa::path(get, path = "/api/v1/usuarios/{id}/foto", tag = "usuários",
+    security(("sessao" = [])),
+    params(("id" = String, Path, description = "Id do usuário")),
+    responses(
+        (status = 200, description = "A imagem; `ETag` = SHA-256 entre aspas", content_type = "image/jpeg", body = Vec<u8>),
+        (status = 304, description = "O `If-None-Match` enviado ainda vale"),
+        (status = 401, description = "Sem sessão válida", body = CorpoErro),
+        (status = 403, description = "Troca de senha pendente", body = CorpoErro),
+        (status = 404, description = "Usuário sem foto ou inexistente", body = CorpoErro),
+    ))]
+pub async fn ver_foto(
+    State(estado): State<Estado>,
+    _: Autenticado,
+    Path(id): Path<String>,
+    cabecalhos: HeaderMap,
+) -> Result<Response, Erro> {
+    let sha256 = estado.banco.ler(move |c| foto::hash_atual(c, &id)).await?.ok_or(Erro::NaoEncontrado)?;
+    let etag = format!("\"{sha256}\"");
+    // `no-cache`: o navegador pode guardar, mas pergunta antes de cada uso, e só quem está
+    // logado recebe a confirmação.
+    let comuns = [
+        (header::ETAG, etag.clone()),
+        (header::CACHE_CONTROL, "private, no-cache".to_string()),
+        (header::CONTENT_SECURITY_POLICY, "default-src 'none'; sandbox".to_string()),
+    ];
+    if ja_tem(&cabecalhos, &etag) {
+        return Ok((StatusCode::NOT_MODIFIED, comuns).into_response());
+    }
+    let caminho = estado.blobs.caminho(&sha256).map_err(|e| Erro::interno(e.to_string()))?;
+    let bytes = tokio::fs::read(caminho).await?;
+    let tipo = [
+        (header::CONTENT_TYPE, foto::MIME_FOTO),
+        (header::CONTENT_DISPOSITION, "inline; filename=\"foto.jpg\""),
+    ];
+    Ok((comuns, tipo, bytes).into_response())
 }

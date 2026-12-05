@@ -365,6 +365,123 @@
         ]
       }
     },
+    "/api/v1/eu/foto": {
+      "put": {
+        "tags": [
+          "sessão"
+        ],
+        "operationId": "enviar_minha_foto",
+        "requestBody": {
+          "description": "Os bytes de uma imagem JPEG, PNG ou WebP (até 8 MB e 8000×8000 px). O tipo é conferido pelo conteúdo.",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Foto recodificada (JPEG quadrado, sem metadados) e guardada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FotoPerfil"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Troca de senha pendente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "`arquivo_grande_demais`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`formato_nao_aceito`, `imagem_dimensoes` ou `imagem_invalida`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "sessão"
+        ],
+        "operationId": "remover_minha_foto",
+        "responses": {
+          "204": {
+            "description": "Sem foto: voltam as iniciais (remover de novo não muda nada)"
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Troca de senha pendente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
     "/api/v1/eu/preferencias": {
       "get": {
         "tags": [
@@ -1086,6 +1203,80 @@
         ]
       }
     },
+    "/api/v1/usuarios/{id}/foto": {
+      "get": {
+        "tags": [
+          "usuários"
+        ],
+        "operationId": "ver_foto",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id do usuário",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A imagem; `ETag` = SHA-256 entre aspas",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "O `If-None-Match` enviado ainda vale"
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Troca de senha pendente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Usuário sem foto ou inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
     "/api/v1/usuarios/{id}/redefinicao": {
       "post": {
         "tags": [
@@ -1550,6 +1741,19 @@
           "versao_banco_suportada": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "FotoPerfil": {
+        "type": "object",
+        "description": "Foto atual do próprio usuário, devolvida depois do envio.",
+        "required": [
+          "foto"
+        ],
+        "properties": {
+          "foto": {
+            "type": "string",
+            "description": "SHA-256 da imagem guardada; muda quando a foto muda."
           }
         }
       },
@@ -2050,6 +2254,13 @@
           "criado_em": {
             "type": "string"
           },
+          "foto": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "SHA-256 da foto de perfil (em `/api/v1/usuarios/{id}/foto`); `null` = mostrar as iniciais."
+          },
           "id": {
             "type": "string"
           },
@@ -2091,6 +2302,13 @@
         "properties": {
           "capacidades": {
             "$ref": "#/components/schemas/Capacidades"
+          },
+          "foto": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "SHA-256 da foto de perfil (em `/api/v1/usuarios/{id}/foto`); `null` = mostrar as iniciais."
           },
           "id": {
             "type": "string"

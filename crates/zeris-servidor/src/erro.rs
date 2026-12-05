@@ -34,6 +34,12 @@ pub enum Erro {
     LinkIndisponivel(MotivoLink),
     #[error("dados inválidos: {0}")]
     Invalido(String),
+    /// Envio acima do limite de tamanho da rota (413).
+    #[error("envio grande demais: {0}")]
+    GrandeDemais(String),
+    /// Imagem enviada que o servidor não aceita (422), com código próprio.
+    #[error("imagem recusada ({codigo}): {mensagem}")]
+    ImagemRecusada { codigo: &'static str, mensagem: String },
     #[error("muitas tentativas; tente de novo mais tarde")]
     MuitasTentativas,
     #[error("banco de dados: {0}")]
@@ -77,6 +83,8 @@ impl Erro {
             Erro::ConflitoCodigo { codigo, .. } => (StatusCode::CONFLICT, codigo),
             Erro::LinkIndisponivel(m) => (StatusCode::GONE, m.codigo()),
             Erro::Invalido(_) => (StatusCode::UNPROCESSABLE_ENTITY, "invalido"),
+            Erro::GrandeDemais(_) => (StatusCode::PAYLOAD_TOO_LARGE, "arquivo_grande_demais"),
+            Erro::ImagemRecusada { codigo, .. } => (StatusCode::UNPROCESSABLE_ENTITY, codigo),
             Erro::MuitasTentativas => (StatusCode::TOO_MANY_REQUESTS, "muitas_tentativas"),
             Erro::Sqlite(_) | Erro::Io(_) | Erro::Interno(_) => {
                 (StatusCode::INTERNAL_SERVER_ERROR, "interno")
@@ -107,7 +115,11 @@ impl Erro {
             Erro::Proibido => "Você não tem permissão para isso.".into(),
             Erro::TrocaDeSenhaPendente => "Troque a senha antes de continuar.".into(),
             Erro::NaoEncontrado => "Não encontrado.".into(),
-            Erro::Conflito(m) | Erro::Invalido(m) | Erro::ConflitoCodigo { mensagem: m, .. } => frase(m),
+            Erro::Conflito(m)
+            | Erro::Invalido(m)
+            | Erro::GrandeDemais(m)
+            | Erro::ConflitoCodigo { mensagem: m, .. }
+            | Erro::ImagemRecusada { mensagem: m, .. } => frase(m),
             Erro::LinkIndisponivel(MotivoLink::Expirado) => {
                 "Este link expirou. Peça um novo link à Direção.".into()
             }

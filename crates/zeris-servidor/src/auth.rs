@@ -17,6 +17,7 @@ use zeris_dominio::Papel;
 
 use crate::auditoria::{self, Registro};
 use crate::erro::Erro;
+use crate::foto;
 use crate::preferencias::{self, Preferencias};
 use crate::relogio;
 
@@ -114,6 +115,8 @@ pub struct UsuarioSessao {
     pub capacidades: Capacidades,
     /// Preferências de interface do perfil, para a primeira pintura não precisar de outra chamada.
     pub preferencias: Preferencias,
+    /// SHA-256 da foto de perfil (em `/api/v1/usuarios/{id}/foto`); `null` = mostrar as iniciais.
+    pub foto: Option<String>,
     #[serde(skip)]
     #[schema(ignore)]
     pub sessao_id: String,
@@ -136,6 +139,7 @@ impl UsuarioSessao {
     ) -> Result<Self, Erro> {
         let papel: Papel = papel.parse().map_err(|_| Erro::interno("papel inválido no banco"))?;
         let preferencias = preferencias::ler(conn, &id)?;
+        let foto = foto::hash_atual(conn, &id)?;
         Ok(Self {
             id,
             login,
@@ -144,6 +148,7 @@ impl UsuarioSessao {
             trocar_senha,
             capacidades: Capacidades::do_papel(papel),
             preferencias,
+            foto,
             sessao_id,
             ultimo_uso_em,
         })

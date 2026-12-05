@@ -84,6 +84,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/eu/foto": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["enviar_minha_foto"];
+        post?: never;
+        delete: operations["remover_minha_foto"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/eu/preferencias": {
         parameters: {
             query?: never;
@@ -244,6 +260,22 @@ export interface paths {
         patch: operations["alterar_usuario"];
         trace?: never;
     };
+    "/api/v1/usuarios/{id}/foto": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ver_foto"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/usuarios/{id}/redefinicao": {
         parameters: {
             query?: never;
@@ -381,6 +413,11 @@ export interface components {
             versao_banco: number;
             /** Format: int64 */
             versao_banco_suportada: number;
+        };
+        /** @description Foto atual do próprio usuário, devolvida depois do envio. */
+        FotoPerfil: {
+            /** @description SHA-256 da imagem guardada; muda quando a foto muda. */
+            foto: string;
         };
         /** @description O que a tela de registro mostra antes de a pessoa preencher o formulário. */
         InfoLink: {
@@ -550,6 +587,8 @@ export interface components {
         UsuarioResumo: {
             ativo: boolean;
             criado_em: string;
+            /** @description SHA-256 da foto de perfil (em `/api/v1/usuarios/{id}/foto`); `null` = mostrar as iniciais. */
+            foto?: string | null;
             id: string;
             login: string;
             nome: string;
@@ -565,6 +604,8 @@ export interface components {
         /** @description Usuário dono da sessão atual. */
         UsuarioSessao: {
             capacidades: components["schemas"]["Capacidades"];
+            /** @description SHA-256 da foto de perfil (em `/api/v1/usuarios/{id}/foto`); `null` = mostrar as iniciais. */
+            foto?: string | null;
             id: string;
             login: string;
             nome: string;
@@ -869,6 +910,103 @@ export interface operations {
             };
             /** @description Sem sessão válida */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    enviar_minha_foto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Os bytes de uma imagem JPEG, PNG ou WebP (até 8 MB e 8000×8000 px). O tipo é conferido pelo conteúdo. */
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            /** @description Foto recodificada (JPEG quadrado, sem metadados) e guardada */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FotoPerfil"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Troca de senha pendente */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `arquivo_grande_demais` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `formato_nao_aceito`, `imagem_dimensoes` ou `imagem_invalida` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    remover_minha_foto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sem foto: voltam as iniciais (remover de novo não muda nada) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Troca de senha pendente */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1463,6 +1601,63 @@ export interface operations {
             };
             /** @description Nome vazio ou longo demais */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    ver_foto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id do usuário */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A imagem; `ETag` = SHA-256 entre aspas */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": number[];
+                };
+            };
+            /** @description O `If-None-Match` enviado ainda vale */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Troca de senha pendente */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Usuário sem foto ou inexistente */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

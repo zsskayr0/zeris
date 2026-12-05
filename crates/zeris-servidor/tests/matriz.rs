@@ -20,7 +20,7 @@ use zeris_servidor::blobs::ArmazemBlobs;
 use zeris_servidor::config::Config;
 use zeris_servidor::db::Banco;
 use zeris_servidor::http::{Estado, rotas};
-use zeris_servidor::{auth, contas, migracoes};
+use zeris_servidor::{auth, contas, foto, migracoes};
 
 const ORIGEM: &str = "http://127.0.0.1:8480";
 const SENHA: &str = "senha-sintetica-123";
@@ -49,6 +49,9 @@ const MATRIZ: &[(&str, &str, Acesso, u16)] = &[
     ("delete", "/api/v1/eu/sessoes/{id}", Acesso::Autenticado, 204),
     ("get", "/api/v1/eu/preferencias", Acesso::Autenticado, 200),
     ("patch", "/api/v1/eu/preferencias", Acesso::Autenticado, 200),
+    ("put", "/api/v1/eu/foto", Acesso::Autenticado, 200),
+    ("delete", "/api/v1/eu/foto", Acesso::Autenticado, 204),
+    ("get", "/api/v1/usuarios/{id}/foto", Acesso::Autenticado, 200),
     ("get", "/api/v1/sistema/protecao", Acesso::Autenticado, 200),
     ("get", "/api/v1/sistema/estado", Acesso::Direcao, 200),
     ("get", "/api/v1/instalacao", Acesso::Publico, 200),
@@ -162,7 +165,19 @@ fn ambiente() -> Ambiente {
         .unwrap();
     let blobs =
         ArmazemBlobs::abrir(&config.dir_blobs(), &config.dir_tmp(), config.limite_upload_bytes).unwrap();
+    // O alvo já tem foto, para a leitura responder 200.
+    let blob = blobs.gravar(foto::processar(&png_sintetico()).unwrap().as_slice()).unwrap();
+    banco.escrever_sync(|tx| foto::definir(tx, &alvo_id, &blob)).unwrap();
     Ambiente { _dir: dir, estado: Estado::novo(banco, blobs, config), alvo_id }
+}
+
+/// PNG gerado na hora: um quadrado de uma cor só.
+fn png_sintetico() -> Vec<u8> {
+    let mut saida = std::io::Cursor::new(Vec::new());
+    image::RgbImage::from_pixel(8, 8, image::Rgb([30, 120, 130]))
+        .write_to(&mut saida, image::ImageFormat::Png)
+        .unwrap();
+    saida.into_inner()
 }
 
 /// Sessão nova para o login, aberta direto no banco: `(cookie, id da sessão)`.
@@ -235,6 +250,7 @@ fn preparar(a: &Ambiente, metodo: &str, caminho: &str, sessao_id: &str, n: usize
             let (_, sid) = sessao_nova(a, "alvo");
             (format!("/api/v1/usuarios/{alvo}/sessoes/{sid}"), None)
         }
+        ("get", "/api/v1/usuarios/{id}/foto") => (format!("/api/v1/usuarios/{alvo}/foto"), None),
         (_, c) if !c.contains('{') => (c.into(), None),
         _ => panic!("a matriz não sabe montar {metodo} {caminho}; acrescente em `preparar`"),
     }
@@ -258,7 +274,10 @@ async fn cada_papel_recebe_o_status_esperado_em_cada_rota() {
             if let Some((cookie, _)) = &sessao {
                 req = req.header(header::COOKIE, cookie);
             }
+            // A única rota com corpo que não é JSON.
+            let imagem = (metodo, caminho) == ("put", "/api/v1/eu/foto");
             let req = match corpo {
+                None if imagem => req.body(Body::from(png_sintetico())),
                 Some(v) => {
                     req.header(header::CONTENT_TYPE, "application/json").body(Body::from(v.to_string()))
                 }
