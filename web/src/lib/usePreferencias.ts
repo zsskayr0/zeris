@@ -102,12 +102,12 @@ export function useSincronizarPreferencias() {
   }, [queryClient]);
 }
 
-/** Reaplica quando o aparelho troca tema, movimento ou transparência (para quem escolheu "sistema"). */
+/** Reaplica quando o aparelho troca tema ou movimento (para quem escolheu "sistema"). A transparência não segue o aparelho (D27). */
 export function useAcompanharAparelho(preferencias: Preferencias) {
   const queryClient = useQueryClient();
   useEffect(() => {
     aplicar(preferencias);
-    const consultas = ["(prefers-color-scheme: light)", "(prefers-reduced-motion: reduce)", "(prefers-reduced-transparency: reduce)"];
+    const consultas = ["(prefers-color-scheme: light)", "(prefers-reduced-motion: reduce)"];
     const listas = consultas.map((q) => globalThis.matchMedia?.(q)).filter((m): m is MediaQueryList => !!m);
     // Lê o valor do cache na hora (o da renderização pode estar velho, ver acima).
     const reaplicar = () => aplicar(queryClient.getQueryData<Preferencias>(CHAVE_PREFERENCIAS) ?? preferencias);

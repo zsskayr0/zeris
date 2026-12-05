@@ -79,7 +79,7 @@ function midia(consulta: string): boolean {
   return globalThis.matchMedia?.(consulta).matches === true;
 }
 
-/** Valores efetivos no `<html>`: resolve "sistema" e as preferências do aparelho. */
+/** Valores efetivos no `<html>`: resolve "sistema" (tema e movimento) pelas preferências do aparelho. */
 export function efetivos(p: Preferencias) {
   return {
     tema: p.tema === "claro" || (p.tema === "sistema" && midia("(prefers-color-scheme: light)")) ? "claro" : "escuro",
@@ -87,8 +87,9 @@ export function efetivos(p: Preferencias) {
       p.movimento === "reduzido" || (p.movimento === "sistema" && midia("(prefers-reduced-motion: reduce)"))
         ? "reduzido"
         : "completo",
-    // Pedido do aparelho por menos transparência sempre vale (acessibilidade).
-    transparencia: p.transparencia === "reduzida" || midia("(prefers-reduced-transparency: reduce)") ? "reduzida" : "completa",
+    // D27: só a escolha do perfil tira o vidro; `prefers-reduced-transparency` do sistema não (o usuário quer o
+    // desfoque mesmo com a transparência do Windows desligada). Sem suporte a `backdrop-filter`, o CSS cai no sólido.
+    transparencia: p.transparencia === "reduzida" ? "reduzida" : "completa",
   } as const;
 }
 
