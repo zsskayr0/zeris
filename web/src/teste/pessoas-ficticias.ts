@@ -405,6 +405,8 @@ export function rotasPessoas(b: Banco, usuario = "Ana Sintética"): Record<strin
             encerramento: v.encerramento,
             ultimo_cargo: v.cargo.at(-1)?.valor.nome ?? null,
             ultimo_tipo: v.tipo,
+            ultimo_cargo_id: v.cargo.at(-1)?.valor.id ?? null,
+            ultima_equipe_id: v.escala.at(-1)?.valor.equipe?.id ?? null,
           };
         });
       return json(200, achados);
@@ -543,9 +545,26 @@ export function rotasPessoas(b: Banco, usuario = "Ana Sintética"): Record<strin
     "POST /api/v1/pessoas/:id/readmitir": async (req, { id }) => {
       const p = achar(id!);
       if (!p) return json(404, { erro: "nao_encontrado", mensagem: "Pessoa não encontrada." });
-      const n = (await req.json()) as { tipo: TipoVinculo; inicio: string | null; cargo_id: string | null; equipe_id: string | null; tipo_escala: TipoEscala | null };
+      const n = (await req.json()) as {
+        tipo: TipoVinculo;
+        inicio: string | null;
+        cargo_id: string | null;
+        equipe_id: string | null;
+        tipo_escala: TipoEscala | null;
+        encerramento_anterior?: string | null;
+      };
       const inicio = n.inicio ?? b.hoje;
       const anterior = p.vinculos[0]!;
+      if (anterior.encerramento === null) {
+        if (!anterior.encerramento_desconhecido) {
+          return json(409, { erro: "vinculo_aberto", mensagem: "Esta pessoa ainda tem um vínculo em aberto." });
+        }
+        if (n.encerramento_anterior) {
+          anterior.encerramento = n.encerramento_anterior;
+          anterior.encerramento_desconhecido = false;
+          anterior.motivo_encerramento = "Não informado (legado)";
+        }
+      }
       p.vinculos.unshift({
         id: `v-${id}-${anterior.numero + 1}`,
         tipo: n.tipo,

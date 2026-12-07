@@ -94,6 +94,9 @@ export type Candidato = {
   encerramento: string | null;
   ultimo_cargo: string | null;
   ultimo_tipo: TipoVinculo | null;
+  /** Para pré-preencher o novo vínculo na readmissão. */
+  ultimo_cargo_id: string | null;
+  ultima_equipe_id: string | null;
 };
 
 export type NovaPessoa = {
@@ -105,7 +108,12 @@ export type NovaPessoa = {
   equipe_id: string | null;
   tipo_escala: TipoEscala | null;
   telefone: string | null;
+  /** Obrigatória no `contrato` (fisioterapia, nutrição…). */
+  especialidade: string | null;
 };
+
+/** Readmissão: o novo vínculo; se o anterior ficou sem data de encerramento, a data (ou `null` = desconhecida). */
+export type Readmissao = Omit<NovaPessoa, "nome" | "cpf" | "telefone"> & { encerramento_anterior?: string | null };
 
 export type MudancaVigencia = {
   valor: string;
@@ -204,7 +212,7 @@ export function criarPessoa(p: NovaPessoa, chaveIdempotencia: string) {
   return requisitar<{ id: string }>("POST", "/api/v1/pessoas", p, { "Idempotency-Key": chaveIdempotencia });
 }
 
-export function readmitir(id: string, v: Omit<NovaPessoa, "nome" | "cpf" | "telefone">, chaveIdempotencia: string) {
+export function readmitir(id: string, v: Readmissao, chaveIdempotencia: string) {
   return requisitar<{ id: string }>("POST", `/api/v1/pessoas/${encodeURIComponent(id)}/readmitir`, v, {
     "Idempotency-Key": chaveIdempotencia,
   });
