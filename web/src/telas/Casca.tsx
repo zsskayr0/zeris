@@ -1,6 +1,6 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
-import { ChevronDown, House, LogOut, PanelLeftClose, PanelLeftOpen, Settings, UserRound } from "lucide-react";
+import { ChevronDown, House, LogOut, UsersRound, PanelLeftClose, PanelLeftOpen, Settings, UserRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { api, chamar, eErroApi } from "@/api/cliente";
 import { chaves, consultaEu, consultaInstalacao } from "@/api/consultas";
@@ -32,7 +32,7 @@ export function Raiz() {
   );
 }
 
-type Destino = "/";
+type Destino = "/" | "/pessoas";
 
 /**
  * Item de navegação. No computador: linha com ícone e nome (recolhido, só o ícone, com o nome num balão).
@@ -113,11 +113,14 @@ export function Casca() {
         </div>
         <nav
           aria-label="Principal"
-          // No celular a barra inferior só aparece quando houver mais de uma área (hoje só o Início).
-          className="max-md:hidden md:flex md:flex-col md:gap-1"
+          // No celular, barra inferior em vidro.
+          className="max-md:vidro max-md:area-segura-inferior max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-30 max-md:flex max-md:px-2 max-md:pt-1.5 md:flex md:flex-col md:gap-1"
         >
           <ItemNav to="/" icone={icone(House)} recolhido={recolhido}>
             Início
+          </ItemNav>
+          <ItemNav to="/pessoas" icone={icone(UsersRound)} recolhido={recolhido}>
+            Pessoas
           </ItemNav>
         </nav>
         <div className={cn("mt-auto flex max-md:hidden", recolhido ? "justify-center" : "px-1")}>
@@ -181,8 +184,8 @@ export function Casca() {
             </Menu>
           </div>
         </header>
-        <main id="conteudo" className="min-w-0 flex-1 px-4 pt-4 pb-10 md:px-10 md:pt-6">
-          <div key={caminho} className="anima-rota mx-auto w-full max-w-5xl">
+        <main id="conteudo" className="min-w-0 flex-1 px-4 pt-4 pb-28 md:px-10 md:pt-6 md:pb-10">
+          <div key={caminho} className={cn("anima-rota mx-auto w-full", caminho.startsWith("/pessoas") ? "max-w-7xl" : "max-w-5xl")}>
             <Outlet />
           </div>
         </main>

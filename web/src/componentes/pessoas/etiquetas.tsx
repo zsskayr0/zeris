@@ -1,0 +1,50 @@
+import { CircleCheck, CircleHelp, CircleMinus, Clock3 } from "lucide-react";
+import { type Agendada, ROTULO_SITUACAO, ROTULO_VINCULO, type Situacao, type TipoVinculo } from "@/api/pessoas";
+import { formatarDataCurta } from "@/lib/datas";
+import { cn } from "@/lib/utils";
+
+/** Vínculo sempre em texto (nunca só cor, ZERIS-FRONTEND §3.1). */
+export function EtiquetaVinculo({ tipo, className }: { tipo: TipoVinculo; className?: string }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex h-6 items-center rounded-md px-2 text-xs font-semibold tracking-wide whitespace-nowrap",
+        tipo === "clt" ? "bg-primaria-fundo text-primaria" : tipo === "externo_extra" ? "bg-aviso-fundo text-aviso" : "bg-texto/8 text-texto-suave",
+        className,
+      )}
+    >
+      {ROTULO_VINCULO[tipo]}
+    </span>
+  );
+}
+
+const ICONE = { ativo: CircleCheck, desligado: CircleMinus, desconhecida: CircleHelp } as const;
+const COR = { ativo: "text-sucesso", desligado: "text-texto-fraco", desconhecida: "text-aviso" } as const;
+
+/** Situação com ícone e texto (status nunca só por cor). */
+export function SeloSituacao({ situacao, className }: { situacao: Situacao; className?: string }) {
+  const Icone = ICONE[situacao];
+  return (
+    <span className={cn("inline-flex items-center gap-1.5 whitespace-nowrap", COR[situacao], className)}>
+      <Icone aria-hidden className="size-4 shrink-0" strokeWidth={2} />
+      <span className={situacao === "desligado" ? "text-texto-suave" : undefined}>{ROTULO_SITUACAO[situacao]}</span>
+    </span>
+  );
+}
+
+/** Mudança agendada como chip na célula: "→ Téc. de enfermagem em 01/01/27". */
+export function ChipAgendada({ a }: { a: Agendada }) {
+  return (
+    <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-info-fundo px-2 py-0.5 text-xs font-medium text-info">
+      <Clock3 aria-hidden className="size-3 shrink-0" />
+      <span className="truncate">
+        <span className="sr-only">Mudança agendada: </span>→ {abreviar(a.valor)} em {formatarDataCurta(a.a_partir_de)}
+      </span>
+    </span>
+  );
+}
+
+/** Nome de cargo mais curto para caber no chip. */
+function abreviar(t: string): string {
+  return t.replace("Técnico(a) de enfermagem", "Téc. enf.").replace("Cuidador(a) de idosos", "Cuidador(a)");
+}

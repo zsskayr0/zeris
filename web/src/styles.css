@@ -261,6 +261,17 @@ html[data-tema="claro"] .amostra { background-color: oklch(0.5 0.085 var(--amost
 }
 .recorte-mascara-visivel { opacity: 1; }
 
+/* Esqueleto de carregamento: brilho que passa devagar. */
+.esqueleto {
+  background: linear-gradient(90deg, color-mix(in oklab, var(--color-texto) 5%, transparent) 0%, color-mix(in oklab, var(--color-texto) 10%, transparent) 50%, color-mix(in oklab, var(--color-texto) 5%, transparent) 100%);
+  background-size: 200% 100%;
+  animation: esqueleto 1.4s ease-in-out infinite;
+}
+@keyframes esqueleto { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+
+/* Balão no celular: painel que sobe da base, sem passar de 85% da altura. */
+.balao-folha { max-height: 85dvh; }
+
 /* Faixa que rola sem barra visível (filtros em pílulas no celular). */
 @utility sem-barra {
   scrollbar-width: none;

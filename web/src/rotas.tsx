@@ -9,6 +9,8 @@ import { TelaEntrar } from "@/telas/Entrar";
 import { NaoEncontrada } from "@/telas/Estados";
 import { TelaInicio } from "@/telas/Inicio";
 import { TelaInstalacao } from "@/telas/Instalacao";
+import { TelaPessoa } from "@/telas/PessoaPerfil";
+import { TelaPessoas } from "@/telas/Pessoas";
 import { TelaTrocarSenha } from "@/telas/TrocarSenha";
 
 type Contexto = { queryClient: QueryClient };
@@ -92,6 +94,37 @@ const rotaApp = createRoute({
 
 const rotaInicio = createRoute({ getParentRoute: () => rotaApp, path: "/", component: TelaInicio });
 
+const data = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const lista = <T extends z.ZodType>(t: T) => z.array(t).optional().catch(undefined);
+
+/** Pessoas: o estado da tabela (visão, data, filtros, colunas, ordem) fica na URL, para voltar e compartilhar. */
+const rotaPessoas = createRoute({
+  getParentRoute: () => rotaApp,
+  path: "/pessoas",
+  validateSearch: z.object({
+    visao: z.enum(["equipe_atual", "externos", "desligados", "todos"]).optional().catch(undefined),
+    em: data.optional().catch(undefined),
+    busca: z.string().optional().catch(undefined),
+    vinculo: lista(z.enum(["clt", "informal", "contrato", "externo_extra"])),
+    equipe: lista(z.string()),
+    situacao: lista(z.enum(["ativo", "desligado", "desconhecida"])),
+    colunas: lista(z.string()),
+    ordem: z.string().optional().catch(undefined),
+    novo: z.boolean().optional().catch(undefined),
+  }),
+  component: TelaPessoas,
+});
+
+const rotaPessoa = createRoute({
+  getParentRoute: () => rotaApp,
+  path: "/pessoas/$id",
+  validateSearch: z.object({
+    aba: z.enum(["geral", "dados", "vinculo", "historico"]).optional().catch(undefined),
+    em: data.optional().catch(undefined),
+  }),
+  component: TelaPessoa,
+});
+
 /** Endereços antigos (antes da janela de Configurações): continuam valendo e abrem a seção certa. */
 function atalhoConfig(path: string, secao: Secao) {
   return createRoute({
@@ -115,5 +148,5 @@ export const arvore = raiz.addChildren([
   rotaInstalacao,
   rotaConvite,
   rotaTrocarSenha,
-  rotaApp.addChildren([rotaInicio, ...atalhos]),
+  rotaApp.addChildren([rotaInicio, rotaPessoas, rotaPessoa, ...atalhos]),
 ]);
