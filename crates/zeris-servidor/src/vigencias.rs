@@ -1,0 +1,397 @@
+//! Persistência do helper único de vigência ([`zeris_dominio::vigencia`]).
+//!
+//! Toda tabela com vigência é uma [`Serie`]: o helper do domínio planeja a alteração em
+//! memória, este módulo confere os limites (ex.: o período do vínculo), grava os passos na
+//! ordem segura para os triggers de não sobreposição e audita antes e depois, tudo na mesma
+//! transação.
+
+use std::fmt::Write as _;
+use std::str::FromStr;
+
+use rusqlite::types::Value as Sql;
+use rusqlite::{Connection, Transaction};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use time::Date;
+use zeris_dominio::vigencia::{self, Alteracao, Linha, Passo, Vigencia};
+use zeris_dominio::{formatar_data, ler_data};
+
+use crate::auditoria::{self, Registro};
+use crate::erro::Erro;
+use crate::relogio;
+
+/// As tabelas com vigência desta fatia.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Serie {
+    VinculoCargo,
+    VinculoEscala,
+    VinculoSalarioExcecao,
+    CargoSalario,
+    EquipeAncora,
+}
+
+pub type Valor = Vec<Sql>;
+pub type LinhaSerie = Linha<String, Valor>;
+
+impl Serie {
+    pub const TODAS: [Serie; 5] = [
+        Serie::VinculoCargo,
+        Serie::VinculoEscala,
+        Serie::VinculoSalarioExcecao,
+        Serie::CargoSalario,
+        Serie::EquipeAncora,
+    ];
+
+    /// Nome da tabela (também é o nome usado na rota `/vigencias/{tabela}/{id}`).
+    pub fn tabela(self) -> &'static str {
+        match self {
+            Serie::VinculoCargo => "vinculo_cargo",
+            Serie::VinculoEscala => "vinculo_escala",
+            Serie::VinculoSalarioExcecao => "vinculo_salario_excecao",
+            Serie::CargoSalario => "cargo_salario",
+            Serie::EquipeAncora => "equipe_ancora",
+        }
+    }
+
+    /// Coluna do dono da série.
+    pub fn dono(self) -> &'static str {
+        match self {
+            Serie::VinculoCargo | Serie::VinculoEscala | Serie::VinculoSalarioExcecao => "vinculo_id",
+            Serie::CargoSalario => "cargo_id",
+            Serie::EquipeAncora => "equipe_id",
+        }
+    }
+
+    /// Entidade auditada (o dono): `vinculo`, `cargo` ou `equipe`.
+    pub fn entidade(self) -> &'static str {
+        match self {
+            Serie::VinculoCargo | Serie::VinculoEscala | Serie::VinculoSalarioExcecao => "vinculo",
+            Serie::CargoSalario => "cargo",
+            Serie::EquipeAncora => "equipe",
+        }
+    }
+
+    /// Nome do campo na auditoria e no histórico.
+    pub fn campo(self) -> &'static str {
+        match self {
+            Serie::VinculoCargo => "cargo",
+            Serie::VinculoEscala => "escala",
+            Serie::VinculoSalarioExcecao => "salario_individual",
+            Serie::CargoSalario => "salario_do_cargo",
+            Serie::EquipeAncora => "ancora",
+        }
+    }
+
+    /// Colunas de valor (comparadas para juntar linhas iguais).
+    pub fn colunas(self) -> &'static [&'static str] {
+        match self {
+            Serie::VinculoCargo => &["cargo_id"],
+            Serie::VinculoEscala => &["tipo_escala", "equipe_id", "turno"],
+            Serie::VinculoSalarioExcecao | Serie::CargoSalario => &["valor_centavos"],
+            Serie::EquipeAncora => &["data_ancora"],
+        }
+    }
+
+    /// Valor financeiro: a correção exige motivo (arquitetura §4).
+    pub fn financeira(self) -> bool {
+        matches!(self, Serie::VinculoSalarioExcecao | Serie::CargoSalario)
+    }
+}
+
+impl FromStr for Serie {
+    type Err = Erro;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Serie::TODAS.into_iter().find(|t| t.tabela() == s).ok_or(Erro::NaoEncontrado)
+    }
+}
+
+fn data(texto: &str) -> Result<Date, Erro> {
+    ler_data(texto).map_err(|e| Erro::interno(format!("data gravada inválida: {e}")))
+}
+
+/// Linhas atuais da série de um dono, em ordem de início.
+pub fn carregar(conn: &Connection, serie: Serie, dono_id: &str) -> Result<Vec<LinhaSerie>, Erro> {
+    let colunas = serie.colunas();
+    let sql = format!(
+        "SELECT id, inicio, fim, {} FROM {} WHERE {} = ?1 ORDER BY inicio",
+        colunas.join(", "),
+        serie.tabela(),
+        serie.dono()
+    );
+    let mut stmt = conn.prepare_cached(&sql)?;
+    let brutas = stmt
+        .query_map([dono_id], |r| {
+            let id: String = r.get(0)?;
+            let inicio: String = r.get(1)?;
+            let fim: Option<String> = r.get(2)?;
+            let mut valor = Vec::with_capacity(colunas.len());
+            for i in 0..colunas.len() {
+                valor.push(r.get::<_, Sql>(3 + i)?);
+            }
+            Ok((id, inicio, fim, valor))
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    brutas
+        .into_iter()
+        .map(|(id, inicio, fim, valor)| {
+            let vigencia = Vigencia { inicio: data(&inicio)?, fim: fim.as_deref().map(data).transpose()? };
+            Ok(Linha::existente(id, vigencia, valor))
+        })
+        .collect()
+}
+
+/// Impressão digital da série: muda quando qualquer linha muda. Serve para o conflito por
+/// "linhas de vigência afetadas" (arquitetura §12): o cliente manda a versão que viu.
+pub fn versao(linhas: &[LinhaSerie]) -> String {
+    let mut h = Sha256::new();
+    for l in linhas {
+        let mut s = String::new();
+        let _ = write!(
+            s,
+            "{}|{}|{}|",
+            l.id.as_deref().unwrap_or(""),
+            formatar_data(l.vigencia.inicio),
+            l.vigencia.fim.map(formatar_data).unwrap_or_default()
+        );
+        for v in &l.valor {
+            let _ = write!(s, "{v:?}|");
+        }
+        h.update(s.as_bytes());
+        h.update(b"\n");
+    }
+    hex::encode(&h.finalize()[..8])
+}
+
+fn sql_para_json(v: &Sql) -> Value {
+    match v {
+        Sql::Null => Value::Null,
+        Sql::Integer(i) => json!(i),
+        Sql::Real(f) => json!(f),
+        Sql::Text(t) => json!(t),
+        Sql::Blob(_) => Value::Null,
+    }
+}
+
+/// Linha como JSON (para auditoria): `{id, inicio, fim, <colunas>}`.
+pub fn linha_json(serie: Serie, l: &LinhaSerie) -> Value {
+    let mut m = serde_json::Map::new();
+    m.insert("id".into(), json!(l.id));
+    m.insert("inicio".into(), json!(formatar_data(l.vigencia.inicio)));
+    m.insert("fim".into(), json!(l.vigencia.fim.map(formatar_data)));
+    for (c, v) in serie.colunas().iter().zip(&l.valor) {
+        m.insert((*c).into(), sql_para_json(v));
+    }
+    Value::Object(m)
+}
+
+fn linhas_json(serie: Serie, linhas: &[LinhaSerie]) -> Value {
+    Value::Array(linhas.iter().map(|l| linha_json(serie, l)).collect())
+}
+
+/// Grava os passos de um plano. `motivo` só é usado nas linhas inseridas da exceção de salário.
+fn gravar(
+    tx: &Transaction<'_>,
+    serie: Serie,
+    dono_id: &str,
+    passos: &[Passo<String, Valor>],
+    motivo: Option<&str>,
+) -> Result<(), Erro> {
+    let (tabela, dono, colunas) = (serie.tabela(), serie.dono(), serie.colunas());
+    for passo in passos {
+        match passo {
+            Passo::Remover { id } => {
+                tx.execute(&format!("DELETE FROM {tabela} WHERE id = ?1 AND {dono} = ?2"), [id, dono_id])?;
+            }
+            Passo::Ajustar { id, vigencia, valor } => {
+                let sets: Vec<String> =
+                    colunas.iter().enumerate().map(|(i, c)| format!("{c} = ?{}", i + 3)).collect();
+                let sql = format!(
+                    "UPDATE {tabela} SET inicio = ?1, fim = ?2, {} WHERE id = ?{} AND {dono} = ?{}",
+                    sets.join(", "),
+                    colunas.len() + 3,
+                    colunas.len() + 4
+                );
+                let mut params: Vec<Sql> =
+                    vec![Sql::Text(formatar_data(vigencia.inicio)), vigencia.fim.map(formatar_data).into()];
+                params.extend(valor.iter().cloned());
+                params.push(Sql::Text(id.clone()));
+                params.push(Sql::Text(dono_id.to_string()));
+                tx.execute(&sql, rusqlite::params_from_iter(params))?;
+            }
+            Passo::Inserir { vigencia, valor } => {
+                let mut nomes = vec!["id", dono, "inicio", "fim"];
+                nomes.extend_from_slice(colunas);
+                let mut params: Vec<Sql> = vec![
+                    Sql::Text(relogio::novo_id()),
+                    Sql::Text(dono_id.to_string()),
+                    Sql::Text(formatar_data(vigencia.inicio)),
+                    vigencia.fim.map(formatar_data).into(),
+                ];
+                params.extend(valor.iter().cloned());
+                if serie == Serie::VinculoSalarioExcecao {
+                    nomes.push("motivo");
+                    params.push(motivo.map(str::to_string).into());
+                }
+                let marcadores: Vec<String> = (1..=nomes.len()).map(|i| format!("?{i}")).collect();
+                let sql =
+                    format!("INSERT INTO {tabela} ({}) VALUES ({})", nomes.join(", "), marcadores.join(", "));
+                tx.execute(&sql, rusqlite::params_from_iter(params))?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Limites externos que a série precisa respeitar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Limite {
+    /// Cobrir `[inicio, fim)` sem buracos (cargo e escala durante o vínculo).
+    Cobertura { inicio: Date, fim: Option<Date> },
+    /// Caber em `[inicio, fim)`, com buracos permitidos (exceção de salário).
+    Dentro { inicio: Date, fim: Option<Date> },
+    /// Sem limite (catálogos: salário do cargo, âncora da equipe).
+    Livre,
+}
+
+impl Limite {
+    pub fn conferir(self, linhas: &[LinhaSerie]) -> Result<(), Erro> {
+        let r = match self {
+            Limite::Cobertura { inicio, fim } => vigencia::validar_cobertura(linhas, inicio, fim),
+            Limite::Dentro { inicio, fim } => vigencia::validar_dentro(linhas, inicio, fim),
+            Limite::Livre => Ok(()),
+        };
+        r.map_err(|e| Erro::Invalido(e.to_string()))
+    }
+}
+
+/// Pedido de alteração de uma série.
+pub struct Pedido<'a> {
+    pub serie: Serie,
+    pub dono_id: &'a str,
+    pub alteracao: Alteracao<String, Valor>,
+    pub limite: Limite,
+    pub motivo: Option<&'a str>,
+    /// Versão da série que o cliente viu ([`versao`]). Se diferente da atual, 409.
+    pub versao_vista: Option<&'a str>,
+    pub usuario_id: &'a str,
+    pub origem: &'a str,
+}
+
+/// Aplica a alteração, grava, audita e devolve as linhas resultantes (já com ids).
+pub fn alterar(tx: &Transaction<'_>, p: Pedido<'_>) -> Result<Vec<LinhaSerie>, Erro> {
+    let motivo = p.motivo.map(str::trim).filter(|m| !m.is_empty());
+    let e_mudanca = p.alteracao.e_mudanca();
+    if p.serie.financeira() && !e_mudanca && motivo.is_none() {
+        return Err(Erro::Invalido("a correção de valor financeiro exige motivo".into()));
+    }
+    let antes = carregar(tx, p.serie, p.dono_id)?;
+    if let Some(vista) = p.versao_vista
+        && vista != versao(&antes)
+    {
+        return Err(Erro::ConflitoCodigo {
+            codigo: "vigencia_alterada",
+            mensagem:
+                "este histórico foi alterado por outra pessoa enquanto você editava; confira e tente de novo"
+                    .into(),
+        });
+    }
+    let descricao = descrever(&p.alteracao);
+    let plano = vigencia::planejar(&antes, p.alteracao).map_err(|e| Erro::Invalido(e.to_string()))?;
+    p.limite.conferir(&plano.resultado)?;
+    gravar(tx, p.serie, p.dono_id, &plano.passos, motivo)?;
+    let depois = carregar(tx, p.serie, p.dono_id)?;
+    auditoria::registrar(
+        tx,
+        Registro {
+            acao: if e_mudanca { "mudanca" } else { "correcao" },
+            entidade: p.serie.entidade(),
+            entidade_id: p.dono_id,
+            usuario_id: Some(p.usuario_id),
+            antes: Some(json!({ "campo": p.serie.campo(), "linhas": linhas_json(p.serie, &antes) })),
+            depois: Some(json!({
+                "campo": p.serie.campo(),
+                "operacao": descricao,
+                "linhas": linhas_json(p.serie, &depois),
+            })),
+            motivo,
+            origem: p.origem,
+            ..Default::default()
+        },
+    )?;
+    Ok(depois)
+}
+
+fn descrever(a: &Alteracao<String, Valor>) -> Value {
+    match a {
+        Alteracao::Mudanca { data, .. } => json!({ "tipo": "mudanca", "a_partir_de": formatar_data(*data) }),
+        Alteracao::Correcao { data, .. } => {
+            json!({ "tipo": "correcao", "a_partir_de": formatar_data(*data) })
+        }
+        Alteracao::MoverInicio { id, inicio } => {
+            json!({ "tipo": "mover_inicio", "linha_id": id, "inicio": formatar_data(*inicio) })
+        }
+        Alteracao::Remover { id } => json!({ "tipo": "remover", "linha_id": id }),
+    }
+}
+
+/// Insere a primeira linha de uma série nova (criação do vínculo, do cargo ou da equipe), sem
+/// auditoria própria: a criação do dono já audita.
+pub fn abrir(
+    tx: &Transaction<'_>,
+    serie: Serie,
+    dono_id: &str,
+    inicio: Date,
+    valor: Valor,
+) -> Result<(), Erro> {
+    let passos = [Passo::Inserir { vigencia: Vigencia::aberta(inicio), valor }];
+    gravar(tx, serie, dono_id, &passos, None)
+}
+
+/// Fecha toda linha aberta da série em `fim` (exclusivo). Recusa se houver linha começando em
+/// `fim` ou depois (mudança agendada para depois do encerramento).
+pub fn fechar_tudo(tx: &Transaction<'_>, serie: Serie, dono_id: &str, fim: Date) -> Result<(), Erro> {
+    let linhas = carregar(tx, serie, dono_id)?;
+    if linhas.iter().any(|l| l.vigencia.inicio >= fim) {
+        return Err(Erro::ConflitoCodigo {
+            codigo: "mudanca_agendada_depois",
+            mensagem: format!(
+                "há {} agendado para depois do encerramento; cancele essa mudança antes",
+                serie.campo().replace('_', " ")
+            ),
+        });
+    }
+    let passos: Vec<Passo<String, Valor>> = linhas
+        .into_iter()
+        .filter(|l| l.vigencia.fim.is_none_or(|f| f > fim))
+        .filter_map(|l| {
+            Some(Passo::Ajustar {
+                id: l.id?,
+                vigencia: Vigencia { inicio: l.vigencia.inicio, fim: Some(fim) },
+                valor: l.valor,
+            })
+        })
+        .collect();
+    gravar(tx, serie, dono_id, &passos, None)
+}
+
+/// Valor vigente na data, se houver.
+pub fn vigente(linhas: &[LinhaSerie], d: Date) -> Option<&LinhaSerie> {
+    linhas.iter().find(|l| l.vigencia.contem(d))
+}
+
+/// Texto de uma coluna de valor (ex.: `cargo_id`).
+pub fn texto(v: &Valor, i: usize) -> Option<String> {
+    match v.get(i) {
+        Some(Sql::Text(t)) => Some(t.clone()),
+        _ => None,
+    }
+}
+
+/// Inteiro de uma coluna de valor (ex.: `valor_centavos`).
+pub fn inteiro(v: &Valor, i: usize) -> Option<i64> {
+    match v.get(i) {
+        Some(Sql::Integer(n)) => Some(*n),
+        _ => None,
+    }
+}

@@ -21,6 +21,15 @@ pub fn ler(s: &str) -> Option<OffsetDateTime> {
     OffsetDateTime::parse(s, &Rfc3339).ok()
 }
 
+/// Fuso da instituição (America/Sao_Paulo). Fixo em UTC−3: o Brasil não tem horário de verão
+/// desde 2019. Se voltar a ter, este é o único lugar a mudar.
+const FUSO_LOCAL: time::UtcOffset = time::macros::offset!(-3);
+
+/// Data lógica de hoje no fuso da instituição (datas operacionais não têm hora).
+pub fn hoje() -> time::Date {
+    OffsetDateTime::now_utc().to_offset(FUSO_LOCAL).date()
+}
+
 /// Carimbo para nomes de arquivo: `20261204T153012123Z`.
 pub fn carimbo_arquivo() -> String {
     OffsetDateTime::now_utc()

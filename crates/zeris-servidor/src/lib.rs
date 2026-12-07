@@ -19,3 +19,4 @@ pub mod sintetico;
 pub mod sistema;
 pub mod snapshot;
 pub mod verificacao;
+pub mod vigencias;
