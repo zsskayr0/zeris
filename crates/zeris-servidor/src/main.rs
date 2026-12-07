@@ -90,6 +90,9 @@ enum Comando {
         /// Usuários além dos três fixos (direcao, administrativo, consulta).
         #[arg(long, default_value_t = 6)]
         usuarios: usize,
+        /// Pessoas fictícias na ficha do funcionário (com cargos, equipes e histórico).
+        #[arg(long, default_value_t = 30)]
+        pessoas: usize,
         /// Origem usada nos links impressos (a primeira vale).
         #[arg(long, env = "ZERIS_ORIGENS", value_delimiter = ',')]
         origens: Vec<String>,
@@ -273,14 +276,15 @@ fn executar(cli: Cli) -> anyhow::Result<ExitCode> {
                 return Ok(ExitCode::FAILURE);
             }
         }
-        Comando::GerarSinteticos { semente, usuarios, origens } => {
+        Comando::GerarSinteticos { semente, usuarios, pessoas, origens } => {
             if !origens.is_empty() {
                 config.origens = origens;
             }
             let origem = config.origem_publica().context("nenhuma origem configurada")?.to_string();
             let (banco, _) = abrir(&config)?;
             migrar(&banco, &config)?;
-            let opcoes = sintetico::Opcoes { semente, usuarios_extras: usuarios, ..Default::default() };
+            let opcoes =
+                sintetico::Opcoes { semente, usuarios_extras: usuarios, pessoas, ..Default::default() };
             let senha = opcoes.senha.clone();
             let r = banco.escrever_sync(move |tx| sintetico::popular(tx, &opcoes))?;
             println!("Dados sintéticos em {} ({}).", config.dir_dados.display(), sintetico::NOME_INSTITUICAO);
@@ -294,6 +298,7 @@ fn executar(cli: Cli) -> anyhow::Result<ExitCode> {
             }
             let (login, l) = &r.redefinicao;
             println!("Redefinição de {login}: {}", contas::montar_link(&origem, &l.token));
+            println!("Pessoas: {} ({} cargos, {} equipes).", r.pessoas, r.cargos, r.equipes);
         }
         Comando::GerarRedefinicao { login, origens } => {
             if !origens.is_empty() {

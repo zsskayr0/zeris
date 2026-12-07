@@ -1,18 +1,29 @@
 //! Gerador de dados sintéticos para desenvolvimento, previews e e2e (ADR 0016).
 //!
 //! Tudo é **claramente fictício**: os sobrenomes são "Exemplo", "de Teste", "Protótipo"…, a
-//! instituição se chama "Instituição Fictícia de Exemplo" e não há CPF, telefone nem endereço.
+//! instituição se chama "Instituição Fictícia de Exemplo", os telefones usam o DDD inexistente
+//! `00`, os e-mails o domínio reservado `.invalid` e os valores de salário são redondos.
+//! Os CPFs têm dígito verificador válido (o servidor exige), mas são **sorteados na hora da
+//! execução**: nenhum CPF fica escrito no código.
 //! Só roda num banco **sem usuários**: um banco de produção nunca é tocado.
 
+use std::collections::HashSet;
 use std::time::Duration;
 
 use rusqlite::Transaction;
-use zeris_dominio::Papel;
+use serde_json::json;
+use time::{Date, Month};
+use zeris_dominio::{Competencia, Cpf, Papel, TipoVinculo, formatar_data};
 
 use crate::auth::{self, Autor, NovoUsuario};
+use crate::cadastros;
 use crate::contas::{self, LinkGerado};
 use crate::erro::Erro;
-use crate::preferencias;
+use crate::pessoas::{
+    self, AlteracaoCampo, CampoPessoa, ComoAlterar, Desligamento, NovaPessoa, NovoVinculo, Readmissao,
+    TipoAlteracao, TipoEscala, ValorVinculo,
+};
+use crate::{preferencias, relogio};
 
 pub const NOME_INSTITUICAO: &str = "Instituição Fictícia de Exemplo";
 /// Senha padrão das contas sintéticas (só para desenvolvimento; nunca use em produção).
@@ -50,6 +61,8 @@ pub struct Opcoes {
     pub usuarios_extras: usize,
     pub senha: String,
     pub duracao_sessao: Duration,
+    /// Pessoas fictícias (ficha do funcionário), com histórico de vigências variado.
+    pub pessoas: usize,
 }
 
 impl Default for Opcoes {
@@ -59,6 +72,7 @@ impl Default for Opcoes {
             usuarios_extras: 6,
             senha: SENHA_PADRAO.into(),
             duracao_sessao: Duration::from_secs(90 * 24 * 3600),
+            pessoas: 30,
         }
     }
 }
@@ -80,6 +94,9 @@ pub struct Resumo {
     pub redefinicao: (String, LinkGerado),
     pub convites_expirados: usize,
     pub convites_revogados: usize,
+    pub pessoas: usize,
+    pub cargos: usize,
+    pub equipes: usize,
 }
 
 fn sem_acento(s: &str) -> String {
@@ -185,13 +202,347 @@ pub fn popular(tx: &Transaction<'_>, o: &Opcoes) -> Result<Resumo, Erro> {
     // Uma redefinição pendente para a conta de consulta.
     let redefinicao = contas::gerar_redefinicao(tx, Some(&direcao), &ids[2], "sintetico")?;
 
+    let (cargos, equipes) = popular_cadastros(tx, &direcao)?;
+    let pessoas = popular_pessoas(tx, &direcao, &mut sorteio, o.pessoas, &cargos, &equipes)?;
+
     Ok(Resumo {
         usuarios: criados,
         convites_pendentes,
         redefinicao: ("consulta".into(), redefinicao),
         convites_expirados: 1,
         convites_revogados: 1,
+        pessoas,
+        cargos: cargos.len(),
+        equipes: equipes.len(),
     })
+}
+
+/// Cargos com salário fictício (valores redondos, só para as telas) e um reajuste.
+const CARGOS: &[(&str, i64)] = &[
+    ("Cuidador de Idosos", 200_000),
+    ("Técnico de Enfermagem", 260_000),
+    ("Auxiliar de Serviços Gerais", 180_000),
+    ("Cozinheiro", 210_000),
+    ("Enfermeiro", 380_000),
+];
+
+/// Equipes de plantão 12x36: `(código, turno, início, fim, âncora)`.
+const EQUIPES: &[(&str, &str, &str, &str, &str)] = &[
+    ("PL1D", "D", "07:00", "19:00", "2019-01-01"),
+    ("PL2D", "D", "07:00", "19:00", "2019-01-02"),
+    ("PL1N", "N", "19:00", "07:00", "2019-01-01"),
+    ("PL2N", "N", "19:00", "07:00", "2019-01-02"),
+];
+
+const MOTIVOS_DESLIGAMENTO: &[&str] =
+    &["Pedido de demissão (fictício)", "Término de contrato (fictício)", "Dispensa (fictícia)"];
+
+fn de_json<T: serde::de::DeserializeOwned>(v: serde_json::Value) -> Result<T, Erro> {
+    serde_json::from_value(v).map_err(|e| Erro::interno(format!("gerador sintético: {e}")))
+}
+
+fn popular_cadastros(tx: &Transaction<'_>, autor: &str) -> Result<(Vec<String>, Vec<String>), Erro> {
+    let mut cargos = Vec::new();
+    for (nome, salario) in CARGOS {
+        let novo =
+            de_json(json!({ "nome": nome, "salario_centavos": salario, "a_partir_de": "2019-01-01" }))?;
+        cargos.push(cadastros::criar_cargo(tx, autor, &novo)?);
+    }
+    // Reajuste fictício do primeiro cargo em 2025.
+    let como = ComoAlterar {
+        a_partir_de: "2025-01-01",
+        tipo: TipoAlteracao::Mudanca,
+        motivo: Some("Reajuste anual (fictício)"),
+        versao_vista: None,
+    };
+    cadastros::alterar_salario_cargo(tx, autor, &cargos[0], Some(CARGOS[0].1 + 12_000), como)?;
+    let mut equipes = Vec::new();
+    for (codigo, turno, inicio, fim, ancora) in EQUIPES {
+        let nova = de_json(json!({
+            "codigo": codigo, "turno": turno, "hora_inicio": inicio, "hora_fim": fim, "ancora": ancora,
+            "nome": format!("Equipe {codigo} (exemplo)"),
+        }))?;
+        equipes.push(cadastros::criar_equipe(tx, autor, &nova)?);
+    }
+    Ok((cargos, equipes))
+}
+
+impl Sorteio {
+    fn data(&mut self, ano_min: i32, anos: usize) -> Date {
+        let ano = ano_min + self.ate(anos) as i32;
+        let mes = Month::try_from(1 + self.ate(12) as u8).unwrap_or(Month::January);
+        Date::from_calendar_date(ano, mes, 1 + self.ate(28) as u8).expect("dia até 28 sempre existe")
+    }
+
+    /// CPF com dígito verificador válido, sorteado agora (nunca escrito no código).
+    fn cpf(&mut self, usados: &mut HashSet<String>) -> Cpf {
+        loop {
+            let mut base = [0u8; 9];
+            for d in &mut base {
+                *d = self.ate(10) as u8;
+            }
+            if let Some(c) = Cpf::de_base(base)
+                && usados.insert(c.digitos().to_string())
+            {
+                return c;
+            }
+        }
+    }
+
+    /// Telefone com o DDD inexistente 00.
+    fn telefone(&mut self) -> String {
+        format!("(00) 0{:04}-{:04}", self.ate(10_000), self.ate(10_000))
+    }
+}
+
+/// O que acontece com cada pessoa gerada.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Roteiro {
+    /// CLT desligada e readmitida (dois vínculos).
+    Readmitida,
+    /// Vínculo legado encerrado em data desconhecida.
+    Legado,
+    Desligada,
+    Externo,
+    Contrato,
+    Informal,
+    /// CLT ativa no plantão 12x36.
+    Plantao,
+    /// CLT ativa no expediente 5x2.
+    Expediente,
+}
+
+fn roteiro(i: usize) -> Roteiro {
+    match i {
+        0 => Roteiro::Readmitida,
+        1 => Roteiro::Legado,
+        2..=4 => Roteiro::Desligada,
+        5..=7 => Roteiro::Externo,
+        8 | 9 => Roteiro::Contrato,
+        10..=12 => Roteiro::Informal,
+        i if i % 6 == 0 => Roteiro::Expediente,
+        _ => Roteiro::Plantao,
+    }
+}
+
+fn vinculo(tipo: TipoVinculo, inicio: Option<Date>) -> NovoVinculo {
+    NovoVinculo {
+        tipo,
+        inicio: inicio.map(formatar_data),
+        cargo_id: None,
+        tipo_escala: None,
+        equipe_id: None,
+        turno: None,
+        matricula: None,
+        especialidade: None,
+        salario_individual_centavos: None,
+    }
+}
+
+fn mudar(
+    tx: &Transaction<'_>,
+    autor: &str,
+    vinculo_id: &str,
+    valor: ValorVinculo,
+    data: Date,
+    tipo: TipoAlteracao,
+    motivo: Option<&str>,
+) -> Result<(), Erro> {
+    let a_partir_de = formatar_data(data);
+    let como = ComoAlterar { a_partir_de: &a_partir_de, tipo, motivo, versao_vista: None };
+    pessoas::alterar_serie_vinculo(tx, autor, vinculo_id, valor, como)?;
+    Ok(())
+}
+
+/// Pessoas com histórico variado: mudanças, correções, mudança agendada, salário individual,
+/// desligadas, legado sem data, readmitida, externos e contratos.
+fn popular_pessoas(
+    tx: &Transaction<'_>,
+    autor: &str,
+    sorteio: &mut Sorteio,
+    quantidade: usize,
+    cargos: &[String],
+    equipes: &[String],
+) -> Result<usize, Erro> {
+    let hoje = relogio::hoje();
+    let proximo_mes = Competencia::da_data(hoje).proxima().primeiro_dia();
+    let mut cpfs = HashSet::new();
+    let mut nomes = HashSet::new();
+    let deslocamento = sorteio.ate(PRENOMES.len());
+    for i in 0..quantidade {
+        let r = roteiro(i);
+        let prenome = PRENOMES[(i + deslocamento) % PRENOMES.len()];
+        let mut nome = format!("{prenome} {}", SOBRENOMES[sorteio.ate(SOBRENOMES.len())]);
+        while !nomes.insert(nome.clone()) {
+            nome = format!("{nome} {}", SOBRENOMES[sorteio.ate(SOBRENOMES.len())]);
+        }
+        let equipe = equipes[sorteio.ate(equipes.len())].clone();
+        let admissao = sorteio.data(2019, 6);
+        let plantao = |v: &mut NovoVinculo, cargo: &str| {
+            v.cargo_id = Some(cargo.to_string());
+            v.tipo_escala = Some(TipoEscala::Plantao12x36);
+            v.equipe_id = Some(equipe.clone());
+        };
+        let mut v = match r {
+            Roteiro::Externo => vinculo(TipoVinculo::ExternoExtra, None),
+            Roteiro::Contrato => {
+                let mut v = vinculo(TipoVinculo::Contrato, Some(admissao));
+                v.especialidade = Some(if i % 2 == 0 { "Fisioterapia" } else { "Nutrição" }.into());
+                v
+            }
+            Roteiro::Informal => {
+                let mut v = vinculo(TipoVinculo::Informal, Some(admissao));
+                v.cargo_id = Some(cargos[2 + i % 2].clone());
+                v.tipo_escala = Some(TipoEscala::Expediente5x2);
+                v
+            }
+            Roteiro::Expediente => {
+                let mut v = vinculo(TipoVinculo::Clt, Some(admissao));
+                v.cargo_id = Some(cargos[2 + i % 2].clone());
+                v.tipo_escala = Some(TipoEscala::Expediente5x2);
+                v
+            }
+            Roteiro::Readmitida => {
+                let mut v = vinculo(
+                    TipoVinculo::Clt,
+                    Some(Date::from_calendar_date(2019, Month::February, 1).expect("data fixa")),
+                );
+                plantao(&mut v, &cargos[0]);
+                v
+            }
+            Roteiro::Legado => {
+                let mut v = vinculo(
+                    TipoVinculo::Clt,
+                    Some(Date::from_calendar_date(2018, Month::April, 2).expect("data fixa")),
+                );
+                plantao(&mut v, &cargos[0]);
+                v
+            }
+            Roteiro::Desligada | Roteiro::Plantao => {
+                let mut v = vinculo(TipoVinculo::Clt, Some(admissao));
+                plantao(&mut v, &cargos[usize::from(i % 4 == 1)]);
+                v
+            }
+        };
+        if i == 13 {
+            v.salario_individual_centavos = Some(235_000);
+        }
+        let externo = r == Roteiro::Externo;
+        let nova = NovaPessoa {
+            nome: nome.clone(),
+            nome_social: None,
+            apelido: (i % 7 == 3).then(|| prenome.to_string()),
+            cpf: (!externo && i % 5 != 4).then(|| sorteio.cpf(&mut cpfs).digitos().to_string()),
+            telefone: (i % 9 != 8 || externo).then(|| sorteio.telefone()),
+            email: (i % 3 == 0)
+                .then(|| format!("{}.{i}@exemplo.invalid", sem_acento(&prenome.to_lowercase()))),
+            nascimento: Some(formatar_data(sorteio.data(1962, 38))),
+            pix_chave: externo.then(|| format!("chave-ficticia-{i}@exemplo.invalid")),
+            vinculo: v,
+        };
+        let criado = pessoas::criar(tx, autor, &nova, "sintetico")?;
+        let vid = criado.vinculo_id.clone();
+
+        // Dados bancários fictícios para parte das pessoas.
+        if i % 4 == 2 {
+            let mut versao = 1;
+            for (campo, valor) in [
+                (CampoPessoa::Banco, "Banco Fictício de Exemplo".to_string()),
+                (CampoPessoa::Agencia, format!("{:04}", sorteio.ate(10_000))),
+                (CampoPessoa::Conta, format!("{:05}-{}", sorteio.ate(100_000), sorteio.ate(10))),
+            ] {
+                let a = AlteracaoCampo { campo, valor: Some(valor), versao };
+                versao = pessoas::alterar_campo(tx, autor, &criado.id, &a)?.versao;
+            }
+        }
+
+        match r {
+            Roteiro::Readmitida => {
+                let fim = Desligamento {
+                    data: Some("2021-06-30".into()),
+                    desconhecida: false,
+                    motivo: Some(MOTIVOS_DESLIGAMENTO[0].into()),
+                };
+                pessoas::desligar(tx, autor, &vid, &fim, "sintetico")?;
+                let mut novo = vinculo(
+                    TipoVinculo::Clt,
+                    Some(Date::from_calendar_date(2024, Month::March, 1).expect("data fixa")),
+                );
+                plantao(&mut novo, &cargos[1]);
+                pessoas::readmitir(
+                    tx,
+                    autor,
+                    &criado.id,
+                    &Readmissao { vinculo: novo, encerrar_anterior: None },
+                    "sintetico",
+                )?;
+            }
+            Roteiro::Legado => {
+                let mudanca = Date::from_calendar_date(2020, Month::January, 1).expect("data fixa");
+                mudar(
+                    tx,
+                    autor,
+                    &vid,
+                    ValorVinculo::Cargo(Some(cargos[1].clone())),
+                    mudanca,
+                    TipoAlteracao::Mudanca,
+                    None,
+                )?;
+                let fim = Desligamento { data: None, desconhecida: true, motivo: None };
+                pessoas::desligar(tx, autor, &vid, &fim, "sintetico")?;
+            }
+            Roteiro::Desligada => {
+                let ultimo = admissao + time::Duration::days(300 + sorteio.ate(500) as i64);
+                let ultimo = ultimo.min(hoje - time::Duration::days(1));
+                let fim = Desligamento {
+                    data: Some(formatar_data(ultimo)),
+                    desconhecida: false,
+                    motivo: Some(MOTIVOS_DESLIGAMENTO[i % MOTIVOS_DESLIGAMENTO.len()].into()),
+                };
+                pessoas::desligar(tx, autor, &vid, &fim, "sintetico")?;
+            }
+            Roteiro::Plantao => {
+                // Promoção a técnico um tempo depois da admissão.
+                let promocao = admissao + time::Duration::days(200 + sorteio.ate(400) as i64);
+                if i % 4 == 0 && promocao < hoje {
+                    mudar(
+                        tx,
+                        autor,
+                        &vid,
+                        ValorVinculo::Cargo(Some(cargos[1].clone())),
+                        promocao,
+                        TipoAlteracao::Mudanca,
+                        None,
+                    )?;
+                }
+                // Equipe cadastrada errada desde o início: correção no lugar.
+                if i % 5 == 0 {
+                    let outra =
+                        equipes.iter().find(|e| **e != equipe).expect("há mais de uma equipe").clone();
+                    let valor = ValorVinculo::Escala(Some((TipoEscala::Plantao12x36, Some(outra), None)));
+                    mudar(
+                        tx,
+                        autor,
+                        &vid,
+                        valor,
+                        admissao,
+                        TipoAlteracao::Correcao,
+                        Some("Equipe digitada errada"),
+                    )?;
+                }
+                // Troca de equipe agendada para o mês que vem.
+                if i == 14 || i % 8 == 7 {
+                    let outra =
+                        equipes.iter().rev().find(|e| **e != equipe).expect("há mais de uma equipe").clone();
+                    let valor = ValorVinculo::Escala(Some((TipoEscala::Plantao12x36, Some(outra), None)));
+                    // Com quatro equipes, a "última diferente" nunca é a mesma que a correção escolheu.
+                    mudar(tx, autor, &vid, valor, proximo_mes, TipoAlteracao::Mudanca, None)?;
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(quantidade)
 }
 
 #[cfg(test)]

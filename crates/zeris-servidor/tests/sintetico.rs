@@ -6,11 +6,12 @@ use axum::http::{Request, StatusCode, header};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use tower::ServiceExt;
+use zeris_dominio::Cpf;
 use zeris_servidor::blobs::ArmazemBlobs;
 use zeris_servidor::config::Config;
 use zeris_servidor::db::Banco;
 use zeris_servidor::http::{Estado, rotas};
-use zeris_servidor::{migracoes, sintetico};
+use zeris_servidor::{auth, contas, migracoes, relogio, sintetico};
 
 const ORIGEM: &str = "http://127.0.0.1:8480";
 
@@ -91,6 +92,97 @@ async fn popula_banco_vazio_com_dados_que_o_servidor_aceita() {
 
     let de_novo = estado.banco.escrever_sync(|tx| sintetico::popular(tx, &sintetico::Opcoes::default()));
     assert!(de_novo.is_err(), "nunca roda num banco com usuários");
+}
+
+async fn get(estado: &Estado, login: &str, caminho: &str) -> (StatusCode, Value) {
+    let login = login.to_string();
+    let sessao = estado
+        .banco
+        .escrever_sync(move |tx| {
+            let id = contas::usuario_por_login(tx, &login)?;
+            auth::abrir_sessao(tx, &id, "teste", std::time::Duration::from_secs(3600))
+        })
+        .unwrap();
+    let req = Request::get(caminho)
+        .header(header::ORIGIN, ORIGEM)
+        .header(header::COOKIE, format!("zeris_sessao={}", sessao.token))
+        .body(Body::empty())
+        .unwrap();
+    let resp = rotas(estado.clone()).oneshot(req).await.unwrap();
+    let status = resp.status();
+    let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+}
+
+#[tokio::test]
+async fn gera_pessoas_com_historico_variado() {
+    let (_dir, estado) = estado();
+    let r = estado.banco.escrever_sync(|tx| sintetico::popular(tx, &sintetico::Opcoes::default())).unwrap();
+    assert_eq!((r.pessoas, r.cargos, r.equipes), (30, 5, 4));
+
+    let contar = |sql: &'static str| -> i64 {
+        estado.banco.ler_sync(move |c| Ok(c.query_row(sql, [], |r| r.get(0))?)).unwrap()
+    };
+    assert_eq!(contar("SELECT count(*) FROM pessoa"), 30);
+    assert!(contar("SELECT count(*) FROM pessoa WHERE cpf IS NULL") > 0, "há quem ainda não tenha CPF");
+    assert_eq!(contar("SELECT count(*) FROM vinculo WHERE tipo = 'externo_extra'"), 3);
+    assert_eq!(
+        contar("SELECT count(*) FROM vinculo WHERE tipo = 'contrato' AND especialidade IS NOT NULL"),
+        2
+    );
+    assert_eq!(contar("SELECT count(*) FROM vinculo WHERE tipo = 'informal'"), 3);
+    assert_eq!(contar("SELECT count(*) FROM vinculo WHERE encerramento_desconhecido = 1"), 1);
+    assert!(
+        contar(
+            "SELECT count(*) FROM vinculo WHERE encerramento IS NOT NULL AND motivo_encerramento IS NOT NULL"
+        ) >= 4
+    );
+    assert_eq!(
+        contar("SELECT count(*) FROM (SELECT pessoa_id FROM vinculo GROUP BY pessoa_id HAVING count(*) > 1)"),
+        1,
+        "uma pessoa readmitida"
+    );
+    assert!(contar("SELECT count(*) FROM vinculo_salario_excecao") > 0);
+    assert!(contar("SELECT count(*) FROM cargo_salario WHERE fim IS NOT NULL") > 0, "reajuste de cargo");
+    assert!(contar("SELECT count(*) FROM auditoria WHERE acao = 'correcao'") > 0);
+    assert!(contar("SELECT count(*) FROM vinculo_cargo WHERE fim IS NOT NULL") > 0, "mudança de cargo");
+
+    // CPFs válidos, únicos e sorteados agora.
+    let cpfs: Vec<String> = estado
+        .banco
+        .ler_sync(|c| {
+            let mut st = c.prepare("SELECT cpf FROM pessoa WHERE cpf IS NOT NULL")?;
+            Ok(st.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?)
+        })
+        .unwrap();
+    assert!(cpfs.len() >= 20);
+    assert!(cpfs.iter().all(|c| Cpf::ler(c).is_ok()), "dígito verificador válido");
+    let unicos: std::collections::HashSet<_> = cpfs.iter().collect();
+    assert_eq!(unicos.len(), cpfs.len());
+
+    // Telefones com o DDD inexistente 00.
+    let fora_do_padrao =
+        contar("SELECT count(*) FROM pessoa WHERE telefone IS NOT NULL AND telefone NOT LIKE '(00) %'");
+    assert_eq!(fora_do_padrao, 0);
+
+    // A API lê tudo: lista, mudanças agendadas para o mês que vem e desligados.
+    let (s, lista) = get(&estado, "consulta", "/api/v1/pessoas?visao=todos").await;
+    assert_eq!(s, StatusCode::OK, "{lista}");
+    let lista = lista.as_array().unwrap();
+    assert_eq!(lista.len(), 30);
+    let hoje = relogio::hoje();
+    assert!(
+        lista.iter().any(|p| p["agendadas"].as_array().is_some_and(|a| !a.is_empty())),
+        "há mudança agendada depois de {hoje}"
+    );
+    let (s, desligados) = get(&estado, "consulta", "/api/v1/pessoas?visao=desligados").await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(desligados.as_array().unwrap().len() >= 4, "{desligados}");
+    for p in lista {
+        let (s, perfil) =
+            get(&estado, "direcao", &format!("/api/v1/pessoas/{}", p["id"].as_str().unwrap())).await;
+        assert_eq!(s, StatusCode::OK, "{perfil}");
+    }
 }
 
 #[test]
