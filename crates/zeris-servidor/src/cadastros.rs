@@ -1,0 +1,498 @@
+//! Cadastros da instituição: cargos (com salário por vigência) e equipes de plantão (com âncora
+//! de paridade por vigência). Escrita só para a Direção (verificada nas rotas).
+
+use rusqlite::types::Value as Sql;
+use rusqlite::{Connection, OptionalExtension, Transaction, params};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use zeris_dominio::{Papel, formatar_data, ler_data};
+
+use crate::auditoria::{self, Registro};
+use crate::erro::Erro;
+use crate::pessoas::{ComoAlterar, Turno, Visibilidade, turno_de};
+use crate::relogio;
+use crate::vigencias::{self, Limite, Pedido, Serie, inteiro, texto};
+
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct LinhaSalarioCargo {
+    pub id: String,
+    pub inicio: String,
+    pub fim: Option<String>,
+    pub valor_centavos: i64,
+}
+
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct CargoVista {
+    pub id: String,
+    pub nome: String,
+    pub ativo: bool,
+    /// Salário vigente hoje. `null` sem tabela ou para quem não vê remuneração.
+    pub salario_centavos: Option<i64>,
+    /// Tabela por vigência, inclusive reajustes agendados. Vazia para quem não vê remuneração.
+    pub salarios: Vec<LinhaSalarioCargo>,
+    pub versao_salarios: String,
+    /// Vínculos com este cargo (em qualquer data).
+    pub em_uso: i64,
+}
+
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct LinhaAncora {
+    pub id: String,
+    pub inicio: String,
+    pub fim: Option<String>,
+    /// Paridade = (data − âncora) mod 2.
+    pub data_ancora: String,
+}
+
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct EquipeVista {
+    pub id: String,
+    /// Estável (ex.: PL1D).
+    pub codigo: String,
+    pub nome: Option<String>,
+    pub turno: Turno,
+    /// `HH:MM`. No noturno, o fim é no dia seguinte.
+    pub hora_inicio: String,
+    pub hora_fim: String,
+    pub ciclo: String,
+    pub ativa: bool,
+    /// Âncora vigente hoje.
+    pub ancora: Option<String>,
+    pub ancoras: Vec<LinhaAncora>,
+    pub versao_ancoras: String,
+    /// Vínculos com escala nesta equipe (em qualquer data).
+    pub em_uso: i64,
+}
+
+fn conferir_hora(h: &str) -> Result<String, Erro> {
+    let h = h.trim();
+    let ok = h.len() == 5
+        && h.as_bytes()[2] == b':'
+        && h[..2].parse::<u8>().is_ok_and(|x| x < 24)
+        && h[3..].parse::<u8>().is_ok_and(|x| x < 60);
+    if ok { Ok(h.to_string()) } else { Err(Erro::Invalido("hora inválida (use HH:MM)".into())) }
+}
+
+fn nome_cargo(nome: &str) -> Result<String, Erro> {
+    let n = nome.trim();
+    if n.is_empty() || n.chars().count() > 80 {
+        return Err(Erro::Invalido("o nome do cargo precisa ter de 1 a 80 caracteres".into()));
+    }
+    Ok(n.to_string())
+}
+
+fn codigo_equipe(codigo: &str) -> Result<String, Erro> {
+    let c = codigo.trim().to_uppercase();
+    if c.is_empty() || c.chars().count() > 16 || !c.chars().all(|x| x.is_ascii_alphanumeric() || x == '-') {
+        return Err(Erro::Invalido(
+            "o código da equipe precisa ter de 1 a 16 letras, números ou hífen".into(),
+        ));
+    }
+    Ok(c)
+}
+
+// ---------- cargos ----------
+
+pub fn listar_cargos(conn: &Connection, papel: Papel) -> Result<Vec<CargoVista>, Erro> {
+    let vis = Visibilidade::de(papel);
+    let hoje = relogio::hoje();
+    let mut stmt = conn.prepare_cached(
+        "SELECT c.id, c.nome, c.ativo, (SELECT count(DISTINCT vinculo_id) FROM vinculo_cargo WHERE cargo_id = c.id)
+         FROM cargo c ORDER BY c.nome COLLATE NOCASE",
+    )?;
+    let brutos: Vec<(String, String, bool, i64)> = stmt
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+        .collect::<Result<_, _>>()?;
+    let mut saida = Vec::with_capacity(brutos.len());
+    for (id, nome, ativo, em_uso) in brutos {
+        let linhas = vigencias::carregar(conn, Serie::CargoSalario, &id)?;
+        let (salario_centavos, salarios) = if vis.remuneracao {
+            (
+                vigencias::vigente(&linhas, hoje).and_then(|l| inteiro(&l.valor, 0)),
+                linhas
+                    .iter()
+                    .map(|l| LinhaSalarioCargo {
+                        id: l.id.clone().unwrap_or_default(),
+                        inicio: formatar_data(l.vigencia.inicio),
+                        fim: l.vigencia.fim.map(formatar_data),
+                        valor_centavos: inteiro(&l.valor, 0).unwrap_or(0),
+                    })
+                    .collect(),
+            )
+        } else {
+            (None, Vec::new())
+        };
+        saida.push(CargoVista {
+            versao_salarios: vigencias::versao(&linhas),
+            id,
+            nome,
+            ativo,
+            salario_centavos,
+            salarios,
+            em_uso,
+        });
+    }
+    Ok(saida)
+}
+
+pub fn cargo(conn: &Connection, papel: Papel, id: &str) -> Result<CargoVista, Erro> {
+    listar_cargos(conn, papel)?.into_iter().find(|c| c.id == id).ok_or(Erro::NaoEncontrado)
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, utoipa::ToSchema)]
+pub struct NovoCargo {
+    pub nome: String,
+    /// Salário inicial do cargo (opcional).
+    #[serde(default)]
+    pub salario_centavos: Option<i64>,
+    /// Obrigatório com o salário.
+    #[serde(default)]
+    pub a_partir_de: Option<String>,
+}
+
+fn conferir_nome_cargo_livre(conn: &Connection, nome: &str, exceto: Option<&str>) -> Result<(), Erro> {
+    let dono: Option<String> = conn
+        .query_row("SELECT id FROM cargo WHERE nome = ?1 COLLATE NOCASE", [nome], |r| r.get(0))
+        .optional()?;
+    match dono {
+        Some(d) if Some(d.as_str()) != exceto => Err(Erro::ConflitoCodigo {
+            codigo: "cargo_existente",
+            mensagem: "já existe um cargo com este nome".into(),
+        }),
+        _ => Ok(()),
+    }
+}
+
+pub fn criar_cargo(tx: &Transaction<'_>, usuario_id: &str, n: &NovoCargo) -> Result<String, Erro> {
+    let nome = nome_cargo(&n.nome)?;
+    conferir_nome_cargo_livre(tx, &nome, None)?;
+    let id = relogio::novo_id();
+    let agora = relogio::agora();
+    tx.execute(
+        "INSERT INTO cargo (id, nome, criado_em, atualizado_em) VALUES (?1, ?2, ?3, ?3)",
+        params![id, nome, agora],
+    )?;
+    let inicio = match (n.salario_centavos, n.a_partir_de.as_deref()) {
+        (Some(v), Some(d)) => {
+            if v < 0 {
+                return Err(Erro::Invalido("o salário não pode ser negativo".into()));
+            }
+            let d = ler_data(d).map_err(|_| Erro::Invalido("a partir de: data inválida".into()))?;
+            vigencias::abrir(tx, Serie::CargoSalario, &id, d, vec![Sql::Integer(v)])?;
+            Some(formatar_data(d))
+        }
+        (Some(_), None) => return Err(Erro::Invalido("informe a partir de quando vale o salário".into())),
+        _ => None,
+    };
+    auditoria::registrar(
+        tx,
+        Registro {
+            acao: "criacao",
+            entidade: "cargo",
+            entidade_id: &id,
+            usuario_id: Some(usuario_id),
+            depois: Some(
+                json!({ "nome": nome, "salario_centavos": n.salario_centavos, "a_partir_de": inicio }),
+            ),
+            origem: "ui",
+            ..Default::default()
+        },
+    )?;
+    Ok(id)
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize, utoipa::ToSchema)]
+pub struct AlteracaoCargo {
+    #[serde(default)]
+    pub nome: Option<String>,
+    /// `false` esconde o cargo das escolhas novas; quem já o tem continua com ele.
+    #[serde(default)]
+    pub ativo: Option<bool>,
+}
+
+pub fn alterar_cargo(
+    tx: &Transaction<'_>,
+    usuario_id: &str,
+    id: &str,
+    a: &AlteracaoCargo,
+) -> Result<(), Erro> {
+    let (nome_antes, ativo_antes): (String, bool) = tx
+        .query_row("SELECT nome, ativo FROM cargo WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?)))
+        .optional()?
+        .ok_or(Erro::NaoEncontrado)?;
+    let nome = a.nome.as_deref().map(nome_cargo).transpose()?.unwrap_or_else(|| nome_antes.clone());
+    if nome != nome_antes {
+        conferir_nome_cargo_livre(tx, &nome, Some(id))?;
+    }
+    let ativo = a.ativo.unwrap_or(ativo_antes);
+    if nome == nome_antes && ativo == ativo_antes {
+        return Ok(());
+    }
+    tx.execute(
+        "UPDATE cargo SET nome = ?2, ativo = ?3, atualizado_em = ?4 WHERE id = ?1",
+        params![id, nome, ativo, relogio::agora()],
+    )?;
+    auditoria::registrar(
+        tx,
+        Registro {
+            acao: "mudanca",
+            entidade: "cargo",
+            entidade_id: id,
+            usuario_id: Some(usuario_id),
+            antes: Some(json!({ "nome": nome_antes, "ativo": ativo_antes })),
+            depois: Some(json!({ "nome": nome, "ativo": ativo })),
+            origem: "ui",
+            ..Default::default()
+        },
+    )?;
+    Ok(())
+}
+
+/// Reajuste (mudança) ou correção da tabela de salário do cargo. `valor: None` = sem salário
+/// a partir da data.
+pub fn alterar_salario_cargo(
+    tx: &Transaction<'_>,
+    usuario_id: &str,
+    cargo_id: &str,
+    valor: Option<i64>,
+    como: ComoAlterar<'_>,
+) -> Result<(), Erro> {
+    tx.query_row("SELECT 1 FROM cargo WHERE id = ?1", [cargo_id], |_| Ok(()))
+        .optional()?
+        .ok_or(Erro::NaoEncontrado)?;
+    if valor.is_some_and(|v| v < 0) {
+        return Err(Erro::Invalido("o salário não pode ser negativo".into()));
+    }
+    let alteracao = como.alteracao(valor.map(|v| vec![Sql::Integer(v)]))?;
+    vigencias::alterar(
+        tx,
+        Pedido {
+            serie: Serie::CargoSalario,
+            dono_id: cargo_id,
+            alteracao,
+            limite: Limite::Livre,
+            motivo: como.motivo,
+            versao_vista: como.versao_vista,
+            usuario_id,
+            origem: "ui",
+        },
+    )?;
+    Ok(())
+}
+
+// ---------- equipes ----------
+
+pub fn listar_equipes(conn: &Connection) -> Result<Vec<EquipeVista>, Erro> {
+    let hoje = relogio::hoje();
+    let mut stmt = conn.prepare_cached(
+        "SELECT e.id, e.codigo, e.nome, e.turno, e.hora_inicio, e.hora_fim, e.ciclo, e.ativa,
+                (SELECT count(DISTINCT vinculo_id) FROM vinculo_escala WHERE equipe_id = e.id)
+         FROM equipe e ORDER BY e.codigo",
+    )?;
+    type Bruto = (String, String, Option<String>, String, String, String, String, bool, i64);
+    let brutos: Vec<Bruto> = stmt
+        .query_map([], |r| {
+            Ok((
+                r.get(0)?,
+                r.get(1)?,
+                r.get(2)?,
+                r.get(3)?,
+                r.get(4)?,
+                r.get(5)?,
+                r.get(6)?,
+                r.get(7)?,
+                r.get(8)?,
+            ))
+        })?
+        .collect::<Result<_, _>>()?;
+    let mut saida = Vec::with_capacity(brutos.len());
+    for (id, codigo, nome, turno, hora_inicio, hora_fim, ciclo, ativa, em_uso) in brutos {
+        let linhas = vigencias::carregar(conn, Serie::EquipeAncora, &id)?;
+        saida.push(EquipeVista {
+            ancora: vigencias::vigente(&linhas, hoje).and_then(|l| texto(&l.valor, 0)),
+            ancoras: linhas
+                .iter()
+                .map(|l| LinhaAncora {
+                    id: l.id.clone().unwrap_or_default(),
+                    inicio: formatar_data(l.vigencia.inicio),
+                    fim: l.vigencia.fim.map(formatar_data),
+                    data_ancora: texto(&l.valor, 0).unwrap_or_default(),
+                })
+                .collect(),
+            versao_ancoras: vigencias::versao(&linhas),
+            id,
+            codigo,
+            nome,
+            turno: turno_de(&turno),
+            hora_inicio,
+            hora_fim,
+            ciclo,
+            ativa,
+            em_uso,
+        });
+    }
+    Ok(saida)
+}
+
+pub fn equipe(conn: &Connection, id: &str) -> Result<EquipeVista, Erro> {
+    listar_equipes(conn)?.into_iter().find(|e| e.id == id).ok_or(Erro::NaoEncontrado)
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, utoipa::ToSchema)]
+pub struct NovaEquipe {
+    pub codigo: String,
+    #[serde(default)]
+    pub nome: Option<String>,
+    pub turno: Turno,
+    pub hora_inicio: String,
+    pub hora_fim: String,
+    /// Um dia de plantão da equipe (define a paridade).
+    pub ancora: String,
+    /// Desde quando a âncora vale. Sem ele, vale desde a própria âncora.
+    #[serde(default)]
+    pub vigente_desde: Option<String>,
+}
+
+fn conferir_codigo_livre(conn: &Connection, codigo: &str, exceto: Option<&str>) -> Result<(), Erro> {
+    let dono: Option<String> = conn
+        .query_row("SELECT id FROM equipe WHERE codigo = ?1 COLLATE NOCASE", [codigo], |r| r.get(0))
+        .optional()?;
+    match dono {
+        Some(d) if Some(d.as_str()) != exceto => Err(Erro::ConflitoCodigo {
+            codigo: "equipe_existente",
+            mensagem: "já existe uma equipe com este código".into(),
+        }),
+        _ => Ok(()),
+    }
+}
+
+pub fn criar_equipe(tx: &Transaction<'_>, usuario_id: &str, n: &NovaEquipe) -> Result<String, Erro> {
+    let codigo = codigo_equipe(&n.codigo)?;
+    conferir_codigo_livre(tx, &codigo, None)?;
+    let (hora_inicio, hora_fim) = (conferir_hora(&n.hora_inicio)?, conferir_hora(&n.hora_fim)?);
+    let ancora = ler_data(&n.ancora).map_err(|_| Erro::Invalido("âncora: data inválida".into()))?;
+    let desde = match n.vigente_desde.as_deref() {
+        Some(d) => ler_data(d).map_err(|_| Erro::Invalido("vigente desde: data inválida".into()))?,
+        None => ancora,
+    };
+    let nome = n.nome.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+    let id = relogio::novo_id();
+    let agora = relogio::agora();
+    tx.execute(
+        "INSERT INTO equipe (id, codigo, nome, turno, hora_inicio, hora_fim, criado_em, atualizado_em)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
+        params![id, codigo, nome, n.turno.como_str(), hora_inicio, hora_fim, agora],
+    )?;
+    vigencias::abrir(tx, Serie::EquipeAncora, &id, desde, vec![Sql::Text(formatar_data(ancora))])?;
+    auditoria::registrar(
+        tx,
+        Registro {
+            acao: "criacao",
+            entidade: "equipe",
+            entidade_id: &id,
+            usuario_id: Some(usuario_id),
+            depois: Some(json!({
+                "codigo": codigo, "nome": nome, "turno": n.turno.como_str(), "hora_inicio": hora_inicio,
+                "hora_fim": hora_fim, "ancora": formatar_data(ancora), "vigente_desde": formatar_data(desde),
+            })),
+            origem: "ui",
+            ..Default::default()
+        },
+    )?;
+    Ok(id)
+}
+
+/// O turno não muda: uma equipe noturna que vira diurna é outra equipe.
+#[derive(Debug, Clone, Default, Deserialize, Serialize, utoipa::ToSchema)]
+pub struct AlteracaoEquipe {
+    #[serde(default)]
+    pub codigo: Option<String>,
+    #[serde(default)]
+    pub nome: Option<String>,
+    #[serde(default)]
+    pub hora_inicio: Option<String>,
+    #[serde(default)]
+    pub hora_fim: Option<String>,
+    #[serde(default)]
+    pub ativa: Option<bool>,
+}
+
+pub fn alterar_equipe(
+    tx: &Transaction<'_>,
+    usuario_id: &str,
+    id: &str,
+    a: &AlteracaoEquipe,
+) -> Result<(), Erro> {
+    type Linha = (String, Option<String>, String, String, bool);
+    let antes: Linha = tx
+        .query_row("SELECT codigo, nome, hora_inicio, hora_fim, ativa FROM equipe WHERE id = ?1", [id], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+        })
+        .optional()?
+        .ok_or(Erro::NaoEncontrado)?;
+    let codigo = a.codigo.as_deref().map(codigo_equipe).transpose()?.unwrap_or_else(|| antes.0.clone());
+    if codigo != antes.0 {
+        conferir_codigo_livre(tx, &codigo, Some(id))?;
+    }
+    let nome = match &a.nome {
+        Some(n) => Some(n.trim().to_string()).filter(|s| !s.is_empty()),
+        None => antes.1.clone(),
+    };
+    let hora_inicio =
+        a.hora_inicio.as_deref().map(conferir_hora).transpose()?.unwrap_or_else(|| antes.2.clone());
+    let hora_fim = a.hora_fim.as_deref().map(conferir_hora).transpose()?.unwrap_or_else(|| antes.3.clone());
+    let ativa = a.ativa.unwrap_or(antes.4);
+    let depois: Linha = (codigo, nome, hora_inicio, hora_fim, ativa);
+    if depois == antes {
+        return Ok(());
+    }
+    tx.execute(
+        "UPDATE equipe SET codigo = ?2, nome = ?3, hora_inicio = ?4, hora_fim = ?5, ativa = ?6, atualizado_em = ?7
+         WHERE id = ?1",
+        params![id, depois.0, depois.1, depois.2, depois.3, depois.4, relogio::agora()],
+    )?;
+    let js =
+        |l: &Linha| json!({ "codigo": l.0, "nome": l.1, "hora_inicio": l.2, "hora_fim": l.3, "ativa": l.4 });
+    auditoria::registrar(
+        tx,
+        Registro {
+            acao: "mudanca",
+            entidade: "equipe",
+            entidade_id: id,
+            usuario_id: Some(usuario_id),
+            antes: Some(js(&antes)),
+            depois: Some(js(&depois)),
+            origem: "ui",
+            ..Default::default()
+        },
+    )?;
+    Ok(())
+}
+
+pub fn alterar_ancora(
+    tx: &Transaction<'_>,
+    usuario_id: &str,
+    equipe_id: &str,
+    ancora: &str,
+    como: ComoAlterar<'_>,
+) -> Result<(), Erro> {
+    tx.query_row("SELECT 1 FROM equipe WHERE id = ?1", [equipe_id], |_| Ok(()))
+        .optional()?
+        .ok_or(Erro::NaoEncontrado)?;
+    let ancora = ler_data(ancora).map_err(|_| Erro::Invalido("âncora: data inválida".into()))?;
+    let alteracao = como.alteracao(Some(vec![Sql::Text(formatar_data(ancora))]))?;
+    vigencias::alterar(
+        tx,
+        Pedido {
+            serie: Serie::EquipeAncora,
+            dono_id: equipe_id,
+            alteracao,
+            limite: Limite::Livre,
+            motivo: como.motivo,
+            versao_vista: como.versao_vista,
+            usuario_id,
+            origem: "ui",
+        },
+    )?;
+    Ok(())
+}

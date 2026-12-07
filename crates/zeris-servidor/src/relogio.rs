@@ -30,6 +30,11 @@ pub fn hoje() -> time::Date {
     OffsetDateTime::now_utc().to_offset(FUSO_LOCAL).date()
 }
 
+/// Data local (fuso da instituição) de um carimbo RFC 3339 gravado pelo servidor.
+pub fn data_local(carimbo: &str) -> Option<time::Date> {
+    ler(carimbo).map(|t| t.to_offset(FUSO_LOCAL).date())
+}
+
 /// Carimbo para nomes de arquivo: `20261204T153012123Z`.
 pub fn carimbo_arquivo() -> String {
     OffsetDateTime::now_utc()

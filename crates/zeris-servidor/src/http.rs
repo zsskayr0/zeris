@@ -12,7 +12,7 @@ use axum::http::request::Parts;
 use axum::http::{Method, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{any, delete, get, post, put};
+use axum::routing::{any, delete, get, patch, post, put};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use tokio::sync::Semaphore;
@@ -26,6 +26,7 @@ use crate::erro::{CorpoErro, Erro};
 use crate::foto;
 use crate::relogio;
 use crate::rotas_contas as contas;
+use crate::rotas_pessoas as pessoas;
 use crate::sistema::{self, EstadoSistema, Protecao};
 
 pub const COOKIE_SESSAO: &str = "zeris_sessao";
@@ -82,6 +83,22 @@ pub fn rotas(estado: Estado) -> Router {
                 .layer(DefaultBodyLimit::max(foto::LIMITE_ENTRADA_BYTES)),
         )
         .route("/api/v1/usuarios/{id}/foto", get(contas::ver_foto))
+        .route("/api/v1/pessoas", get(pessoas::listar).post(pessoas::criar))
+        .route("/api/v1/pessoas/readmissao/busca", post(pessoas::buscar_readmissao))
+        .route("/api/v1/pessoas/{id}", get(pessoas::perfil).patch(pessoas::alterar_campo))
+        .route("/api/v1/pessoas/{id}/revelar", post(pessoas::revelar))
+        .route("/api/v1/pessoas/{id}/readmitir", post(pessoas::readmitir))
+        .route("/api/v1/vinculos/{id}/desligar", post(pessoas::desligar))
+        .route("/api/v1/vinculos/{id}/cargo", post(pessoas::alterar_cargo_vinculo))
+        .route("/api/v1/vinculos/{id}/escala", post(pessoas::alterar_escala_vinculo))
+        .route("/api/v1/vinculos/{id}/salario", post(pessoas::alterar_salario_vinculo))
+        .route("/api/v1/vigencias/{tabela}/{id}", patch(pessoas::ajustar_linha))
+        .route("/api/v1/cargos", get(pessoas::listar_cargos).post(pessoas::criar_cargo))
+        .route("/api/v1/cargos/{id}", patch(pessoas::alterar_cargo))
+        .route("/api/v1/cargos/{id}/salario", post(pessoas::alterar_salario_cargo))
+        .route("/api/v1/equipes", get(pessoas::listar_equipes).post(pessoas::criar_equipe))
+        .route("/api/v1/equipes/{id}", patch(pessoas::alterar_equipe))
+        .route("/api/v1/equipes/{id}/ancora", post(pessoas::alterar_ancora))
         .route(
             "/api/v1/instalacao",
             get(contas::ver_instalacao).post(contas::instalar).patch(contas::renomear_instituicao),

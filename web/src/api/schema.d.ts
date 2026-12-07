@@ -4,6 +4,54 @@
  */
 
 export interface paths {
+    "/api/v1/cargos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listar_cargos"];
+        put?: never;
+        post: operations["criar_cargo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cargos/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["alterar_cargo"];
+        trace?: never;
+    };
+    "/api/v1/cargos/{id}/salario": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["alterar_salario_cargo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/convites": {
         parameters: {
             query?: never;
@@ -63,6 +111,54 @@ export interface paths {
         put?: never;
         post?: never;
         delete: operations["revogar_convite"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/equipes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listar_equipes"];
+        put?: never;
+        post: operations["criar_equipe"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/equipes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["alterar_equipe"];
+        trace?: never;
+    };
+    "/api/v1/equipes/{id}/ancora": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["alterar_ancora"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -178,6 +274,86 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["renomear_instituicao"];
+        trace?: never;
+    };
+    "/api/v1/pessoas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listar"];
+        put?: never;
+        post: operations["criar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pessoas/readmissao/busca": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["buscar_readmissao"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pessoas/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["perfil"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["alterar_campo"];
+        trace?: never;
+    };
+    "/api/v1/pessoas/{id}/readmitir": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["readmitir"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pessoas/{id}/revelar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["revelar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/sessao": {
@@ -324,6 +500,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vigencias/{tabela}/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["ajustar_linha"];
+        trace?: never;
+    };
+    "/api/v1/vinculos/{id}/cargo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["alterar_cargo_vinculo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vinculos/{id}/desligar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["desligar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vinculos/{id}/escala": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["alterar_escala_vinculo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vinculos/{id}/salario": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["alterar_salario_vinculo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health/ready": {
         parameters: {
             query?: never;
@@ -344,6 +600,87 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @enum {string} */
+        AcaoHistorico: "criacao" | "mudanca" | "correcao" | "agendada" | "desligamento" | "readmissao";
+        /** @description Mudança agendada (data futura), mostrada como chip na célula. */
+        Agendada: {
+            a_partir_de: string;
+            /** @description `cargo`, `escala` ou `salario_individual`. */
+            campo: string;
+            /** @description Texto pronto para mostrar (nome do cargo, escala e equipe, valor). */
+            valor: string;
+        };
+        /**
+         * @description Correção de uma linha de vigência: mover o início (a fronteira com a anterior) ou remover
+         *     (cancelar uma mudança agendada; a linha anterior se estende).
+         */
+        AjusteLinha: {
+            inicio?: string | null;
+            /** @description Obrigatório nas tabelas de salário. */
+            motivo?: string | null;
+            remover?: boolean;
+            versao?: string | null;
+        };
+        AlteracaoAncora: {
+            a_partir_de: string;
+            motivo?: string | null;
+            tipo: components["schemas"]["TipoAlteracao"];
+            /** @description Nova data-âncora (um dia de plantão da equipe). */
+            valor: string;
+            versao?: string | null;
+        };
+        AlteracaoCampo: {
+            campo: components["schemas"]["CampoPessoa"];
+            /** @description `null` ou vazio apaga (exceto o nome). */
+            valor?: string | null;
+            /**
+             * Format: int64
+             * @description Versão da pessoa que o cliente leu.
+             */
+            versao: number;
+        };
+        AlteracaoCargo: {
+            /** @description `false` esconde o cargo das escolhas novas; quem já o tem continua com ele. */
+            ativo?: boolean | null;
+            nome?: string | null;
+        };
+        /** @description Campo classe B: o motivo é obrigatório na correção de valor financeiro (salário). */
+        AlteracaoCargoVinculo: {
+            a_partir_de: string;
+            motivo?: string | null;
+            tipo: components["schemas"]["TipoAlteracao"];
+            /** @description Id do cargo. */
+            valor: string;
+            /** @description `versoes.cargo` lida no perfil; se mudou, 409 `vigencia_alterada`. */
+            versao?: string | null;
+        };
+        /** @description O turno não muda: uma equipe noturna que vira diurna é outra equipe. */
+        AlteracaoEquipe: {
+            ativa?: boolean | null;
+            codigo?: string | null;
+            hora_fim?: string | null;
+            hora_inicio?: string | null;
+            nome?: string | null;
+        };
+        AlteracaoEscalaVinculo: {
+            a_partir_de: string;
+            motivo?: string | null;
+            tipo: components["schemas"]["TipoAlteracao"];
+            valor: components["schemas"]["ValorEscala"];
+            versao?: string | null;
+        };
+        AlteracaoSalario: {
+            a_partir_de: string;
+            /** @description Obrigatório na correção. */
+            motivo?: string | null;
+            tipo: components["schemas"]["TipoAlteracao"];
+            /**
+             * Format: int64
+             * @description Centavos. `null` = sem valor a partir da data (no vínculo: volta a valer o do cargo).
+             */
+            valor?: number | null;
+            versao?: string | null;
+        };
         /** @description Um aparelho com sessão aberta. */
         Aparelho: {
             /** @description `true` para a sessão desta própria requisição. */
@@ -352,6 +689,34 @@ export interface components {
             dispositivo: string;
             id: string;
             ultimo_uso_em: string;
+        };
+        BancarioMascarado: {
+            agencia?: string | null;
+            banco?: string | null;
+            conta?: string | null;
+            conta_situacao?: string | null;
+            pix_chave?: string | null;
+        };
+        BuscaReadmissao: {
+            /** @description Nome (parte dele) ou CPF. */
+            busca: string;
+        };
+        /**
+         * @description Campos da pessoa editáveis um a um.
+         * @enum {string}
+         */
+        CampoPessoa: "nome" | "nome_social" | "apelido" | "telefone" | "email" | "endereco" | "rg" | "nascimento" | "observacao" | "cpf" | "banco" | "agencia" | "conta" | "pix_chave" | "conta_situacao";
+        /** @enum {string} */
+        CampoRevelar: "cpf" | "bancario";
+        Candidato: {
+            apelido?: string | null;
+            coincidencia: components["schemas"]["Coincidencia"];
+            id: string;
+            nome: string;
+            situacao?: components["schemas"]["Situacao"] | null;
+            sugestao?: components["schemas"]["Sugestao"] | null;
+            telefone?: string | null;
+            ultimo_vinculo?: components["schemas"]["UltimoVinculo"] | null;
         };
         /**
          * @description O que o usuário pode fazer na interface. A interface decide o que mostrar por aqui, sem
@@ -362,6 +727,47 @@ export interface components {
             administrar_plataforma: boolean;
             /** @description Criar e alterar dados de funcionários (Direção e Administrativo). */
             editar_dados: boolean;
+        };
+        CargoVista: {
+            ativo: boolean;
+            /**
+             * Format: int64
+             * @description Vínculos com este cargo (em qualquer data).
+             */
+            em_uso: number;
+            id: string;
+            nome: string;
+            /**
+             * Format: int64
+             * @description Salário vigente hoje. `null` sem tabela ou para quem não vê remuneração.
+             */
+            salario_centavos?: number | null;
+            /** @description Tabela por vigência, inclusive reajustes agendados. Vazia para quem não vê remuneração. */
+            salarios: components["schemas"]["LinhaSalarioCargo"][];
+            versao_salarios: string;
+        };
+        /** @enum {string} */
+        Coincidencia: "cpf" | "nome";
+        /**
+         * @description Conflito por campo (409 `conflito_campo`): outra pessoa alterou o campo depois da versão
+         *     que o cliente leu. A interface oferece "Usar o valor atual" ou "Gravar o meu" (reenviando
+         *     com `versao`).
+         */
+        ConflitoCampo: {
+            /** @description Momento da alteração (UTC RFC 3339). */
+            alterado_em?: string | null;
+            alterado_por?: string | null;
+            campo: string;
+            /** @description Sempre `conflito_campo`. */
+            erro: string;
+            mensagem: string;
+            /** @description Valor atual. CPF e dados bancários vêm mascarados (o valor só por "revelar"). */
+            valor_atual?: string | null;
+            /**
+             * Format: int64
+             * @description Versão atual da pessoa; reenviar com ela grava por cima.
+             */
+            versao: number;
         };
         /** @description Convite de cadastro ainda pendente (sem token: o link só aparece na criação). */
         ConvitePendente: {
@@ -380,8 +786,28 @@ export interface components {
             /** @description Texto para mostrar ao usuário. */
             mensagem: string;
         };
+        Criado: {
+            /** @description Id da pessoa. */
+            id: string;
+            vinculo_id: string;
+        };
+        DadosBancarios: {
+            agencia?: string | null;
+            banco?: string | null;
+            conta?: string | null;
+            conta_situacao?: string | null;
+            pix_chave?: string | null;
+        };
         /** @enum {string} */
         Densidade: "confortavel" | "compacta";
+        Desligamento: {
+            /** @description Último dia do vínculo (inclusive). Pode ser futuro (desligamento agendado). */
+            data?: string | null;
+            /** @description Encerramento em data desconhecida (legado). Dispensa `data`. */
+            desconhecida?: boolean;
+            /** @description Obrigatório quando há data. */
+            motivo?: string | null;
+        };
         DestinoBackup: {
             destino: string;
             /** @description Fora do host (repositório remoto). Só destino externo conta para o selo. */
@@ -389,6 +815,41 @@ export interface components {
             ultima_falha_em?: string | null;
             ultima_mensagem?: string | null;
             ultimo_sucesso_em?: string | null;
+        };
+        /** @description Como encerrar um vínculo antigo ainda aberto (legado sem data) antes de readmitir. */
+        EncerrarAnterior: {
+            /** @description Último dia do vínculo antigo. Sem data, marque `desconhecida`. */
+            data?: string | null;
+            desconhecida?: boolean;
+            /** @description Obrigatório quando há data. */
+            motivo?: string | null;
+            vinculo_id: string;
+        };
+        EquipeVista: {
+            /** @description Âncora vigente hoje. */
+            ancora?: string | null;
+            ancoras: components["schemas"]["LinhaAncora"][];
+            ativa: boolean;
+            ciclo: string;
+            /** @description Estável (ex.: PL1D). */
+            codigo: string;
+            /**
+             * Format: int64
+             * @description Vínculos com escala nesta equipe (em qualquer data).
+             */
+            em_uso: number;
+            hora_fim: string;
+            /** @description `HH:MM`. No noturno, o fim é no dia seguinte. */
+            hora_inicio: string;
+            id: string;
+            nome?: string | null;
+            turno: components["schemas"]["Turno"];
+            versao_ancoras: string;
+        };
+        Escala: {
+            equipe?: components["schemas"]["RefEquipe"] | null;
+            tipo: components["schemas"]["TipoEscala"];
+            turno?: components["schemas"]["Turno"] | null;
         };
         /** @description Ajustes › Estado do sistema (só Direção). */
         EstadoSistema: {
@@ -413,6 +874,21 @@ export interface components {
             versao_banco: number;
             /** Format: int64 */
             versao_banco_suportada: number;
+        };
+        /** @description Item do histórico, derivado da auditoria e das vigências. */
+        EventoHistorico: {
+            acao: components["schemas"]["AcaoHistorico"];
+            antes?: string | null;
+            /** @description `cadastro`, `vinculo`, `cargo`, `escala`, `salario_individual` ou o campo da pessoa. */
+            campo: string;
+            /** @description Data do fato (`YYYY-MM-DD`). Para dados sem vigência, a data do registro. */
+            data: string;
+            depois?: string | null;
+            id: string;
+            motivo?: string | null;
+            /** @description Momento do registro (UTC). */
+            registrado_em: string;
+            usuario?: string | null;
         };
         /** @description Foto atual do próprio usuário, devolvida depois do envio. */
         FotoPerfil: {
@@ -441,6 +917,41 @@ export interface components {
             configurada: boolean;
             nome_instituicao?: string | null;
         };
+        LinhaAncora: {
+            /** @description Paridade = (data − âncora) mod 2. */
+            data_ancora: string;
+            fim?: string | null;
+            id: string;
+            inicio: string;
+        };
+        LinhaCargo: {
+            /** @description Exclusivo (`null` = vigente). O último dia é a véspera. */
+            fim?: string | null;
+            id: string;
+            inicio: string;
+            valor: components["schemas"]["RefCargo"];
+        };
+        LinhaEscala: {
+            fim?: string | null;
+            id: string;
+            inicio: string;
+            valor: components["schemas"]["Escala"];
+        };
+        LinhaSalario: {
+            fim?: string | null;
+            id: string;
+            inicio: string;
+            motivo?: string | null;
+            /** Format: int64 */
+            valor_centavos: number;
+        };
+        LinhaSalarioCargo: {
+            fim?: string | null;
+            id: string;
+            inicio: string;
+            /** Format: int64 */
+            valor_centavos: number;
+        };
         /** @description Link recém-gerado. O `link` aparece só nesta resposta; depois, nunca mais. */
         LinkCriado: {
             expira_em: string;
@@ -450,6 +961,69 @@ export interface components {
         };
         /** @enum {string} */
         Movimento: "sistema" | "completo" | "reduzido";
+        NovaEquipe: {
+            /** @description Um dia de plantão da equipe (define a paridade). */
+            ancora: string;
+            codigo: string;
+            hora_fim: string;
+            hora_inicio: string;
+            nome?: string | null;
+            turno: components["schemas"]["Turno"];
+            /** @description Desde quando a âncora vale. Sem ele, vale desde a própria âncora. */
+            vigente_desde?: string | null;
+        };
+        /** @description Pessoa nova com o primeiro vínculo. */
+        NovaPessoa: components["schemas"]["NovoVinculo"] & {
+            apelido?: string | null;
+            /** @description Com ou sem pontuação; dígito verificador conferido. */
+            cpf?: string | null;
+            email?: string | null;
+            nascimento?: string | null;
+            nome: string;
+            nome_social?: string | null;
+            /** @description Chave de pagamento; obrigatória no externo. */
+            pix_chave?: string | null;
+            telefone?: string | null;
+        };
+        NovaVersao: {
+            /** Format: int64 */
+            versao: number;
+        };
+        NovoCargo: {
+            /** @description Obrigatório com o salário. */
+            a_partir_de?: string | null;
+            nome: string;
+            /**
+             * Format: int64
+             * @description Salário inicial do cargo (opcional).
+             */
+            salario_centavos?: number | null;
+        };
+        /** @description Dados do vínculo novo (admissão ou readmissão). */
+        NovoVinculo: {
+            /** @description Obrigatório em CLT e Informal; opcional no Contrato; não se aplica ao externo. */
+            cargo_id?: string | null;
+            /** @description Só no plantão 12x36. */
+            equipe_id?: string | null;
+            /** @description Obrigatória no Contrato. */
+            especialidade?: string | null;
+            /** @description Admissão. Obrigatória, exceto no externo. */
+            inicio?: string | null;
+            matricula?: string | null;
+            /**
+             * Format: int64
+             * @description Salário individual (exceção, rara). Sem ele vale o salário do cargo.
+             */
+            salario_individual_centavos?: number | null;
+            tipo: components["schemas"]["TipoVinculo"];
+            tipo_escala?: components["schemas"]["TipoEscala"] | null;
+            turno?: components["schemas"]["Turno"] | null;
+        };
+        /**
+         * @description De onde veio o salário efetivo.
+         * @enum {string}
+         */
+        OrigemSalario: "individual" | "cargo";
         /** @enum {string} */
         Papel: "direcao" | "administrativo" | "consulta";
         PedidoAceitarLink: {
@@ -493,9 +1067,53 @@ export interface components {
         PedidoRenomearInstituicao: {
             nome_instituicao: string;
         };
+        PedidoRevelar: {
+            campo: components["schemas"]["CampoRevelar"];
+        };
         PedidoTrocarSenha: {
             senha_atual: string;
             senha_nova: string;
+        };
+        /** @description Uma linha da lista de Pessoas (uma por pessoa). */
+        PessoaLinha: {
+            agendadas: components["schemas"]["Agendada"][];
+            apelido?: string | null;
+            cargo?: components["schemas"]["RefCargo"] | null;
+            /** @description `•••.•••.•••-NN`; `null` se não há CPF ou para quem não vê a classe `pessoal`. */
+            cpf_mascarado?: string | null;
+            equipe?: components["schemas"]["RefEquipe"] | null;
+            id: string;
+            /** @description `null` para quem não vê a classe `pessoal`. */
+            nascimento?: string | null;
+            nome: string;
+            situacao?: components["schemas"]["Situacao"] | null;
+            telefone?: string | null;
+            vinculo?: components["schemas"]["VinculoResumo"] | null;
+        };
+        PessoaPerfil: {
+            apelido?: string | null;
+            bancario?: components["schemas"]["BancarioMascarado"] | null;
+            cpf_mascarado?: string | null;
+            email?: string | null;
+            endereco?: string | null;
+            /** @description Do fato mais recente para o mais antigo. */
+            historico: components["schemas"]["EventoHistorico"][];
+            id: string;
+            nascimento?: string | null;
+            nome: string;
+            nome_social?: string | null;
+            observacao?: string | null;
+            rg?: string | null;
+            situacao?: components["schemas"]["Situacao"] | null;
+            telefone?: string | null;
+            /**
+             * Format: int64
+             * @description Mandar de volta no PATCH de campo.
+             */
+            versao: number;
+            /** @description Do mais recente para o mais antigo. */
+            vinculos: components["schemas"]["VinculoVista"][];
+            visivel: components["schemas"]["Visibilidade"];
         };
         /** @description Preferências completas de um perfil. Sem nada salvo, valem os padrões. */
         Preferencias: {
@@ -568,6 +1186,36 @@ export interface components {
             protegido_ate?: string | null;
             situacao: components["schemas"]["SituacaoProtecao"];
         };
+        Readmissao: components["schemas"]["NovoVinculo"] & {
+            encerrar_anterior?: components["schemas"]["EncerrarAnterior"] | null;
+        };
+        RefCargo: {
+            id: string;
+            nome: string;
+        };
+        RefEquipe: {
+            codigo: string;
+            id: string;
+            turno: components["schemas"]["Turno"];
+        };
+        Revelado: {
+            bancario?: components["schemas"]["DadosBancarios"] | null;
+            /** @description 11 dígitos, sem pontuação (só quando `campo = cpf`). */
+            cpf?: string | null;
+        };
+        SalarioEfetivoVista: {
+            /** @description Data em que foi calculado (hoje, limitada ao período do vínculo). */
+            em: string;
+            origem: components["schemas"]["OrigemSalario"];
+            /** Format: int64 */
+            valor_centavos: number;
+        };
+        /**
+         * @description Situação derivada de um vínculo numa data. Afastado e aviso prévio dependem de
+         *     ocorrências e chegam na F2.
+         * @enum {string}
+         */
+        Situacao: "ativo" | "desligado" | "desconhecida";
         /** @enum {string} */
         SituacaoProtecao: "sem_backup" | "em_dia" | "atrasado";
         Snapshot: {
@@ -577,12 +1225,48 @@ export interface components {
             /** Format: int64 */
             tamanho_bytes: number;
         };
+        /** @description Pré-preenchimento do vínculo novo, a partir do último (editável, nunca copiado sozinho). */
+        Sugestao: {
+            cargo_id?: string | null;
+            equipe_id?: string | null;
+            especialidade?: string | null;
+            tipo: components["schemas"]["TipoVinculo"];
+            tipo_escala?: components["schemas"]["TipoEscala"] | null;
+            turno?: components["schemas"]["Turno"] | null;
+        };
         /** @enum {string} */
         TamanhoTexto: "pequeno" | "normal" | "grande" | "maior";
         /** @enum {string} */
         Tema: "escuro" | "claro" | "sistema";
         /** @enum {string} */
+        TipoAlteracao: "mudanca" | "correcao";
+        /**
+         * @description Tipo de escala. Só o plantão 12x36 tem equipe.
+         * @enum {string}
+         */
+        TipoEscala: "expediente_5x2" | "plantao_12x36" | "jornada_programada";
+        /**
+         * @description Tipo fechado de vínculo. "Funcionário" não é tabela: é uma pessoa com vínculo aberto.
+         * @enum {string}
+         */
+        TipoVinculo: "clt" | "informal" | "contrato" | "externo_extra";
+        /** @enum {string} */
         Transparencia: "completa" | "reduzida";
+        /**
+         * @description Turno: diurno ou noturno.
+         * @enum {string}
+         */
+        Turno: "D" | "N";
+        UltimoVinculo: {
+            /** @description Ainda aberto: o fluxo precisa pedir a data de encerramento (ou "desconhecida") antes. */
+            aberto: boolean;
+            cargo?: components["schemas"]["RefCargo"] | null;
+            encerramento?: string | null;
+            encerramento_desconhecido: boolean;
+            id: string;
+            inicio?: string | null;
+            tipo: components["schemas"]["TipoVinculo"];
+        };
         /** @description Linha da tela Ajustes › Usuários. */
         UsuarioResumo: {
             ativo: boolean;
@@ -615,6 +1299,69 @@ export interface components {
             /** @description Enquanto for `true`, a API só aceita trocar a senha e sair. */
             trocar_senha: boolean;
         };
+        ValorEscala: {
+            /** @description Só no plantão 12x36 (obrigatória nele). */
+            equipe_id?: string | null;
+            tipo: components["schemas"]["TipoEscala"];
+            turno?: components["schemas"]["Turno"] | null;
+        };
+        /** @description Versão de cada série, para mandar de volta numa alteração (conflito por linhas afetadas). */
+        VersoesSeries: {
+            cargo: string;
+            escala: string;
+            salario: string;
+        };
+        VinculoResumo: {
+            /** @description Último dia do vínculo (inclusive). */
+            encerramento?: string | null;
+            encerramento_desconhecido: boolean;
+            id: string;
+            inicio?: string | null;
+            /**
+             * Format: int32
+             * @description 1 = primeiro vínculo da pessoa, 2 = readmissão…
+             */
+            numero: number;
+            tipo: components["schemas"]["TipoVinculo"];
+        };
+        VinculoVista: {
+            /** @description Todas as linhas, inclusive as agendadas (início depois de hoje). */
+            cargo: components["schemas"]["LinhaCargo"][];
+            encerramento?: string | null;
+            encerramento_desconhecido: boolean;
+            escala: components["schemas"]["LinhaEscala"][];
+            especialidade?: string | null;
+            id: string;
+            inicio?: string | null;
+            matricula?: string | null;
+            motivo_encerramento?: string | null;
+            /** Format: int32 */
+            numero: number;
+            salario_efetivo?: components["schemas"]["SalarioEfetivoVista"] | null;
+            /** @description Vazio para quem não vê remuneração. */
+            salario_excecao: components["schemas"]["LinhaSalario"][];
+            situacao?: components["schemas"]["Situacao"] | null;
+            tipo: components["schemas"]["TipoVinculo"];
+            ultima_informacao?: string | null;
+            versoes: components["schemas"]["VersoesSeries"];
+        };
+        /**
+         * @description Visões de fábrica da lista.
+         * @enum {string}
+         */
+        Visao: "equipe_atual" | "externos" | "desligados" | "todos";
+        /**
+         * @description O que o papel do usuário pode ver (ADR 0013). A interface usa para distinguir "vazio" de
+         *     "sem permissão".
+         */
+        Visibilidade: {
+            /** @description Banco, agência, conta, PIX. */
+            bancario: boolean;
+            /** @description Nascimento, CPF, RG, e-mail, endereço, observação. */
+            pessoal: boolean;
+            /** @description Salário (do cargo e individual). */
+            remuneracao: boolean;
+        };
     };
     responses: never;
     parameters: never;
@@ -624,6 +1371,230 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listar_cargos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cargos (salário só para quem vê remuneração) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CargoVista"][];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    criar_cargo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NovoCargo"];
+            };
+        };
+        responses: {
+            /** @description Cargo criado */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CargoVista"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `cargo_existente` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Nome ou salário inválido */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    alterar_cargo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id do cargo */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlteracaoCargo"];
+            };
+        };
+        responses: {
+            /** @description Cargo alterado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CargoVista"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Cargo inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `cargo_existente` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    alterar_salario_cargo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id do cargo */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlteracaoSalario"];
+            };
+        };
+        responses: {
+            /** @description Tabela de salário alterada (reajuste = mudança) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CargoVista"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Cargo inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `vigencia_alterada` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Correção sem motivo ou regra de vigência */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
     listar_convites: {
         parameters: {
             query?: never;
@@ -881,6 +1852,239 @@ export interface operations {
             };
             /** @description `link_usado`: o convite já foi usado */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    listar_equipes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Equipes de plantão, com âncora vigente e histórico */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EquipeVista"][];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    criar_equipe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NovaEquipe"];
+            };
+        };
+        responses: {
+            /** @description Equipe criada */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EquipeVista"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `equipe_existente` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Código, hora ou âncora inválidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    alterar_equipe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id da equipe */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlteracaoEquipe"];
+            };
+        };
+        responses: {
+            /** @description Equipe alterada */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EquipeVista"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Equipe inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `equipe_existente` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Código ou hora inválidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    alterar_ancora: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id da equipe */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlteracaoAncora"];
+            };
+        };
+        responses: {
+            /** @description Âncora alterada */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EquipeVista"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Equipe inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `vigencia_alterada` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Data inválida ou regra de vigência */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1355,6 +2559,422 @@ export interface operations {
             };
         };
     };
+    listar: {
+        parameters: {
+            query?: {
+                /** @description Visão de fábrica (padrão `equipe_atual`) */
+                visao?: components["schemas"]["Visao"];
+                /** @description Situação em (AAAA-MM-DD; padrão hoje) */
+                em?: string;
+                /** @description Parte do nome, nome social ou apelido */
+                busca?: string;
+                /** @description Tipo do vínculo principal (repita a chave) */
+                vinculo?: components["schemas"]["TipoVinculo"][];
+                /** @description Id da equipe na data (repita a chave) */
+                equipe?: string[];
+                /** @description Situação na data (repita a chave) */
+                situacao?: components["schemas"]["Situacao"][];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Uma linha por pessoa, em ordem de nome */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PessoaLinha"][];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Troca de senha pendente */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Filtro inválido */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    criar: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chave única por tentativa de criação (8 a 128 caracteres) */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NovaPessoa"];
+            };
+        };
+        responses: {
+            /** @description Pessoa e vínculo criados (repetir a chave devolve o mesmo) */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Criado"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `cpf_em_uso` (use a readmissão) ou `chave_reutilizada` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Campo obrigatório faltando para o tipo de vínculo, CPF inválido… */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    buscar_readmissao: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BuscaReadmissao"];
+            };
+        };
+        responses: {
+            /** @description Até 10 pessoas que batem com o nome ou o CPF (POST para o CPF não ir na URL) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Candidato"][];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    perfil: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id da pessoa */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Dados, vínculos com vigências (inclusive agendadas) e histórico */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PessoaPerfil"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Troca de senha pendente */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Pessoa inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    alterar_campo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id da pessoa */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlteracaoCampo"];
+            };
+        };
+        responses: {
+            /** @description Gravado; devolve a versão nova */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NovaVersao"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Pessoa inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `conflito_campo`: outra pessoa alterou este campo depois da versão lida; ou `cpf_em_uso` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConflitoCampo"];
+                };
+            };
+            /** @description Valor inválido */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    readmitir: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chave única por tentativa */
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description Id da pessoa */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Readmissao"];
+            };
+        };
+        responses: {
+            /** @description Vínculo novo criado */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Criado"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Pessoa inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `vinculo_aberto`: encerre o anterior (informe `encerrar_anterior`); `chave_reutilizada` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Dados do vínculo inválidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    revelar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id da pessoa */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PedidoRevelar"];
+            };
+        };
+        responses: {
+            /** @description Valor completo; o acesso fica registrado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Revelado"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description O papel não vê esta classe de dado */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Pessoa inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
     entrar: {
         parameters: {
             query?: never;
@@ -1817,6 +3437,366 @@ export interface operations {
             };
             /** @description Sessão inexistente para esse usuário */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    ajustar_linha: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `vinculo_cargo`, `vinculo_escala`, `vinculo_salario_excecao`, `cargo_salario` ou `equipe_ancora` */
+                tabela: string;
+                /** @description Id da linha */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AjusteLinha"];
+            };
+        };
+        responses: {
+            /** @description Ajustado */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Vínculo: Direção e Administrativo; cargos e equipes: só Direção */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Tabela ou linha inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `vigencia_alterada` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Fronteira inválida, buraco ou fora do vínculo */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    alterar_cargo_vinculo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id do vínculo */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlteracaoCargoVinculo"];
+            };
+        };
+        responses: {
+            /** @description Gravado; devolve o perfil atualizado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PessoaPerfil"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Vínculo inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `vigencia_alterada`: o histórico mudou desde a leitura */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Mesmo valor, mudança na data de início da linha (use correção), buraco, fora do vínculo… */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    desligar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id do vínculo */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Desligamento"];
+            };
+        };
+        responses: {
+            /** @description Desligado; devolve o perfil atualizado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PessoaPerfil"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Vínculo inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `vinculo_encerrado` ou `mudanca_agendada_depois` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Sem data, sem motivo ou antes da admissão */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    alterar_escala_vinculo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id do vínculo */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlteracaoEscalaVinculo"];
+            };
+        };
+        responses: {
+            /** @description Gravado; devolve o perfil atualizado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PessoaPerfil"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Vínculo inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `vigencia_alterada` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Escala inválida ou regra de vigência */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    alterar_salario_vinculo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id do vínculo */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlteracaoSalario"];
+            };
+        };
+        responses: {
+            /** @description Salário individual gravado; devolve o perfil atualizado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PessoaPerfil"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Vínculo inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `vigencia_alterada` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Correção sem motivo, valor negativo ou regra de vigência */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

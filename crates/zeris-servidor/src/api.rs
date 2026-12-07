@@ -6,6 +6,7 @@ use utoipa::{Modify, OpenApi};
 
 use crate::http::{self, COOKIE_SESSAO};
 use crate::rotas_contas as contas;
+use crate::rotas_pessoas as pessoas;
 
 #[derive(OpenApi)]
 #[openapi(
@@ -36,9 +37,31 @@ use crate::rotas_contas as contas;
         contas::gerar_redefinicao,
         contas::sessoes_do_usuario,
         contas::encerrar_sessao_do_usuario,
+        pessoas::listar,
+        pessoas::criar,
+        pessoas::buscar_readmissao,
+        pessoas::perfil,
+        pessoas::alterar_campo,
+        pessoas::revelar,
+        pessoas::readmitir,
+        pessoas::desligar,
+        pessoas::alterar_cargo_vinculo,
+        pessoas::alterar_escala_vinculo,
+        pessoas::alterar_salario_vinculo,
+        pessoas::ajustar_linha,
+        pessoas::listar_cargos,
+        pessoas::criar_cargo,
+        pessoas::alterar_cargo,
+        pessoas::alterar_salario_cargo,
+        pessoas::listar_equipes,
+        pessoas::criar_equipe,
+        pessoas::alterar_equipe,
+        pessoas::alterar_ancora,
         http::protecao,
         http::estado_sistema,
     ),
+    // Tipos usados só em parâmetros de query (os de corpo entram sozinhos).
+    components(schemas(crate::pessoas::Visao, zeris_dominio::TipoVinculo, zeris_dominio::Situacao)),
     modifiers(&CookieDeSessao),
 )]
 pub struct Api;

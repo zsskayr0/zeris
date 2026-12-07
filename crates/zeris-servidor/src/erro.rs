@@ -14,6 +14,24 @@ pub struct CorpoErro {
     pub mensagem: String,
 }
 
+/// Conflito por campo (409 `conflito_campo`): outra pessoa alterou o campo depois da versão
+/// que o cliente leu. A interface oferece "Usar o valor atual" ou "Gravar o meu" (reenviando
+/// com `versao`).
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct ConflitoCampo {
+    /// Sempre `conflito_campo`.
+    pub erro: String,
+    pub mensagem: String,
+    pub campo: String,
+    /// Valor atual. CPF e dados bancários vêm mascarados (o valor só por "revelar").
+    pub valor_atual: Option<String>,
+    pub alterado_por: Option<String>,
+    /// Momento da alteração (UTC RFC 3339).
+    pub alterado_em: Option<String>,
+    /// Versão atual da pessoa; reenviar com ela grava por cima.
+    pub versao: i64,
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum Erro {
     #[error("não autenticado")]
@@ -40,6 +58,9 @@ pub enum Erro {
     /// Imagem enviada que o servidor não aceita (422), com código próprio.
     #[error("imagem recusada ({codigo}): {mensagem}")]
     ImagemRecusada { codigo: &'static str, mensagem: String },
+    /// Conflito por campo, com o valor atual (409 `conflito_campo`).
+    #[error("conflito no campo {}", .0.campo)]
+    ConflitoCampo(Box<ConflitoCampo>),
     #[error("muitas tentativas; tente de novo mais tarde")]
     MuitasTentativas,
     #[error("banco de dados: {0}")]
@@ -81,6 +102,7 @@ impl Erro {
             Erro::NaoEncontrado => (StatusCode::NOT_FOUND, "nao_encontrado"),
             Erro::Conflito(_) => (StatusCode::CONFLICT, "conflito"),
             Erro::ConflitoCodigo { codigo, .. } => (StatusCode::CONFLICT, codigo),
+            Erro::ConflitoCampo(_) => (StatusCode::CONFLICT, "conflito_campo"),
             Erro::LinkIndisponivel(m) => (StatusCode::GONE, m.codigo()),
             Erro::Invalido(_) => (StatusCode::UNPROCESSABLE_ENTITY, "invalido"),
             Erro::GrandeDemais(_) => (StatusCode::PAYLOAD_TOO_LARGE, "arquivo_grande_demais"),
@@ -120,6 +142,7 @@ impl Erro {
             | Erro::GrandeDemais(m)
             | Erro::ConflitoCodigo { mensagem: m, .. }
             | Erro::ImagemRecusada { mensagem: m, .. } => frase(m),
+            Erro::ConflitoCampo(c) => frase(&c.mensagem),
             Erro::LinkIndisponivel(MotivoLink::Expirado) => {
                 "Este link expirou. Peça um novo link à Direção.".into()
             }
@@ -141,6 +164,9 @@ impl Erro {
 
 impl IntoResponse for Erro {
     fn into_response(self) -> Response {
+        if let Erro::ConflitoCampo(c) = self {
+            return (StatusCode::CONFLICT, Json(*c)).into_response();
+        }
         let (status, codigo) = self.status_e_codigo();
         // Erros internos não expõem detalhes (podem conter caminhos ou dados); vão só para o log.
         let mensagem = if status.is_server_error() {

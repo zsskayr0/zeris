@@ -19,8 +19,9 @@ use zeris_dominio::Papel;
 use zeris_servidor::blobs::ArmazemBlobs;
 use zeris_servidor::config::Config;
 use zeris_servidor::db::Banco;
+use zeris_servidor::erro::Erro;
 use zeris_servidor::http::{Estado, rotas};
-use zeris_servidor::{auth, contas, foto, migracoes};
+use zeris_servidor::{auth, cadastros, contas, foto, migracoes, pessoas};
 
 const ORIGEM: &str = "http://127.0.0.1:8480";
 const SENHA: &str = "senha-sintetica-123";
@@ -34,6 +35,8 @@ enum Acesso {
     Sessao,
     /// Sessão válida e sem troca pendente, qualquer papel (extrator `Autenticado`).
     Autenticado,
+    /// Direção e Administrativo (quem edita dados), sem troca pendente.
+    Edicao,
     /// Só Direção, sem troca pendente.
     Direcao,
 }
@@ -68,6 +71,28 @@ const MATRIZ: &[(&str, &str, Acesso, u16)] = &[
     ("post", "/api/v1/usuarios/{id}/redefinicao", Acesso::Direcao, 200),
     ("get", "/api/v1/usuarios/{id}/sessoes", Acesso::Direcao, 200),
     ("delete", "/api/v1/usuarios/{id}/sessoes/{sid}", Acesso::Direcao, 204),
+    // F1, fatia 1: pessoas, vínculos e cadastros.
+    ("get", "/api/v1/pessoas", Acesso::Autenticado, 200),
+    ("post", "/api/v1/pessoas", Acesso::Edicao, 201),
+    ("post", "/api/v1/pessoas/readmissao/busca", Acesso::Edicao, 200),
+    ("get", "/api/v1/pessoas/{id}", Acesso::Autenticado, 200),
+    ("patch", "/api/v1/pessoas/{id}", Acesso::Edicao, 200),
+    // Consulta não vê a classe `pessoal`: não revela CPF.
+    ("post", "/api/v1/pessoas/{id}/revelar", Acesso::Edicao, 200),
+    ("post", "/api/v1/pessoas/{id}/readmitir", Acesso::Edicao, 201),
+    ("post", "/api/v1/vinculos/{id}/desligar", Acesso::Edicao, 200),
+    ("post", "/api/v1/vinculos/{id}/cargo", Acesso::Edicao, 200),
+    ("post", "/api/v1/vinculos/{id}/escala", Acesso::Edicao, 200),
+    ("post", "/api/v1/vinculos/{id}/salario", Acesso::Edicao, 200),
+    ("patch", "/api/v1/vigencias/{tabela}/{id}", Acesso::Edicao, 204),
+    ("get", "/api/v1/cargos", Acesso::Autenticado, 200),
+    ("post", "/api/v1/cargos", Acesso::Direcao, 201),
+    ("patch", "/api/v1/cargos/{id}", Acesso::Direcao, 200),
+    ("post", "/api/v1/cargos/{id}/salario", Acesso::Direcao, 200),
+    ("get", "/api/v1/equipes", Acesso::Autenticado, 200),
+    ("post", "/api/v1/equipes", Acesso::Direcao, 201),
+    ("patch", "/api/v1/equipes/{id}", Acesso::Direcao, 200),
+    ("post", "/api/v1/equipes/{id}/ancora", Acesso::Direcao, 200),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -102,6 +127,8 @@ fn esperado(acesso: Acesso, ok: u16, p: Persona) -> u16 {
         (Acesso::Sessao, _) => ok,
         (_, Persona::TrocaPendente) => 403,
         (Acesso::Autenticado, _) => ok,
+        (Acesso::Edicao, Persona::Direcao | Persona::Administrativo) => ok,
+        (Acesso::Edicao, _) => 403,
         (Acesso::Direcao, Persona::Direcao) => ok,
         (Acesso::Direcao, _) => 403,
     }
@@ -137,6 +164,9 @@ struct Ambiente {
     _dir: tempfile::TempDir,
     estado: Estado,
     alvo_id: String,
+    /// Pessoa e cargo sintéticos, criados uma vez.
+    pessoa_id: String,
+    cargo_id: String,
 }
 
 fn ambiente() -> Ambiente {
@@ -168,7 +198,72 @@ fn ambiente() -> Ambiente {
     // O alvo já tem foto, para a leitura responder 200.
     let blob = blobs.gravar(foto::processar(&png_sintetico()).unwrap().as_slice()).unwrap();
     banco.escrever_sync(|tx| foto::definir(tx, &alvo_id, &blob)).unwrap();
-    Ambiente { _dir: dir, estado: Estado::novo(banco, blobs, config), alvo_id }
+    let (pessoa_id, cargo_id) = banco
+        .escrever_sync(|tx| {
+            let direcao = contas::usuario_por_login(tx, "direcao")?;
+            let cargo = cadastros::criar_cargo(
+                tx,
+                &direcao,
+                &serde_json::from_value(json!({ "nome": "Cargo Sintético" })).unwrap(),
+            )?;
+            let p = pessoas::criar(tx, &direcao, &nova_pessoa("Pessoa Matriz", &cargo), "teste")?;
+            let cpf = zeris_dominio::Cpf::de_base([3, 1, 4, 1, 5, 9, 2, 6, 5]).unwrap();
+            tx.execute("UPDATE pessoa SET cpf = ?1 WHERE id = ?2", [cpf.digitos(), &p.id])?;
+            Ok((p.id, cargo))
+        })
+        .unwrap();
+    Ambiente { _dir: dir, estado: Estado::novo(banco, blobs, config), alvo_id, pessoa_id, cargo_id }
+}
+
+fn nova_pessoa(nome: &str, cargo: &str) -> pessoas::NovaPessoa {
+    serde_json::from_value(
+        json!({ "nome": nome, "tipo": "informal", "inicio": "2026-01-01", "cargo_id": cargo }),
+    )
+    .unwrap()
+}
+
+/// Executa no banco como a Direção.
+fn como_direcao<T>(a: &Ambiente, f: impl FnOnce(&rusqlite::Transaction<'_>, &str) -> Result<T, Erro>) -> T {
+    a.estado
+        .banco
+        .escrever_sync(|tx| {
+            let direcao = contas::usuario_por_login(tx, "direcao")?;
+            f(tx, &direcao)
+        })
+        .unwrap()
+}
+
+/// Pessoa nova com vínculo informal aberto desde 01/01/2026: `(pessoa, vínculo)`.
+fn vinculo_novo(a: &Ambiente, n: usize) -> (String, String) {
+    let cargo = a.cargo_id.clone();
+    como_direcao(a, |tx, d| {
+        let c = pessoas::criar(tx, d, &nova_pessoa(&format!("Pessoa Exemplo {n}"), &cargo), "teste")?;
+        Ok((c.id, c.vinculo_id))
+    })
+}
+
+fn cargo_novo(a: &Ambiente, n: usize) -> String {
+    como_direcao(a, |tx, d| {
+        cadastros::criar_cargo(
+            tx,
+            d,
+            &serde_json::from_value(json!({ "nome": format!("Cargo Novo {n}") })).unwrap(),
+        )
+    })
+}
+
+fn equipe_nova(a: &Ambiente, n: usize) -> String {
+    como_direcao(a, |tx, d| {
+        cadastros::criar_equipe(
+            tx,
+            d,
+            &serde_json::from_value(json!({
+                "codigo": format!("EQ{n}"), "turno": "D", "hora_inicio": "07:00", "hora_fim": "19:00",
+                "ancora": "2026-01-01",
+            }))
+            .unwrap(),
+        )
+    })
 }
 
 /// PNG gerado na hora: um quadrado de uma cor só.
@@ -251,6 +346,109 @@ fn preparar(a: &Ambiente, metodo: &str, caminho: &str, sessao_id: &str, n: usize
             (format!("/api/v1/usuarios/{alvo}/sessoes/{sid}"), None)
         }
         ("get", "/api/v1/usuarios/{id}/foto") => (format!("/api/v1/usuarios/{alvo}/foto"), None),
+        ("post", "/api/v1/pessoas") => (
+            caminho.into(),
+            Some(
+                json!({ "nome": format!("Pessoa Nova {n}"), "tipo": "informal", "inicio": "2026-01-01", "cargo_id": a.cargo_id }),
+            ),
+        ),
+        ("post", "/api/v1/pessoas/readmissao/busca") => (caminho.into(), Some(json!({ "busca": "exemplo" }))),
+        ("get", "/api/v1/pessoas/{id}") => (format!("/api/v1/pessoas/{}", a.pessoa_id), None),
+        ("patch", "/api/v1/pessoas/{id}") => {
+            let id = a.pessoa_id.clone();
+            let versao: i64 = a
+                .estado
+                .banco
+                .ler_sync(move |c| {
+                    Ok(c.query_row("SELECT versao FROM pessoa WHERE id = ?1", [&id], |r| r.get(0))?)
+                })
+                .unwrap();
+            (
+                format!("/api/v1/pessoas/{}", a.pessoa_id),
+                Some(json!({ "campo": "apelido", "valor": format!("Apelido {n}"), "versao": versao })),
+            )
+        }
+        ("post", "/api/v1/pessoas/{id}/revelar") => {
+            (format!("/api/v1/pessoas/{}/revelar", a.pessoa_id), Some(json!({ "campo": "cpf" })))
+        }
+        ("post", "/api/v1/pessoas/{id}/readmitir") => {
+            let (pessoa, vinculo) = vinculo_novo(a, n);
+            como_direcao(a, |tx, d| {
+                let fim: pessoas::Desligamento =
+                    serde_json::from_value(json!({ "data": "2026-02-28", "motivo": "fim de contrato" }))
+                        .unwrap();
+                pessoas::desligar(tx, d, &vinculo, &fim, "teste")
+            });
+            (
+                format!("/api/v1/pessoas/{pessoa}/readmitir"),
+                Some(json!({ "tipo": "informal", "inicio": "2026-06-01", "cargo_id": a.cargo_id })),
+            )
+        }
+        ("post", "/api/v1/vinculos/{id}/desligar") => (
+            format!("/api/v1/vinculos/{}/desligar", vinculo_novo(a, n).1),
+            Some(json!({ "data": "2026-03-31", "motivo": "pedido de demissão" })),
+        ),
+        ("post", "/api/v1/vinculos/{id}/cargo") => (
+            format!("/api/v1/vinculos/{}/cargo", vinculo_novo(a, n).1),
+            Some(json!({ "valor": cargo_novo(a, n), "a_partir_de": "2026-03-01", "tipo": "mudanca" })),
+        ),
+        ("post", "/api/v1/vinculos/{id}/escala") => (
+            format!("/api/v1/vinculos/{}/escala", vinculo_novo(a, n).1),
+            Some(
+                json!({ "valor": { "tipo": "jornada_programada" }, "a_partir_de": "2026-03-01", "tipo": "mudanca" }),
+            ),
+        ),
+        ("post", "/api/v1/vinculos/{id}/salario") => (
+            format!("/api/v1/vinculos/{}/salario", vinculo_novo(a, n).1),
+            Some(json!({ "valor": 250_000, "a_partir_de": "2026-02-01", "tipo": "mudanca" })),
+        ),
+        ("patch", "/api/v1/vigencias/{tabela}/{id}") => {
+            let (_, vinculo) = vinculo_novo(a, n);
+            let outro = cargo_novo(a, n);
+            let linha: String = como_direcao(a, |tx, d| {
+                let como = pessoas::ComoAlterar {
+                    a_partir_de: "2026-03-01",
+                    tipo: pessoas::TipoAlteracao::Mudanca,
+                    motivo: None,
+                    versao_vista: None,
+                };
+                pessoas::alterar_serie_vinculo(
+                    tx,
+                    d,
+                    &vinculo,
+                    pessoas::ValorVinculo::Cargo(Some(outro)),
+                    como,
+                )?;
+                Ok(tx.query_row(
+                    "SELECT id FROM vinculo_cargo WHERE vinculo_id = ?1 AND inicio = '2026-03-01'",
+                    [&vinculo],
+                    |r| r.get(0),
+                )?)
+            });
+            (format!("/api/v1/vigencias/vinculo_cargo/{linha}"), Some(json!({ "inicio": "2026-02-15" })))
+        }
+        ("post", "/api/v1/cargos") => (caminho.into(), Some(json!({ "nome": format!("Cargo Criado {n}") }))),
+        ("patch", "/api/v1/cargos/{id}") => (
+            format!("/api/v1/cargos/{}", cargo_novo(a, n)),
+            Some(json!({ "nome": format!("Cargo Renomeado {n}") })),
+        ),
+        ("post", "/api/v1/cargos/{id}/salario") => (
+            format!("/api/v1/cargos/{}/salario", cargo_novo(a, n)),
+            Some(json!({ "valor": 180_000, "a_partir_de": "2026-01-01", "tipo": "mudanca" })),
+        ),
+        ("post", "/api/v1/equipes") => (
+            caminho.into(),
+            Some(
+                json!({ "codigo": format!("NOVA{n}"), "turno": "N", "hora_inicio": "19:00", "hora_fim": "07:00", "ancora": "2026-01-02" }),
+            ),
+        ),
+        ("patch", "/api/v1/equipes/{id}") => {
+            (format!("/api/v1/equipes/{}", equipe_nova(a, n)), Some(json!({ "nome": format!("Equipe {n}") })))
+        }
+        ("post", "/api/v1/equipes/{id}/ancora") => (
+            format!("/api/v1/equipes/{}/ancora", equipe_nova(a, n)),
+            Some(json!({ "valor": "2026-01-02", "a_partir_de": "2026-03-01", "tipo": "mudanca" })),
+        ),
         (_, c) if !c.contains('{') => (c.into(), None),
         _ => panic!("a matriz não sabe montar {metodo} {caminho}; acrescente em `preparar`"),
     }
@@ -270,7 +468,8 @@ async fn cada_papel_recebe_o_status_esperado_em_cada_rota() {
             let mut req = Request::builder()
                 .method(metodo.to_uppercase().as_str())
                 .uri(&uri)
-                .header(header::ORIGIN, ORIGEM);
+                .header(header::ORIGIN, ORIGEM)
+                .header("idempotency-key", format!("matriz-chave-{n}"));
             if let Some((cookie, _)) = &sessao {
                 req = req.header(header::COOKIE, cookie);
             }
