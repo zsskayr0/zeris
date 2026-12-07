@@ -1,4 +1,4 @@
-import { type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject, useEffect, useId, useRef } from "react";
+import { type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { type Lado, TRANSLADO, usePosicao } from "@/componentes/ui/flutuante";
 import { destinoPortal } from "@/componentes/ui/portal";
@@ -9,6 +9,8 @@ import { cn } from "@/lib/utils";
  * Esc e clique fora fecham e o foco volta para a âncora; Tab circula dentro. Nada nativo do navegador (D26).
  * No celular (tela estreita), vira um painel que sobe da base.
  */
+const MARGEM = 12;
+
 export function Balao({
   ancora,
   aberto,
@@ -31,6 +33,17 @@ export function Balao({
   const id = useId();
   const celular = globalThis.matchMedia?.("(max-width: 47.99rem)").matches === true;
 
+  // Altura do painel, para que um balão alto (vigência, calendário) suba e caiba na janela em vez de vazar embaixo.
+  const [altura, setAltura] = useState(0);
+  useLayoutEffect(() => {
+    const p = painel.current;
+    if (!p || typeof ResizeObserver === "undefined") return;
+    const o = new ResizeObserver(() => setAltura(p.offsetHeight));
+    o.observe(p);
+    setAltura(p.offsetHeight);
+    return () => o.disconnect();
+  });
+
   const fecharRef = useRef(aoFechar);
   fecharRef.current = aoFechar;
   const visivel = aberto && (pos !== null || celular);
@@ -47,7 +60,11 @@ export function Balao({
     if (!aberto) return;
     const fora = (e: PointerEvent) => {
       const t = e.target as Node;
-      if (!painel.current?.contains(t) && !ancora.current?.contains(t)) fecharRef.current();
+      if (painel.current?.contains(t) || ancora.current?.contains(t)) return;
+      // Outra camada flutuante (a lista de um seletor, o calendário de um campo de data) aberta de dentro deste
+      // balão fica num portal fora dele: clicar nela não é "clicar fora".
+      if (t instanceof Element && t.closest("[data-flutuante]")) return;
+      fecharRef.current();
     };
     document.addEventListener("pointerdown", fora);
     return () => document.removeEventListener("pointerdown", fora);
@@ -87,7 +104,7 @@ export function Balao({
       onKeyDown={teclas}
       className={cn(
         "vidro-elevado flex flex-col rounded-2xl text-texto shadow-elevada ring-1 ring-texto/10",
-        celular ? "anima-subir balao-folha w-full overflow-y-auto rounded-b-none p-4 area-segura-inferior" : "anima-painel p-3",
+        celular ? "anima-subir balao-folha w-full overflow-y-auto rounded-b-none p-4 area-segura-inferior" : "anima-painel balao-limite overflow-y-auto p-3",
         className,
       )}
       style={pos ? ({ "--origem": pos.origem } as CSSProperties) : undefined}
@@ -98,9 +115,19 @@ export function Balao({
 
   return createPortal(
     celular ? (
-      <div className="fixed inset-x-0 bottom-0 z-50 flex">{conteudo}</div>
+      <div data-flutuante className="fixed inset-x-0 bottom-0 z-50 flex">
+        {conteudo}
+      </div>
     ) : (
-      <div className="fixed z-50" style={{ top: pos!.top, left: pos!.left, transform: TRANSLADO[lado] }}>
+      <div
+        data-flutuante
+        className="fixed z-50"
+        style={{
+          top: lado.startsWith("abaixo") ? Math.max(MARGEM, Math.min(pos!.top, window.innerHeight - MARGEM - altura)) : pos!.top,
+          left: pos!.left,
+          transform: TRANSLADO[lado],
+        }}
+      >
         {conteudo}
       </div>
     ),

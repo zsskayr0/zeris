@@ -1,0 +1,228 @@
+// Perfil da pessoa: cabeçalho, abas, edição A (com desfazer e conflito), B (vigência), C (ƒ), desligar e histórico.
+// Só dados fictícios.
+import { createMemoryHistory } from "@tanstack/react-router";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { App, criarApp } from "@/app";
+import { type Banco, criarBanco, rotasPessoas } from "@/teste/pessoas-ficticias";
+import { pronto, servidorFalso, usuario } from "@/teste/servidor";
+
+const HOJE = "2026-12-07";
+
+function abrir(caminho: string, papel: "direcao" | "administrativo" | "consulta" = "administrativo", preparar?: (b: Banco) => void) {
+  const banco: Banco = criarBanco(HOJE);
+  preparar?.(banco);
+  const corpos: Array<{ chave: string; corpo: unknown }> = [];
+  const rotas = rotasPessoas(banco);
+  const comCorpo = Object.fromEntries(
+    Object.entries(rotas).map(([chave, f]) => [
+      chave,
+      async (req: Request, params: Record<string, string>) => {
+        if (req.method !== "GET") corpos.push({ chave: `${req.method} ${new URL(req.url).pathname}`, corpo: await req.clone().json().catch(() => null) });
+        return f(req, params);
+      },
+    ]),
+  );
+  servidorFalso({
+    "GET /health/ready": pronto,
+    "GET /api/v1/eu": () => ({ status: 200, corpo: { ...usuario(papel), foto: null } }),
+    "GET /api/v1/sistema/protecao": () => ({ status: 200, corpo: { situacao: "em_dia", protegido_ate: null } }),
+    ...comCorpo,
+  });
+  const app = criarApp(createMemoryHistory({ initialEntries: [caminho] }));
+  render(<App app={app} />);
+  return { app, banco, corpos };
+}
+
+const pessoa = (b: Banco, id: string) => b.pessoas.find((p) => p.id === id)!;
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(`${HOJE}T12:00:00-03:00`));
+});
+afterEach(() => vi.useRealTimers());
+
+describe("perfil", () => {
+  it("cabeçalho com situação, vínculo em texto, cargo e equipe; abas da F1", async () => {
+    abrir("/pessoas/p-01");
+    expect(await screen.findByRole("heading", { level: 1, name: "Alice Fictícia" })).toBeInTheDocument();
+    expect(screen.getAllByText("Ativo").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("CLT").length).toBeGreaterThan(0);
+    expect(screen.getByText(/Técnico\(a\) de enfermagem/, { selector: "p" })).toBeInTheDocument();
+    expect(screen.getByText(/Na casa há 7a 11m/)).toBeInTheDocument();
+    const abas = screen.getAllByRole("tab").map((t) => t.textContent);
+    expect(abas).toEqual(["Visão geral", "Dados", "Vínculo e contrato", "Histórico"]);
+  });
+
+  it("readmitida: mostra o número do vínculo e o mês da readmissão", async () => {
+    abrir("/pessoas/p-06");
+    expect(await screen.findByText(/2º vínculo \(readmissão em 03\/2026\)/)).toBeInTheDocument();
+  });
+
+  it("abas pelo teclado, com a aba na URL", async () => {
+    const user = userEvent.setup();
+    const { app } = abrir("/pessoas/p-01");
+    const geral = await screen.findByRole("tab", { name: "Visão geral" });
+    geral.focus();
+    await user.keyboard("{ArrowRight}");
+    await waitFor(() => expect(app.router.state.location.search).toMatchObject({ aba: "dados" }));
+    expect(screen.getByRole("tab", { name: "Dados" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tabpanel")).toHaveTextContent("Pessoais");
+    await user.keyboard("{End}");
+    await waitFor(() => expect(app.router.state.location.search).toMatchObject({ aba: "historico" }));
+  });
+});
+
+describe("classe A", () => {
+  it("clicar, digitar, Enter: grava com a versão; o aviso oferece Desfazer", async () => {
+    const user = userEvent.setup();
+    const { banco, corpos } = abrir("/pessoas/p-01?aba=dados");
+    await user.click(await screen.findByRole("button", { name: /^Apelido: vazio\. Editar$/ }));
+    await user.type(screen.getByRole("textbox", { name: "Apelido" }), "Lili{Enter}");
+    expect(await screen.findByText("Salvo.")).toBeInTheDocument();
+    expect(corpos.at(-1)).toEqual({ chave: "PATCH /api/v1/pessoas/p-01", corpo: { campo: "apelido", valor: "Lili", versao: 1 } });
+    expect(pessoa(banco, "p-01").apelido).toBe("Lili");
+    await user.click(screen.getByRole("button", { name: "Desfazer" }));
+    await waitFor(() => expect(pessoa(banco, "p-01").apelido).toBeNull());
+    expect(corpos.at(-1)?.corpo).toEqual({ campo: "apelido", valor: null, versao: 2 });
+  });
+
+  it("Esc cancela sem gravar", async () => {
+    const user = userEvent.setup();
+    const { corpos } = abrir("/pessoas/p-01?aba=dados");
+    await user.click(await screen.findByRole("button", { name: /^Apelido: vazio\. Editar$/ }));
+    await user.type(screen.getByRole("textbox", { name: "Apelido" }), "Lili{Escape}");
+    expect(screen.queryByRole("textbox", { name: "Apelido" })).not.toBeInTheDocument();
+    expect(corpos).toEqual([]);
+  });
+
+  it("conflito por campo: mostra quem alterou e deixa escolher", async () => {
+    const user = userEvent.setup();
+    const { banco } = abrir("/pessoas/p-01?aba=dados");
+    await user.click(await screen.findByRole("button", { name: /^Apelido: vazio\. Editar$/ }));
+    // Outra pessoa grava antes.
+    const p = pessoa(banco, "p-01");
+    p.apelido = "Alicinha";
+    p.versao = 2;
+    p.alterado_por = "Bruno Sintético";
+    p.alterado_em = "2026-12-07T17:02:00.000Z";
+    await user.type(screen.getByRole("textbox", { name: "Apelido" }), "Lili{Enter}");
+    const alerta = await screen.findByRole("alert");
+    expect(alerta).toHaveTextContent("Este campo foi alterado por Bruno Sintético às 14:02 (agora: Alicinha).");
+    await user.click(within(alerta).getByRole("button", { name: "Gravar o meu" }));
+    await waitFor(() => expect(p.apelido).toBe("Lili"));
+    expect(screen.queryByText(/Este campo foi alterado/)).not.toBeInTheDocument();
+  });
+
+  it("Consulta só lê: sem edição, sem Mudar, sem Desligar", async () => {
+    abrir("/pessoas/p-01", "consulta");
+    await screen.findByRole("heading", { level: 1, name: "Alice Fictícia" });
+    expect(screen.queryByRole("button", { name: /Editar$/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Mudar/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Mais ações" })).not.toBeInTheDocument();
+  });
+});
+
+describe("classe B", () => {
+  it("mudar cargo a partir de uma data: mudança fecha a anterior na véspera", async () => {
+    const user = userEvent.setup();
+    const { banco, corpos } = abrir("/pessoas/p-02");
+    await user.click(await screen.findByRole("button", { name: "Mudar cargo" }));
+    const balao = await screen.findByRole("dialog", { name: "Mudar cargo" });
+    await user.click(within(balao).getByRole("button", { name: /^Novo cargo:/ }));
+    await user.click(await screen.findByRole("option", { name: /Técnico\(a\) de enfermagem/ }));
+    const data = within(balao).getByRole("textbox", { name: "A partir de" });
+    await user.tripleClick(data);
+    await user.keyboard("01/11/2026");
+    await user.tab();
+    expect(within(balao).getByText("O anterior valeu até 31/10/2026.")).toBeInTheDocument();
+    await user.click(within(balao).getByRole("button", { name: /Salvar/ }));
+    expect(await screen.findByText("Cargo alterado a partir de 01/11/2026.")).toBeInTheDocument();
+    expect(corpos.at(-1)).toEqual({
+      chave: "POST /api/v1/vinculos/v-p-02-1/cargo",
+      corpo: { valor: "c-tecnico", a_partir_de: "2026-11-01", tipo: "mudanca", motivo: null },
+    });
+    const cargos = pessoa(banco, "p-02").vinculos[0]!.cargo;
+    expect(cargos.map((c) => [c.valor.id, c.inicio, c.fim])).toEqual([
+      ["c-cuidador", expect.any(String), "2026-11-01"],
+      ["c-tecnico", "2026-11-01", null],
+    ]);
+  });
+
+  it("valor + Enter + Enter: data futura vira mudança agendada, com chip", async () => {
+    const user = userEvent.setup();
+    abrir("/pessoas/p-05");
+    await user.click(await screen.findByRole("button", { name: "Mudar equipe" }));
+    const balao = await screen.findByRole("dialog", { name: "Mudar equipe" });
+    // Equipe: o padrão é o 1º do mês seguinte (futuro).
+    expect(within(balao).getByText("Fica agendada: até lá, vale o atual.")).toBeInTheDocument();
+    within(balao).getByRole("button", { name: /^Nova equipe:/ }).focus();
+    await user.keyboard("{Enter}");
+    expect(await screen.findByText("Mudança agendada para 01/01/2027.")).toBeInTheDocument();
+    expect(await screen.findByText(/Mudança agendada:/)).toBeInTheDocument();
+  });
+
+  it("correção de salário pede motivo", async () => {
+    const user = userEvent.setup();
+    abrir("/pessoas/p-04");
+    await user.click(await screen.findByRole("button", { name: "Mudar salário" }));
+    const balao = await screen.findByRole("dialog", { name: "Mudar salário" });
+    await user.type(within(balao).getByRole("textbox", { name: "Novo valor (R$)" }), "3.150,00");
+    await user.click(within(balao).getByRole("radio", { name: "É uma correção" }));
+    expect(within(balao).getByRole("textbox", { name: "Motivo" })).toBeInTheDocument();
+    await user.click(within(balao).getByRole("button", { name: /Salvar/ }));
+    expect(await within(balao).findByText("Informe o motivo da correção.")).toBeInTheDocument();
+    await user.type(within(balao).getByRole("textbox", { name: "Motivo" }), "Valor digitado errado");
+    await user.click(within(balao).getByRole("button", { name: /Salvar/ }));
+    expect(await screen.findByText("Salário corrigido.")).toBeInTheDocument();
+  });
+});
+
+describe("classe C, desligar e histórico", () => {
+  it("o ƒ explica a conta", async () => {
+    abrir("/pessoas/p-01?aba=dados");
+    const user = userEvent.setup();
+    const f = await screen.findByRole("img", { name: "Idade: calculado" });
+    await user.hover(f);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(/Calculada pela data de nascimento/);
+    expect(f).toHaveAccessibleDescription(/Calculada pela data de nascimento/);
+  });
+
+  it("desligar pede o motivo e registra o último dia", async () => {
+    const user = userEvent.setup();
+    const { banco } = abrir("/pessoas/p-01");
+    await user.click(await screen.findByRole("button", { name: "Mais ações" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Desligar" }));
+    const dlg = await screen.findByRole("dialog", { name: "Desligar Alice Fictícia" });
+    await user.click(within(dlg).getByRole("button", { name: "Desligar" }));
+    expect(await within(dlg).findByText("Informe o motivo do desligamento.")).toBeInTheDocument();
+    await user.type(within(dlg).getByRole("textbox", { name: "Motivo" }), "Pedido de demissão");
+    await user.click(within(dlg).getByRole("button", { name: "Desligar" }));
+    expect(await screen.findByText("Desligamento registrado.")).toBeInTheDocument();
+    expect(pessoa(banco, "p-01").vinculos[0]!.encerramento).toBe(HOJE);
+  });
+
+  it("histórico: a data do fato manda; correções ficam ocultas até ligar", async () => {
+    const user = userEvent.setup();
+    abrir("/pessoas/p-01?aba=historico", "administrativo", (b) => {
+      pessoa(b, "p-01").historico.push({
+        id: "hx-1",
+        acao: "correcao",
+        campo: "cargo",
+        antes: "Técnico(a) de enfermagem",
+        depois: "Enfermeiro(a)",
+        data: "2026-06-01",
+        registrado_em: "2026-06-03T12:00:00.000Z",
+        usuario: "Ana Sintética",
+        motivo: "Digitado errado",
+      });
+    });
+    expect(await screen.findByText(/Cargo: Cuidador\(a\) de idosos → Técnico\(a\) de enfermagem/)).toBeInTheDocument();
+    expect(screen.queryByText(/^Correção ·/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("switch", { name: "Mostrar correções" }));
+    expect(await screen.findByText("Correção · Cargo: Técnico(a) de enfermagem → Enfermeiro(a)")).toBeInTheDocument();
+    expect(screen.getByText("Motivo: Digitado errado")).toBeInTheDocument();
+    expect(screen.getAllByText(/Registrado em .* por Ana Sintética/).length).toBeGreaterThan(0);
+  });
+});

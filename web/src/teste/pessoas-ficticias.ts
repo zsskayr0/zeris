@@ -20,7 +20,13 @@ import type {
 export type Resposta = { status: number; corpo?: unknown };
 export type Manipulador = (req: Request, p: Record<string, string>) => Resposta | Promise<Resposta>;
 
-type PessoaInterna = Omit<PessoaPerfil, "cpf_mascarado" | "situacao"> & { cpf: string | null; alterado_por: string; alterado_em: string };
+type PessoaInterna = Omit<PessoaPerfil, "cpf_mascarado" | "situacao"> & {
+  cpf: string | null;
+  alterado_por: string;
+  alterado_em: string;
+  /** Eventos que não saem das vigências: correções e alterações de campos simples. */
+  extras?: EventoHistorico[];
+};
 export type Banco = { hoje: string; pessoas: PessoaInterna[]; cargos: Cargo[]; equipes: Equipe[]; seq: number };
 
 const NOMES = [
@@ -260,7 +266,8 @@ function derivarHistorico(p: PessoaInterna): EventoHistorico[] {
       });
     }
   }
-  return eventos.sort((a, b) => b.data.localeCompare(a.data));
+  eventos.push(...(p.extras ?? []));
+  return eventos.sort((a, b) => b.data.localeCompare(a.data) || b.registrado_em.localeCompare(a.registrado_em));
 }
 type Ref = { id: string; nome: string };
 
@@ -308,7 +315,7 @@ export function linha(p: PessoaInterna, d: string): PessoaLinha | null {
 }
 
 export function perfil(b: Banco, p: PessoaInterna): PessoaPerfil {
-  const { cpf, alterado_por: _, alterado_em: __, ...resto } = p;
+  const { cpf, alterado_por: _, alterado_em: __, extras: ___, ...resto } = p;
   return {
     ...resto,
     cpf_mascarado: mascararCpf(cpf),
@@ -355,6 +362,10 @@ export function rotasPessoas(b: Banco, usuario = "Ana Sintética"): Record<strin
   };
   const registrar = (p: PessoaInterna) => {
     p.historico = derivarHistorico(p);
+  };
+  const extra = (p: PessoaInterna, e: Pick<EventoHistorico, "acao" | "campo" | "antes" | "depois" | "data" | "motivo">) => {
+    (p.extras ??= []).push({ ...e, id: `hx-${++b.seq}`, registrado_em: new Date().toISOString(), usuario });
+    registrar(p);
   };
 
   return {
@@ -417,8 +428,10 @@ export function rotasPessoas(b: Banco, usuario = "Ana Sintética"): Record<strin
           versao: p.versao,
         });
       }
+      const antes = (p as unknown as Record<string, string | null>)[campo] ?? null;
       (p as unknown as Record<string, unknown>)[campo] = valor;
       p.versao++;
+      extra(p, { acao: "mudanca", campo, antes, depois: valor, data: b.hoje, motivo: null });
       p.alterado_por = usuario;
       p.alterado_em = new Date().toISOString();
       return json(200, { versao: p.versao });
@@ -440,16 +453,36 @@ export function rotasPessoas(b: Banco, usuario = "Ana Sintética"): Record<strin
         return json(204);
       }
       const m = (await req.json()) as { valor: string; a_partir_de: string; tipo: "mudanca" | "correcao"; motivo: string | null };
+      if (m.tipo === "correcao" && campo === "salario" && !m.motivo?.trim()) {
+        return json(422, { erro: "motivo_obrigatorio", mensagem: "Correção de valor financeiro pede o motivo." });
+      }
+      const nomeDe = (x: Ref | Escala | { valor_centavos: number } | undefined) =>
+        !x ? null : "nome" in x ? x.nome : "valor_centavos" in x ? String(x.valor_centavos) : (x.equipe?.codigo ?? "Sem equipe");
+      let antes: string | null = null;
+      let depois: string | null = null;
       if (campo === "cargo") {
         const ref = refCargo(m.valor);
+        antes = nomeDe(vigenteEm(v.cargo, m.a_partir_de)?.valor);
+        depois = ref.nome;
         if (m.tipo === "correcao") vigenteEm(v.cargo, m.a_partir_de)!.valor = ref;
         else mudarValor(v.cargo, m.a_partir_de, ref);
       } else if (campo === "escala") {
-        const eq = refEquipe(m.valor);
+        const eq = refEquipe(m.valor || null);
         const valor: Escala = { tipo: eq ? "plantao_12x36" : "expediente_5x2", equipe: eq };
+        antes = nomeDe(vigenteEm(v.escala, m.a_partir_de)?.valor);
+        depois = nomeDe(valor);
         if (m.tipo === "correcao") vigenteEm(v.escala, m.a_partir_de)!.valor = valor;
         else mudarValor(v.escala, m.a_partir_de, valor);
+      } else if (campo === "salario") {
+        const valor = { valor_centavos: Number(m.valor), motivo: m.motivo };
+        const atual = vigenteEm(v.salario_excecao, m.a_partir_de);
+        antes = atual ? String(atual.valor.valor_centavos) : null;
+        depois = String(valor.valor_centavos);
+        if (m.tipo === "correcao" && atual) atual.valor = valor;
+        else if (atual) mudarValor(v.salario_excecao, m.a_partir_de, valor);
+        else v.salario_excecao.push({ id: `vs-${++b.seq}`, inicio: m.a_partir_de, fim: null, valor });
       } else return json(404, { erro: "nao_encontrado", mensagem: "Campo desconhecido." });
+      if (m.tipo === "correcao" || campo === "salario") extra(p, { acao: m.tipo, campo, antes, depois, data: m.a_partir_de, motivo: m.motivo });
       registrar(p);
       return json(204);
     },

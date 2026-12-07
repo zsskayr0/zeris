@@ -4,13 +4,17 @@ import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 
 type Tom = "sucesso" | "info" | "perigo";
-type Aviso = { id: number; tom: Tom; texto: string; saindo: boolean };
+type Acao = { rotulo: string; aoClicar: () => void };
+type Aviso = { id: number; tom: Tom; texto: string; saindo: boolean; acao?: Acao | undefined };
+type Avisar = (texto: string, tom?: Tom, opcoes?: { acao?: Acao }) => void;
 
-const Contexto = createContext<(texto: string, tom?: Tom) => void>(() => {});
+const Contexto = createContext<Avisar>(() => {});
 
 const ICONES = { sucesso: CircleCheck, info: Info, perigo: CircleAlert } as const;
 const CORES = { sucesso: "text-sucesso", info: "text-info", perigo: "text-perigo" } as const;
 const DURACAO = 4000;
+/** Com ação (ex.: "Desfazer"), o aviso fica mais tempo (ZERIS-FRONTEND §3.2: 10 s). */
+const DURACAO_COM_ACAO = 10_000;
 
 /**
  * Onde os avisos aparecem: no diálogo modal de cima, se houver. Um `<dialog>` modal fica na camada de cima do
@@ -51,11 +55,11 @@ export function ProvedorAvisos({ children }: { children: ReactNode }) {
   }, []);
 
   const avisar = useCallback(
-    (texto: string, tom: Tom = "sucesso") => {
+    (texto: string, tom: Tom = "sucesso", opcoes: { acao?: Acao } = {}) => {
       const id = proximo.current++;
       setDestino(camadaDeCima());
-      setAvisos((l) => [...l.slice(-2), { id, tom, texto, saindo: false }]);
-      if (tom !== "perigo") setTimeout(() => remover(id), DURACAO);
+      setAvisos((l) => [...l.slice(-2), { id, tom, texto, saindo: false, acao: opcoes.acao }]);
+      if (tom !== "perigo") setTimeout(() => remover(id), opcoes.acao ? DURACAO_COM_ACAO : DURACAO);
     },
     [remover],
   );
@@ -82,6 +86,18 @@ export function ProvedorAvisos({ children }: { children: ReactNode }) {
               >
                 <Icone aria-hidden className={cn("size-5 shrink-0", CORES[a.tom])} />
                 <p className="font-medium">{a.texto}</p>
+                {a.acao && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      a.acao!.aoClicar();
+                      remover(a.id);
+                    }}
+                    className="h-7 rounded-full px-2.5 text-sm font-semibold text-primaria transition-colors hover:bg-primaria/12"
+                  >
+                    {a.acao.rotulo}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => remover(a.id)}
@@ -100,7 +116,10 @@ export function ProvedorAvisos({ children }: { children: ReactNode }) {
   );
 }
 
-/** `avisar("Link copiado.")`, ou com tom: `avisar("Não foi possível…", "perigo")`. */
+/**
+ * `avisar("Link copiado.")`, com tom: `avisar("Não foi possível…", "perigo")`, ou com ação:
+ * `avisar("Salvo.", "sucesso", { acao: { rotulo: "Desfazer", aoClicar } })`.
+ */
 export function useAvisar() {
   return useContext(Contexto);
 }

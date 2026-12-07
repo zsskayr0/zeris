@@ -2,6 +2,7 @@ import { type CSSProperties, cloneElement, type FocusEvent, type MouseEvent, typ
 import { createPortal } from "react-dom";
 import { type Lado, TRANSLADO, usePosicao } from "@/componentes/ui/flutuante";
 import { destinoPortal } from "@/componentes/ui/portal";
+import { cn } from "@/lib/utils";
 
 type Gatilho = ReactElement<{
   ref?: Ref<HTMLElement>;
@@ -65,7 +66,11 @@ export function Dica({
             <div
               id={id}
               role="tooltip"
-              className="vidro-elevado anima-painel rounded-lg px-2.5 py-1 text-sm font-medium whitespace-nowrap text-texto shadow-elevada"
+              className={cn(
+                "vidro-elevado anima-painel rounded-lg px-2.5 py-1 text-sm font-medium text-texto shadow-elevada",
+                // Explicações longas (o `ƒ` dos campos calculados) quebram linha; rótulos curtos, não.
+                texto.length > 40 ? "w-max max-w-72" : "whitespace-nowrap",
+              )}
               style={{ "--origem": pos.origem } as CSSProperties}
             >
               {texto}

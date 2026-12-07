@@ -270,6 +270,10 @@ html[data-tema="claro"] .amostra { background-color: oklch(0.5 0.085 var(--amost
 @keyframes esqueleto { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 
 /* Balão no celular: painel que sobe da base, sem passar de 85% da altura. */
+.balao-limite {
+  max-height: calc(100dvh - 24px);
+}
+
 .balao-folha { max-height: 85dvh; }
 
 /* Faixa que rola sem barra visível (filtros em pílulas no celular). */

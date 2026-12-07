@@ -156,7 +156,7 @@ export function Seletor<V extends string>({
       {aberto &&
         pos &&
         createPortal(
-          <div className="fixed z-50" style={{ ...colocacao(botao.current, pos), minWidth: botao.current?.offsetWidth }}>
+          <div data-flutuante className="fixed z-50" style={{ ...colocacao(botao.current, pos), minWidth: botao.current?.offsetWidth }}>
             <div
               className="vidro-elevado anima-painel flex flex-col overflow-hidden rounded-2xl shadow-elevada"
               style={{ "--origem": abreAcima(botao.current) ? "bottom left" : "top left", maxHeight: alturaMaxima(botao.current) } as CSSProperties}
