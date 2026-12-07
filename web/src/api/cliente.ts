@@ -20,6 +20,8 @@ export class ErroApi extends Error {
     readonly status: number,
     readonly codigo: string,
     mensagem: string,
+    /** Corpo inteiro da resposta (ex.: `ConflitoCampo`, com o valor atual e quem alterou). */
+    readonly corpo?: unknown,
   ) {
     super(mensagem);
     this.name = "ErroApi";
@@ -57,6 +59,7 @@ export async function chamar<T>(pedido: Promise<Resultado<T>>): Promise<T> {
     r.response.status,
     corpo?.erro ?? "desconhecido",
     corpo?.mensagem ?? `O servidor respondeu ${r.response.status}.`,
+    r.error,
   );
 }
 

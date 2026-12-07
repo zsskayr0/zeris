@@ -21,7 +21,7 @@ import {
   consultaPessoas,
   type FiltrosPessoas,
   type PessoaLinha,
-  revelarCpf,
+  revelar as revelarCampo,
   ROTULO_SITUACAO,
   ROTULO_VINCULO,
   ROTULO_VISAO,
@@ -30,7 +30,7 @@ import {
   type Visao,
 } from "@/api/pessoas";
 import { Avatar } from "@/componentes/Avatar";
-import { ChipAgendada, EtiquetaVinculo, SeloSituacao } from "@/componentes/pessoas/etiquetas";
+import { ChipAgendada, EtiquetaVinculo, rotuloSituacao, SeloSituacao } from "@/componentes/pessoas/etiquetas";
 import { Aviso } from "@/componentes/ui/aviso";
 import { Balao } from "@/componentes/ui/balao";
 import { Botao } from "@/componentes/ui/botao";
@@ -38,6 +38,7 @@ import { Calendario } from "@/componentes/ui/data";
 import { Interruptor } from "@/componentes/ui/interruptor";
 import { Segmentos } from "@/componentes/ui/segmentos";
 import { normalizarBusca } from "@/componentes/ui/seletor";
+import { mascararCpf } from "@/lib/cpf";
 import { formatarData, formatarDataCurta, formatarDataExtenso, hoje } from "@/lib/datas";
 import { mensagemDeErro } from "@/lib/erros";
 import { cn } from "@/lib/utils";
@@ -91,7 +92,7 @@ const COLUNAS: Coluna[] = [
     id: "situacao",
     titulo: "Situação",
     padrao: true,
-    ordenar: (l) => ROTULO_SITUACAO[l.situacao],
+    ordenar: (l) => rotuloSituacao(l.situacao),
     celula: (l) => <SeloSituacao situacao={l.situacao} />,
   },
   {
@@ -166,8 +167,8 @@ export function TelaPessoas() {
   async function revelar(l: PessoaLinha) {
     setErroCpf(null);
     try {
-      const { cpf } = await revelarCpf(l.id);
-      setCpfs((c) => ({ ...c, [l.id]: cpf }));
+      const { cpf } = await revelarCampo(l.id, "cpf");
+      setCpfs((c) => ({ ...c, [l.id]: cpf ? mascararCpf(cpf) : "—" }));
     } catch (e) {
       setErroCpf(mensagemDeErro(e));
     }

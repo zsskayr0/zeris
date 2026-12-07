@@ -90,7 +90,7 @@ describe("nova pessoa", () => {
     await user.click(within(dlg).getByRole("button", { name: "Cadastrar" }));
     await waitFor(() => expect(app.router.state.location.pathname).toBe("/pessoas/p-101"));
     expect(await screen.findByText("Pessoa cadastrada.")).toBeInTheDocument();
-    expect(envios[0]).toEqual({
+    expect(envios.filter((e) => e.chave === "POST /api/v1/pessoas")[0]).toEqual({
       chave: "POST /api/v1/pessoas",
       corpo: {
         nome: "Renata Inventada",
@@ -99,26 +99,54 @@ describe("nova pessoa", () => {
         tipo: "clt",
         inicio: HOJE,
         cargo_id: "c-cuidador",
-        equipe_id: "e-pl2d",
         tipo_escala: "plantao_12x36",
+        equipe_id: "e-pl2d",
+        turno: null,
         especialidade: null,
       },
       idempotencia: expect.stringMatching(/^[0-9a-f-]{36}$/),
     });
   });
 
-  it("valida antes de enviar: nome, cargo, CPF e especialidade do contrato", async () => {
+  it("valida antes de enviar: nome, CPF, cargo na CLT e especialidade do contrato", async () => {
     const user = userEvent.setup();
     const { envios } = abrir();
     const dlg = await janela();
     await user.type(within(dlg).getByRole("textbox", { name: "CPF (opcional)" }), "12345678900");
-    await user.click(within(dlg).getByRole("radio", { name: "Contrato" }));
     await user.click(within(dlg).getByRole("button", { name: "Cadastrar" }));
     expect(within(dlg).getByText("Informe o nome.")).toBeInTheDocument();
     expect(within(dlg).getByText("CPF inválido. Confira os dígitos.")).toBeInTheDocument();
     expect(within(dlg).getByText("Escolha o cargo.")).toBeInTheDocument();
+    // No contrato o cargo é opcional, a especialidade não.
+    await user.click(within(dlg).getByRole("radio", { name: "Contrato" }));
+    await user.click(within(dlg).getByRole("button", { name: "Cadastrar" }));
     expect(within(dlg).getByText("Informe a especialidade.")).toBeInTheDocument();
-    expect(envios).toEqual([]);
+    expect(within(dlg).queryByText("Escolha o cargo.")).not.toBeInTheDocument();
+    expect(envios.filter((e) => e.chave === "POST /api/v1/pessoas")).toEqual([]);
+  });
+
+  it("externo: sem cargo nem escala; pede telefone e chave PIX", async () => {
+    const user = userEvent.setup();
+    const { app, envios } = abrir();
+    const dlg = await janela();
+    await user.type(within(dlg).getByRole("textbox", { name: "Nome" }), "Plantonista Inventado");
+    await user.click(within(dlg).getByRole("radio", { name: "Externo" }));
+    expect(within(dlg).queryByRole("button", { name: /^Cargo:/ })).not.toBeInTheDocument();
+    await user.click(within(dlg).getByRole("button", { name: "Cadastrar" }));
+    expect(within(dlg).getByText("Informe o telefone do externo.")).toBeInTheDocument();
+    expect(within(dlg).getByText("Informe a chave PIX.")).toBeInTheDocument();
+    await user.type(within(dlg).getByRole("textbox", { name: "Telefone" }), "contato-ficticio");
+    await user.type(within(dlg).getByRole("textbox", { name: "Chave PIX" }), "pix-ficticio@exemplo.invalid");
+    await user.click(within(dlg).getByRole("button", { name: "Cadastrar" }));
+    await waitFor(() => expect(app.router.state.location.pathname).toBe("/pessoas/p-101"));
+    expect(envios.find((e) => e.chave === "POST /api/v1/pessoas")?.corpo).toEqual({
+      tipo: "externo_extra",
+      inicio: null,
+      nome: "Plantonista Inventado",
+      cpf: null,
+      telefone: "contato-ficticio",
+      pix_chave: "pix-ficticio@exemplo.invalid",
+    });
   });
 
   it("CPF já cadastrado: o servidor recusa e o erro aparece no campo", async () => {
@@ -149,7 +177,15 @@ describe("readmissão", () => {
     expect(within(dlg).getByRole("button", { name: /^Cargo: Cuidador\(a\) de idosos/ })).toBeInTheDocument();
     await user.click(within(dlg).getByRole("button", { name: "Readmitir" }));
     await waitFor(() => expect(app.router.state.location.pathname).toBe("/pessoas/p-10"));
-    expect(envios[0]?.chave).toBe("POST /api/v1/pessoas/p-10/readmitir");
+    expect(envios.find((e) => e.chave === "POST /api/v1/pessoas/p-10/readmitir")?.corpo).toEqual({
+      tipo: "clt",
+      inicio: HOJE,
+      cargo_id: "c-cuidador",
+      tipo_escala: "plantao_12x36",
+      equipe_id: "e-pl2d",
+      turno: null,
+      especialidade: null,
+    });
     expect(banco.pessoas.find((p) => p.id === "p-10")!.vinculos).toHaveLength(2);
     expect(await screen.findByText("Readmissão registrada.")).toBeInTheDocument();
   });
@@ -174,19 +210,24 @@ describe("readmissão", () => {
     expect(within(dlg).queryByRole("button", { name: "Readmitir" })).not.toBeInTheDocument();
   });
 
-  it("vínculo legado sem data de encerramento: pede a data antes de abrir o novo", async () => {
+  it("vínculo legado com encerramento em data desconhecida: já está fechado, readmite direto", async () => {
     const user = userEvent.setup();
-    const { envios } = abrir();
+    const { app, envios } = abrir();
     const dlg = await janela();
     await user.type(within(dlg).getByRole("textbox", { name: "Nome" }), "Yara");
     expect(await within(dlg).findByText(/encerramento sem data/)).toBeInTheDocument();
     await user.click(within(dlg).getByRole("button", { name: "Readmitir" }));
-    const fim = within(dlg).getByRole("textbox", { name: "Fim do vínculo anterior" });
-    await user.tripleClick(fim);
-    await user.keyboard("31/10/2026");
-    await user.tab();
     await user.click(within(dlg).getByRole("button", { name: "Readmitir" }));
-    await waitFor(() => expect(envios).toHaveLength(1));
-    expect(envios[0]?.corpo).toMatchObject({ encerramento_anterior: "2026-10-31" });
+    await waitFor(() => expect(app.router.state.location.pathname).toBe("/pessoas/p-24"));
+    expect(envios.find((e) => e.chave.endsWith("/readmitir"))?.corpo).not.toHaveProperty("encerrar_anterior");
+  });
+
+  it("a busca vai no corpo (POST), para o CPF não ir na URL", async () => {
+    const user = userEvent.setup();
+    const { envios } = abrir();
+    const dlg = await janela();
+    await user.type(within(dlg).getByRole("textbox", { name: "Nome" }), "Joaquim");
+    await within(dlg).findByText(/Encontramos/);
+    expect(envios.find((e) => e.chave === "POST /api/v1/pessoas/readmissao/busca")?.corpo).toEqual({ busca: "Joaquim" });
   });
 });

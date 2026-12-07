@@ -4,22 +4,32 @@ import { ArrowLeft, ChevronDown, Copy, Ellipsis, Eye, UserRoundMinus } from "luc
 import { type KeyboardEvent, type ReactNode, useId, useRef, useState } from "react";
 import { consultaEu } from "@/api/consultas";
 import {
-  type CampoA,
   chavesPessoas,
   consultaCargos,
   consultaEquipes,
   consultaPessoa,
   desligar,
+  type Escala,
   type EventoHistorico,
   type PessoaPerfil,
-  revelarCpf,
+  type Revelado,
+  revelar,
   ROTULO_ESCALA,
+  ROTULO_TURNO,
   ROTULO_VINCULO,
-  type Vigencia,
   type Vinculo,
 } from "@/api/pessoas";
 import { Avatar } from "@/componentes/Avatar";
-import { type Agendamento, Calculado, CampoSimples, CampoVigencia, formatarReais, Linha } from "@/componentes/pessoas/edicao";
+import {
+  type Agendamento,
+  type CampoA,
+  Calculado,
+  CampoSimples,
+  CampoVigencia,
+  formatarReais,
+  Linha,
+  opcaoDeEscala,
+} from "@/componentes/pessoas/edicao";
 import { EtiquetaVinculo, SeloSituacao } from "@/componentes/pessoas/etiquetas";
 import { Aviso } from "@/componentes/ui/aviso";
 import { useAvisar } from "@/componentes/ui/avisos";
@@ -29,6 +39,7 @@ import { CampoData } from "@/componentes/ui/data";
 import { Dialogo } from "@/componentes/ui/dialogo";
 import { Interruptor } from "@/componentes/ui/interruptor";
 import { ItemMenu, Menu } from "@/componentes/ui/menu";
+import { mascararCpf } from "@/lib/cpf";
 import { formatarData, formatarDataCurta, hoje, idade, tempoEntre } from "@/lib/datas";
 import { mensagemDeErro } from "@/lib/erros";
 import { formatarDataHora } from "@/lib/formato";
@@ -42,12 +53,22 @@ const ABAS: Array<{ id: Aba; rotulo: string }> = [
   { id: "historico", rotulo: "Histórico" },
 ];
 
-const vigenteEm = <T,>(lista: Vigencia<T>[], d: string) => lista.find((x) => x.inicio <= d && (x.fim === null || d < x.fim));
-const futuras = <T,>(lista: Vigencia<T>[], d: string) => lista.filter((x) => x.inicio > d);
+type LinhaVigencia = { inicio: string; fim?: string | null };
+const vigenteEm = <L extends LinhaVigencia>(lista: L[], d: string) => lista.find((x) => x.inicio <= d && (x.fim == null || d < x.fim));
+const futuras = <L extends LinhaVigencia>(lista: L[], d: string) => lista.filter((x) => x.inicio > d);
 
-/** O vínculo que importa hoje: o aberto; senão, o mais recente. */
+/** Sem data de encerramento e sem "encerramento desconhecido". */
+const emAberto = (v: Vinculo) => v.encerramento == null && !v.encerramento_desconhecido;
+
+/** O vínculo que importa hoje: o aberto; senão, o mais recente (o servidor manda do mais recente ao mais antigo). */
 function vinculoAtual(p: PessoaPerfil): Vinculo | undefined {
-  return p.vinculos.find((v) => v.encerramento === null) ?? p.vinculos[0];
+  return p.vinculos.find(emAberto) ?? p.vinculos[0];
+}
+
+/** "PL2D · Plantão 12x36", "Expediente 5x2 · diurno". */
+export function textoEscala(e: Escala): string {
+  if (e.equipe) return `${e.equipe.codigo} · ${ROTULO_ESCALA[e.tipo]}`;
+  return e.turno ? `${ROTULO_ESCALA[e.tipo]} · ${ROTULO_TURNO[e.turno]}` : ROTULO_ESCALA[e.tipo];
 }
 
 const ordinal = (n: number) => `${n}º`;
@@ -103,7 +124,17 @@ export function TelaPessoa() {
       <Cabecalho p={p} podeEditar={podeEditar} />
       <Abas
         atual={aba}
-        aoMudar={(a) => void navigate({ to: "/pessoas/$id", params: { id }, search: (s: object) => ({ ...s, aba: a === "geral" ? undefined : a }), replace: true } as never)}
+        aoMudar={(a) =>
+          void navigate({
+            to: "/pessoas/$id",
+            params: { id },
+            search: (s: object) => ({
+              ...s,
+              aba: a === "geral" ? undefined : a,
+            }),
+            replace: true,
+          } as never)
+        }
       >
         {aba === "geral" && <VisaoGeral p={p} podeEditar={podeEditar} />}
         {aba === "dados" && <Dados p={p} podeEditar={podeEditar} />}
@@ -121,7 +152,7 @@ function Cabecalho({ p, podeEditar }: { p: PessoaPerfil; podeEditar: boolean }) 
   const v = vinculoAtual(p);
   const cargo = v && (vigenteEm(v.cargo, v.encerramento ?? hj) ?? v.cargo.at(-1));
   const escala = v && (vigenteEm(v.escala, v.encerramento ?? hj) ?? v.escala.at(-1));
-  const aberto = v && v.encerramento === null;
+  const aberto = v && emAberto(v);
   const inicio = v?.inicio;
   return (
     <header className="flex flex-wrap items-start gap-x-4 gap-y-3">
@@ -144,15 +175,17 @@ function Cabecalho({ p, podeEditar }: { p: PessoaPerfil; podeEditar: boolean }) 
               {escala.valor.equipe.turno === "N" ? " (noturno)" : " (diurno)"}
             </>
           )}
-          {escala && !escala.valor.equipe && ` · ${ROTULO_ESCALA[escala.valor.tipo]}`}
+          {escala && !escala.valor.equipe && ` · ${textoEscala(escala.valor)}`}
         </p>
         <p className="text-sm text-texto-fraco">
           {inicio && aberto && <>Na casa há {tempoEntre(inicio, hj)}</>}
           {v && !aberto && v.encerramento && <>Desligamento em {formatarData(v.encerramento)}</>}
+          {v && !aberto && v.encerramento_desconhecido && <>Encerramento em data desconhecida</>}
           {v && v.numero > 1 && (
             <>
               {" · "}
-              {ordinal(v.numero)} vínculo{v.inicio && ` (readmissão em ${v.inicio.slice(5, 7)}/${v.inicio.slice(0, 4)})`}
+              {ordinal(v.numero)} vínculo
+              {v.inicio && ` (readmissão em ${v.inicio.slice(5, 7)}/${v.inicio.slice(0, 4)})`}
             </>
           )}
         </p>
@@ -201,17 +234,19 @@ function Desligar({ aberto, aoFechar, pessoa, vinculo }: { aberto: boolean; aoFe
   const qc = useQueryClient();
   const avisar = useAvisar();
   const [data, setData] = useState(hoje());
+  const [desconhecida, setDesconhecida] = useState(false);
   const [motivo, setMotivo] = useState("");
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
 
   async function confirmar() {
-    if (!motivo.trim()) return setErro("Informe o motivo do desligamento.");
+    if (!desconhecida && !motivo.trim()) return setErro("Informe o motivo do desligamento.");
     setSalvando(true);
     setErro(null);
     try {
-      await desligar(vinculo.id, data, motivo.trim());
-      void qc.invalidateQueries({ queryKey: chavesPessoas.todas });
+      const perfil = await desligar(vinculo.id, desconhecida ? { desconhecida, motivo: motivo.trim() || null } : { data, motivo: motivo.trim() });
+      qc.setQueryData(chavesPessoas.perfil(pessoa.id), perfil);
+      void qc.invalidateQueries({ queryKey: ["pessoas", "lista"] });
       aoFechar();
       avisar("Desligamento registrado.");
     } catch (e) {
@@ -236,8 +271,18 @@ function Desligar({ aberto, aoFechar, pessoa, vinculo }: { aberto: boolean; aoFe
         }}
         className="flex flex-col gap-4"
       >
-        <CampoData rotulo="Último dia" valor={data} aoMudar={setData} atalhos={[{ rotulo: "Hoje", data: hoje() }]} />
-        <Campo rotulo="Motivo" value={motivo} autoComplete="off" onChange={(e) => setMotivo(e.target.value)} erro={erro ?? undefined} />
+        {!desconhecida && <CampoData rotulo="Último dia" valor={data} aoMudar={setData} atalhos={[{ rotulo: "Hoje", data: hoje() }]} />}
+        <label className="flex items-center justify-between gap-3 text-sm text-texto-suave">
+          Não se sabe a data (cadastro antigo)
+          <Interruptor rotulo="Não se sabe a data" ligado={desconhecida} aoMudar={setDesconhecida} />
+        </label>
+        <Campo
+          rotulo={desconhecida ? "Motivo (opcional)" : "Motivo"}
+          value={motivo}
+          autoComplete="off"
+          onChange={(e) => setMotivo(e.target.value)}
+          erro={erro ?? undefined}
+        />
         <div className="flex justify-end gap-2">
           <Botao variante="fantasma" onClick={aoFechar}>
             Cancelar
@@ -257,7 +302,12 @@ function Abas({ atual, aoMudar, children }: { atual: Aba; aoMudar: (a: Aba) => v
   const lista = useRef<HTMLDivElement>(null);
   function teclas(e: KeyboardEvent) {
     const i = ABAS.findIndex((a) => a.id === atual);
-    const destino = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: ABAS.length - 1 }[e.key];
+    const destino = {
+      ArrowRight: i + 1,
+      ArrowLeft: i - 1,
+      Home: 0,
+      End: ABAS.length - 1,
+    }[e.key];
     if (destino === undefined) return;
     e.preventDefault();
     const a = ABAS[(destino + ABAS.length) % ABAS.length]!;
@@ -266,13 +316,7 @@ function Abas({ atual, aoMudar, children }: { atual: Aba; aoMudar: (a: Aba) => v
   }
   return (
     <div className="flex flex-col gap-5">
-      <div
-        ref={lista}
-        role="tablist"
-        aria-label="Seções do perfil"
-        onKeyDown={teclas}
-        className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1"
-      >
+      <div ref={lista} role="tablist" aria-label="Seções do perfil" onKeyDown={teclas} className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
         {ABAS.map((a) => {
           const ativa = a.id === atual;
           return (
@@ -318,29 +362,71 @@ function CamposDoVinculo({ p, v, podeEditar }: { p: PessoaPerfil; v: Vinculo; po
   const { data: equipes } = useQuery(consultaEquipes);
   const hj = hoje();
   const ref = v.encerramento && v.encerramento < hj ? v.encerramento : hj;
-  const editavel = podeEditar && v.encerramento === null;
+  const editavel = podeEditar && emAberto(v);
+  // O externo não tem cargo, escala nem salário.
+  if (v.tipo === "externo_extra") return null;
   const cargo = vigenteEm(v.cargo, ref);
   const escala = vigenteEm(v.escala, ref);
   const salario = vigenteEm(v.salario_excecao, ref);
-  const agCargo: Agendamento[] = futuras(v.cargo, hj).map((x) => ({ rotulo: x.valor.nome, a_partir_de: x.inicio }));
-  const agEscala: Agendamento[] = futuras(v.escala, hj).map((x) => ({ rotulo: x.valor.equipe?.codigo ?? "Sem equipe", a_partir_de: x.inicio }));
+  const agCargo: Agendamento[] = futuras(v.cargo, hj).map((x) => ({
+    rotulo: x.valor.nome,
+    a_partir_de: x.inicio,
+  }));
+  const agEscala: Agendamento[] = futuras(v.escala, hj).map((x) => ({
+    rotulo: x.valor.equipe?.codigo ?? textoEscala(x.valor),
+    a_partir_de: x.inicio,
+  }));
+  const agSalario: Agendamento[] = futuras(v.salario_excecao, hj).map((x) => ({
+    rotulo: formatarReais(x.valor_centavos),
+    a_partir_de: x.inicio,
+  }));
+  // Opções ativas, mais a atual (mesmo desativada, para aparecer no seletor).
+  const opcoesCargo = (cargos ?? []).filter((c) => c.ativo || c.id === cargo?.valor.id).map((c) => ({ valor: c.id, rotulo: c.nome }));
+  const opcoesEscala = [
+    ...(equipes ?? [])
+      .filter((e) => e.ativa || e.id === escala?.valor.equipe?.id)
+      .map((e) => ({
+        valor: `equipe:${e.id}`,
+        rotulo: e.codigo,
+        descricao: `Plantão 12x36 · ${ROTULO_TURNO[e.turno]}`,
+      })),
+    {
+      valor: "expediente_5x2:",
+      rotulo: "Sem equipe",
+      descricao: ROTULO_ESCALA.expediente_5x2,
+    },
+    {
+      valor: "jornada_programada:",
+      rotulo: ROTULO_ESCALA.jornada_programada,
+      descricao: "Dias e horários combinados",
+    },
+  ];
+  if (escala && !opcoesEscala.some((o) => o.valor === opcaoDeEscala(escala.valor))) {
+    opcoesEscala.push({
+      valor: opcaoDeEscala(escala.valor),
+      rotulo: textoEscala(escala.valor),
+      descricao: "Atual",
+    });
+  }
   return (
     <>
       <CampoVigencia
         rotulo="Cargo"
         campo="cargo"
+        versao={v.versoes.cargo}
         vinculoId={v.id}
         pessoaId={p.id}
         podeEditar={editavel}
         atual={cargo ? { valor: cargo.valor.id, rotulo: cargo.valor.nome } : null}
         desde={cargo?.inicio ?? null}
         agendadas={agCargo}
-        opcoes={(cargos ?? []).map((c) => ({ valor: c.id, rotulo: c.nome }))}
+        opcoes={opcoesCargo}
       />
       <CampoVigencia
         rotulo="Equipe"
         rotuloNovo="Nova equipe"
         campo="escala"
+        versao={v.versoes.escala}
         vinculoId={v.id}
         pessoaId={p.id}
         podeEditar={editavel}
@@ -348,44 +434,49 @@ function CamposDoVinculo({ p, v, podeEditar }: { p: PessoaPerfil; v: Vinculo; po
         atual={
           escala
             ? {
-                valor: escala.valor.equipe?.id ?? "sem-equipe",
+                valor: opcaoDeEscala(escala.valor),
                 rotulo: escala.valor.equipe ? (
                   <>
                     <span className="font-mono">{escala.valor.equipe.codigo}</span>
                     <span className="font-normal text-texto-suave"> · {ROTULO_ESCALA[escala.valor.tipo]}</span>
                   </>
                 ) : (
-                  ROTULO_ESCALA[escala.valor.tipo]
+                  textoEscala(escala.valor)
                 ),
               }
             : null
         }
         desde={escala?.inicio ?? null}
         agendadas={agEscala}
-        opcoes={[
-          ...(equipes ?? []).map((e) => ({ valor: e.id, rotulo: e.codigo, descricao: `Plantão 12x36 · ${e.turno === "N" ? "noturno" : "diurno"}` })),
-          { valor: "sem-equipe", rotulo: "Sem equipe", descricao: "Expediente 5x2" },
-        ]}
+        opcoes={opcoesEscala}
       />
-      {v.salario_efetivo && (
+      {p.visivel.remuneracao && (
         <CampoVigencia
           rotulo="Salário"
           campo="salario"
+          versao={v.versoes.salario}
           vinculoId={v.id}
           pessoaId={p.id}
           podeEditar={editavel}
-          atual={{
-            valor: String(v.salario_efetivo.valor_centavos),
-            rotulo: (
-              <>
-                <span className="tabular-nums">{formatarReais(v.salario_efetivo.valor_centavos)}</span>
-                <span className="font-normal text-texto-suave">
-                  {" · "}
-                  {v.salario_efetivo.origem === "individual" ? "individual" : "do cargo"}
-                </span>
-              </>
-            ),
-          }}
+          agendadas={agSalario}
+          atual={
+            v.salario_efetivo
+              ? {
+                  // O valor comparado é o individual; vale o do cargo → "" (vazio no balão = voltar ao do cargo).
+                  valor: v.salario_efetivo.origem === "individual" ? String(v.salario_efetivo.valor_centavos) : "",
+                  texto: `${formatarReais(v.salario_efetivo.valor_centavos)}${v.salario_efetivo.origem === "individual" ? "" : " (do cargo)"}`,
+                  rotulo: (
+                    <>
+                      <span className="tabular-nums">{formatarReais(v.salario_efetivo.valor_centavos)}</span>
+                      <span className="font-normal text-texto-suave">
+                        {" · "}
+                        {v.salario_efetivo.origem === "individual" ? "individual" : "do cargo"}
+                      </span>
+                    </>
+                  ),
+                }
+              : null
+          }
           desde={salario?.inicio ?? null}
           formatarValor={(c) => formatarReais(Number(c))}
         />
@@ -407,7 +498,7 @@ function VisaoGeral({ p, podeEditar }: { p: PessoaPerfil; podeEditar: boolean })
           explicacao="Derivada dos vínculos: ativa enquanto houver um vínculo sem encerramento na data de hoje."
         />
         {v && <CamposDoVinculo p={p} v={v} podeEditar={podeEditar} />}
-        {v?.inicio && v.encerramento === null && (
+        {v?.inicio && emAberto(v) && (
           <Calculado
             rotulo="Tempo de casa"
             valor={tempoEntre(v.inicio, hj)}
@@ -441,18 +532,31 @@ function Dados({ p, podeEditar }: { p: PessoaPerfil; podeEditar: boolean }) {
   const hj = hoje();
   const [cpf, setCpf] = useState<string | null>(null);
   const [erroCpf, setErroCpf] = useState<string | null>(null);
-  const a = (campo: CampoA, rotulo: string, extra: Partial<Parameters<typeof CampoSimples>[0]> = {}) => (
-    <CampoSimples pessoa={p} campo={campo} rotulo={rotulo} podeEditar={podeEditar} {...extra} />
-  );
+  const [banco, setBanco] = useState<Revelado["bancario"]>(null);
+  const [erroBanco, setErroBanco] = useState<string | null>(null);
+  const a = (campo: CampoA, rotulo: string, extra: Partial<Parameters<typeof CampoSimples>[0]> = {}) =>
+    !p.visivel.pessoal && PESSOAIS.has(campo) ? (
+      <SemAcesso key={campo} rotulo={rotulo} />
+    ) : (
+      <CampoSimples pessoa={p} campo={campo} rotulo={rotulo} podeEditar={podeEditar} {...extra} />
+    );
+  const b = banco ?? p.bancario;
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <Bloco titulo="Pessoais">
         {a("nome", "Nome")}
         {a("nome_social", "Nome social")}
         {a("apelido", "Apelido")}
-        {a("nascimento", "Nascimento", { tipo: "data", formatar: (d) => formatarData(d) })}
+        {a("nascimento", "Nascimento", {
+          tipo: "data",
+          formatar: (d) => formatarData(d),
+        })}
         {p.nascimento && (
-          <Calculado rotulo="Idade" valor={`${idade(p.nascimento, hj)} anos`} explicacao={`Calculada pela data de nascimento (${formatarData(p.nascimento)}).`} />
+          <Calculado
+            rotulo="Idade"
+            valor={`${idade(p.nascimento, hj)} anos`}
+            explicacao={`Calculada pela data de nascimento (${formatarData(p.nascimento)}).`}
+          />
         )}
       </Bloco>
       <Bloco titulo="Contato">
@@ -461,47 +565,97 @@ function Dados({ p, podeEditar }: { p: PessoaPerfil; podeEditar: boolean }) {
         {a("endereco", "Endereço")}
       </Bloco>
       <Bloco titulo="Identificação">
-        <Linha rotulo="CPF">
-          {cpf ? (
-            <span className="font-mono tabular-nums">{cpf}</span>
-          ) : p.cpf_mascarado ? (
-            <span className="flex items-center gap-2">
-              <span className="font-mono text-texto-suave tabular-nums">{p.cpf_mascarado}</span>
-              <Botao
-                variante="fantasma"
-                tamanho="pequeno"
-                onClick={() => {
-                  setErroCpf(null);
-                  revelarCpf(p.id)
-                    .then((r) => setCpf(r.cpf))
-                    .catch((e: unknown) => setErroCpf(mensagemDeErro(e)));
-                }}
-              >
-                <Eye aria-hidden className="size-4" />
-                Revelar
-              </Botao>
-            </span>
-          ) : (
-            <span className="text-texto-fraco">—</span>
-          )}
-          {erroCpf && <p role="alert" className="text-sm text-perigo">{erroCpf}</p>}
-        </Linha>
+        {!p.visivel.pessoal ? (
+          <SemAcesso rotulo="CPF" />
+        ) : (
+          <Linha rotulo="CPF">
+            {cpf ? (
+              <span className="font-mono tabular-nums">{cpf}</span>
+            ) : p.cpf_mascarado ? (
+              <span className="flex items-center gap-2">
+                <span className="font-mono text-texto-suave tabular-nums">{p.cpf_mascarado}</span>
+                <Botao
+                  variante="fantasma"
+                  tamanho="pequeno"
+                  onClick={() => {
+                    setErroCpf(null);
+                    revelar(p.id, "cpf")
+                      .then((r) => setCpf(r.cpf ? mascararCpf(r.cpf) : "—"))
+                      .catch((e: unknown) => setErroCpf(mensagemDeErro(e)));
+                  }}
+                >
+                  <Eye aria-hidden className="size-4" />
+                  Revelar
+                </Botao>
+              </span>
+            ) : (
+              <span className="text-texto-fraco">—</span>
+            )}
+            {erroCpf && (
+              <p role="alert" className="text-sm text-perigo">
+                {erroCpf}
+              </p>
+            )}
+          </Linha>
+        )}
         {a("rg", "RG")}
       </Bloco>
       <Bloco titulo="Bancário">
-        <Linha rotulo="Banco">{p.banco?.banco ?? <span className="text-texto-fraco">—</span>}</Linha>
-        <Linha rotulo="Agência">
-          <span className="tabular-nums">{p.banco?.agencia ?? "—"}</span>
-        </Linha>
-        <Linha rotulo="Conta">
-          <span className="tabular-nums">{p.banco?.conta ?? "—"}</span>
-        </Linha>
-        <Linha rotulo="PIX">{p.banco?.pix ?? <span className="text-texto-fraco">—</span>}</Linha>
+        {!p.visivel.bancario ? (
+          <p className="py-2 text-sm text-texto-suave">Seu acesso não inclui os dados bancários.</p>
+        ) : (
+          <>
+            <Linha rotulo="Banco">{b?.banco ?? <span className="text-texto-fraco">—</span>}</Linha>
+            <Linha rotulo="Agência">
+              <span className="font-mono tabular-nums">{b?.agencia ?? "—"}</span>
+            </Linha>
+            <Linha rotulo="Conta">
+              <span className="font-mono tabular-nums">{b?.conta ?? "—"}</span>
+              {b?.conta_situacao && <span className="ml-2 text-sm text-texto-suave">{b.conta_situacao}</span>}
+            </Linha>
+            <Linha rotulo="PIX">
+              <span className="font-mono">{b?.pix_chave ?? "—"}</span>
+            </Linha>
+            {p.bancario && !banco && (
+              <div className="py-2">
+                <Botao
+                  variante="fantasma"
+                  tamanho="pequeno"
+                  onClick={() => {
+                    setErroBanco(null);
+                    revelar(p.id, "bancario")
+                      .then((r) => setBanco(r.bancario ?? null))
+                      .catch((e: unknown) => setErroBanco(mensagemDeErro(e)));
+                  }}
+                >
+                  <Eye aria-hidden className="size-4" />
+                  Revelar dados bancários
+                </Botao>
+                {erroBanco && (
+                  <p role="alert" className="text-sm text-perigo">
+                    {erroBanco}
+                  </p>
+                )}
+              </div>
+            )}
+          </>
+        )}
       </Bloco>
       <Bloco titulo="Observação" className="lg:col-span-2">
         {a("observacao", "Observação", { vazio: "Adicionar uma observação" })}
       </Bloco>
     </div>
+  );
+}
+
+/** Campos da classe "pessoal" (ADR 0013): quem não os vê recebe `null`, e a tela diz que é falta de acesso. */
+const PESSOAIS = new Set<CampoA>(["nascimento", "rg", "email", "endereco", "observacao"]);
+
+function SemAcesso({ rotulo }: { rotulo: string }) {
+  return (
+    <Linha rotulo={rotulo}>
+      <span className="text-sm text-texto-fraco">Sem acesso</span>
+    </Linha>
   );
 }
 
@@ -529,7 +683,10 @@ function Vinculos({ p, podeEditar }: { p: PessoaPerfil; podeEditar: boolean }) {
                   {v.inicio ? formatarData(v.inicio) : "sem data de início"} –{" "}
                   {v.encerramento ? formatarData(v.encerramento) : v.encerramento_desconhecido ? "encerramento desconhecido" : "em aberto"}
                 </span>
-                <ChevronDown aria-hidden className={cn("ml-auto size-5 text-texto-fraco transition-transform duration-200", aberto && "rotate-180")} />
+                <ChevronDown
+                  aria-hidden
+                  className={cn("ml-auto size-5 text-texto-fraco transition-transform duration-200", aberto && "rotate-180")}
+                />
               </button>
             </h2>
             {aberto && (
@@ -549,11 +706,21 @@ function Vinculos({ p, podeEditar }: { p: PessoaPerfil; podeEditar: boolean }) {
                     )}
                   </Linha>
                   {v.motivo_encerramento && <Linha rotulo="Motivo">{v.motivo_encerramento}</Linha>}
+                  {v.especialidade && <Linha rotulo="Especialidade">{v.especialidade}</Linha>}
                   <Linha rotulo="Matrícula">{v.matricula ?? <span className="text-texto-fraco">—</span>}</Linha>
                   <CamposDoVinculo p={p} v={v} podeEditar={podeEditar} />
                 </dl>
                 <div className="flex flex-col gap-4 pt-2">
-                  <Trilha titulo="Cargos" fimVinculo={v.encerramento} itens={v.cargo.map((x) => ({ id: x.id, inicio: x.inicio, fim: x.fim, texto: x.valor.nome }))} />
+                  <Trilha
+                    titulo="Cargos"
+                    fimVinculo={v.encerramento}
+                    itens={v.cargo.map((x) => ({
+                      id: x.id,
+                      inicio: x.inicio,
+                      fim: x.fim,
+                      texto: x.valor.nome,
+                    }))}
+                  />
                   <Trilha
                     titulo="Escala e equipe"
                     fimVinculo={v.encerramento}
@@ -561,14 +728,19 @@ function Vinculos({ p, podeEditar }: { p: PessoaPerfil; podeEditar: boolean }) {
                       id: x.id,
                       inicio: x.inicio,
                       fim: x.fim,
-                      texto: x.valor.equipe ? `${x.valor.equipe.codigo} · ${ROTULO_ESCALA[x.valor.tipo]}` : ROTULO_ESCALA[x.valor.tipo],
+                      texto: textoEscala(x.valor),
                     }))}
                   />
                   {v.salario_excecao.length > 0 && (
                     <Trilha
                       titulo="Salário individual"
                       fimVinculo={v.encerramento}
-                      itens={v.salario_excecao.map((x) => ({ id: x.id, inicio: x.inicio, fim: x.fim, texto: formatarReais(x.valor.valor_centavos) }))}
+                      itens={v.salario_excecao.map((x) => ({
+                        id: x.id,
+                        inicio: x.inicio,
+                        fim: x.fim,
+                        texto: formatarReais(x.valor_centavos),
+                      }))}
                     />
                   )}
                 </div>
@@ -585,12 +757,17 @@ function Vinculos({ p, podeEditar }: { p: PessoaPerfil; podeEditar: boolean }) {
 function Trilha({
   titulo,
   itens,
-  fimVinculo = null,
+  fimVinculo,
 }: {
   titulo: string;
-  itens: Array<{ id: string; inicio: string; fim: string | null; texto: string }>;
+  itens: Array<{
+    id: string;
+    inicio: string;
+    fim?: string | null | undefined;
+    texto: string;
+  }>;
   /** Último dia do vínculo (inclusive), se encerrado: a vigência aberta termina nele. */
-  fimVinculo?: string | null;
+  fimVinculo?: string | null | undefined;
 }) {
   const hj = hoje();
   return (
@@ -598,21 +775,17 @@ function Trilha({
       <h3 className="mb-2 text-xs font-semibold tracking-wide text-texto-fraco uppercase">{titulo}</h3>
       <ol className="flex flex-col gap-1.5 border-l-2 border-texto/10 pl-4">
         {[...itens].reverse().map((x) => {
-          const vigente = x.inicio <= hj && (x.fim === null || hj < x.fim) && (fimVinculo === null || hj <= fimVinculo);
+          const vigente = x.inicio <= hj && (x.fim == null || hj < x.fim) && (fimVinculo == null || hj <= fimVinculo);
           const agendada = x.inicio > hj;
           return (
             <li key={x.id} className="relative flex flex-wrap items-baseline gap-x-2">
               <span
                 aria-hidden
-                className={cn(
-                  "absolute top-2 -left-5.25 size-2 rounded-full",
-                  vigente ? "bg-primaria" : agendada ? "bg-info" : "bg-texto/25",
-                )}
+                className={cn("absolute top-2 -left-5.25 size-2 rounded-full", vigente ? "bg-primaria" : agendada ? "bg-info" : "bg-texto/25")}
               />
               <span className={vigente ? "font-medium" : "text-texto-suave"}>{x.texto}</span>
               <span className="text-xs text-texto-fraco tabular-nums">
-                {formatarDataCurta(x.inicio)} –{" "}
-                {x.fim ? formatarDataCurta(diaAnterior(x.fim)) : fimVinculo ? formatarDataCurta(fimVinculo) : "hoje"}
+                {formatarDataCurta(x.inicio)} – {x.fim ? formatarDataCurta(diaAnterior(x.fim)) : fimVinculo ? formatarDataCurta(fimVinculo) : "hoje"}
                 {agendada && " · agendada"}
               </span>
             </li>
@@ -632,7 +805,13 @@ function diaAnterior(d: string): string {
 const ROTULO_CAMPO: Record<string, string> = {
   cargo: "Cargo",
   escala: "Equipe",
-  salario: "Salário individual",
+  salario_individual: "Salário individual",
+  cpf: "CPF",
+  banco: "Banco",
+  agencia: "Agência",
+  conta: "Conta",
+  pix_chave: "PIX",
+  conta_situacao: "Situação da conta",
   nome: "Nome",
   nome_social: "Nome social",
   apelido: "Apelido",
@@ -644,22 +823,16 @@ const ROTULO_CAMPO: Record<string, string> = {
   observacao: "Observação",
 };
 
-function valorLegivel(campo: string, v: string | null): string {
-  if (v === null) return "vazio";
-  if (campo === "salario") return formatarReais(Number(v));
-  if (campo === "nascimento") return formatarData(v);
-  return v;
-}
-
+/** O servidor já manda `antes`/`depois` prontos para ler (nomes, datas e valores formatados, mascarados). */
 function descrever(h: EventoHistorico): string {
-  const troca = `${ROTULO_CAMPO[h.campo] ?? h.campo}: ${valorLegivel(h.campo, h.antes)} → ${valorLegivel(h.campo, h.depois)}`;
+  const troca = `${ROTULO_CAMPO[h.campo] ?? h.campo}: ${h.antes ?? "vazio"} → ${h.depois ?? "vazio"}`;
   switch (h.acao) {
     case "criacao":
-      return `Admissão · ${h.depois ?? ""}`;
+      return h.campo === "cadastro" ? `Cadastro · ${h.depois ?? ""}` : `Admissão · ${h.depois ?? ""}`;
     case "readmissao":
       return `Readmissão · ${h.depois ?? ""}`;
     case "desligamento":
-      return "Desligamento";
+      return h.depois ?? "Desligamento";
     case "agendada":
       return `Agendada · ${troca}`;
     case "correcao":
@@ -694,7 +867,8 @@ function Historico({ p }: { p: PessoaPerfil }) {
                 <span className={cn(h.acao === "correcao" && "text-aviso", h.acao === "agendada" && "text-info")}>{descrever(h)}</span>
                 {h.motivo && <span className="text-sm text-texto-suave">Motivo: {h.motivo}</span>}
                 <span className="text-xs text-texto-fraco">
-                  Registrado em {formatarDataHora(h.registrado_em)} por {h.usuario}
+                  Registrado em {formatarDataHora(h.registrado_em)}
+                  {h.usuario && ` por ${h.usuario}`}
                 </span>
               </span>
             </li>

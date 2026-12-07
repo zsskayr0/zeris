@@ -1,4 +1,4 @@
-import { CircleCheck, CircleHelp, CircleMinus, Clock3 } from "lucide-react";
+import { CalendarClock, CircleCheck, CircleHelp, CircleMinus, Clock3 } from "lucide-react";
 import { type Agendada, ROTULO_SITUACAO, ROTULO_VINCULO, type Situacao, type TipoVinculo } from "@/api/pessoas";
 import { formatarDataCurta } from "@/lib/datas";
 import { cn } from "@/lib/utils";
@@ -18,16 +18,34 @@ export function EtiquetaVinculo({ tipo, className }: { tipo: TipoVinculo; classN
   );
 }
 
-const ICONE = { ativo: CircleCheck, desligado: CircleMinus, desconhecida: CircleHelp } as const;
-const COR = { ativo: "text-sucesso", desligado: "text-texto-fraco", desconhecida: "text-aviso" } as const;
+const ICONE = {
+  ativo: CircleCheck,
+  desligado: CircleMinus,
+  desconhecida: CircleHelp,
+  antes: CalendarClock,
+} as const;
+const COR = {
+  ativo: "text-sucesso",
+  desligado: "text-texto-fraco",
+  desconhecida: "text-aviso",
+  antes: "text-info",
+} as const;
 
-/** Situação com ícone e texto (status nunca só por cor). */
-export function SeloSituacao({ situacao, className }: { situacao: Situacao; className?: string }) {
-  const Icone = ICONE[situacao];
+/** Sem situação na data: o vínculo ainda não tinha começado (admissão depois da data consultada). */
+export const ROTULO_ANTES = "Antes da admissão";
+
+export function rotuloSituacao(s: Situacao | null | undefined): string {
+  return s ? ROTULO_SITUACAO[s] : ROTULO_ANTES;
+}
+
+/** Situação com ícone e texto (status nunca só por cor). `null` = antes da admissão. */
+export function SeloSituacao({ situacao, className }: { situacao: Situacao | null | undefined; className?: string }) {
+  const chave = situacao ?? "antes";
+  const Icone = ICONE[chave];
   return (
-    <span className={cn("inline-flex items-center gap-1.5 whitespace-nowrap", COR[situacao], className)}>
+    <span className={cn("inline-flex items-center gap-1.5 whitespace-nowrap", COR[chave], className)}>
       <Icone aria-hidden className="size-4 shrink-0" strokeWidth={2} />
-      <span className={situacao === "desligado" ? "text-texto-suave" : undefined}>{ROTULO_SITUACAO[situacao]}</span>
+      <span className={chave === "desligado" || chave === "antes" ? "text-texto-suave" : undefined}>{rotuloSituacao(situacao)}</span>
     </span>
   );
 }

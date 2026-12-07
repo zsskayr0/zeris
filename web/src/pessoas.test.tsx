@@ -77,7 +77,7 @@ describe("tabela de Pessoas", () => {
     expect(within(screen.getByRole("table")).getAllByText("Externo").length).toBeGreaterThan(0);
 
     await user.click(screen.getByRole("radio", { name: "Desligados" }));
-    await waitFor(() => expect(nomes(screen.getByRole("table"))).toEqual(["Joaquim Modelo", "Quitéria Modelo", "Úrsula Sintética"]));
+    await waitFor(() => expect(nomes(screen.getByRole("table"))).toEqual(["Joaquim Modelo", "Quitéria Modelo", "Úrsula Sintética", "Yara Modelo"]));
   });
 
   it("situação em uma data passada reconstrói o cargo de então", async () => {
@@ -145,7 +145,7 @@ describe("tabela de Pessoas", () => {
     const t = await tabela();
     expect(within(t).getByRole("columnheader", { name: /CPF/ })).toBeInTheDocument();
     const alice = within(t).getByRole("link", { name: "Alice Fictícia" }).closest("tr")!;
-    expect(within(alice).getByText(/^•••\.•••\.•\d\d-\d\d$/)).toBeInTheDocument();
+    expect(within(alice).getByText(/^•••\.•••\.•••-\d\d$/)).toBeInTheDocument();
     await user.click(within(alice).getByRole("button", { name: "Revelar CPF de Alice Fictícia" }));
     await waitFor(() => expect(within(alice).getByText(/^\d{3}\.\d{3}\.\d{3}-\d{2}$/)).toBeInTheDocument());
     expect(chamadas).toContain("POST /api/v1/pessoas/p-01/revelar");

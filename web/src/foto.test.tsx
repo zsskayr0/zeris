@@ -70,7 +70,9 @@ describe("envio", () => {
 
   it("413 e 422 chegam com a mensagem do servidor", async () => {
     servidorFalso({ "PUT /api/v1/eu/foto": erro(413, "arquivo_grande_demais", "A foto passa de 8 MB.") });
-    await expect(enviarFoto(new Blob([]))).rejects.toThrow(new ErroApi(413, "arquivo_grande_demais", "A foto passa de 8 MB."));
+    await expect(enviarFoto(new Blob([]))).rejects.toThrow(
+      new ErroApi(413, "arquivo_grande_demais", "A foto passa de 8 MB.", { erro: "arquivo_grande_demais", mensagem: "A foto passa de 8 MB." }),
+    );
   });
 });
 

@@ -1,125 +1,49 @@
-// Pessoas, vínculos e vigências (F1, fatia 1).
-//
-// PROVISÓRIO: o contrato do Backend ainda não existe. Estes tipos e caminhos são o rascunho do Frontend para
-// montar as telas sobre o fetch falso (teste/pessoas-ficticias.ts). Quando o contrato chegar, este arquivo passa a
-// reexportar os tipos gerados (schema.d.ts) e a usar o `api` tipado; as telas só importam daqui.
+// Pessoas, vínculos, vigências e cadastros (F1, fatia 1), sobre o contrato gerado (schema.d.ts).
+// Nenhum tipo de API é escrito à mão: os nomes abaixo são apelidos dos esquemas gerados; as telas só importam daqui.
 import { queryOptions } from "@tanstack/react-query";
-import { ErroApi, ErroDeRede } from "./cliente";
+import { api, chamar, type Esquemas } from "./cliente";
 
-export type TipoVinculo = "clt" | "informal" | "contrato" | "externo_extra";
-export type Situacao = "ativo" | "desligado" | "desconhecida";
-export type Visao = "equipe_atual" | "externos" | "desligados" | "todos";
-export type TipoEscala = "plantao_12x36" | "expediente_5x2" | "jornada_programada";
+export type TipoVinculo = Esquemas["TipoVinculo"];
+export type Situacao = Esquemas["Situacao"];
+export type Visao = Esquemas["Visao"];
+export type TipoEscala = Esquemas["TipoEscala"];
+export type Turno = Esquemas["Turno"];
+export type TipoAlteracao = Esquemas["TipoAlteracao"];
 
-export type Ref = { id: string; nome: string };
-export type Cargo = { id: string; nome: string; salario_centavos: number | null };
-export type Equipe = { id: string; codigo: string; turno: "D" | "N"; inicio: string; fim: string; ancora: string };
+export type Cargo = Esquemas["CargoVista"];
+export type Equipe = Esquemas["EquipeVista"];
+export type RefCargo = Esquemas["RefCargo"];
+export type RefEquipe = Esquemas["RefEquipe"];
+export type Agendada = Esquemas["Agendada"];
+export type PessoaLinha = Esquemas["PessoaLinha"];
+export type PessoaPerfil = Esquemas["PessoaPerfil"];
+export type Vinculo = Esquemas["VinculoVista"];
+export type Escala = Esquemas["Escala"];
+export type ValorEscala = Esquemas["ValorEscala"];
+export type LinhaCargo = Esquemas["LinhaCargo"];
+export type LinhaEscala = Esquemas["LinhaEscala"];
+export type LinhaSalario = Esquemas["LinhaSalario"];
+export type EventoHistorico = Esquemas["EventoHistorico"];
+export type CampoPessoa = Esquemas["CampoPessoa"];
+export type Conflito = Esquemas["ConflitoCampo"];
+export type Candidato = Esquemas["Candidato"];
+export type NovaPessoa = Esquemas["NovaPessoa"];
+export type Readmissao = Esquemas["Readmissao"];
+export type Desligamento = Esquemas["Desligamento"];
+export type Revelado = Esquemas["Revelado"];
+export type NovoCargo = Esquemas["NovoCargo"];
+export type AlteracaoCargo = Esquemas["AlteracaoCargo"];
+export type AlteracaoSalario = Esquemas["AlteracaoSalario"];
+export type NovaEquipe = Esquemas["NovaEquipe"];
+export type AlteracaoEquipe = Esquemas["AlteracaoEquipe"];
+export type AlteracaoAncora = Esquemas["AlteracaoAncora"];
 
-/** Mudança agendada (data futura), mostrada como chip na célula. */
-export type Agendada = { campo: "cargo" | "escala" | "salario"; valor: string; a_partir_de: string };
-
-export type PessoaLinha = {
-  id: string;
-  nome: string;
-  apelido: string | null;
-  situacao: Situacao;
-  vinculo: { id: string; tipo: TipoVinculo; inicio: string | null; encerramento: string | null; numero: number } | null;
-  cargo: Ref | null;
-  equipe: { id: string; codigo: string; turno: "D" | "N" } | null;
-  telefone: string | null;
-  nascimento: string | null;
-  /** Mascarado (`•••.•••.•12-34`) ou ausente para quem não pode ver; o valor só vem por `revelar`. */
-  cpf_mascarado: string | null;
-  agendadas: Agendada[];
-};
-
-export type Vigencia<T> = { id: string; inicio: string; fim: string | null; valor: T };
-export type Escala = { tipo: TipoEscala; equipe: { id: string; codigo: string; turno: "D" | "N" } | null };
-
-export type Vinculo = {
-  id: string;
-  tipo: TipoVinculo;
-  numero: number;
-  inicio: string | null;
-  encerramento: string | null;
-  encerramento_desconhecido: boolean;
-  motivo_encerramento: string | null;
-  matricula: string | null;
-  cargo: Vigencia<Ref>[];
-  escala: Vigencia<Escala>[];
-  salario_excecao: Vigencia<{ valor_centavos: number; motivo: string | null }>[];
-  /** Salário efetivo hoje (exceção individual vigente, senão o do cargo); ausente para quem não vê remuneração. */
-  salario_efetivo: { valor_centavos: number; origem: "cargo" | "individual" } | null;
-};
-
-export type EventoHistorico = {
-  id: string;
-  /** Data do fato. */
-  data: string;
-  /** Momento do registro (UTC). */
-  registrado_em: string;
-  acao: "criacao" | "mudanca" | "correcao" | "desligamento" | "readmissao" | "agendada";
-  campo: string;
-  antes: string | null;
-  depois: string | null;
-  usuario: string;
-  motivo: string | null;
-};
-
-export type CampoA = "nome" | "nome_social" | "apelido" | "telefone" | "email" | "endereco" | "rg" | "nascimento" | "observacao";
-
-export type PessoaPerfil = {
-  id: string;
-  versao: number;
-  nome: string;
-  nome_social: string | null;
-  apelido: string | null;
-  nascimento: string | null;
-  cpf_mascarado: string | null;
-  rg: string | null;
-  telefone: string | null;
-  email: string | null;
-  endereco: string | null;
-  banco: { banco: string; agencia: string; conta: string; pix: string | null } | null;
-  observacao: string | null;
-  situacao: Situacao;
-  vinculos: Vinculo[];
-  historico: EventoHistorico[];
-};
-
-export type Candidato = {
-  id: string;
-  nome: string;
-  situacao: Situacao;
-  encerramento: string | null;
-  ultimo_cargo: string | null;
-  ultimo_tipo: TipoVinculo | null;
-  /** Para pré-preencher o novo vínculo na readmissão. */
-  ultimo_cargo_id: string | null;
-  ultima_equipe_id: string | null;
-};
-
-export type NovaPessoa = {
-  nome: string;
-  cpf: string | null;
-  tipo: TipoVinculo;
-  inicio: string | null;
-  cargo_id: string | null;
-  equipe_id: string | null;
-  tipo_escala: TipoEscala | null;
-  telefone: string | null;
-  /** Obrigatória no `contrato` (fisioterapia, nutrição…). */
-  especialidade: string | null;
-};
-
-/** Readmissão: o novo vínculo; se o anterior ficou sem data de encerramento, a data (ou `null` = desconhecida). */
-export type Readmissao = Omit<NovaPessoa, "nome" | "cpf" | "telefone"> & { encerramento_anterior?: string | null };
-
+/** Os três campos com vigência do vínculo e o corpo que cada um aceita. */
+export type CampoVigencia = "cargo" | "escala" | "salario";
 export type MudancaVigencia = {
-  valor: string;
-  a_partir_de: string;
-  tipo: "mudanca" | "correcao";
-  motivo: string | null;
+  cargo: Esquemas["AlteracaoCargoVinculo"];
+  escala: Esquemas["AlteracaoEscalaVinculo"];
+  salario: Esquemas["AlteracaoSalario"];
 };
 
 export type FiltrosPessoas = {
@@ -131,44 +55,6 @@ export type FiltrosPessoas = {
   situacao?: Situacao[] | undefined;
 };
 
-/** Conflito por campo (409): alguém alterou antes. */
-export type Conflito = { campo: CampoA; valor_atual: string | null; alterado_por: string; alterado_em: string; versao: number };
-
-async function requisitar<T>(metodo: string, caminho: string, corpo?: unknown, cabecalhos?: Record<string, string>): Promise<T> {
-  let r: Response;
-  try {
-    r = await globalThis.fetch(new URL(caminho, globalThis.location?.origin ?? "http://localhost"), {
-      method: metodo,
-      credentials: "same-origin",
-      headers: corpo === undefined ? cabecalhos : { "Content-Type": "application/json", ...cabecalhos },
-      body: corpo === undefined ? undefined : JSON.stringify(corpo),
-    });
-  } catch {
-    throw new ErroDeRede();
-  }
-  const texto = r.status === 204 ? "" : await r.text();
-  const dado = texto ? (JSON.parse(texto) as unknown) : undefined;
-  if (r.ok) return dado as T;
-  const e = (dado ?? {}) as { erro?: string; mensagem?: string };
-  const erro = new ErroApi(r.status, e.erro ?? "desconhecido", e.mensagem ?? `O servidor respondeu ${r.status}.`);
-  (erro as ErroApi & { corpo?: unknown }).corpo = dado;
-  throw erro;
-}
-
-export function corpoDoErro<T>(e: unknown): T | undefined {
-  return (e as { corpo?: T } | null)?.corpo;
-}
-
-function parametros(f: FiltrosPessoas): string {
-  const p = new URLSearchParams({ visao: f.visao });
-  if (f.em) p.set("em", f.em);
-  if (f.busca) p.set("busca", f.busca);
-  for (const v of f.vinculo ?? []) p.append("vinculo", v);
-  for (const v of f.equipe ?? []) p.append("equipe", v);
-  for (const v of f.situacao ?? []) p.append("situacao", v);
-  return p.toString();
-}
-
 export const chavesPessoas = {
   todas: ["pessoas"] as const,
   lista: (f: FiltrosPessoas) => ["pessoas", "lista", f] as const,
@@ -177,10 +63,22 @@ export const chavesPessoas = {
   equipes: ["equipes"] as const,
 };
 
+/** Tira as chaves vazias: a query string só leva o que foi escolhido. */
+function semVazios(f: FiltrosPessoas) {
+  return {
+    visao: f.visao,
+    ...(f.em ? { em: f.em } : {}),
+    ...(f.busca ? { busca: f.busca } : {}),
+    ...(f.vinculo?.length ? { vinculo: f.vinculo } : {}),
+    ...(f.equipe?.length ? { equipe: f.equipe } : {}),
+    ...(f.situacao?.length ? { situacao: f.situacao } : {}),
+  };
+}
+
 export function consultaPessoas(f: FiltrosPessoas) {
   return queryOptions({
     queryKey: chavesPessoas.lista(f),
-    queryFn: () => requisitar<PessoaLinha[]>("GET", `/api/v1/pessoas?${parametros(f)}`),
+    queryFn: () => chamar(api.GET("/api/v1/pessoas", { params: { query: semVazios(f) } })),
     placeholderData: (anterior) => anterior,
   });
 }
@@ -188,53 +86,130 @@ export function consultaPessoas(f: FiltrosPessoas) {
 export function consultaPessoa(id: string) {
   return queryOptions({
     queryKey: chavesPessoas.perfil(id),
-    queryFn: () => requisitar<PessoaPerfil>("GET", `/api/v1/pessoas/${encodeURIComponent(id)}`),
+    queryFn: () => chamar(api.GET("/api/v1/pessoas/{id}", { params: { path: { id } } })),
   });
 }
 
 export const consultaCargos = queryOptions({
   queryKey: chavesPessoas.cargos,
-  queryFn: () => requisitar<Cargo[]>("GET", "/api/v1/cargos"),
+  queryFn: () => chamar(api.GET("/api/v1/cargos")),
   staleTime: 60_000,
 });
 
 export const consultaEquipes = queryOptions({
   queryKey: chavesPessoas.equipes,
-  queryFn: () => requisitar<Equipe[]>("GET", "/api/v1/equipes"),
+  queryFn: () => chamar(api.GET("/api/v1/equipes")),
   staleTime: 60_000,
 });
 
-export function buscarReadmissao(termo: string) {
-  return requisitar<Candidato[]>("GET", `/api/v1/pessoas/readmissao?${new URLSearchParams({ busca: termo })}`);
+/** POST para o CPF não ir na URL. */
+export function buscarReadmissao(busca: string) {
+  return chamar(api.POST("/api/v1/pessoas/readmissao/busca", { body: { busca } }));
 }
 
 export function criarPessoa(p: NovaPessoa, chaveIdempotencia: string) {
-  return requisitar<{ id: string }>("POST", "/api/v1/pessoas", p, { "Idempotency-Key": chaveIdempotencia });
+  return chamar(
+    api.POST("/api/v1/pessoas", {
+      body: p,
+      params: { header: { "Idempotency-Key": chaveIdempotencia } },
+    }),
+  );
 }
 
 export function readmitir(id: string, v: Readmissao, chaveIdempotencia: string) {
-  return requisitar<{ id: string }>("POST", `/api/v1/pessoas/${encodeURIComponent(id)}/readmitir`, v, {
-    "Idempotency-Key": chaveIdempotencia,
-  });
+  return chamar(
+    api.POST("/api/v1/pessoas/{id}/readmitir", {
+      body: v,
+      params: {
+        path: { id },
+        header: { "Idempotency-Key": chaveIdempotencia },
+      },
+    }),
+  );
 }
 
-/** Campo classe A: comparar e gravar com a versão lida (409 com `Conflito` se outra pessoa alterou antes). */
-export function alterarCampo(id: string, campo: CampoA, valor: string | null, versao: number) {
-  return requisitar<{ versao: number }>("PATCH", `/api/v1/pessoas/${encodeURIComponent(id)}`, { campo, valor, versao });
+/** Campo classe A: comparar e gravar com a versão lida (409 `conflito_campo` se outra pessoa alterou o campo). */
+export function alterarCampo(id: string, campo: CampoPessoa, valor: string | null, versao: number) {
+  return chamar(
+    api.PATCH("/api/v1/pessoas/{id}", {
+      params: { path: { id } },
+      body: { campo, valor, versao },
+    }),
+  );
 }
 
-/** Campo classe B (cargo, escala, salário individual). */
-export function mudarVigencia(vinculoId: string, campo: "cargo" | "escala" | "salario", m: MudancaVigencia) {
-  return requisitar<void>("POST", `/api/v1/vinculos/${encodeURIComponent(vinculoId)}/${campo}`, m);
+/** Campo classe B (cargo, escala, salário individual). Devolve o perfil já atualizado. */
+export function mudarVigencia<C extends CampoVigencia>(vinculoId: string, campo: C, corpo: MudancaVigencia[C]) {
+  const params = { path: { id: vinculoId } };
+  if (campo === "cargo")
+    return chamar(
+      api.POST("/api/v1/vinculos/{id}/cargo", {
+        params,
+        body: corpo as MudancaVigencia["cargo"],
+      }),
+    );
+  if (campo === "escala")
+    return chamar(
+      api.POST("/api/v1/vinculos/{id}/escala", {
+        params,
+        body: corpo as MudancaVigencia["escala"],
+      }),
+    );
+  return chamar(
+    api.POST("/api/v1/vinculos/{id}/salario", {
+      params,
+      body: corpo as MudancaVigencia["salario"],
+    }),
+  );
 }
 
-export function desligar(vinculoId: string, data: string, motivo: string) {
-  return requisitar<void>("POST", `/api/v1/vinculos/${encodeURIComponent(vinculoId)}/desligar`, { data, motivo });
+export function desligar(vinculoId: string, d: Desligamento) {
+  return chamar(
+    api.POST("/api/v1/vinculos/{id}/desligar", {
+      params: { path: { id: vinculoId } },
+      body: d,
+    }),
+  );
 }
 
-/** Revela o CPF completo; o servidor registra o acesso em `acesso_sensivel`. */
-export function revelarCpf(id: string) {
-  return requisitar<{ cpf: string }>("POST", `/api/v1/pessoas/${encodeURIComponent(id)}/revelar`, { campo: "cpf" });
+/** Revela o CPF (11 dígitos) ou os dados bancários; o servidor registra o acesso em `acesso_sensivel`. */
+export function revelar(id: string, campo: Esquemas["CampoRevelar"]) {
+  return chamar(
+    api.POST("/api/v1/pessoas/{id}/revelar", {
+      params: { path: { id } },
+      body: { campo },
+    }),
+  );
+}
+
+// Cadastros (Configurações › Instituição, só Direção).
+export function criarCargo(c: NovoCargo) {
+  return chamar(api.POST("/api/v1/cargos", { body: c }));
+}
+export function alterarCargo(id: string, c: AlteracaoCargo) {
+  return chamar(api.PATCH("/api/v1/cargos/{id}", { params: { path: { id } }, body: c }));
+}
+export function mudarSalarioCargo(id: string, s: AlteracaoSalario) {
+  return chamar(
+    api.POST("/api/v1/cargos/{id}/salario", {
+      params: { path: { id } },
+      body: s,
+    }),
+  );
+}
+export function criarEquipe(e: NovaEquipe) {
+  return chamar(api.POST("/api/v1/equipes", { body: e }));
+}
+export function alterarEquipe(id: string, e: AlteracaoEquipe) {
+  return chamar(api.PATCH("/api/v1/equipes/{id}", { params: { path: { id } }, body: e }));
+}
+export function mudarAncora(id: string, a: AlteracaoAncora) {
+  return chamar(
+    api.POST("/api/v1/equipes/{id}/ancora", {
+      params: { path: { id } },
+      body: a,
+    }),
+  );
 }
 
 export const ROTULO_VINCULO: Record<TipoVinculo, string> = {
@@ -261,4 +236,9 @@ export const ROTULO_ESCALA: Record<TipoEscala, string> = {
   plantao_12x36: "Plantão 12x36",
   expediente_5x2: "Expediente 5x2",
   jornada_programada: "Jornada programada",
+};
+
+export const ROTULO_TURNO: Record<Turno, string> = {
+  D: "diurno",
+  N: "noturno",
 };

@@ -14,7 +14,7 @@ function abrir(caminho: string, papel: "direcao" | "administrativo" | "consulta"
   const banco: Banco = criarBanco(HOJE);
   preparar?.(banco);
   const corpos: Array<{ chave: string; corpo: unknown }> = [];
-  const rotas = rotasPessoas(banco);
+  const rotas = rotasPessoas(banco, { papel });
   const comCorpo = Object.fromEntries(
     Object.entries(rotas).map(([chave, f]) => [
       chave,
@@ -105,8 +105,7 @@ describe("classe A", () => {
     const p = pessoa(banco, "p-01");
     p.apelido = "Alicinha";
     p.versao = 2;
-    p.alterado_por = "Bruno Sintético";
-    p.alterado_em = "2026-12-07T17:02:00.000Z";
+    p.ultimas.apelido = { versao: 2, por: "Bruno Sintético", em: "2026-12-07T17:02:00.000Z" };
     await user.type(screen.getByRole("textbox", { name: "Apelido" }), "Lili{Enter}");
     const alerta = await screen.findByRole("alert");
     expect(alerta).toHaveTextContent("Este campo foi alterado por Bruno Sintético às 14:02 (agora: Alicinha).");
@@ -141,7 +140,7 @@ describe("classe B", () => {
     expect(await screen.findByText("Cargo alterado a partir de 01/11/2026.")).toBeInTheDocument();
     expect(corpos.at(-1)).toEqual({
       chave: "POST /api/v1/vinculos/v-p-02-1/cargo",
-      corpo: { valor: "c-tecnico", a_partir_de: "2026-11-01", tipo: "mudanca", motivo: null },
+      corpo: { valor: "c-tecnico", a_partir_de: "2026-11-01", tipo: "mudanca", motivo: null, versao: "c1" },
     });
     const cargos = pessoa(banco, "p-02").vinculos[0]!.cargo;
     expect(cargos.map((c) => [c.valor.id, c.inicio, c.fim])).toEqual([
@@ -179,6 +178,52 @@ describe("classe B", () => {
   });
 });
 
+describe("visibilidade e revelar", () => {
+  it("Consulta: dados pessoais, salário e bancário aparecem como sem acesso, não como vazios", async () => {
+    const user = userEvent.setup();
+    abrir("/pessoas/p-01?aba=dados", "consulta");
+    await screen.findByRole("heading", { level: 1, name: "Alice Fictícia" });
+    expect(screen.getAllByText("Sem acesso").length).toBeGreaterThanOrEqual(5);
+    expect(screen.getByText("Seu acesso não inclui os dados bancários.")).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Visão geral" }));
+    expect(await screen.findByText("Cargo")).toBeInTheDocument();
+    expect(screen.queryByText("Salário")).not.toBeInTheDocument();
+  });
+
+  it("bancário vem mascarado; Revelar pede ao servidor", async () => {
+    const user = userEvent.setup();
+    const { corpos } = abrir("/pessoas/p-01?aba=dados");
+    expect(await screen.findByText("••••00")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Revelar dados bancários" }));
+    expect(await screen.findByText("20000-0")).toBeInTheDocument();
+    expect(corpos.at(-1)).toEqual({ chave: "POST /api/v1/pessoas/p-01/revelar", corpo: { campo: "bancario" } });
+  });
+});
+
+describe("classe B: salário e conflito de vigência", () => {
+  it("salário individual vazio volta a valer o do cargo", async () => {
+    const user = userEvent.setup();
+    const { corpos } = abrir("/pessoas/p-04");
+    await user.click(await screen.findByRole("button", { name: "Mudar salário" }));
+    const balao = await screen.findByRole("dialog", { name: "Mudar salário" });
+    expect(within(balao).getByText("Vazio: volta a valer o salário do cargo.")).toBeInTheDocument();
+    await user.click(within(balao).getByRole("button", { name: /Salvar/ }));
+    expect(await screen.findByText(/Salário alterado a partir de/)).toBeInTheDocument();
+    expect(corpos.at(-1)?.corpo).toMatchObject({ valor: null, tipo: "mudanca", versao: "s1" });
+    expect(await screen.findByText("do cargo", { exact: false })).toBeInTheDocument();
+  });
+
+  it("outra pessoa mudou a série: 409 mostra o erro e relê o perfil", async () => {
+    const user = userEvent.setup();
+    const { banco } = abrir("/pessoas/p-02");
+    await user.click(await screen.findByRole("button", { name: "Mudar cargo" }));
+    const balao = await screen.findByRole("dialog", { name: "Mudar cargo" });
+    pessoa(banco, "p-02").vinculos[0]!.versoes.cargo = 9;
+    await user.click(within(balao).getByRole("button", { name: /Salvar/ }));
+    expect(await within(balao).findByText(/o histórico mudou desde a leitura/)).toBeInTheDocument();
+  });
+});
+
 describe("classe C, desligar e histórico", () => {
   it("o ƒ explica a conta", async () => {
     abrir("/pessoas/p-01?aba=dados");
@@ -206,7 +251,7 @@ describe("classe C, desligar e histórico", () => {
   it("histórico: a data do fato manda; correções ficam ocultas até ligar", async () => {
     const user = userEvent.setup();
     abrir("/pessoas/p-01?aba=historico", "administrativo", (b) => {
-      pessoa(b, "p-01").historico.push({
+      pessoa(b, "p-01").extras.push({
         id: "hx-1",
         acao: "correcao",
         campo: "cargo",

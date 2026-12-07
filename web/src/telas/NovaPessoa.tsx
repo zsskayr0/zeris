@@ -10,10 +10,14 @@ import {
   consultaCargos,
   consultaEquipes,
   criarPessoa,
-  readmitir,
+  type NovaPessoa as CorpoNovaPessoa,
+  readmitir as registrarReadmissao,
+  ROTULO_ESCALA,
+  ROTULO_TURNO,
   ROTULO_VINCULO,
   type TipoVinculo,
 } from "@/api/pessoas";
+import { escalaDeOpcao, opcaoDeEscala } from "@/componentes/pessoas/edicao";
 import { EtiquetaVinculo } from "@/componentes/pessoas/etiquetas";
 import { Aviso } from "@/componentes/ui/aviso";
 import { useAvisar } from "@/componentes/ui/avisos";
@@ -21,7 +25,6 @@ import { Botao } from "@/componentes/ui/botao";
 import { Campo } from "@/componentes/ui/campo";
 import { CampoData } from "@/componentes/ui/data";
 import { Dialogo } from "@/componentes/ui/dialogo";
-import { Interruptor } from "@/componentes/ui/interruptor";
 import { Segmentos } from "@/componentes/ui/segmentos";
 import { Seletor } from "@/componentes/ui/seletor";
 import { cpfValido, mascararCpf, soDigitos } from "@/lib/cpf";
@@ -29,7 +32,8 @@ import { formatarData, hoje } from "@/lib/datas";
 import { mensagemDeErro } from "@/lib/erros";
 
 const TIPOS: TipoVinculo[] = ["clt", "informal", "contrato", "externo_extra"];
-const SEM_EQUIPE = "sem-equipe";
+/** Fora do plantão, sem turno definido. */
+const SEM_EQUIPE = "expediente_5x2:";
 
 /** Espera a pessoa parar de digitar antes de buscar. */
 function useAtrasado<T>(valor: T, ms = 250): T {
@@ -41,7 +45,15 @@ function useAtrasado<T>(valor: T, ms = 250): T {
   return v;
 }
 
-type Vinculo = { tipo: TipoVinculo; especialidade: string; inicio: string; cargo: string; equipe: string };
+/** `escala`: opção do seletor (`equipe:<id>` ou `<tipo>:<turno>`, ver `opcaoDeEscala`). */
+type Vinculo = {
+  tipo: TipoVinculo;
+  especialidade: string;
+  inicio: string;
+  cargo: string;
+  escala: string;
+};
+type CampoComErro = "nome" | "cpf" | "cargo" | "especialidade" | "telefone" | "pix" | "geral";
 
 /**
  * Novo cadastro e readmissão (ZERIS-FRONTEND §3.3). O nome (ou o CPF) busca enquanto se digita; se a pessoa já
@@ -64,12 +76,17 @@ function Formulario({ aoFechar }: { aoFechar: () => void }) {
   const [nome, setNome] = useState("");
   const [cpf, setCpf] = useState("");
   const [telefone, setTelefone] = useState("");
-  const [vinculo, setVinculo] = useState<Vinculo>({ tipo: "clt", especialidade: "", inicio: hoje(), cargo: "", equipe: SEM_EQUIPE });
+  const [pix, setPix] = useState("");
+  const [vinculo, setVinculo] = useState<Vinculo>({
+    tipo: "clt",
+    especialidade: "",
+    inicio: hoje(),
+    cargo: "",
+    escala: SEM_EQUIPE,
+  });
   const [descartados, setDescartados] = useState<string[]>([]);
   const [readmitindo, setReadmitindo] = useState<Candidato | null>(null);
-  const [fimAnterior, setFimAnterior] = useState<string>(hoje());
-  const [fimDesconhecido, setFimDesconhecido] = useState(false);
-  const [erros, setErros] = useState<Partial<Record<"nome" | "cpf" | "cargo" | "especialidade" | "geral", string>>>({});
+  const [erros, setErros] = useState<Partial<Record<CampoComErro, string>>>({});
   const [salvando, setSalvando] = useState(false);
 
   const digitos = soDigitos(cpf);
@@ -82,23 +99,37 @@ function Formulario({ aoFechar }: { aoFechar: () => void }) {
   });
   const achados = (busca.data ?? []).filter((c) => !descartados.includes(c.id));
 
+  /** Pré-preenche o vínculo novo com a sugestão do servidor (o último vínculo); tudo continua editável. */
   function escolherReadmissao(c: Candidato) {
+    const s = c.sugestao;
     setReadmitindo(c);
     setNome(c.nome);
     setVinculo((v) => ({
       ...v,
-      tipo: c.ultimo_tipo ?? v.tipo,
-      cargo: c.ultimo_cargo_id ?? v.cargo,
-      equipe: c.ultima_equipe_id ?? SEM_EQUIPE,
+      tipo: s?.tipo ?? v.tipo,
+      cargo: s?.cargo_id ?? "",
+      escala: s?.tipo_escala
+        ? opcaoDeEscala({
+            tipo: s.tipo_escala,
+            equipe: s.equipe_id ? { id: s.equipe_id } : null,
+            turno: s.turno ?? null,
+          })
+        : SEM_EQUIPE,
+      especialidade: s?.especialidade ?? "",
     }));
   }
+
+  const externo = vinculo.tipo === "externo_extra";
 
   function validar(): boolean {
     const e: typeof erros = {};
     if (!readmitindo && !nome.trim()) e.nome = "Informe o nome.";
     if (!readmitindo && digitos && !cpfValido(digitos)) e.cpf = "CPF inválido. Confira os dígitos.";
-    if (vinculo.tipo !== "externo_extra" && !vinculo.cargo) e.cargo = "Escolha o cargo.";
+    if ((vinculo.tipo === "clt" || vinculo.tipo === "informal") && !vinculo.cargo) e.cargo = "Escolha o cargo.";
     if (vinculo.tipo === "contrato" && !vinculo.especialidade.trim()) e.especialidade = "Informe a especialidade.";
+    // O externo é pago por PIX e chamado por telefone (o servidor exige os dois).
+    if (externo && !readmitindo && !telefone.trim()) e.telefone = "Informe o telefone do externo.";
+    if (externo && !readmitindo && !pix.trim()) e.pix = "Informe a chave PIX.";
     setErros(e);
     return Object.keys(e).length === 0;
   }
@@ -106,30 +137,34 @@ function Formulario({ aoFechar }: { aoFechar: () => void }) {
   async function enviar() {
     if (!validar()) return;
     setSalvando(true);
-    const externo = vinculo.tipo === "externo_extra";
-    const equipe = !externo && vinculo.equipe !== SEM_EQUIPE ? vinculo.equipe : null;
-    const novo = {
-      tipo: vinculo.tipo,
-      inicio: externo ? null : vinculo.inicio,
-      cargo_id: vinculo.cargo || null,
-      equipe_id: equipe,
-      tipo_escala: externo ? null : equipe ? ("plantao_12x36" as const) : ("expediente_5x2" as const),
-      especialidade: vinculo.tipo === "contrato" ? vinculo.especialidade.trim() : null,
+    const escala = escalaDeOpcao(vinculo.escala);
+    // O externo não tem cargo, escala nem salário; a admissão é opcional para ele.
+    const novo = externo
+      ? { tipo: vinculo.tipo, inicio: null }
+      : {
+          tipo: vinculo.tipo,
+          inicio: vinculo.inicio,
+          cargo_id: vinculo.cargo || null,
+          tipo_escala: escala.tipo,
+          equipe_id: escala.equipe_id ?? null,
+          turno: escala.turno ?? null,
+          especialidade: vinculo.tipo === "contrato" ? vinculo.especialidade.trim() : null,
+        };
+    const pessoa: CorpoNovaPessoa = {
+      ...novo,
+      nome: nome.trim(),
+      cpf: digitos || null,
+      telefone: telefone.trim() || null,
+      ...(externo ? { pix_chave: pix.trim() } : {}),
     };
     try {
-      const { id } = readmitindo
-        ? await readmitir(
-            readmitindo.id,
-            readmitindo.situacao === "desconhecida" ? { ...novo, encerramento_anterior: fimDesconhecido ? null : fimAnterior } : novo,
-            chave,
-          )
-        : await criarPessoa({ ...novo, nome: nome.trim(), cpf: digitos || null, telefone: telefone.trim() || null }, chave);
+      const { id } = readmitindo ? await registrarReadmissao(readmitindo.id, novo, chave) : await criarPessoa(pessoa, chave);
       void qc.invalidateQueries({ queryKey: chavesPessoas.todas });
       // Primeiro sai do diálogo: o aviso nasce na camada de baixo, e não dentro da janela que está fechando.
       await navigate({ to: "/pessoas/$id", params: { id } });
       avisar(readmitindo ? "Readmissão registrada." : "Pessoa cadastrada.");
     } catch (e) {
-      if (eErroApi(e, 409, "cpf_duplicado")) setErros({ cpf: mensagemDeErro(e) ?? undefined });
+      if (eErroApi(e, 409, "cpf_em_uso")) setErros({ cpf: "Já existe uma pessoa com este CPF." });
       else setErros({ geral: mensagemDeErro(e) ?? undefined });
     } finally {
       setSalvando(false);
@@ -152,19 +187,11 @@ function Formulario({ aoFechar }: { aoFechar: () => void }) {
             Readmissão de {readmitindo.nome}
           </p>
           <p className="text-sm text-texto-suave">
-            O vínculo novo veio do último{readmitindo.ultimo_cargo && ` (${readmitindo.ultimo_cargo})`}: confira e ajuste. Telefone e endereço
-            são {readmitindo.encerramento ? `de ${readmitindo.encerramento.slice(0, 4)}` : "do vínculo anterior"}: confirme no perfil depois.
+            O vínculo novo veio do último
+            {readmitindo.ultimo_vinculo?.cargo && ` (${readmitindo.ultimo_vinculo.cargo.nome})`}: confira e ajuste. Telefone e endereço são{" "}
+            {readmitindo.ultimo_vinculo?.encerramento ? `de ${readmitindo.ultimo_vinculo.encerramento.slice(0, 4)}` : "do vínculo anterior"}: confirme
+            no perfil depois.
           </p>
-          {readmitindo.situacao === "desconhecida" && (
-            <div className="flex flex-col gap-2 rounded-xl bg-superficie p-3">
-              <p className="text-sm font-medium">O vínculo anterior ficou sem data de encerramento. Quando terminou?</p>
-              {!fimDesconhecido && <CampoData rotulo="Fim do vínculo anterior" valor={fimAnterior} aoMudar={setFimAnterior} />}
-              <label className="flex items-center justify-between gap-3 text-sm text-texto-suave">
-                Não se sabe a data
-                <Interruptor rotulo="Não se sabe a data" ligado={fimDesconhecido} aoMudar={setFimDesconhecido} />
-              </label>
-            </div>
-          )}
           <button
             type="button"
             onClick={() => setReadmitindo(null)}
@@ -192,7 +219,12 @@ function Formulario({ aoFechar }: { aoFechar: () => void }) {
             value={cpf}
             erro={erros.cpf}
             onChange={(e) => setCpf(mascararCpf(e.target.value))}
-            onBlur={() => setErros((x) => ({ ...x, cpf: digitos && !cpfValido(digitos) ? "CPF inválido. Confira os dígitos." : undefined }))}
+            onBlur={() =>
+              setErros((x) => ({
+                ...x,
+                cpf: digitos && !cpfValido(digitos) ? "CPF inválido. Confira os dígitos." : undefined,
+              }))
+            }
           />
           <div aria-live="polite" className="flex flex-col gap-2">
             {busca.isFetching && achados.length === 0 && (
@@ -202,12 +234,7 @@ function Formulario({ aoFechar }: { aoFechar: () => void }) {
               </p>
             )}
             {achados.map((c) => (
-              <Achado
-                key={c.id}
-                c={c}
-                aoReadmitir={() => escolherReadmissao(c)}
-                aoDescartar={() => setDescartados((l) => [...l, c.id])}
-              />
+              <Achado key={c.id} c={c} aoReadmitir={() => escolherReadmissao(c)} aoDescartar={() => setDescartados((l) => [...l, c.id])} />
             ))}
           </div>
         </>
@@ -237,10 +264,20 @@ function Formulario({ aoFechar }: { aoFechar: () => void }) {
             aoMudar={(inicio) => setVinculo((v) => ({ ...v, inicio }))}
           />
         )}
-        <CargoEquipe vinculo={vinculo} aoMudar={setVinculo} erroCargo={erros.cargo} />
+        {!externo && <CargoEquipe vinculo={vinculo} aoMudar={setVinculo} erroCargo={erros.cargo} />}
       </div>
       {!readmitindo && (
-        <Campo rotulo="Telefone (opcional)" inputMode="tel" autoComplete="off" value={telefone} onChange={(e) => setTelefone(e.target.value)} />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Campo
+            rotulo={externo ? "Telefone" : "Telefone (opcional)"}
+            inputMode="tel"
+            autoComplete="off"
+            value={telefone}
+            erro={erros.telefone}
+            onChange={(e) => setTelefone(e.target.value)}
+          />
+          {externo && <Campo rotulo="Chave PIX" autoComplete="off" value={pix} erro={erros.pix} onChange={(e) => setPix(e.target.value)} />}
+        </div>
       )}
 
       {erros.geral && <Aviso tom="perigo">{erros.geral}</Aviso>}
@@ -273,40 +310,62 @@ function Rotulado({ rotulo, erro, children }: { rotulo: string; erro?: string | 
   );
 }
 
-function CargoEquipe({ vinculo, aoMudar, erroCargo }: { vinculo: Vinculo; aoMudar: (f: (v: Vinculo) => Vinculo) => void; erroCargo?: string | undefined }) {
+function CargoEquipe({
+  vinculo,
+  aoMudar,
+  erroCargo,
+}: {
+  vinculo: Vinculo;
+  aoMudar: (f: (v: Vinculo) => Vinculo) => void;
+  erroCargo?: string | undefined;
+}) {
   const { data: cargos } = useQuery(consultaCargos);
   const { data: equipes } = useQuery(consultaEquipes);
-  const externo = vinculo.tipo === "externo_extra";
   return (
     <>
-      <Rotulado rotulo={externo ? "Cargo (opcional)" : "Cargo"} erro={erroCargo}>
+      <Rotulado rotulo={vinculo.tipo === "contrato" ? "Cargo (opcional)" : "Cargo"} erro={erroCargo}>
         <Seletor
           rotulo="Cargo"
-          opcoes={(cargos ?? []).map((c) => ({ valor: c.id, rotulo: c.nome }))}
+          opcoes={(cargos ?? []).filter((c) => c.ativo).map((c) => ({ valor: c.id, rotulo: c.nome }))}
           valor={vinculo.cargo}
           aoMudar={(cargo) => aoMudar((v) => ({ ...v, cargo }))}
         />
       </Rotulado>
-      {!externo && (
-        <Rotulado rotulo="Equipe">
-          <Seletor
-            rotulo="Equipe"
-            opcoes={[
-              ...(equipes ?? []).map((e) => ({ valor: e.id, rotulo: e.codigo, descricao: `Plantão 12x36 · ${e.turno === "N" ? "noturno" : "diurno"}` })),
-              { valor: SEM_EQUIPE, rotulo: "Sem equipe", descricao: "Expediente 5x2" },
-            ]}
-            valor={vinculo.equipe}
-            aoMudar={(equipe) => aoMudar((v) => ({ ...v, equipe }))}
-          />
-        </Rotulado>
-      )}
+      <Rotulado rotulo="Equipe">
+        <Seletor
+          rotulo="Equipe"
+          opcoes={[
+            ...(equipes ?? [])
+              .filter((e) => e.ativa)
+              .map((e) => ({
+                valor: `equipe:${e.id}`,
+                rotulo: e.codigo,
+                descricao: `Plantão 12x36 · ${ROTULO_TURNO[e.turno]}`,
+              })),
+            {
+              valor: SEM_EQUIPE,
+              rotulo: "Sem equipe",
+              descricao: ROTULO_ESCALA.expediente_5x2,
+            },
+            {
+              valor: "jornada_programada:",
+              rotulo: ROTULO_ESCALA.jornada_programada,
+              descricao: "Dias e horários combinados",
+            },
+          ]}
+          valor={vinculo.escala}
+          aoMudar={(escala) => aoMudar((v) => ({ ...v, escala }))}
+        />
+      </Rotulado>
     </>
   );
 }
 
 /** "Encontramos…": quem já passou pela casa (readmitir) ou quem ainda está nela (abrir o perfil). */
 function Achado({ c, aoReadmitir, aoDescartar }: { c: Candidato; aoReadmitir: () => void; aoDescartar: () => void }) {
-  const ativo = c.situacao === "ativo";
+  const u = c.ultimo_vinculo;
+  // Vínculo aberto: ainda está na casa (ou com admissão marcada). Readmitir só depois de desligar, no perfil.
+  const ativo = u?.aberto === true;
   return (
     <div className="anima-subir flex flex-col gap-2.5 rounded-2xl bg-aviso-fundo p-3.5">
       <p className="flex gap-2 text-sm">
@@ -314,18 +373,17 @@ function Achado({ c, aoReadmitir, aoDescartar }: { c: Candidato; aoReadmitir: ()
         <span>
           {ativo ? (
             <>
-              <strong className="font-semibold">{c.nome}</strong> já está na equipe{c.ultimo_cargo && ` · ${c.ultimo_cargo}`}
+              <strong className="font-semibold">{c.nome}</strong> já está na equipe{u?.cargo && ` · ${u.cargo.nome}`}
             </>
           ) : (
             <>
               Encontramos <strong className="font-semibold">{c.nome}</strong>
-              {c.situacao === "desconhecida"
-                ? " · encerramento sem data"
-                : c.encerramento && ` · desligamento em ${formatarData(c.encerramento)}`}
-              {c.ultimo_cargo && ` · último cargo ${c.ultimo_cargo}`}
+              {u?.encerramento_desconhecido ? " · encerramento sem data" : u?.encerramento && ` · desligamento em ${formatarData(u.encerramento)}`}
+              {u?.cargo && ` · último cargo ${u.cargo.nome}`}
             </>
           )}
-          {c.ultimo_tipo && <EtiquetaVinculo tipo={c.ultimo_tipo} className="ml-2 h-5 align-middle" />}
+          {c.coincidencia === "cpf" && " · mesmo CPF"}
+          {u && <EtiquetaVinculo tipo={u.tipo} className="ml-2 h-5 align-middle" />}
         </span>
       </p>
       <div className="flex flex-wrap gap-2">

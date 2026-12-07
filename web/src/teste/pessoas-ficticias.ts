@@ -1,5 +1,6 @@
-// Pessoas FICTÍCIAS e um servidor falso das rotas de pessoas (F1, fatia 1), para os testes e as prévias.
-// Nomes claramente inventados; CPF e telefone são gerados na execução (nada com formato de CPF/telefone no código).
+// Pessoas FICTÍCIAS e um servidor falso das rotas de pessoas e cadastros (F1, fatia 1), para os testes e as prévias.
+// Imita o contrato gerado (schema.d.ts): mesmas formas, mesmos códigos de erro. Nomes claramente inventados; CPF e
+// telefone são gerados na execução (nada com formato de CPF/telefone no código).
 // Só importa tipos: roda também direto no Node (prévias com Playwright), sem o alias `@/`.
 import type {
   Agendada,
@@ -8,35 +9,101 @@ import type {
   Equipe,
   Escala,
   EventoHistorico,
+  LinhaCargo,
+  LinhaEscala,
+  LinhaSalario,
+  NovaPessoa,
   PessoaLinha,
   PessoaPerfil,
+  Readmissao,
   Situacao,
-  TipoEscala,
   TipoVinculo,
-  Vigencia,
+  ValorEscala,
   Vinculo,
 } from "../api/pessoas";
 
 export type Resposta = { status: number; corpo?: unknown };
 export type Manipulador = (req: Request, p: Record<string, string>) => Resposta | Promise<Resposta>;
+type Papel = "direcao" | "administrativo" | "consulta";
 
-type PessoaInterna = Omit<PessoaPerfil, "cpf_mascarado" | "situacao"> & {
-  cpf: string | null;
-  alterado_por: string;
-  alterado_em: string;
-  /** Eventos que não saem das vigências: correções e alterações de campos simples. */
-  extras?: EventoHistorico[];
+type VinculoInterno = Omit<Vinculo, "salario_efetivo" | "situacao" | "versoes"> & { versoes: { cargo: number; escala: number; salario: number } };
+type Bancario = {
+  banco: string | null;
+  agencia: string | null;
+  conta: string | null;
+  pix_chave: string | null;
+  conta_situacao: string | null;
 };
-export type Banco = { hoje: string; pessoas: PessoaInterna[]; cargos: Cargo[]; equipes: Equipe[]; seq: number };
+type PessoaInterna = Omit<PessoaPerfil, "cpf_mascarado" | "situacao" | "vinculos" | "bancario" | "visivel" | "historico"> & {
+  cpf: string | null;
+  bancario: Bancario | null;
+  vinculos: VinculoInterno[];
+  /** Última gravação de cada campo classe A: a versão gerada, quem e quando (para o conflito por campo). */
+  ultimas: Record<string, { versao: number; por: string; em: string }>;
+  /** Eventos que não saem das vigências: cadastro, correções e alterações de campos simples. */
+  extras: EventoHistorico[];
+};
+type CargoInterno = Omit<Cargo, "em_uso" | "salario_centavos" | "versao_salarios"> & { versao: number };
+type EquipeInterna = Omit<Equipe, "em_uso" | "ancora" | "versao_ancoras"> & {
+  versao: number;
+};
+export type Banco = {
+  hoje: string;
+  pessoas: PessoaInterna[];
+  cargos: CargoInterno[];
+  equipes: EquipeInterna[];
+  seq: number;
+};
 
 const NOMES = [
-  "Alice Fictícia", "Bruno Exemplo", "Carla Modelo", "Davi Amostra", "Elisa Simulada", "Fábio Imaginário",
-  "Gabriela Sintética", "Hugo Fictício", "Isabel Exemplo", "Joaquim Modelo", "Karina Amostra", "Lauro Simulado",
-  "Marina Imaginária", "Nelson Sintético", "Olívia Fictícia", "Paulo Exemplo", "Quitéria Modelo", "Rafael Amostra",
-  "Sônia Simulada", "Tiago Imaginário", "Úrsula Sintética", "Vera Fictícia", "Wagner Exemplo", "Yara Modelo",
-  "Zélia Amostra", "Bianca Simulada", "Caio Imaginário", "Denise Sintética", "Edson Fictício", "Flávia Exemplo",
+  "Alice Fictícia",
+  "Bruno Exemplo",
+  "Carla Modelo",
+  "Davi Amostra",
+  "Elisa Simulada",
+  "Fábio Imaginário",
+  "Gabriela Sintética",
+  "Hugo Fictício",
+  "Isabel Exemplo",
+  "Joaquim Modelo",
+  "Karina Amostra",
+  "Lauro Simulado",
+  "Marina Imaginária",
+  "Nelson Sintético",
+  "Olívia Fictícia",
+  "Paulo Exemplo",
+  "Quitéria Modelo",
+  "Rafael Amostra",
+  "Sônia Simulada",
+  "Tiago Imaginário",
+  "Úrsula Sintética",
+  "Vera Fictícia",
+  "Wagner Exemplo",
+  "Yara Modelo",
+  "Zélia Amostra",
+  "Bianca Simulada",
+  "Caio Imaginário",
+  "Denise Sintética",
+  "Edson Fictício",
+  "Flávia Exemplo",
 ];
-const APELIDOS: Record<number, string> = { 3: "Davizinho", 11: "Lau", 16: "Quita", 22: "Waguinho" };
+const APELIDOS: Record<number, string> = {
+  3: "Davizinho",
+  11: "Lau",
+  16: "Quita",
+  22: "Waguinho",
+};
+const ROTULO_TIPO: Record<TipoVinculo, string> = {
+  clt: "CLT",
+  informal: "Informal",
+  contrato: "Contrato",
+  externo_extra: "Externo",
+};
+const ROTULO_ESCALA = {
+  plantao_12x36: "Plantão 12x36",
+  expediente_5x2: "Expediente 5x2",
+  jornada_programada: "Jornada programada",
+} as const;
 
 /** Gerador determinístico (mesmas pessoas em todo teste e prévia). */
 function aleatorio(semente: number) {
@@ -63,79 +130,131 @@ function telefone(r: () => number): string {
   return ["(", "6", "7", ") ", "9", parte(4), "-", parte(4)].join("");
 }
 
+/** Como o servidor: `•••.•••.•••-NN`. */
 export function mascararCpf(cpf: string | null): string | null {
-  return cpf ? `•••.•••.•${cpf.slice(7, 9)}-${cpf.slice(9)}` : null;
+  return cpf ? `•••.•••.•••-${cpf.slice(9)}` : null;
 }
 
-export function formatarCpfCompleto(cpf: string): string {
-  return [cpf.slice(0, 3), ".", cpf.slice(3, 6), ".", cpf.slice(6, 9), "-", cpf.slice(9)].join("");
-}
+const mascararTexto = (t: string | null) => (t ? `••••${t.slice(-2)}` : null);
 
 function data(a: number, m: number, d: number) {
   return `${a}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 }
 
-const CARGOS: Cargo[] = [
-  { id: "c-cuidador", nome: "Cuidador(a) de idosos", salario_centavos: 210_000 },
-  { id: "c-tecnico", nome: "Técnico(a) de enfermagem", salario_centavos: 290_000 },
-  { id: "c-enfermeiro", nome: "Enfermeiro(a)", salario_centavos: 480_000 },
-  { id: "c-cozinha", nome: "Cozinheiro(a)", salario_centavos: 200_000 },
-  { id: "c-limpeza", nome: "Auxiliar de limpeza", salario_centavos: 180_000 },
-  { id: "c-lavanderia", nome: "Auxiliar de lavanderia", salario_centavos: 180_000 },
-  { id: "c-fisio", nome: "Fisioterapeuta", salario_centavos: null },
-  { id: "c-plantonista", nome: "Plantonista extra", salario_centavos: null },
-];
-
-const EQUIPES: Equipe[] = [
-  { id: "e-pl1d", codigo: "PL1D", turno: "D", inicio: "07:00", fim: "19:00", ancora: "2025-01-01" },
-  { id: "e-pl2d", codigo: "PL2D", turno: "D", inicio: "07:00", fim: "19:00", ancora: "2025-01-02" },
-  { id: "e-pl1n", codigo: "PL1N", turno: "N", inicio: "19:00", fim: "07:00", ancora: "2025-01-01" },
-  { id: "e-pl2n", codigo: "PL2N", turno: "N", inicio: "19:00", fim: "07:00", ancora: "2025-01-02" },
-];
-
-function refCargo(id: string) {
-  const c = CARGOS.find((x) => x.id === id)!;
-  return { id: c.id, nome: c.nome };
+function somarDias(d: string, n: number): string {
+  const t = new Date(`${d}T12:00:00Z`);
+  t.setUTCDate(t.getUTCDate() + n);
+  return t.toISOString().slice(0, 10);
 }
-function refEquipe(id: string | null) {
-  const e = EQUIPES.find((x) => x.id === id);
-  return e ? { id: e.id, codigo: e.codigo, turno: e.turno } : null;
+
+const br = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
+const reais = (c: number) => `R$ ${(c / 100).toFixed(2).replace(".", ",")}`;
+
+function cargosIniciais(): CargoInterno[] {
+  const c = (id: string, nome: string, salario: number | null, ativo = true): CargoInterno => ({
+    id,
+    nome,
+    ativo,
+    salarios:
+      salario === null
+        ? []
+        : [
+            {
+              id: `cs-${id}`,
+              inicio: "2025-01-01",
+              fim: null,
+              valor_centavos: salario,
+            },
+          ],
+    versao: 1,
+  });
+  return [
+    c("c-cuidador", "Cuidador(a) de idosos", 210_000),
+    c("c-tecnico", "Técnico(a) de enfermagem", 290_000),
+    c("c-enfermeiro", "Enfermeiro(a)", 480_000),
+    c("c-cozinha", "Cozinheiro(a)", 200_000),
+    c("c-limpeza", "Auxiliar de limpeza", 180_000),
+    c("c-lavanderia", "Auxiliar de lavanderia", 180_000),
+    c("c-fisio", "Fisioterapeuta", null),
+    c("c-porteiro", "Porteiro(a)", 170_000, false),
+  ];
+}
+
+function equipesIniciais(): EquipeInterna[] {
+  const e = (id: string, codigo: string, turno: "D" | "N", ancora: string): EquipeInterna => ({
+    id,
+    codigo,
+    nome: null,
+    turno,
+    hora_inicio: turno === "D" ? "07:00" : "19:00",
+    hora_fim: turno === "D" ? "19:00" : "07:00",
+    ciclo: "12x36",
+    ativa: true,
+    ancoras: [{ id: `ea-${id}`, inicio: "2025-01-01", fim: null, data_ancora: ancora }],
+    versao: 1,
+  });
+  return [
+    e("e-pl1d", "PL1D", "D", "2025-01-01"),
+    e("e-pl2d", "PL2D", "D", "2025-01-02"),
+    e("e-pl1n", "PL1N", "N", "2025-01-01"),
+    e("e-pl2n", "PL2N", "N", "2025-01-02"),
+  ];
 }
 
 /** Um banco novo, com ~30 pessoas e histórico variado: mudanças, correção, agendada, desligados, readmitida, externos. */
 export function criarBanco(hoje = "2026-12-07"): Banco {
   const r = aleatorio(20261207);
-  const pessoas: PessoaInterna[] = NOMES.map((nome, i) => {
+  const cargos = cargosIniciais();
+  const equipes = equipesIniciais();
+  const banco: Banco = { hoje, pessoas: [], cargos, equipes, seq: 100 };
+  const refCargo = (id: string) => ({
+    id,
+    nome: cargos.find((c) => c.id === id)!.nome,
+  });
+
+  banco.pessoas = NOMES.map((nome, i) => {
     const id = `p-${String(i + 1).padStart(2, "0")}`;
     const externo = i >= 26;
     const tipo: TipoVinculo = externo ? "externo_extra" : i % 9 === 4 ? "informal" : i === 7 ? "contrato" : "clt";
-    const cargoId = externo
-      ? "c-plantonista"
-      : tipo === "contrato"
+    const cargoId =
+      tipo === "contrato"
         ? "c-fisio"
         : (["c-cuidador", "c-cuidador", "c-cuidador", "c-tecnico", "c-cozinha", "c-limpeza", "c-lavanderia", "c-enfermeiro"] as const)[i % 8]!;
-    const equipeId = ["c-cuidador", "c-tecnico"].includes(cargoId) ? EQUIPES[i % 4]!.id : null;
+    const equipeId = ["c-cuidador", "c-tecnico"].includes(cargoId) ? equipes[i % 4]!.id : null;
     const inicio = externo ? null : data(2019 + (i % 7), 1 + ((i * 5) % 12), 1 + ((i * 7) % 27));
-    const v: Vinculo = {
+    const v: VinculoInterno = {
       id: `v-${id}-1`,
       tipo,
       numero: 1,
       inicio,
       encerramento: null,
       encerramento_desconhecido: false,
+      ultima_informacao: null,
       motivo_encerramento: null,
       matricula: externo ? null : String(1000 + i),
-      cargo: [{ id: `vc-${id}-1`, inicio: inicio ?? "2026-01-01", fim: null, valor: refCargo(cargoId) }],
-      escala: [
-        {
-          id: `ve-${id}-1`,
-          inicio: inicio ?? "2026-01-01",
-          fim: null,
-          valor: { tipo: (equipeId ? "plantao_12x36" : "expediente_5x2") as TipoEscala, equipe: refEquipe(equipeId) },
-        },
-      ],
+      especialidade: tipo === "contrato" ? "Fisioterapia" : null,
+      cargo: externo
+        ? []
+        : [
+            {
+              id: `vc-${id}-1`,
+              inicio: inicio!,
+              fim: null,
+              valor: refCargo(cargoId),
+            },
+          ],
+      escala: externo
+        ? []
+        : [
+            {
+              id: `ve-${id}-1`,
+              inicio: inicio!,
+              fim: null,
+              valor: escalaDe(banco, equipeId ? { tipo: "plantao_12x36", equipe_id: equipeId } : { tipo: "expediente_5x2", turno: "D" }),
+            },
+          ],
       salario_excecao: [],
-      salario_efetivo: null,
+      versoes: { cargo: 1, escala: 1, salario: 1 },
     };
     const nasc = data(1962 + Math.floor(r() * 40), 1 + Math.floor(r() * 12), 1 + Math.floor(r() * 28));
     const p: PessoaInterna = {
@@ -150,41 +269,68 @@ export function criarBanco(hoje = "2026-12-07"): Banco {
       telefone: telefone(r),
       email: externo ? null : `${nome.split(" ")[0]!.toLocaleLowerCase("pt-BR").normalize("NFD").replace(/\p{M}/gu, "")}@exemplo.invalid`,
       endereco: externo ? null : `Rua Fictícia, ${10 + i * 7} — Bairro Exemplo`,
-      banco: externo ? null : { banco: "Banco Exemplo", agencia: String(1000 + i * 3), conta: `${20000 + i * 17}-${i % 10}`, pix: null },
+      bancario: externo
+        ? {
+            banco: null,
+            agencia: null,
+            conta: null,
+            pix_chave: `pix-ficticio-${i}`,
+            conta_situacao: null,
+          }
+        : {
+            banco: "Banco Exemplo",
+            agencia: String(1000 + i * 3),
+            conta: `${20000 + i * 17}-${i % 10}`,
+            pix_chave: null,
+            conta_situacao: null,
+          },
       observacao: null,
       vinculos: [v],
-      historico: [],
-      alterado_por: "Ana Sintética",
-      alterado_em: "2026-12-01T12:00:00.000Z",
+      ultimas: {},
+      extras: [],
     };
     return p;
   });
 
-  const p = (n: number) => pessoas[n - 1]!;
+  const p = (n: number) => banco.pessoas[n - 1]!;
   const v1 = (n: number) => p(n).vinculos[0]!;
 
   // Promoção: cuidadora que virou técnica em 01/06/2026.
-  mudarValor(v1(1).cargo, "2026-06-01", refCargo("c-tecnico"));
+  mudarLinha(v1(1).cargo, "2026-06-01", { valor: refCargo("c-tecnico") });
   // Troca de equipe em 01/09/2026.
-  mudarValor(v1(2).escala, "2026-09-01", { tipo: "plantao_12x36", equipe: refEquipe("e-pl2n") });
+  mudarLinha(v1(2).escala, "2026-09-01", {
+    valor: escalaDe(banco, { tipo: "plantao_12x36", equipe_id: "e-pl2n" }),
+  });
   // Mudança agendada (futura): cargo a partir de 01/01/2027.
-  mudarValor(v1(3).cargo, "2027-01-01", refCargo("c-tecnico"));
+  mudarLinha(v1(3).cargo, "2027-01-01", { valor: refCargo("c-tecnico") });
   // Salário individual (exceção rara).
-  v1(4).salario_excecao.push({ id: "vs-4", inicio: "2026-03-01", fim: null, valor: { valor_centavos: 310_000, motivo: "Acordo individual" } });
+  v1(4).salario_excecao.push({
+    id: "vs-4",
+    inicio: "2026-03-01",
+    fim: null,
+    valor_centavos: 310_000,
+    motivo: "Acordo individual",
+  });
   // Desligados.
-  for (const [n, fim] of [[10, "2026-04-30"], [17, "2025-11-15"], [21, "2026-10-31"]] as const) {
-    v1(n).encerramento = fim;
-    v1(n).motivo_encerramento = "Pedido de demissão";
+  for (const [n, fim] of [
+    [10, "2026-04-30"],
+    [17, "2025-11-15"],
+    [21, "2026-10-31"],
+  ] as const) {
+    encerrar(v1(n), fim, "Pedido de demissão");
   }
-  // Legado sem data de encerramento.
-  v1(24).encerramento_desconhecido = true;
+  // Legado: encerramento em data desconhecida (última informação em 30/06/2025).
+  const legado = v1(24);
+  legado.encerramento_desconhecido = true;
+  legado.ultima_informacao = "2025-06-30";
+  legado.motivo_encerramento = null;
+  for (const l of [...legado.cargo, ...legado.escala]) l.fim = "2025-07-01";
   // Readmitida: primeiro vínculo de 2019 a 2021, novo desde 03/2026.
   const vr = v1(6);
   vr.inicio = "2019-02-04";
   vr.cargo[0]!.inicio = vr.inicio;
   vr.escala[0]!.inicio = vr.inicio;
-  vr.encerramento = "2021-08-31";
-  vr.motivo_encerramento = "Fim de contrato";
+  encerrar(vr, "2021-08-31", "Fim de contrato");
   p(6).vinculos.unshift({
     ...structuredClone(vr),
     id: "v-p-06-2",
@@ -192,36 +338,235 @@ export function criarBanco(hoje = "2026-12-07"): Banco {
     inicio: "2026-03-02",
     encerramento: null,
     motivo_encerramento: null,
-    cargo: [{ id: "vc-p-06-2", inicio: "2026-03-02", fim: null, valor: refCargo("c-cuidador") }],
-    escala: [{ id: "ve-p-06-2", inicio: "2026-03-02", fim: null, valor: { tipo: "plantao_12x36", equipe: refEquipe("e-pl1d") } }],
+    cargo: [
+      {
+        id: "vc-p-06-2",
+        inicio: "2026-03-02",
+        fim: null,
+        valor: refCargo("c-cuidador"),
+      },
+    ],
+    escala: [
+      {
+        id: "ve-p-06-2",
+        inicio: "2026-03-02",
+        fim: null,
+        valor: escalaDe(banco, { tipo: "plantao_12x36", equipe_id: "e-pl1d" }),
+      },
+    ],
   });
-
-  const banco: Banco = { hoje, pessoas, cargos: CARGOS, equipes: EQUIPES, seq: 100 };
-  for (const pessoa of pessoas) pessoa.historico = derivarHistorico(pessoa);
   return banco;
 }
 
+function escalaDe(b: Banco, v: ValorEscala): Escala {
+  const e = v.equipe_id ? b.equipes.find((x) => x.id === v.equipe_id) : undefined;
+  return e
+    ? {
+        tipo: v.tipo,
+        equipe: { id: e.id, codigo: e.codigo, turno: e.turno },
+        turno: e.turno,
+      }
+    : { tipo: v.tipo, equipe: null, turno: v.turno ?? null };
+}
+
+function textoEscala(e: Escala): string {
+  if (e.equipe) return `${ROTULO_ESCALA[e.tipo]} · ${e.equipe.codigo}`;
+  return e.turno ? `${ROTULO_ESCALA[e.tipo]} · ${e.turno === "N" ? "noturno" : "diurno"}` : ROTULO_ESCALA[e.tipo];
+}
+
+type Linha = { id: string; inicio: string; fim?: string | null };
+
 /** Mudança: fecha a vigência aberta na véspera e abre outra (vigência `[inicio, fim)`, `fim` = 1º dia fora). */
-function mudarValor<T>(lista: Vigencia<T>[], aPartirDe: string, valor: T) {
-  const aberta = lista.find((x) => x.inicio <= aPartirDe && (x.fim === null || aPartirDe < x.fim)) ?? lista.at(-1)!;
-  const fimAntigo = aberta.fim;
-  aberta.fim = aPartirDe;
-  lista.push({ id: `vg-${lista.length}-${aPartirDe}`, inicio: aPartirDe, fim: fimAntigo, valor });
+function mudarLinha<L extends Linha>(lista: L[], aPartirDe: string, resto: Omit<L, "id" | "inicio" | "fim">) {
+  const aberta = vigenteEm(lista, aPartirDe) ?? lista.at(-1);
+  const fimAntigo = aberta?.fim ?? null;
+  if (aberta) aberta.fim = aPartirDe;
+  lista.push({
+    ...resto,
+    id: `vg-${lista.length}-${aPartirDe}`,
+    inicio: aPartirDe,
+    fim: fimAntigo,
+  } as L);
   lista.sort((a, b) => a.inicio.localeCompare(b.inicio));
 }
 
-function vigenteEm<T>(lista: Vigencia<T>[], d: string): Vigencia<T> | undefined {
-  return lista.find((x) => x.inicio <= d && (x.fim === null || d < x.fim));
+function vigenteEm<L extends Linha>(lista: L[], d: string): L | undefined {
+  return lista.find((x) => x.inicio <= d && (x.fim == null || d < x.fim));
 }
 
-function ativoEm(v: Vinculo, d: string): boolean {
-  return (v.inicio === null || v.inicio <= d) && (v.encerramento === null || d <= v.encerramento);
+function encerrar(v: VinculoInterno, ultimoDia: string, motivo: string | null) {
+  v.encerramento = ultimoDia;
+  v.motivo_encerramento = motivo;
+  const fim = somarDias(ultimoDia, 1);
+  for (const l of [...v.cargo, ...v.escala, ...v.salario_excecao]) if (l.fim == null || l.fim > fim) l.fim = fim;
 }
 
-function derivarHistorico(p: PessoaInterna): EventoHistorico[] {
+const aberto = (v: VinculoInterno) => v.encerramento == null && !v.encerramento_desconhecido;
+
+/** Igual ao domínio: antes do início, nada; encerrado depois do último dia; desconhecido depois da última informação. */
+function situacaoDoVinculo(v: VinculoInterno, d: string): Situacao | null {
+  if (v.inicio && d < v.inicio) return null;
+  if (v.encerramento) return d > v.encerramento ? "desligado" : "ativo";
+  if (v.encerramento_desconhecido) return v.ultima_informacao && d <= v.ultima_informacao ? "ativo" : "desconhecida";
+  return "ativo";
+}
+
+const PRIORIDADE: Record<TipoVinculo, number> = {
+  clt: 0,
+  informal: 1,
+  contrato: 2,
+  externo_extra: 3,
+};
+
+/** Vínculo principal em `d`: o ativo (por prioridade de tipo); senão o encerrado mais recente; senão o próximo. */
+function principal(p: PessoaInterna, d: string): { v: VinculoInterno; s: Situacao | null } | undefined {
+  // Do mais recente ao mais antigo.
+  const com = [...p.vinculos].sort((a, b) => b.numero - a.numero).map((v) => ({ v, s: situacaoDoVinculo(v, d) }));
+  const ativos = com.filter((x) => x.s === "ativo").sort((a, b) => PRIORIDADE[a.v.tipo] - PRIORIDADE[b.v.tipo]);
+  return ativos[0] ?? com.find((x) => x.s !== null) ?? com.at(-1);
+}
+
+/** Data de referência dentro do vínculo (o último dia, se já acabou; o início, se ainda não começou). */
+function dataRef(v: VinculoInterno, d: string): string {
+  let r = d;
+  const fim = v.encerramento ?? (v.encerramento_desconhecido ? v.ultima_informacao : null);
+  if (fim && r > fim) r = fim;
+  if (v.inicio && r < v.inicio) r = v.inicio;
+  return r;
+}
+
+function visibilidade(papel: Papel) {
+  const tudo = papel !== "consulta";
+  return { pessoal: tudo, remuneracao: tudo, bancario: tudo };
+}
+
+function agendadasDe(v: VinculoInterno, d: string, remuneracao: boolean): Agendada[] {
+  return [
+    ...v.cargo
+      .filter((x) => x.inicio > d)
+      .map((x) => ({
+        campo: "cargo",
+        valor: x.valor.nome,
+        a_partir_de: x.inicio,
+      })),
+    ...v.escala
+      .filter((x) => x.inicio > d)
+      .map((x) => ({
+        campo: "escala",
+        valor: textoEscala(x.valor),
+        a_partir_de: x.inicio,
+      })),
+    ...(remuneracao
+      ? v.salario_excecao
+          .filter((x) => x.inicio > d)
+          .map((x) => ({
+            campo: "salario_individual",
+            valor: reais(x.valor_centavos),
+            a_partir_de: x.inicio,
+          }))
+      : []),
+  ].sort((a, b) => a.a_partir_de.localeCompare(b.a_partir_de));
+}
+
+export function linha(p: PessoaInterna, d: string, papel: Papel = "administrativo"): PessoaLinha {
+  const vis = visibilidade(papel);
+  const pr = principal(p, d);
+  const v = pr?.v;
+  const ref = v ? dataRef(v, d) : d;
+  const escala = v && vigenteEm(v.escala, ref);
+  return {
+    id: p.id,
+    nome: p.nome,
+    apelido: p.apelido ?? null,
+    situacao: pr?.s ?? null,
+    vinculo: v
+      ? {
+          id: v.id,
+          tipo: v.tipo,
+          inicio: v.inicio ?? null,
+          encerramento: v.encerramento ?? null,
+          encerramento_desconhecido: v.encerramento_desconhecido,
+          numero: v.numero,
+        }
+      : null,
+    cargo: (v && vigenteEm(v.cargo, ref)?.valor) ?? null,
+    equipe: escala?.valor.equipe ?? null,
+    telefone: p.telefone ?? null,
+    nascimento: vis.pessoal ? (p.nascimento ?? null) : null,
+    cpf_mascarado: vis.pessoal ? mascararCpf(p.cpf) : null,
+    agendadas: v ? agendadasDe(v, d, vis.remuneracao) : [],
+  };
+}
+
+function salarioDoCargo(b: Banco, cargoId: string | undefined, d: string): number | null {
+  const c = b.cargos.find((x) => x.id === cargoId);
+  return (c && vigenteEm(c.salarios, d)?.valor_centavos) ?? null;
+}
+
+export function perfil(b: Banco, p: PessoaInterna, papel: Papel = "administrativo"): PessoaPerfil {
+  const vis = visibilidade(papel);
+  const pessoal = <T>(x: T) => (vis.pessoal ? x : null);
+  const ordem = [...p.vinculos].sort((a, b2) => b2.numero - a.numero);
+  return {
+    id: p.id,
+    versao: p.versao,
+    nome: p.nome,
+    nome_social: p.nome_social ?? null,
+    apelido: p.apelido ?? null,
+    telefone: p.telefone ?? null,
+    nascimento: pessoal(p.nascimento ?? null),
+    cpf_mascarado: pessoal(mascararCpf(p.cpf)),
+    rg: pessoal(p.rg ?? null),
+    email: pessoal(p.email ?? null),
+    endereco: pessoal(p.endereco ?? null),
+    observacao: pessoal(p.observacao ?? null),
+    bancario:
+      vis.bancario && p.bancario
+        ? {
+            ...p.bancario,
+            agencia: mascararTexto(p.bancario.agencia),
+            conta: mascararTexto(p.bancario.conta),
+            pix_chave: mascararTexto(p.bancario.pix_chave),
+          }
+        : null,
+    situacao: principal(p, b.hoje)?.s ?? null,
+    visivel: vis,
+    vinculos: ordem.map((v) => {
+      const ref = dataRef(v, b.hoje);
+      const exc = vigenteEm(v.salario_excecao, ref);
+      const doCargo = salarioDoCargo(b, vigenteEm(v.cargo, ref)?.valor.id, ref);
+      const { versoes, ...resto } = v;
+      return {
+        ...resto,
+        situacao: situacaoDoVinculo(v, b.hoje),
+        salario_excecao: vis.remuneracao ? v.salario_excecao : [],
+        salario_efetivo: !vis.remuneracao
+          ? null
+          : exc
+            ? {
+                valor_centavos: exc.valor_centavos,
+                origem: "individual" as const,
+                em: ref,
+              }
+            : doCargo !== null
+              ? { valor_centavos: doCargo, origem: "cargo" as const, em: ref }
+              : null,
+        versoes: {
+          cargo: `c${versoes.cargo}`,
+          escala: `e${versoes.escala}`,
+          salario: `s${versoes.salario}`,
+        },
+      };
+    }),
+    historico: historicoDe(p, b.hoje, vis.remuneracao),
+  };
+}
+
+/** Linha do tempo derivada das vigências, mais os eventos avulsos; valores já prontos para ler, como no servidor. */
+function historicoDe(p: PessoaInterna, hoje: string, remuneracao: boolean): EventoHistorico[] {
   const eventos: EventoHistorico[] = [];
   const reg = (d: string) => `${d}T13:00:00.000Z`;
-  for (const v of [...p.vinculos].reverse()) {
+  for (const v of p.vinculos) {
     if (v.inicio) {
       eventos.push({
         id: `h-${v.id}-a`,
@@ -230,128 +575,74 @@ function derivarHistorico(p: PessoaInterna): EventoHistorico[] {
         acao: v.numero > 1 ? "readmissao" : "criacao",
         campo: "vinculo",
         antes: null,
-        depois: `${v.tipo.toUpperCase()} · ${v.cargo[0]!.valor.nome}`,
+        depois: ROTULO_TIPO[v.tipo],
         usuario: "Ana Sintética",
         motivo: null,
       });
     }
-    for (const [campo, lista] of [["cargo", v.cargo], ["escala", v.escala]] as const) {
+    const series = [
+      ["cargo", v.cargo.map((l) => ({ ...l, texto: l.valor.nome }))],
+      ["escala", v.escala.map((l) => ({ ...l, texto: textoEscala(l.valor) }))],
+    ] as const;
+    for (const [campo, lista] of series) {
       for (let i = 1; i < lista.length; i++) {
-        const antes = lista[i - 1]!.valor as Ref | Escala;
-        const depois = lista[i]!.valor as Ref | Escala;
         eventos.push({
           id: `h-${lista[i]!.id}`,
           data: lista[i]!.inicio,
           registrado_em: reg("2026-05-20"),
-          acao: lista[i]!.inicio > "2026-12-07" ? "agendada" : "mudanca",
+          acao: lista[i]!.inicio > hoje ? "agendada" : "mudanca",
           campo,
-          antes: "nome" in antes ? antes.nome : (antes.equipe?.codigo ?? "—"),
-          depois: "nome" in depois ? depois.nome : (depois.equipe?.codigo ?? "—"),
+          antes: lista[i - 1]!.texto,
+          depois: lista[i]!.texto,
           usuario: "Ana Sintética",
           motivo: null,
         });
       }
     }
-    if (v.encerramento) {
+    if (v.encerramento || v.encerramento_desconhecido) {
+      const d = v.encerramento ?? v.ultima_informacao ?? v.inicio ?? hoje;
       eventos.push({
         id: `h-${v.id}-d`,
-        data: v.encerramento,
-        registrado_em: reg(v.encerramento),
+        data: d,
+        registrado_em: reg(d),
         acao: "desligamento",
         campo: "vinculo",
         antes: null,
-        depois: null,
+        depois: v.encerramento ? `Desligado (último dia ${br(v.encerramento)})` : "Encerramento em data desconhecida",
         usuario: "Ana Sintética",
-        motivo: v.motivo_encerramento,
+        motivo: v.motivo_encerramento ?? null,
       });
     }
   }
-  eventos.push(...(p.extras ?? []));
+  eventos.push(...p.extras.filter((e) => remuneracao || e.campo !== "salario_individual"));
   return eventos.sort((a, b) => b.data.localeCompare(a.data) || b.registrado_em.localeCompare(a.registrado_em));
-}
-type Ref = { id: string; nome: string };
-
-function situacaoEm(p: PessoaInterna, d: string): Situacao | null {
-  const iniciados = p.vinculos.filter((v) => v.inicio === null || v.inicio <= d);
-  if (iniciados.length === 0) return null;
-  if (iniciados.some((v) => ativoEm(v, d))) {
-    return iniciados.some((v) => ativoEm(v, d) && v.encerramento_desconhecido && d > "2025-06-30") ? "desconhecida" : "ativo";
-  }
-  return "desligado";
-}
-
-function vinculoDe(p: PessoaInterna, d: string): Vinculo | undefined {
-  return p.vinculos.find((v) => ativoEm(v, d) && (v.inicio === null || v.inicio <= d)) ?? p.vinculos.find((v) => v.inicio === null || v.inicio <= d);
-}
-
-function agendadasDe(v: Vinculo, d: string): Agendada[] {
-  return [
-    ...v.cargo.filter((x) => x.inicio > d).map((x) => ({ campo: "cargo" as const, valor: x.valor.nome, a_partir_de: x.inicio })),
-    ...v.escala.filter((x) => x.inicio > d).map((x) => ({ campo: "escala" as const, valor: x.valor.equipe?.codigo ?? "—", a_partir_de: x.inicio })),
-  ];
-}
-
-export function linha(p: PessoaInterna, d: string): PessoaLinha | null {
-  const situacao = situacaoEm(p, d);
-  if (!situacao) return null;
-  const v = vinculoDe(p, d)!;
-  // Desligado: mostra o cargo e a equipe do último dia do vínculo.
-  const ref = situacao === "desligado" && v.encerramento ? v.encerramento : d;
-  const cargo = vigenteEm(v.cargo, ref) ?? v.cargo.at(-1);
-  const escala = vigenteEm(v.escala, ref) ?? v.escala.at(-1);
-  return {
-    id: p.id,
-    nome: p.nome,
-    apelido: p.apelido,
-    situacao,
-    vinculo: { id: v.id, tipo: v.tipo, inicio: v.inicio, encerramento: v.encerramento, numero: v.numero },
-    cargo: cargo?.valor ?? null,
-    equipe: escala?.valor.equipe ?? null,
-    telefone: p.telefone,
-    nascimento: p.nascimento,
-    cpf_mascarado: mascararCpf(p.cpf),
-    agendadas: agendadasDe(v, d),
-  };
-}
-
-export function perfil(b: Banco, p: PessoaInterna): PessoaPerfil {
-  const { cpf, alterado_por: _, alterado_em: __, extras: ___, ...resto } = p;
-  return {
-    ...resto,
-    cpf_mascarado: mascararCpf(cpf),
-    situacao: situacaoEm(p, b.hoje) ?? "ativo",
-    vinculos: p.vinculos.map((v) => {
-      const exc = vigenteEm(v.salario_excecao, b.hoje);
-      const cargo = b.cargos.find((c) => c.id === (vigenteEm(v.cargo, b.hoje) ?? v.cargo.at(-1))?.valor.id);
-      return {
-        ...v,
-        salario_efetivo: exc
-          ? { valor_centavos: exc.valor.valor_centavos, origem: "individual" }
-          : cargo?.salario_centavos
-            ? { valor_centavos: cargo.salario_centavos, origem: "cargo" }
-            : null,
-      };
-    }),
-  };
 }
 
 function normalizar(t: string) {
-  return t.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("pt-BR");
+  return t.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("pt-BR").trim();
 }
 
 const VISOES: Record<string, (l: PessoaLinha) => boolean> = {
-  equipe_atual: (l) => l.situacao !== "desligado" && l.vinculo?.tipo !== "externo_extra",
-  externos: (l) => l.vinculo?.tipo === "externo_extra",
-  desligados: (l) => l.situacao === "desligado",
+  equipe_atual: (l) => l.situacao === "ativo" && l.vinculo?.tipo !== "externo_extra",
+  externos: (l) => l.situacao === "ativo" && l.vinculo?.tipo === "externo_extra",
+  desligados: (l) => l.situacao === "desligado" || l.situacao === "desconhecida",
   todos: () => true,
 };
 
 function json(status: number, corpo?: unknown): Resposta {
   return { status, corpo };
 }
+const invalido = (mensagem: string) => json(422, { erro: "invalido", mensagem });
+const naoEncontrado = () => json(404, { erro: "nao_encontrado", mensagem: "não encontrado" });
+const conflito = (erro: string, mensagem: string) => json(409, { erro, mensagem });
+
+type Corpo<T> = T & Record<string, unknown>;
 
 /** Rotas do servidor falso. As chaves usam `:param` para os segmentos variáveis. */
-export function rotasPessoas(b: Banco, usuario = "Ana Sintética"): Record<string, Manipulador> {
+export function rotasPessoas(
+  b: Banco,
+  { usuario = "Ana Sintética", papel = "administrativo" }: { usuario?: string; papel?: Papel } = {},
+): Record<string, Manipulador> {
   const achar = (id: string) => b.pessoas.find((p) => p.id === id);
   const acharVinculo = (id: string) => {
     for (const p of b.pessoas) {
@@ -360,230 +651,545 @@ export function rotasPessoas(b: Banco, usuario = "Ana Sintética"): Record<strin
     }
     return undefined;
   };
-  const registrar = (p: PessoaInterna) => {
-    p.historico = derivarHistorico(p);
-  };
   const extra = (p: PessoaInterna, e: Pick<EventoHistorico, "acao" | "campo" | "antes" | "depois" | "data" | "motivo">) => {
-    (p.extras ??= []).push({ ...e, id: `hx-${++b.seq}`, registrado_em: new Date().toISOString(), usuario });
-    registrar(p);
+    p.extras.push({
+      ...e,
+      id: `hx-${++b.seq}`,
+      registrado_em: new Date().toISOString(),
+      usuario,
+    });
   };
+  const podeEditar = papel !== "consulta";
+  const proibido = () => json(403, { erro: "proibido", mensagem: "sem permissão" });
+  const cargoVista = (c: CargoInterno): Cargo => ({
+    id: c.id,
+    nome: c.nome,
+    ativo: c.ativo,
+    salario_centavos: papel === "consulta" ? null : salarioDoCargo(b, c.id, b.hoje),
+    salarios: papel === "consulta" ? [] : c.salarios,
+    versao_salarios: `cs${c.versao}`,
+    em_uso: b.pessoas.filter((p) => p.vinculos.some((v) => v.cargo.some((l) => l.valor.id === c.id))).length,
+  });
+  const equipeVista = (e: EquipeInterna): Equipe => ({
+    ...e,
+    ancora: vigenteEm(e.ancoras, b.hoje)?.data_ancora ?? null,
+    versao_ancoras: `ea${e.versao}`,
+    em_uso: b.pessoas.filter((p) => p.vinculos.some((v) => v.escala.some((l) => l.valor.equipe?.id === e.id))).length,
+  });
+
+  function novoVinculo(p: PessoaInterna, n: NovaPessoa | Readmissao, numero: number): VinculoInterno | Resposta {
+    if (n.tipo !== "externo_extra" && !n.inicio) return invalido("informe a data de início (admissão)");
+    if (n.tipo === "contrato" && !n.especialidade?.trim()) return invalido("o contrato exige a especialidade");
+    if (n.tipo === "externo_extra" && (n.cargo_id || n.tipo_escala)) return invalido("o vínculo externo não tem cargo, escala nem salário");
+    if ((n.tipo === "clt" || n.tipo === "informal") && !n.cargo_id) return invalido("informe o cargo");
+    if (n.tipo === "clt" && !n.tipo_escala) return invalido("informe a escala");
+    if (n.tipo_escala === "plantao_12x36" && !n.equipe_id) return invalido("o plantão 12x36 exige a equipe");
+    if (n.tipo === "externo_extra" && (!p.telefone || !p.bancario?.pix_chave))
+      return invalido("o externo precisa de telefone e chave de pagamento (PIX)");
+    for (const a of p.vinculos.filter((x) => x.tipo === n.tipo)) {
+      if (aberto(a)) return conflito("vinculo_aberto", "esta pessoa já tem um vínculo aberto deste tipo; encerre-o antes");
+      const fim = a.encerramento ?? a.ultima_informacao;
+      if (fim && n.inicio && n.inicio <= fim) return invalido(`o novo vínculo precisa começar depois do fim do anterior (${br(fim)})`);
+    }
+    const cargo = n.cargo_id ? b.cargos.find((c) => c.id === n.cargo_id) : undefined;
+    if (n.cargo_id && !cargo?.ativo) return invalido("cargo inexistente");
+    const inicio = n.inicio ?? null;
+    const id = `v-${p.id}-${numero}`;
+    return {
+      id,
+      tipo: n.tipo,
+      numero,
+      inicio,
+      encerramento: null,
+      encerramento_desconhecido: false,
+      ultima_informacao: null,
+      motivo_encerramento: null,
+      matricula: n.matricula ?? null,
+      especialidade: n.especialidade?.trim() || null,
+      cargo:
+        inicio && cargo
+          ? [
+              {
+                id: `vc-${id}`,
+                inicio,
+                fim: null,
+                valor: { id: cargo.id, nome: cargo.nome },
+              },
+            ]
+          : [],
+      escala:
+        inicio && n.tipo_escala
+          ? [
+              {
+                id: `ve-${id}`,
+                inicio,
+                fim: null,
+                valor: escalaDe(b, {
+                  tipo: n.tipo_escala,
+                  equipe_id: n.equipe_id ?? null,
+                  turno: n.turno ?? null,
+                }),
+              },
+            ]
+          : [],
+      salario_excecao:
+        inicio && n.salario_individual_centavos != null
+          ? [
+              {
+                id: `vs-${id}`,
+                inicio,
+                fim: null,
+                valor_centavos: n.salario_individual_centavos,
+                motivo: null,
+              },
+            ]
+          : [],
+      versoes: { cargo: 1, escala: 1, salario: 1 },
+    };
+  }
+
+  function desligarVinculo(v: VinculoInterno, d: { data?: string | null; desconhecida?: boolean; motivo?: string | null }): Resposta | null {
+    if (!aberto(v)) return conflito("vinculo_encerrado", "este vínculo já foi encerrado");
+    if (d.desconhecida) {
+      const ultima = [v.inicio, ...v.cargo.map((l) => l.inicio), ...v.escala.map((l) => l.inicio)].filter(Boolean).sort().at(-1) ?? null;
+      v.encerramento_desconhecido = true;
+      v.ultima_informacao = ultima;
+      v.motivo_encerramento = d.motivo?.trim() || null;
+      if (ultima) for (const l of [...v.cargo, ...v.escala, ...v.salario_excecao]) if (l.fim == null) l.fim = somarDias(ultima, 1);
+      return null;
+    }
+    if (!d.data) return invalido("informe a data do desligamento ou marque como desconhecida");
+    if (!d.motivo?.trim()) return invalido("o desligamento exige motivo");
+    if (v.inicio && d.data < v.inicio) return invalido("o desligamento não pode ser antes da admissão");
+    encerrar(v, d.data, d.motivo.trim());
+    return null;
+  }
 
   return {
     "GET /api/v1/pessoas": (req) => {
       const u = new URL(req.url);
       const em = u.searchParams.get("em") ?? b.hoje;
-      const visao = VISOES[u.searchParams.get("visao") ?? "equipe_atual"] ?? VISOES.equipe_atual!;
+      const visao = VISOES[u.searchParams.get("visao") ?? "equipe_atual"];
+      if (!visao) return invalido("visão desconhecida");
       const busca = normalizar(u.searchParams.get("busca") ?? "");
       const vinculos = u.searchParams.getAll("vinculo");
       const equipes = u.searchParams.getAll("equipe");
       const situacoes = u.searchParams.getAll("situacao");
       const linhas = b.pessoas
-        .map((p) => linha(p, em))
-        .filter((l): l is PessoaLinha => l !== null)
+        .filter((p) => !busca || normalizar(`${p.nome} ${p.nome_social ?? ""} ${p.apelido ?? ""}`).includes(busca))
+        .map((p) => linha(p, em, papel))
         .filter(visao)
-        .filter((l) => !busca || normalizar(`${l.nome} ${l.apelido ?? ""}`).includes(busca))
         .filter((l) => vinculos.length === 0 || (l.vinculo && vinculos.includes(l.vinculo.tipo)))
         .filter((l) => equipes.length === 0 || (l.equipe && equipes.includes(l.equipe.id)))
-        .filter((l) => situacoes.length === 0 || situacoes.includes(l.situacao))
+        .filter((l) => situacoes.length === 0 || (l.situacao && situacoes.includes(l.situacao)))
         .sort((x, y) => x.nome.localeCompare(y.nome, "pt-BR"));
       return json(200, linhas);
     },
-    "GET /api/v1/pessoas/readmissao": (req) => {
-      const termo = new URL(req.url).searchParams.get("busca") ?? "";
-      const t = normalizar(termo.trim());
-      const digitos = termo.replace(/\D/g, "");
-      if (t.length < 3 && digitos.length < 11) return json(200, []);
+    "POST /api/v1/pessoas/readmissao/busca": async (req) => {
+      if (!podeEditar) return proibido();
+      const { busca } = (await req.json()) as { busca: string };
+      const digitos = busca.replace(/\D/g, "");
+      const t = normalizar(busca);
+      const porCpf = digitos.length === 11;
+      if (!porCpf && t.length < 2) return json(200, []);
       const achados: Candidato[] = b.pessoas
-        .filter((p) => (digitos.length === 11 ? p.cpf === digitos : normalizar(p.nome).includes(t)))
-        .slice(0, 5)
+        .filter((p) => (porCpf ? p.cpf === digitos : normalizar(`${p.nome} ${p.nome_social ?? ""} ${p.apelido ?? ""}`).includes(t)))
+        .slice(0, 10)
         .map((p) => {
-          const v = p.vinculos[0]!;
+          const v = [...p.vinculos].sort((x, y) => y.numero - x.numero)[0];
+          const ref = v ? dataRef(v, b.hoje) : b.hoje;
+          const cargo = v && vigenteEm(v.cargo, ref);
+          const escala = v && vigenteEm(v.escala, ref);
           return {
             id: p.id,
             nome: p.nome,
-            situacao: situacaoEm(p, b.hoje) ?? "ativo",
-            encerramento: v.encerramento,
-            ultimo_cargo: v.cargo.at(-1)?.valor.nome ?? null,
-            ultimo_tipo: v.tipo,
-            ultimo_cargo_id: v.cargo.at(-1)?.valor.id ?? null,
-            ultima_equipe_id: v.escala.at(-1)?.valor.equipe?.id ?? null,
+            apelido: p.apelido ?? null,
+            situacao: principal(p, b.hoje)?.s ?? null,
+            coincidencia: porCpf ? "cpf" : "nome",
+            telefone: p.telefone ?? null,
+            ultimo_vinculo: v
+              ? {
+                  id: v.id,
+                  tipo: v.tipo,
+                  inicio: v.inicio ?? null,
+                  encerramento: v.encerramento ?? null,
+                  encerramento_desconhecido: v.encerramento_desconhecido,
+                  aberto: aberto(v),
+                  cargo: cargo?.valor ?? null,
+                }
+              : null,
+            sugestao: v
+              ? {
+                  tipo: v.tipo,
+                  cargo_id: cargo && b.cargos.find((c) => c.id === cargo.valor.id)?.ativo ? cargo.valor.id : null,
+                  tipo_escala: escala?.valor.tipo ?? null,
+                  equipe_id: escala?.valor.equipe?.id ?? null,
+                  turno: escala && !escala.valor.equipe ? (escala.valor.turno ?? null) : null,
+                  especialidade: v.especialidade ?? null,
+                }
+              : null,
           };
         });
       return json(200, achados);
     },
     "GET /api/v1/pessoas/:id": (_req, { id }) => {
       const p = achar(id!);
-      return p ? json(200, perfil(b, p)) : json(404, { erro: "nao_encontrado", mensagem: "Pessoa não encontrada." });
+      return p ? json(200, perfil(b, p, papel)) : naoEncontrado();
     },
     "PATCH /api/v1/pessoas/:id": async (req, { id }) => {
+      if (!podeEditar) return proibido();
       const p = achar(id!);
-      if (!p) return json(404, { erro: "nao_encontrado", mensagem: "Pessoa não encontrada." });
-      const { campo, valor, versao } = (await req.json()) as { campo: keyof PessoaInterna; valor: string | null; versao: number };
-      if (versao !== p.versao) {
+      if (!p) return naoEncontrado();
+      const { campo, valor, versao } = (await req.json()) as {
+        campo: string;
+        valor: string | null;
+        versao: number;
+      };
+      if (versao > p.versao || versao < 1) return invalido("versão inválida");
+      const registro = p as unknown as Record<string, string | null>;
+      const ultima = p.ultimas[campo];
+      // Alguém gravou depois da versão lida: conflito só se foi este mesmo campo.
+      if (versao < p.versao && ultima && ultima.versao > versao) {
         return json(409, {
-          erro: "conflito",
-          mensagem: "Outra pessoa alterou este cadastro.",
+          erro: "conflito_campo",
+          mensagem: `este campo foi alterado por ${ultima.por} enquanto você editava`,
           campo,
-          valor_atual: p[campo] ?? null,
-          alterado_por: p.alterado_por,
-          alterado_em: p.alterado_em,
+          valor_atual: registro[campo] ?? null,
+          alterado_por: ultima.por,
+          alterado_em: ultima.em,
           versao: p.versao,
         });
       }
-      const antes = (p as unknown as Record<string, string | null>)[campo] ?? null;
-      (p as unknown as Record<string, unknown>)[campo] = valor;
+      const novo = valor?.trim() ? valor.trim() : null;
+      if (campo === "nome" && !novo) return invalido("informe o nome");
+      const antes = registro[campo] ?? null;
+      if (antes === novo) return json(200, { versao: p.versao });
+      registro[campo] = novo;
       p.versao++;
-      extra(p, { acao: "mudanca", campo, antes, depois: valor, data: b.hoje, motivo: null });
-      p.alterado_por = usuario;
-      p.alterado_em = new Date().toISOString();
+      p.ultimas[campo] = {
+        versao: p.versao,
+        por: usuario,
+        em: new Date().toISOString(),
+      };
+      extra(p, {
+        acao: "mudanca",
+        campo,
+        antes: campo === "nascimento" && antes ? br(antes) : antes,
+        depois: campo === "nascimento" && novo ? br(novo) : novo,
+        data: b.hoje,
+        motivo: null,
+      });
       return json(200, { versao: p.versao });
     },
-    "POST /api/v1/pessoas/:id/revelar": (_req, { id }) => {
+    "POST /api/v1/pessoas/:id/revelar": async (req, { id }) => {
+      if (!podeEditar) return proibido();
       const p = achar(id!);
-      return p?.cpf ? json(200, { cpf: formatarCpfCompleto(p.cpf) }) : json(404, { erro: "nao_encontrado", mensagem: "Sem CPF." });
+      if (!p) return naoEncontrado();
+      const { campo } = (await req.json()) as { campo: "cpf" | "bancario" };
+      return json(200, campo === "cpf" ? { cpf: p.cpf, bancario: null } : { cpf: null, bancario: p.bancario });
     },
     "POST /api/v1/vinculos/:id/:campo": async (req, { id, campo }) => {
+      if (!podeEditar) return proibido();
       const achado = acharVinculo(id!);
-      if (!achado) return json(404, { erro: "nao_encontrado", mensagem: "Vínculo não encontrado." });
+      if (!achado) return naoEncontrado();
       const { p, v } = achado;
       if (campo === "desligar") {
-        const { data: d, motivo } = (await req.json()) as { data: string; motivo: string };
-        if (!motivo?.trim()) return json(422, { erro: "motivo_obrigatorio", mensagem: "Informe o motivo do desligamento." });
-        v.encerramento = d;
-        v.motivo_encerramento = motivo;
-        registrar(p);
-        return json(204);
+        const erro = desligarVinculo(
+          v,
+          (await req.json()) as {
+            data?: string;
+            desconhecida?: boolean;
+            motivo?: string;
+          },
+        );
+        return erro ?? json(200, perfil(b, p, papel));
       }
-      const m = (await req.json()) as { valor: string; a_partir_de: string; tipo: "mudanca" | "correcao"; motivo: string | null };
-      if (m.tipo === "correcao" && campo === "salario" && !m.motivo?.trim()) {
-        return json(422, { erro: "motivo_obrigatorio", mensagem: "Correção de valor financeiro pede o motivo." });
-      }
-      const nomeDe = (x: Ref | Escala | { valor_centavos: number } | undefined) =>
-        !x ? null : "nome" in x ? x.nome : "valor_centavos" in x ? String(x.valor_centavos) : (x.equipe?.codigo ?? "Sem equipe");
-      let antes: string | null = null;
-      let depois: string | null = null;
+      if (campo !== "cargo" && campo !== "escala" && campo !== "salario") return naoEncontrado();
+      const m = (await req.json()) as Corpo<{
+        valor: unknown;
+        a_partir_de: string;
+        tipo: "mudanca" | "correcao";
+        motivo?: string | null;
+        versao?: string | null;
+      }>;
+      const versaoAtual = `${campo[0]}${v.versoes[campo]}`;
+      if (m.versao && m.versao !== versaoAtual) return conflito("vigencia_alterada", "o histórico mudou desde a leitura; recarregue");
+      if (!aberto(v)) return conflito("vinculo_encerrado", "este vínculo já foi encerrado");
+      if (v.inicio && m.a_partir_de < v.inicio) return invalido("a data é antes do início do vínculo");
+      const motivo = m.motivo?.trim() || null;
+      let antes: string | null;
+      let depois: string | null;
       if (campo === "cargo") {
-        const ref = refCargo(m.valor);
-        antes = nomeDe(vigenteEm(v.cargo, m.a_partir_de)?.valor);
-        depois = ref.nome;
-        if (m.tipo === "correcao") vigenteEm(v.cargo, m.a_partir_de)!.valor = ref;
-        else mudarValor(v.cargo, m.a_partir_de, ref);
-      } else if (campo === "escala") {
-        const eq = refEquipe(m.valor || null);
-        const valor: Escala = { tipo: eq ? "plantao_12x36" : "expediente_5x2", equipe: eq };
-        antes = nomeDe(vigenteEm(v.escala, m.a_partir_de)?.valor);
-        depois = nomeDe(valor);
-        if (m.tipo === "correcao") vigenteEm(v.escala, m.a_partir_de)!.valor = valor;
-        else mudarValor(v.escala, m.a_partir_de, valor);
-      } else if (campo === "salario") {
-        const valor = { valor_centavos: Number(m.valor), motivo: m.motivo };
-        const atual = vigenteEm(v.salario_excecao, m.a_partir_de);
-        antes = atual ? String(atual.valor.valor_centavos) : null;
-        depois = String(valor.valor_centavos);
+        const c = b.cargos.find((x) => x.id === m.valor);
+        if (!c) return invalido("cargo inexistente");
+        const atual = vigenteEm(v.cargo, m.a_partir_de);
+        if (m.tipo === "mudanca" && atual?.valor.id === c.id) return invalido("o valor é o mesmo do vigente");
+        antes = atual?.valor.nome ?? null;
+        depois = c.nome;
+        const valor = { id: c.id, nome: c.nome };
         if (m.tipo === "correcao" && atual) atual.valor = valor;
-        else if (atual) mudarValor(v.salario_excecao, m.a_partir_de, valor);
-        else v.salario_excecao.push({ id: `vs-${++b.seq}`, inicio: m.a_partir_de, fim: null, valor });
-      } else return json(404, { erro: "nao_encontrado", mensagem: "Campo desconhecido." });
-      if (m.tipo === "correcao" || campo === "salario") extra(p, { acao: m.tipo, campo, antes, depois, data: m.a_partir_de, motivo: m.motivo });
-      registrar(p);
-      return json(204);
+        else mudarLinha<LinhaCargo>(v.cargo, m.a_partir_de, { valor });
+      } else if (campo === "escala") {
+        const valor = escalaDe(b, m.valor as ValorEscala);
+        if (valor.tipo === "plantao_12x36" && !valor.equipe) return invalido("o plantão 12x36 exige a equipe");
+        const atual = vigenteEm(v.escala, m.a_partir_de);
+        if (m.tipo === "mudanca" && atual && textoEscala(atual.valor) === textoEscala(valor)) return invalido("o valor é o mesmo do vigente");
+        antes = atual ? textoEscala(atual.valor) : null;
+        depois = textoEscala(valor);
+        if (m.tipo === "correcao" && atual) atual.valor = valor;
+        else mudarLinha<LinhaEscala>(v.escala, m.a_partir_de, { valor });
+      } else {
+        if (m.tipo === "correcao" && !motivo) return invalido("a correção de valor financeiro exige o motivo");
+        const centavos = m.valor as number | null;
+        const atual = vigenteEm(v.salario_excecao, m.a_partir_de);
+        antes = atual ? reais(atual.valor_centavos) : null;
+        depois = centavos === null ? null : reais(centavos);
+        if (centavos === null) {
+          if (!atual) return invalido("não há salário individual para encerrar");
+          if (m.tipo === "correcao") v.salario_excecao.splice(v.salario_excecao.indexOf(atual), 1);
+          else atual.fim = m.a_partir_de;
+        } else if (m.tipo === "correcao" && atual) {
+          atual.valor_centavos = centavos;
+          atual.motivo = motivo;
+        } else
+          mudarLinha<LinhaSalario>(v.salario_excecao, m.a_partir_de, {
+            valor_centavos: centavos,
+            motivo,
+          });
+        extra(p, {
+          acao: m.tipo === "correcao" ? "correcao" : m.a_partir_de > b.hoje ? "agendada" : "mudanca",
+          campo: "salario_individual",
+          antes,
+          depois,
+          data: m.a_partir_de,
+          motivo,
+        });
+      }
+      if (m.tipo === "correcao" && campo !== "salario")
+        extra(p, {
+          acao: "correcao",
+          campo,
+          antes,
+          depois,
+          data: m.a_partir_de,
+          motivo,
+        });
+      v.versoes[campo]++;
+      return json(200, perfil(b, p, papel));
     },
     "POST /api/v1/pessoas": async (req) => {
-      const n = (await req.json()) as {
-        nome: string;
-        cpf: string | null;
-        tipo: TipoVinculo;
-        inicio: string | null;
-        cargo_id: string | null;
-        equipe_id: string | null;
-        tipo_escala: TipoEscala | null;
-        telefone: string | null;
-      };
-      if (n.cpf && b.pessoas.some((p) => p.cpf === n.cpf)) {
-        return json(409, { erro: "cpf_duplicado", mensagem: "Já existe uma pessoa com este CPF." });
-      }
+      if (!podeEditar) return proibido();
+      const n = (await req.json()) as NovaPessoa;
+      if (!n.nome?.trim()) return invalido("informe o nome");
+      if (n.cpf && b.pessoas.some((p) => p.cpf === n.cpf))
+        return conflito("cpf_em_uso", "já existe uma pessoa com este CPF; use a busca de readmissão");
       const id = `p-${++b.seq}`;
-      const inicio = n.inicio ?? b.hoje;
       const p: PessoaInterna = {
         id,
         versao: 1,
-        nome: n.nome,
-        nome_social: null,
-        apelido: null,
-        nascimento: null,
-        cpf: n.cpf,
+        nome: n.nome.trim(),
+        nome_social: n.nome_social ?? null,
+        apelido: n.apelido ?? null,
+        nascimento: n.nascimento ?? null,
+        cpf: n.cpf ?? null,
         rg: null,
-        telefone: n.telefone,
-        email: null,
+        telefone: n.telefone ?? null,
+        email: n.email ?? null,
         endereco: null,
-        banco: null,
+        bancario: n.pix_chave
+          ? {
+              banco: null,
+              agencia: null,
+              conta: null,
+              pix_chave: n.pix_chave,
+              conta_situacao: null,
+            }
+          : null,
         observacao: null,
-        alterado_por: usuario,
-        alterado_em: new Date().toISOString(),
-        historico: [],
-        vinculos: [
-          {
-            id: `v-${id}-1`,
-            tipo: n.tipo,
-            numero: 1,
-            inicio: n.tipo === "externo_extra" ? null : inicio,
-            encerramento: null,
-            encerramento_desconhecido: false,
-            motivo_encerramento: null,
-            matricula: null,
-            cargo: [{ id: `vc-${id}`, inicio, fim: null, valor: refCargo(n.cargo_id ?? "c-plantonista") }],
-            escala: [{ id: `ve-${id}`, inicio, fim: null, valor: { tipo: n.tipo_escala ?? "expediente_5x2", equipe: refEquipe(n.equipe_id) } }],
-            salario_excecao: [],
-            salario_efetivo: null,
-          },
-        ],
+        vinculos: [],
+        ultimas: {},
+        extras: [],
       };
+      const v = novoVinculo(p, n, 1);
+      if ("status" in v) return v;
+      p.vinculos.push(v);
       b.pessoas.push(p);
-      registrar(p);
-      return json(201, { id });
+      return json(201, { id, vinculo_id: v.id });
     },
     "POST /api/v1/pessoas/:id/readmitir": async (req, { id }) => {
+      if (!podeEditar) return proibido();
       const p = achar(id!);
-      if (!p) return json(404, { erro: "nao_encontrado", mensagem: "Pessoa não encontrada." });
-      const n = (await req.json()) as {
-        tipo: TipoVinculo;
-        inicio: string | null;
-        cargo_id: string | null;
-        equipe_id: string | null;
-        tipo_escala: TipoEscala | null;
-        encerramento_anterior?: string | null;
-      };
-      const inicio = n.inicio ?? b.hoje;
-      const anterior = p.vinculos[0]!;
-      if (anterior.encerramento === null) {
-        if (!anterior.encerramento_desconhecido) {
-          return json(409, { erro: "vinculo_aberto", mensagem: "Esta pessoa ainda tem um vínculo em aberto." });
-        }
-        if (n.encerramento_anterior) {
-          anterior.encerramento = n.encerramento_anterior;
-          anterior.encerramento_desconhecido = false;
-          anterior.motivo_encerramento = "Não informado (legado)";
-        }
+      if (!p) return naoEncontrado();
+      const n = (await req.json()) as Readmissao;
+      if (n.encerrar_anterior) {
+        const ant = p.vinculos.find((x) => x.id === n.encerrar_anterior!.vinculo_id);
+        if (!ant) return naoEncontrado();
+        const erro = desligarVinculo(ant, n.encerrar_anterior);
+        if (erro) return erro;
       }
-      p.vinculos.unshift({
-        id: `v-${id}-${anterior.numero + 1}`,
-        tipo: n.tipo,
-        numero: anterior.numero + 1,
-        inicio,
-        encerramento: null,
-        encerramento_desconhecido: false,
-        motivo_encerramento: null,
-        matricula: null,
-        cargo: [{ id: `vc-${id}-${anterior.numero + 1}`, inicio, fim: null, valor: refCargo(n.cargo_id ?? "c-cuidador") }],
-        escala: [{ id: `ve-${id}-${anterior.numero + 1}`, inicio, fim: null, valor: { tipo: n.tipo_escala ?? "expediente_5x2", equipe: refEquipe(n.equipe_id) } }],
-        salario_excecao: [],
-        salario_efetivo: null,
-      });
-      registrar(p);
-      return json(201, { id });
+      const v = novoVinculo(p, n, Math.max(0, ...p.vinculos.map((x) => x.numero)) + 1);
+      if ("status" in v) return v;
+      p.vinculos.push(v);
+      return json(201, { id: p.id, vinculo_id: v.id });
     },
-    "GET /api/v1/cargos": () => json(200, b.cargos),
-    "GET /api/v1/equipes": () => json(200, b.equipes),
+
+    // Cadastros (Direção).
+    "GET /api/v1/cargos": () => json(200, [...b.cargos].sort((x, y) => x.nome.localeCompare(y.nome, "pt-BR")).map(cargoVista)),
+    "POST /api/v1/cargos": async (req) => {
+      if (papel !== "direcao") return proibido();
+      const n = (await req.json()) as {
+        nome: string;
+        salario_centavos?: number | null;
+        a_partir_de?: string | null;
+      };
+      const nome = n.nome?.trim() ?? "";
+      if (!nome || nome.length > 80) return invalido("o nome do cargo precisa ter de 1 a 80 caracteres");
+      if (b.cargos.some((c) => normalizar(c.nome) === normalizar(nome))) return conflito("cargo_existente", "já existe um cargo com este nome");
+      if (n.salario_centavos != null && !n.a_partir_de) return invalido("informe a partir de quando vale o salário");
+      const c: CargoInterno = {
+        id: `c-${++b.seq}`,
+        nome,
+        ativo: true,
+        salarios:
+          n.salario_centavos != null
+            ? [
+                {
+                  id: `cs-${b.seq}`,
+                  inicio: n.a_partir_de!,
+                  fim: null,
+                  valor_centavos: n.salario_centavos,
+                },
+              ]
+            : [],
+        versao: 1,
+      };
+      b.cargos.push(c);
+      return json(201, cargoVista(c));
+    },
+    "PATCH /api/v1/cargos/:id": async (req, { id }) => {
+      if (papel !== "direcao") return proibido();
+      const c = b.cargos.find((x) => x.id === id);
+      if (!c) return naoEncontrado();
+      const a = (await req.json()) as {
+        nome?: string | null;
+        ativo?: boolean | null;
+      };
+      if (a.nome != null) {
+        const nome = a.nome.trim();
+        if (!nome) return invalido("o nome do cargo precisa ter de 1 a 80 caracteres");
+        if (b.cargos.some((x) => x.id !== c.id && normalizar(x.nome) === normalizar(nome)))
+          return conflito("cargo_existente", "já existe um cargo com este nome");
+        c.nome = nome;
+        for (const p of b.pessoas) for (const v of p.vinculos) for (const l of v.cargo) if (l.valor.id === c.id) l.valor = { id: c.id, nome };
+      }
+      if (a.ativo != null) c.ativo = a.ativo;
+      return json(200, cargoVista(c));
+    },
+    "POST /api/v1/cargos/:id/salario": async (req, { id }) => {
+      if (papel !== "direcao") return proibido();
+      const c = b.cargos.find((x) => x.id === id);
+      if (!c) return naoEncontrado();
+      const m = (await req.json()) as {
+        valor?: number | null;
+        a_partir_de: string;
+        tipo: "mudanca" | "correcao";
+        motivo?: string | null;
+        versao?: string | null;
+      };
+      if (m.versao && m.versao !== `cs${c.versao}`) return conflito("vigencia_alterada", "o histórico mudou desde a leitura; recarregue");
+      if (m.tipo === "correcao" && !m.motivo?.trim()) return invalido("a correção de valor financeiro exige o motivo");
+      if (m.valor != null && m.valor < 0) return invalido("o salário não pode ser negativo");
+      const atual = vigenteEm(c.salarios, m.a_partir_de);
+      if (m.valor == null) {
+        if (atual) atual.fim = m.a_partir_de;
+      } else if (m.tipo === "correcao" && atual) atual.valor_centavos = m.valor;
+      else if (m.tipo === "mudanca" && atual?.valor_centavos === m.valor) return invalido("o valor é o mesmo do vigente");
+      else mudarLinha(c.salarios, m.a_partir_de, { valor_centavos: m.valor });
+      c.versao++;
+      return json(200, cargoVista(c));
+    },
+    "GET /api/v1/equipes": () => json(200, [...b.equipes].sort((x, y) => x.codigo.localeCompare(y.codigo)).map(equipeVista)),
+    "POST /api/v1/equipes": async (req) => {
+      if (papel !== "direcao") return proibido();
+      const n = (await req.json()) as {
+        codigo: string;
+        nome?: string | null;
+        turno: "D" | "N";
+        hora_inicio: string;
+        hora_fim: string;
+        ancora: string;
+        vigente_desde?: string | null;
+      };
+      const codigo = n.codigo?.trim().toUpperCase() ?? "";
+      if (!/^[A-Z0-9-]{1,16}$/.test(codigo)) return invalido("o código da equipe precisa ter de 1 a 16 letras, números ou hífen");
+      if (b.equipes.some((e) => e.codigo === codigo)) return conflito("equipe_existente", "já existe uma equipe com este código");
+      if (![n.hora_inicio, n.hora_fim].every((h) => /^([01]\d|2[0-3]):[0-5]\d$/.test(h ?? ""))) return invalido("hora inválida (use HH:MM)");
+      const e: EquipeInterna = {
+        id: `e-${++b.seq}`,
+        codigo,
+        nome: n.nome?.trim() || null,
+        turno: n.turno,
+        hora_inicio: n.hora_inicio,
+        hora_fim: n.hora_fim,
+        ciclo: "12x36",
+        ativa: true,
+        ancoras: [
+          {
+            id: `ea-${b.seq}`,
+            inicio: n.vigente_desde ?? n.ancora,
+            fim: null,
+            data_ancora: n.ancora,
+          },
+        ],
+        versao: 1,
+      };
+      b.equipes.push(e);
+      return json(201, equipeVista(e));
+    },
+    "PATCH /api/v1/equipes/:id": async (req, { id }) => {
+      if (papel !== "direcao") return proibido();
+      const e = b.equipes.find((x) => x.id === id);
+      if (!e) return naoEncontrado();
+      const a = (await req.json()) as {
+        codigo?: string | null;
+        nome?: string | null;
+        hora_inicio?: string | null;
+        hora_fim?: string | null;
+        ativa?: boolean | null;
+      };
+      if (a.codigo != null) {
+        const codigo = a.codigo.trim().toUpperCase();
+        if (!/^[A-Z0-9-]{1,16}$/.test(codigo)) return invalido("o código da equipe precisa ter de 1 a 16 letras, números ou hífen");
+        if (b.equipes.some((x) => x.id !== e.id && x.codigo === codigo)) return conflito("equipe_existente", "já existe uma equipe com este código");
+        e.codigo = codigo;
+      }
+      if (a.nome !== undefined) e.nome = a.nome?.trim() || null;
+      for (const h of [a.hora_inicio, a.hora_fim])
+        if (h != null && !/^([01]\d|2[0-3]):[0-5]\d$/.test(h)) return invalido("hora inválida (use HH:MM)");
+      if (a.hora_inicio != null) e.hora_inicio = a.hora_inicio;
+      if (a.hora_fim != null) e.hora_fim = a.hora_fim;
+      if (a.ativa != null) e.ativa = a.ativa;
+      return json(200, equipeVista(e));
+    },
+    "POST /api/v1/equipes/:id/ancora": async (req, { id }) => {
+      if (papel !== "direcao") return proibido();
+      const e = b.equipes.find((x) => x.id === id);
+      if (!e) return naoEncontrado();
+      const m = (await req.json()) as {
+        valor: string;
+        a_partir_de: string;
+        tipo: "mudanca" | "correcao";
+        motivo?: string | null;
+        versao?: string | null;
+      };
+      if (m.versao && m.versao !== `ea${e.versao}`) return conflito("vigencia_alterada", "o histórico mudou desde a leitura; recarregue");
+      const atual = vigenteEm(e.ancoras, m.a_partir_de);
+      if (m.tipo === "correcao" && atual) atual.data_ancora = m.valor;
+      else if (atual?.data_ancora === m.valor) return invalido("o valor é o mesmo do vigente");
+      else mudarLinha(e.ancoras, m.a_partir_de, { data_ancora: m.valor });
+      e.versao++;
+      return json(200, equipeVista(e));
+    },
   };
 }
 

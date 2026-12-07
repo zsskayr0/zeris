@@ -5,15 +5,18 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { CalendarClock, Pencil, TriangleAlert } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
-import { eErroApi } from "@/api/cliente";
+import { type ErroApi, eErroApi } from "@/api/cliente";
 import {
   alterarCampo,
-  type CampoA,
+  type CampoPessoa,
+  type CampoVigencia as SerieVigencia,
   chavesPessoas,
   type Conflito,
-  corpoDoErro,
   mudarVigencia,
   type PessoaPerfil,
+  type TipoEscala,
+  type Turno,
+  type ValorEscala,
 } from "@/api/pessoas";
 import { Aviso } from "@/componentes/ui/aviso";
 import { useAvisar } from "@/componentes/ui/avisos";
@@ -38,6 +41,9 @@ export function Linha({ rotulo, children, className }: { rotulo: string; childre
     </div>
   );
 }
+
+/** Campos classe A que o perfil devolve em texto (o CPF e o bancário têm fluxo próprio). */
+export type CampoA = Extract<CampoPessoa, keyof PessoaPerfil>;
 
 const quando = (iso: string) => {
   const q = formatarQuando(iso);
@@ -64,7 +70,7 @@ export function CampoSimples({
 }) {
   const qc = useQueryClient();
   const avisar = useAvisar();
-  const valor = (pessoa[campo] as string | null) ?? null;
+  const valor = pessoa[campo] ?? null;
   const [editando, setEditando] = useState(false);
   const [texto, setTexto] = useState(valor ?? "");
   const [salvando, setSalvando] = useState(false);
@@ -75,8 +81,7 @@ export function CampoSimples({
   const botao = useRef<HTMLButtonElement>(null);
   const chave = chavesPessoas.perfil(pessoa.id);
 
-  const aplicar = (v: string | null, versao: number) =>
-    qc.setQueryData<PessoaPerfil>(chave, (a) => (a ? { ...a, [campo]: v, versao } : a));
+  const aplicar = (v: string | null, versao: number) => qc.setQueryData<PessoaPerfil>(chave, (a) => (a ? { ...a, [campo]: v, versao } : a));
 
   const atualizarTudo = () => {
     void qc.invalidateQueries({ queryKey: chave });
@@ -111,8 +116,8 @@ export function CampoSimples({
         },
       });
     } catch (e) {
-      const c = corpoDoErro<Conflito>(e);
-      if (eErroApi(e, 409) && c?.alterado_por) {
+      const c = eErroApi(e, 409, "conflito_campo") ? ((e as ErroApi).corpo as Conflito) : null;
+      if (c) {
         setConflito({ ...c, meu: novo });
         setEditando(false);
       } else setErro(mensagemDeErro(e));
@@ -155,13 +160,7 @@ export function CampoSimples({
       {editando ? (
         <div onKeyDown={teclas} className="flex flex-col gap-1.5">
           {tipo === "data" ? (
-            <CampoData
-              rotulo={rotulo}
-              ocultarRotulo
-              autoFoco
-              valor={valor}
-              aoMudar={(d) => void gravar(d, pessoa.versao, valor)}
-            />
+            <CampoData rotulo={rotulo} ocultarRotulo autoFoco valor={valor} aoMudar={(d) => void gravar(d, pessoa.versao, valor)} />
           ) : (
             <input
               autoFocus
@@ -193,17 +192,26 @@ export function CampoSimples({
           className="group -mx-2 flex min-h-9 w-full max-w-full items-center gap-2 rounded-lg px-2 text-left transition-colors hover:bg-texto/6"
         >
           <span className={cn("min-w-0 truncate", !valor && "text-texto-fraco")}>{valor ? formatar(valor) : vazio}</span>
-          <Pencil aria-hidden className="size-3.5 shrink-0 text-texto-fraco opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
+          <Pencil
+            aria-hidden
+            className="size-3.5 shrink-0 text-texto-fraco opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+          />
         </button>
       )}
-      {erro && <p role="alert" className="mt-1 text-sm text-perigo">{erro}</p>}
+      {erro && (
+        <p role="alert" className="mt-1 text-sm text-perigo">
+          {erro}
+        </p>
+      )}
       {conflito && (
         <div role="alert" className="anima-subir mt-2 flex flex-col gap-2 rounded-xl bg-aviso-fundo p-3">
           <p className="flex gap-2 text-sm">
             <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-aviso" />
             <span>
-              Este campo foi alterado por <strong className="font-semibold">{conflito.alterado_por}</strong>{" "}
-              {quando(conflito.alterado_em)} (agora: <strong className="font-semibold">{conflito.valor_atual ?? "vazio"}</strong>).
+              Este campo foi alterado por <strong className="font-semibold">{conflito.alterado_por ?? "outra pessoa"}</strong>
+              {conflito.alterado_em ? ` ${quando(conflito.alterado_em)}` : ""} (agora:{" "}
+              <strong className="font-semibold">{conflito.valor_atual ?? "vazio"}</strong>
+              ).
             </span>
           </p>
           <div className="flex flex-wrap gap-2">
@@ -211,7 +219,7 @@ export function CampoSimples({
               variante="secundaria"
               tamanho="pequeno"
               onClick={() => {
-                aplicar(conflito.valor_atual, conflito.versao);
+                // O valor do conflito vem pronto para ler (data formatada, mascarado): relê o perfil em vez de usá-lo.
                 atualizarTudo();
                 setConflito(null);
                 setEditando(false);
@@ -219,7 +227,7 @@ export function CampoSimples({
             >
               Usar o valor atual
             </Botao>
-            <Botao tamanho="pequeno" carregando={salvando} onClick={() => void gravar(conflito.meu, conflito.versao, conflito.valor_atual)}>
+            <Botao tamanho="pequeno" carregando={salvando} onClick={() => void gravar(conflito.meu, conflito.versao, conflito.valor_atual ?? null)}>
               Gravar o meu
             </Botao>
           </div>
@@ -269,15 +277,18 @@ export function CampoVigencia({
   padrao = "hoje",
   formatarValor = (v) => v,
   rotuloNovo = `Novo ${rotulo.toLocaleLowerCase("pt-BR")}`,
+  versao,
 }: {
   rotulo: string;
   /** "Novo cargo", "Nova equipe". */
   rotuloNovo?: string;
-  campo: "cargo" | "escala" | "salario";
+  campo: SerieVigencia;
+  /** `versoes[campo]` do vínculo lido; o servidor recusa (409) se a série mudou desde então. */
+  versao: string;
   vinculoId: string;
   pessoaId: string;
   podeEditar: boolean;
-  atual: { valor: string; rotulo: ReactNode } | null;
+  atual: { valor: string; rotulo: ReactNode; texto?: string } | null;
   desde: string | null;
   agendadas?: Agendamento[];
   /** Escolha entre opções (cargo, equipe); sem opções, o valor é em reais (salário individual). */
@@ -293,10 +304,7 @@ export function CampoVigencia({
         <span className={atual ? "font-medium" : "text-texto-fraco"}>{atual?.rotulo ?? "—"}</span>
         {desde && <span className="text-sm text-texto-fraco tabular-nums">desde {formatarDataCurta(desde)}</span>}
         {agendadas.map((a) => (
-          <span
-            key={a.a_partir_de}
-            className="inline-flex items-center gap-1 rounded-full bg-info-fundo px-2 py-0.5 text-xs font-medium text-info"
-          >
+          <span key={a.a_partir_de} className="inline-flex items-center gap-1 rounded-full bg-info-fundo px-2 py-0.5 text-xs font-medium text-info">
             <CalendarClock aria-hidden className="size-3" />
             <span className="sr-only">Mudança agendada: </span>→ {a.rotulo} em {formatarDataCurta(a.a_partir_de)}
           </span>
@@ -327,11 +335,29 @@ export function CampoVigencia({
           padrao={padrao}
           formatarValor={formatarValor}
           rotuloNovo={rotuloNovo}
+          versao={versao}
           aoFechar={() => setAberto(false)}
         />
       </Balao>
     </Linha>
   );
+}
+
+/**
+ * A escala como opção de seletor: `equipe:<id>` (plantão 12x36, turno da equipe) ou `<tipo>:<turno>` fora do plantão.
+ */
+export function opcaoDeEscala(e: { tipo: TipoEscala; equipe?: { id: string } | null; turno?: Turno | null }): string {
+  return e.equipe ? `equipe:${e.equipe.id}` : `${e.tipo}:${e.turno ?? ""}`;
+}
+
+export function escalaDeOpcao(v: string): ValorEscala {
+  const [a = "", b = ""] = v.split(":");
+  if (a === "equipe") return { tipo: "plantao_12x36", equipe_id: b, turno: null };
+  return {
+    tipo: a as TipoEscala,
+    equipe_id: null,
+    turno: b === "D" || b === "N" ? b : null,
+  };
 }
 
 /** "1.234,56" ou "1234,56" → centavos. */
@@ -342,7 +368,10 @@ export function lerReais(t: string): number | null {
 }
 
 export function formatarReais(centavos: number): string {
-  return (centavos / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  return (centavos / 100).toLocaleString("pt-BR", {
+    style: "currency",
+    currency: "BRL",
+  });
 }
 
 function PainelVigencia({
@@ -356,14 +385,16 @@ function PainelVigencia({
   padrao,
   formatarValor,
   rotuloNovo,
+  versao,
   aoFechar,
 }: {
   rotulo: string;
   rotuloNovo: string;
-  campo: "cargo" | "escala" | "salario";
+  versao: string;
+  campo: SerieVigencia;
   vinculoId: string;
   pessoaId: string;
-  atual: { valor: string; rotulo: ReactNode } | null;
+  atual: { valor: string; rotulo: ReactNode; texto?: string } | null;
   desde: string | null;
   opcoes: readonly OpcaoSeletor<string>[] | undefined;
   padrao: "hoje" | "proximo_mes";
@@ -381,20 +412,47 @@ function PainelVigencia({
   const [salvando, setSalvando] = useState(false);
   // Motivo obrigatório (ficha F1): só na correção de valor financeiro (aqui, o salário individual).
   const motivoObrigatorio = tipo === "correcao" && campo === "salario";
-  const nomeNovo = opcoes ? opcoes.find((o) => o.valor === valor)?.rotulo : lerReais(valor) !== null ? formatarReais(lerReais(valor)!) : null;
-  const nomeAtual = atual ? (typeof atual.rotulo === "string" ? atual.rotulo : formatarValor(atual.valor)) : "—";
+  const nomeNovo = opcoes
+    ? opcoes.find((o) => o.valor === valor)?.rotulo
+    : valor.trim() === "" && atual?.valor
+      ? "salário do cargo"
+      : lerReais(valor) !== null
+        ? formatarReais(lerReais(valor)!)
+        : null;
+  const nomeAtual = atual ? (atual.texto ?? (typeof atual.rotulo === "string" ? atual.rotulo : formatarValor(atual.valor))) : "—";
 
   useEffect(() => setErro(null), [valor, data, tipo, motivo]);
 
   async function salvar(dataFinal = data) {
-    const v = opcoes ? valor : String(lerReais(valor) ?? "");
-    if (!opcoes && lerReais(valor) === null) return setErro("Valor inválido. Use, por exemplo, 2.450,00.");
-    if (tipo === "mudanca" && v === atual?.valor) return setErro(`Escolha um valor diferente do atual.`);
+    // Salário vazio = volta a valer o salário do cargo (só quando há um individual hoje).
+    const centavos = opcoes ? null : valor.trim() === "" ? null : lerReais(valor);
+    if (!opcoes && valor.trim() !== "" && centavos === null) return setErro("Valor inválido. Use, por exemplo, 2.450,00.");
+    // `atual.valor` do salário é o individual em centavos ("" quando vale o do cargo).
+    if (!opcoes && valor.trim() === "" && !atual?.valor) return setErro("Informe o novo valor.");
+    const v = opcoes ? valor : centavos === null ? "" : String(centavos);
+    if (tipo === "mudanca" && v === (atual?.valor ?? "")) return setErro(`Escolha um valor diferente do atual.`);
     if (motivoObrigatorio && !motivo.trim()) return setErro("Informe o motivo da correção.");
+    const comum = {
+      a_partir_de: dataFinal,
+      tipo,
+      motivo: motivo.trim() || null,
+      versao,
+    };
     setSalvando(true);
     try {
-      await mudarVigencia(vinculoId, campo, { valor: v, a_partir_de: dataFinal, tipo, motivo: motivo.trim() || null });
-      void qc.invalidateQueries({ queryKey: chavesPessoas.perfil(pessoaId) });
+      const perfil =
+        campo === "cargo"
+          ? await mudarVigencia(vinculoId, "cargo", { ...comum, valor: v })
+          : campo === "escala"
+            ? await mudarVigencia(vinculoId, "escala", {
+                ...comum,
+                valor: escalaDeOpcao(v),
+              })
+            : await mudarVigencia(vinculoId, "salario", {
+                ...comum,
+                valor: centavos,
+              });
+      qc.setQueryData(chavesPessoas.perfil(pessoaId), perfil);
       void qc.invalidateQueries({ queryKey: ["pessoas", "lista"] });
       aoFechar();
       avisar(
@@ -405,6 +463,8 @@ function PainelVigencia({
             : `${rotulo} alterado a partir de ${formatarData(dataFinal)}.`,
       );
     } catch (e) {
+      // Outra pessoa mexeu nesta série depois da leitura: relê o perfil para a próxima tentativa.
+      if (eErroApi(e, 409)) void qc.invalidateQueries({ queryKey: chavesPessoas.perfil(pessoaId) });
       setErro(mensagemDeErro(e));
     } finally {
       setSalvando(false);
@@ -440,6 +500,7 @@ function PainelVigencia({
           placeholder="0,00"
           value={valor}
           onChange={(e) => setValor(e.target.value)}
+          {...(atual?.valor ? { dica: "Vazio: volta a valer o salário do cargo." } : {})}
         />
       )}
       <CampoData
