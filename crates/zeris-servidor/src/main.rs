@@ -281,10 +281,15 @@ fn executar(cli: Cli) -> anyhow::Result<ExitCode> {
                 config.origens = origens;
             }
             let origem = config.origem_publica().context("nenhuma origem configurada")?.to_string();
-            let (banco, _) = abrir(&config)?;
+            let (banco, blobs) = abrir(&config)?;
             migrar(&banco, &config)?;
-            let opcoes =
-                sintetico::Opcoes { semente, usuarios_extras: usuarios, pessoas, ..Default::default() };
+            let opcoes = sintetico::Opcoes {
+                semente,
+                usuarios_extras: usuarios,
+                pessoas,
+                blobs: Some(blobs),
+                ..Default::default()
+            };
             let senha = opcoes.senha.clone();
             let r = banco.escrever_sync(move |tx| sintetico::popular(tx, &opcoes))?;
             println!("Dados sintéticos em {} ({}).", config.dir_dados.display(), sintetico::NOME_INSTITUICAO);
@@ -298,7 +303,10 @@ fn executar(cli: Cli) -> anyhow::Result<ExitCode> {
             }
             let (login, l) = &r.redefinicao;
             println!("Redefinição de {login}: {}", contas::montar_link(&origem, &l.token));
-            println!("Pessoas: {} ({} cargos, {} equipes).", r.pessoas, r.cargos, r.equipes);
+            println!(
+                "Pessoas: {} ({} cargos, {} equipes, {} documentos fictícios).",
+                r.pessoas, r.cargos, r.equipes, r.documentos
+            );
         }
         Comando::GerarRedefinicao { login, origens } => {
             if !origens.is_empty() {

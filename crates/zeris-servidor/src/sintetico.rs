@@ -4,7 +4,8 @@
 //! instituição se chama "Instituição Fictícia de Exemplo", os telefones usam o DDD inexistente
 //! `00`, os e-mails o domínio reservado `.invalid` e os valores de salário são redondos.
 //! Os CPFs têm dígito verificador válido (o servidor exige), mas são **sorteados na hora da
-//! execução**: nenhum CPF fica escrito no código.
+//! execução**: nenhum CPF fica escrito no código. O mesmo vale para PIS e CNH.
+//! Documentos anexos são PDFs e PNGs gerados na hora, marcados como fictícios.
 //! Só roda num banco **sem usuários**: um banco de produção nunca é tocado.
 
 use std::collections::HashSet;
@@ -13,16 +14,18 @@ use std::time::Duration;
 use rusqlite::Transaction;
 use serde_json::json;
 use time::{Date, Month};
-use zeris_dominio::{Competencia, Cpf, Papel, TipoVinculo, formatar_data};
+use zeris_dominio::ficha::{CategoriaCnh, CorRaca, Escolaridade, EstadoCivil, ItemLista, Uf};
+use zeris_dominio::{Competencia, Cpf, Papel, Pis, TipoVinculo, formatar_data};
 
 use crate::auth::{self, Autor, NovoUsuario};
-use crate::cadastros;
+use crate::blobs::ArmazemBlobs;
 use crate::contas::{self, LinkGerado};
 use crate::erro::Erro;
 use crate::pessoas::{
     self, AlteracaoCampo, CampoPessoa, ComoAlterar, Desligamento, NovaPessoa, NovoVinculo, Readmissao,
     TipoAlteracao, TipoEscala, ValorCampo, ValorVinculo,
 };
+use crate::{cadastros, documentos, ficha, ocorrencias};
 use crate::{preferencias, relogio};
 
 pub const NOME_INSTITUICAO: &str = "Instituição Fictícia de Exemplo";
@@ -63,6 +66,8 @@ pub struct Opcoes {
     pub duracao_sessao: Duration,
     /// Pessoas fictícias (ficha do funcionário), com histórico de vigências variado.
     pub pessoas: usize,
+    /// Armazém para os anexos fictícios; sem ele, as pessoas ficam sem documentos.
+    pub blobs: Option<ArmazemBlobs>,
 }
 
 impl Default for Opcoes {
@@ -73,6 +78,7 @@ impl Default for Opcoes {
             senha: SENHA_PADRAO.into(),
             duracao_sessao: Duration::from_secs(90 * 24 * 3600),
             pessoas: 30,
+            blobs: None,
         }
     }
 }
@@ -97,6 +103,7 @@ pub struct Resumo {
     pub pessoas: usize,
     pub cargos: usize,
     pub equipes: usize,
+    pub documentos: usize,
 }
 
 fn sem_acento(s: &str) -> String {
@@ -203,7 +210,10 @@ pub fn popular(tx: &Transaction<'_>, o: &Opcoes) -> Result<Resumo, Erro> {
     let redefinicao = contas::gerar_redefinicao(tx, Some(&direcao), &ids[2], "sintetico")?;
 
     let (cargos, equipes) = popular_cadastros(tx, &direcao)?;
-    let pessoas = popular_pessoas(tx, &direcao, &mut sorteio, o.pessoas, &cargos, &equipes)?;
+    let extras = popular_cadastros_ficha(tx, &direcao)?;
+    let mut anexos = Anexos { blobs: o.blobs.as_ref(), criados: 0 };
+    let pessoas =
+        popular_pessoas(tx, &direcao, &mut sorteio, o.pessoas, &cargos, &equipes, &extras, &mut anexos)?;
 
     Ok(Resumo {
         usuarios: criados,
@@ -214,6 +224,7 @@ pub fn popular(tx: &Transaction<'_>, o: &Opcoes) -> Result<Resumo, Erro> {
         pessoas,
         cargos: cargos.len(),
         equipes: equipes.len(),
+        documentos: anexos.criados,
     })
 }
 
@@ -364,6 +375,7 @@ fn mudar(
 
 /// Pessoas com histórico variado: mudanças, correções, mudança agendada, salário individual,
 /// desligadas, legado sem data, readmitida, externos e contratos.
+#[allow(clippy::too_many_arguments)]
 fn popular_pessoas(
     tx: &Transaction<'_>,
     autor: &str,
@@ -371,10 +383,13 @@ fn popular_pessoas(
     quantidade: usize,
     cargos: &[String],
     equipes: &[String],
+    extras: &CadastrosFicha,
+    anexos: &mut Anexos<'_>,
 ) -> Result<usize, Erro> {
     let hoje = relogio::hoje();
     let proximo_mes = Competencia::da_data(hoje).proxima().primeiro_dia();
     let mut cpfs = HashSet::new();
+    let mut piss = HashSet::new();
     let mut nomes = HashSet::new();
     let deslocamento = sorteio.ate(PRENOMES.len());
     for i in 0..quantidade {
@@ -385,7 +400,12 @@ fn popular_pessoas(
             nome = format!("{nome} {}", SOBRENOMES[sorteio.ate(SOBRENOMES.len())]);
         }
         let equipe = equipes[sorteio.ate(equipes.len())].clone();
-        let admissao = sorteio.data(2019, 6);
+        let admissao = match i {
+            // Admissões recentes: experiência vencendo e experiência prorrogada.
+            15 => hoje - time::Duration::days(40),
+            16 => hoje - time::Duration::days(60),
+            _ => sorteio.data(2019, 6),
+        };
         let plantao = |v: &mut NovoVinculo, cargo: &str| {
             v.cargo_id = Some(cargo.to_string());
             v.tipo_escala = Some(TipoEscala::Plantao12x36);
@@ -435,6 +455,7 @@ fn popular_pessoas(
         if i == 13 {
             v.salario_individual_centavos = Some(235_000);
         }
+        completar_vinculo(&mut v, sorteio, cargos, extras, admissao, i);
         let externo = r == Roteiro::Externo;
         let nova = NovaPessoa {
             nome: nome.clone(),
@@ -450,6 +471,7 @@ fn popular_pessoas(
         };
         let criado = pessoas::criar(tx, autor, &nova, "sintetico")?;
         let vid = criado.vinculo_id.clone();
+        let mut vinculo_atual = (vid.clone(), admissao);
 
         // Dados bancários fictícios para parte das pessoas.
         if i % 4 == 2 {
@@ -472,18 +494,18 @@ fn popular_pessoas(
                     motivo: Some(MOTIVOS_DESLIGAMENTO[0].into()),
                 };
                 pessoas::desligar(tx, autor, &vid, &fim, "sintetico")?;
-                let mut novo = vinculo(
-                    TipoVinculo::Clt,
-                    Some(Date::from_calendar_date(2024, Month::March, 1).expect("data fixa")),
-                );
+                let readmissao = Date::from_calendar_date(2024, Month::March, 1).expect("data fixa");
+                let mut novo = vinculo(TipoVinculo::Clt, Some(readmissao));
                 plantao(&mut novo, &cargos[1]);
-                pessoas::readmitir(
+                completar_vinculo(&mut novo, sorteio, cargos, extras, readmissao, i);
+                let r2 = pessoas::readmitir(
                     tx,
                     autor,
                     &criado.id,
                     &Readmissao { vinculo: novo, encerrar_anterior: None },
                     "sintetico",
                 )?;
+                vinculo_atual = (r2.vinculo_id, readmissao);
             }
             Roteiro::Legado => {
                 let mudanca = Date::from_calendar_date(2020, Month::January, 1).expect("data fixa");
@@ -549,8 +571,459 @@ fn popular_pessoas(
             }
             _ => {}
         }
+
+        let ctx = PessoaGerada {
+            pessoa_id: &criado.id,
+            vinculo_id: &vinculo_atual.0,
+            admissao: vinculo_atual.1,
+            i,
+            externo,
+            clt: matches!(
+                r,
+                Roteiro::Readmitida
+                    | Roteiro::Legado
+                    | Roteiro::Desligada
+                    | Roteiro::Plantao
+                    | Roteiro::Expediente
+            ),
+            ativo: matches!(r, Roteiro::Readmitida | Roteiro::Plantao | Roteiro::Expediente),
+            nome: &nome,
+        };
+        completar_ficha(tx, autor, sorteio, &ctx, &mut cpfs, &mut piss, anexos)?;
     }
     Ok(quantidade)
+}
+
+// =============================================================================================
+// Ficha completa (F1, fatia 1b)
+// =============================================================================================
+
+/// Departamentos na ordem de [`CARGOS`] (o contrato e o externo ficam sem departamento).
+const DEPARTAMENTOS: &[&str] =
+    &["Cuidados", "Enfermagem", "Limpeza e conservação", "Cozinha", "Administração"];
+/// Departamento de cada cargo de [`CARGOS`], por índice em [`DEPARTAMENTOS`].
+const DEPARTAMENTO_DO_CARGO: &[usize] = &[0, 1, 2, 3, 1];
+
+// Tipos de ocorrência e categorias de documento semeados na 0007.
+const TIPO_FERIAS: &str = "01a25104-d180-7000-8000-000000000000";
+const TIPO_DOENCA: &str = "01a25104-d181-7001-8001-000000000001";
+const TIPO_PATERNIDADE: &str = "01a25104-d184-7004-8004-000000000004";
+const TIPO_OUTRO: &str = "01a25104-d186-7006-8006-000000000006";
+const CAT_IDENTIDADE: &str = "01a25104-d187-7007-8007-000000000007";
+const CAT_ASO: &str = "01a25104-d189-7009-8009-000000000009";
+const CAT_CONTRATO: &str = "01a25104-d18a-700a-800a-00000000000a";
+const CAT_FERIAS: &str = "01a25104-d18b-700b-800b-00000000000b";
+const CAT_AFASTAMENTO: &str = "01a25104-d18c-700c-800c-00000000000c";
+const CAT_OUTROS: &str = "01a25104-d18e-700e-800e-00000000000e";
+
+struct CadastrosFicha {
+    /// Ids na ordem de [`DEPARTAMENTOS`].
+    departamentos: Vec<String>,
+    sindicato: String,
+}
+
+fn popular_cadastros_ficha(tx: &Transaction<'_>, autor: &str) -> Result<CadastrosFicha, Erro> {
+    let mut departamentos = Vec::new();
+    for nome in DEPARTAMENTOS {
+        departamentos.push(cadastros::criar_departamento(tx, autor, &de_json(json!({ "nome": nome }))?)?);
+    }
+    // Sem CNPJ: nenhum número de entidade real fica gravado.
+    let sindicato = cadastros::criar_sindicato(
+        tx,
+        autor,
+        &de_json(json!({ "nome": "Sindicato Fictício dos Trabalhadores de Exemplo" }))?,
+    )?;
+    Ok(CadastrosFicha { departamentos, sindicato })
+}
+
+/// Departamento pelo cargo; sindicato, ASO e primeiro emprego no CLT; início das atividades
+/// diferente da admissão em parte dos casos.
+fn completar_vinculo(
+    v: &mut NovoVinculo,
+    sorteio: &mut Sorteio,
+    cargos: &[String],
+    extras: &CadastrosFicha,
+    admissao: Date,
+    i: usize,
+) {
+    if let Some(c) = v.cargo_id.as_ref().and_then(|c| cargos.iter().position(|x| x == c)) {
+        v.departamento_id = Some(extras.departamentos[DEPARTAMENTO_DO_CARGO[c]].clone());
+    }
+    if v.inicio.is_none() {
+        return;
+    }
+    if v.tipo == TipoVinculo::Clt {
+        v.sindicato_id = Some(extras.sindicato.clone());
+        v.aso_data = Some(formatar_data(admissao - time::Duration::days(3)));
+        v.primeiro_emprego = Some(sorteio.ate(5) == 0);
+    }
+    if i % 7 == 2 {
+        v.inicio_atividades = Some(formatar_data(admissao + time::Duration::days(2)));
+    }
+}
+
+/// O que [`completar_ficha`] precisa saber da pessoa já criada.
+struct PessoaGerada<'a> {
+    pessoa_id: &'a str,
+    /// O vínculo atual (na readmitida, o segundo).
+    vinculo_id: &'a str,
+    admissao: Date,
+    i: usize,
+    externo: bool,
+    clt: bool,
+    /// Vínculo aberto hoje.
+    ativo: bool,
+    nome: &'a str,
+}
+
+/// Anexos fictícios: o armazém (opcional) e quantos documentos foram criados.
+struct Anexos<'a> {
+    blobs: Option<&'a ArmazemBlobs>,
+    criados: usize,
+}
+
+impl Sorteio {
+    fn digitos(&mut self, n: usize) -> String {
+        let mut s: String = (0..n).map(|_| char::from(b'0' + self.ate(10) as u8)).collect();
+        if s.starts_with('0') {
+            s.replace_range(0..1, "1");
+        }
+        s
+    }
+
+    /// PIS/PASEP com dígito verificador válido, sorteado agora (nunca escrito no código).
+    fn pis(&mut self, usados: &mut HashSet<String>) -> Pis {
+        loop {
+            let mut base = [0u8; 10];
+            for d in &mut base {
+                *d = self.ate(10) as u8;
+            }
+            if let Some(p) = Pis::de_base(base)
+                && usados.insert(p.digitos().to_string())
+            {
+                return p;
+            }
+        }
+    }
+}
+
+/// Grava os campos da pessoa um a um, como a interface faria (auditoria e versão).
+fn gravar_campos(
+    tx: &Transaction<'_>,
+    autor: &str,
+    pessoa_id: &str,
+    campos: Vec<(&str, serde_json::Value)>,
+) -> Result<(), Erro> {
+    let mut versao: i64 =
+        tx.query_row("SELECT versao FROM pessoa WHERE id = ?1", [pessoa_id], |r| r.get(0))?;
+    for (campo, valor) in campos {
+        let a: AlteracaoCampo = de_json(json!({ "campo": campo, "valor": valor, "versao": versao }))?;
+        versao = pessoas::alterar_campo(tx, autor, pessoa_id, &a)?.versao;
+    }
+    Ok(())
+}
+
+fn codigo(itens: &[ItemLista], n: usize) -> &'static str {
+    itens[n % itens.len()].codigo
+}
+
+fn dia(d: Date, dias: i64) -> String {
+    formatar_data(d + time::Duration::days(dias))
+}
+
+/// Campos novos, contatos, dependentes, experiência, benefícios, férias, afastamentos e
+/// documentos. Nenhum cálculo de regra trabalhista: só registro de dados (as regras de
+/// experiência, férias e contribuição sindical estão pendentes em DECISOES).
+fn completar_ficha(
+    tx: &Transaction<'_>,
+    autor: &str,
+    sorteio: &mut Sorteio,
+    p: &PessoaGerada<'_>,
+    cpfs: &mut HashSet<String>,
+    piss: &mut HashSet<String>,
+    anexos: &mut Anexos<'_>,
+) -> Result<(), Erro> {
+    let i = p.i;
+    let hoje = relogio::hoje();
+    let vis = pessoas::Visibilidade::de(Papel::Direcao);
+    let uf = Uf::itens();
+    let sobrenome = p.nome.split_once(' ').map_or("Exemplo", |(_, s)| s);
+
+    // ---------- campos da pessoa ----------
+    let mut campos = vec![
+        ("nacionalidade", json!("Brasileira")),
+        ("escolaridade", json!(codigo(&Escolaridade::itens(), i * 5 + 4))),
+    ];
+    if !p.externo {
+        let mesmo = i.is_multiple_of(2);
+        campos.extend([
+            ("genero", json!(codigo(&zeris_dominio::ficha::Genero::itens(), i))),
+            ("estado_civil", json!(codigo(&EstadoCivil::itens(), i / 2))),
+            ("nome_mae", json!(format!("Mãe Fictícia {sobrenome}"))),
+            ("nascimento_pais", json!("Brasil")),
+            ("nascimento_uf", json!(codigo(&uf, i * 7))),
+            ("nascimento_cidade", json!("Cidade Fictícia de Exemplo")),
+            ("rg_orgao", json!("Órgão Fictício")),
+            ("rg_uf", json!(codigo(&uf, i * 7))),
+            ("cep", json!(format!("00000{:03}", i))),
+            ("logradouro", json!("Rua Fictícia de Exemplo")),
+            ("endereco_numero", json!(format!("{}", 10 + i))),
+            ("bairro", json!("Bairro de Teste")),
+            ("cidade", json!("Cidade Fictícia de Exemplo")),
+            ("uf", json!(codigo(&uf, i * 7))),
+            ("whatsapp_mesmo_telefone", json!(mesmo)),
+        ]);
+        if !mesmo {
+            campos.push(("whatsapp", json!(sorteio.telefone())));
+        }
+        if i % 5 != 4 {
+            campos.push(("pis", json!(sorteio.pis(piss).digitos())));
+            campos.push(("ctps_numero", json!(sorteio.digitos(7))));
+            campos.push(("ctps_serie", json!(sorteio.digitos(4))));
+            campos.push(("ctps_uf", json!(codigo(&uf, i * 7))));
+        }
+        if i.is_multiple_of(3) {
+            campos.push(("cor_raca", json!(codigo(&CorRaca::itens(), i / 3))));
+        }
+        if i.is_multiple_of(4) {
+            campos.push(("cnh_numero", json!(sorteio.digitos(11))));
+            campos.push(("cnh_categoria", json!(codigo(&CategoriaCnh::itens(), 1 + i / 4))));
+        }
+        if i == 11 {
+            campos.push(("pcd", json!(true)));
+            campos.push(("pcd_tipo", json!("Deficiência fictícia de exemplo")));
+        }
+        if matches!(i, 8 | 9) {
+            campos.push(("registro_conselho", json!("Conselho Fictício")));
+            campos.push(("registro_numero", json!(sorteio.digitos(6))));
+            campos.push(("registro_uf", json!(codigo(&uf, i))));
+        }
+    }
+    gravar_campos(tx, autor, p.pessoa_id, campos)?;
+    if p.externo {
+        return Ok(());
+    }
+
+    // ---------- contatos de emergência e dependentes ----------
+    let relacoes = ["Irmã(o)", "Mãe", "Cônjuge", "Amiga(o)"];
+    for k in 0..(1 + usize::from(i.is_multiple_of(3))) {
+        let d = de_json(json!({
+            "nome": format!("Contato {} {sobrenome}", ["Um", "Dois"][k]),
+            "relacao": relacoes[(i + k) % relacoes.len()],
+            "celular": sorteio.telefone(),
+            "ordem": k + 1,
+        }))?;
+        ficha::criar_contato(tx, autor, p.pessoa_id, &d)?;
+    }
+    if i % 4 == 1 || i % 4 == 3 {
+        let nascimento = formatar_data(sorteio.data(2008, 16));
+        let cpf = (!i.is_multiple_of(3)).then(|| sorteio.cpf(cpfs).digitos().to_string());
+        let d = de_json(json!({
+            "nome": format!("Filha(o) {sobrenome}"), "relacao": "filho",
+            "data_nascimento": nascimento, "cpf": cpf,
+        }))?;
+        ficha::criar_dependente(tx, autor, p.pessoa_id, &d)?;
+        if i % 8 == 3 {
+            let d = de_json(json!({ "nome": format!("Cônjuge {sobrenome}"), "relacao": "conjuge" }))?;
+            ficha::criar_dependente(tx, autor, p.pessoa_id, &d)?;
+        }
+    }
+
+    // ---------- experiência, benefícios, férias e afastamentos (CLT aberto) ----------
+    let mut ferias_id = None;
+    let mut atestado_de = None;
+    if p.clt && p.ativo {
+        // 45 dias e prorrogação até 90: só dados de exemplo; os limites legais estão pendentes.
+        if i == 15 || i == 16 || i.is_multiple_of(3) {
+            let d = de_json(json!({ "inicio": formatar_data(p.admissao), "duracao_dias": 45 }))?;
+            ficha::definir_experiencia(tx, autor, p.vinculo_id, &d)?;
+            if i != 15 {
+                let d = de_json(json!({
+                    "data_prorrogacao": dia(p.admissao, 40), "novo_termino": dia(p.admissao, 89),
+                    "observacao": "Prorrogação fictícia",
+                }))?;
+                ficha::prorrogar(tx, autor, p.vinculo_id, &d)?;
+            }
+        }
+        let vt = de_json(
+            json!({ "tipo": "vt", "modalidade": "Ida e volta", "quantidade": 2, "inicio": formatar_data(p.admissao) }),
+        )?;
+        ficha::criar_beneficio(tx, autor, p.vinculo_id, &vt)?;
+        if i.is_multiple_of(2) {
+            let va = de_json(
+                json!({ "tipo": "va", "descricao": "Cartão fictício", "inicio": formatar_data(p.admissao) }),
+            )?;
+            ficha::criar_beneficio(tx, autor, p.vinculo_id, &va)?;
+        }
+        // Férias de 30 dias já gozadas (sem período aquisitivo: o cálculo está pendente).
+        let inicio_ferias = hoje - time::Duration::days(120 + 7 * i as i64);
+        if inicio_ferias - time::Duration::days(365) > p.admissao {
+            let d = de_json(json!({
+                "tipo_id": TIPO_FERIAS, "inicio": formatar_data(inicio_ferias), "fim": dia(inicio_ferias, 29),
+                "ferias": { "dias": 30, "abono_pecuniario": false },
+            }))?;
+            ferias_id = Some(ocorrencias::criar(tx, autor, vis, p.vinculo_id, &d)?.id);
+        }
+        let afastamento = match i {
+            17 => Some((TIPO_DOENCA, hoje - time::Duration::days(5), None, "Afastamento fictício em curso")),
+            19 => Some((TIPO_PATERNIDADE, hoje - time::Duration::days(400), Some(4), "Licença fictícia")),
+            20 => Some((TIPO_OUTRO, hoje - time::Duration::days(30), Some(2), "Afastamento fictício")),
+            _ => None,
+        };
+        if let Some((tipo, inicio, dias, obs)) = afastamento
+            && inicio > p.admissao
+        {
+            let d = de_json(json!({
+                "tipo_id": tipo, "inicio": formatar_data(inicio),
+                "fim": dias.map(|n: i64| dia(inicio, n)), "observacao": obs,
+            }))?;
+            let id = ocorrencias::criar(tx, autor, vis, p.vinculo_id, &d)?.id;
+            if tipo == TIPO_DOENCA {
+                atestado_de = Some((id, inicio));
+            }
+        }
+    }
+
+    // ---------- documentos (PDF e PNG gerados agora) ----------
+    let Some(blobs) = anexos.blobs else {
+        return Ok(());
+    };
+    let mut doc =
+        |categoria: &str, titulo: String, arquivo: Vec<u8>, nome: &str, extra: serde_json::Value| {
+            let blob = blobs
+                .gravar(arquivo.as_slice())
+                .map_err(|e| Erro::interno(format!("blob sintético: {e}")))?;
+            documentos::registrar_envio(tx, autor, &blob)?;
+            let mut corpo = json!({
+                "categoria_id": categoria, "titulo": titulo, "arquivo_sha256": blob.sha256,
+                "nome_original": nome,
+            });
+            if let (Some(c), Some(e)) = (corpo.as_object_mut(), extra.as_object()) {
+                c.extend(e.clone());
+            }
+            let id = documentos::criar(tx, autor, vis, p.pessoa_id, &de_json(corpo)?)?.id;
+            anexos.criados += 1;
+            Ok::<_, Erro>(id)
+        };
+    doc(
+        CAT_IDENTIDADE,
+        "Documento de identidade (fictício)".into(),
+        png_sintetico(i),
+        "identidade.png",
+        json!({}),
+    )?;
+    if p.clt {
+        let aso = p.admissao - time::Duration::days(3);
+        // Metade com o ASO vencido, para a pendência aparecer.
+        let validade = if i.is_multiple_of(2) {
+            hoje + time::Duration::days(200)
+        } else {
+            hoje - time::Duration::days(30)
+        };
+        doc(
+            CAT_ASO,
+            "ASO admissional (fictício)".into(),
+            pdf_sintetico("ASO admissional", p.nome),
+            "aso.pdf",
+            json!({ "data_referencia": formatar_data(aso), "valido_ate": formatar_data(validade) }),
+        )?;
+        doc(
+            CAT_CONTRATO,
+            "Contrato de trabalho (fictício)".into(),
+            pdf_sintetico("Contrato de trabalho", p.nome),
+            "contrato.pdf",
+            json!({ "data_referencia": formatar_data(p.admissao),
+                    "ligacoes": [{ "alvo_tipo": "vinculo", "alvo_id": p.vinculo_id }] }),
+        )?;
+    }
+    if let Some(id) = ferias_id {
+        doc(
+            CAT_FERIAS,
+            "Aviso de férias (fictício)".into(),
+            pdf_sintetico("Aviso de ferias", p.nome),
+            "aviso-ferias.pdf",
+            json!({ "ligacoes": [{ "alvo_tipo": "ocorrencia", "alvo_id": id }] }),
+        )?;
+    }
+    if let Some((id, inicio)) = atestado_de {
+        doc(
+            CAT_AFASTAMENTO,
+            "Atestado médico (fictício)".into(),
+            pdf_sintetico("Atestado medico", p.nome),
+            "atestado.pdf",
+            json!({ "data_referencia": formatar_data(inicio),
+                    "ligacoes": [{ "alvo_tipo": "ocorrencia", "alvo_id": id }] }),
+        )?;
+    }
+    if i == 20 {
+        let id = doc(
+            CAT_OUTROS,
+            "Comprovante enviado por engano (fictício)".into(),
+            pdf_sintetico("Comprovante", p.nome),
+            "comprovante.pdf",
+            json!({}),
+        )?;
+        documentos::mover_lixeira(tx, autor, vis, &id, 1, true)?;
+    }
+    Ok(())
+}
+
+/// PDF de uma página com o aviso de documento fictício (só ASCII no texto).
+fn pdf_sintetico(titulo: &str, nome: &str) -> Vec<u8> {
+    let ascii = |s: &str| -> String {
+        sem_acento(s).chars().filter(|c| c.is_ascii_alphanumeric() || " -.,".contains(*c)).collect()
+    };
+    let texto = format!(
+        "BT /F1 18 Tf 72 720 Td ({}) Tj 0 -28 Td /F1 12 Tf (Pessoa: {}) Tj 0 -20 Td \
+         (DOCUMENTO FICTICIO - gerado para desenvolvimento do ZERIS) Tj ET",
+        ascii(titulo),
+        ascii(nome)
+    );
+    let objetos = [
+        "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R \
+         /Resources << /Font << /F1 5 0 R >> >> >>"
+            .to_string(),
+        format!("<< /Length {} >>\nstream\n{texto}\nendstream", texto.len()),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
+    ];
+    let mut pdf = b"%PDF-1.4\n".to_vec();
+    let mut posicoes = Vec::new();
+    for (n, o) in objetos.iter().enumerate() {
+        posicoes.push(pdf.len());
+        pdf.extend_from_slice(format!("{} 0 obj\n{o}\nendobj\n", n + 1).as_bytes());
+    }
+    let xref = pdf.len();
+    let mut tabela = format!("xref\n0 {}\n0000000000 65535 f \n", objetos.len() + 1);
+    for p in posicoes {
+        tabela.push_str(&format!("{p:010} 00000 n \n"));
+    }
+    pdf.extend_from_slice(tabela.as_bytes());
+    pdf.extend_from_slice(
+        format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", objetos.len() + 1)
+            .as_bytes(),
+    );
+    pdf
+}
+
+/// PNG de um "cartão" listrado, diferente para cada pessoa (sem foto nem dado de ninguém).
+fn png_sintetico(semente: usize) -> Vec<u8> {
+    let matiz = (semente * 47 % 200) as u8;
+    let img = image::RgbImage::from_fn(240, 150, |x, y| {
+        if y < 30 {
+            image::Rgb([40, 60 + matiz / 2, 120])
+        } else if (x / 12 + y / 12) % 2 == 0 {
+            image::Rgb([235, 235, 225])
+        } else {
+            image::Rgb([215, 220, 200 + matiz / 8])
+        }
+    });
+    let mut bytes = Vec::new();
+    image::DynamicImage::ImageRgb8(img)
+        .write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png)
+        .expect("PNG em memória");
+    bytes
 }
 
 #[cfg(test)]

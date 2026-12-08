@@ -185,6 +185,98 @@ async fn gera_pessoas_com_historico_variado() {
     }
 }
 
+#[tokio::test]
+async fn gera_a_ficha_completa_com_documentos() {
+    let (_dir, estado) = estado();
+    let o = sintetico::Opcoes { blobs: Some(estado.blobs.clone()), ..Default::default() };
+    let r = estado.banco.escrever_sync(move |tx| sintetico::popular(tx, &o)).unwrap();
+    assert!(r.documentos >= 30, "{}", r.documentos);
+    let contar = |sql: &'static str| -> i64 {
+        estado.banco.ler_sync(move |c| Ok(c.query_row(sql, [], |r| r.get(0))?)).unwrap()
+    };
+
+    // Matrículas: uma por vínculo não externo, únicas; a readmitida tem duas.
+    assert_eq!(contar("SELECT count(*) FROM vinculo WHERE matricula IS NULL AND tipo <> 'externo_extra'"), 0);
+    assert_eq!(contar("SELECT count(*) FROM vinculo WHERE matricula IS NOT NULL"), 28);
+    assert_eq!(
+        contar(
+            "SELECT count(*) FROM (SELECT pessoa_id FROM vinculo WHERE matricula IS NOT NULL
+             GROUP BY pessoa_id HAVING count(*) = 2)"
+        ),
+        1
+    );
+    assert_eq!(contar("SELECT count(*) FROM matricula_usada"), 28);
+
+    // Campos novos e tabelas filhas.
+    assert!(contar("SELECT count(*) FROM pessoa WHERE pis IS NOT NULL") >= 15);
+    assert!(contar("SELECT count(*) FROM pessoa WHERE cnh_numero IS NOT NULL") > 0);
+    assert!(contar("SELECT count(*) FROM pessoa WHERE cor_raca IS NOT NULL") > 0);
+    assert_eq!(contar("SELECT count(*) FROM pessoa WHERE pcd = 1"), 1);
+    assert_eq!(contar("SELECT count(*) FROM pessoa WHERE cep IS NOT NULL AND cep NOT LIKE '00000%'"), 0);
+    assert!(contar("SELECT count(*) FROM pessoa_contato_emergencia") >= 27);
+    assert!(contar("SELECT count(*) FROM pessoa_dependente WHERE cpf IS NOT NULL") > 0);
+    assert_eq!(contar("SELECT count(*) FROM departamento"), 5);
+    assert_eq!(contar("SELECT count(*) FROM sindicato"), 1);
+    assert!(contar("SELECT count(*) FROM vinculo_departamento") >= 20);
+    assert!(contar("SELECT count(*) FROM vinculo_experiencia_prorrogacao") >= 2);
+    assert!(contar("SELECT count(*) FROM vinculo_beneficio") > 0);
+    assert!(
+        contar(
+            "SELECT count(*) FROM ocorrencia o JOIN ocorrencia_tipo t ON t.id = o.tipo_id WHERE t.efeito = 'ferias'"
+        ) > 0
+    );
+    assert_eq!(
+        contar(
+            "SELECT count(*) FROM ocorrencia o JOIN ocorrencia_tipo t ON t.id = o.tipo_id WHERE t.efeito = 'afastamento' AND o.fim IS NULL"
+        ),
+        1,
+        "um afastamento em curso"
+    );
+    assert_eq!(contar("SELECT count(*) FROM documento WHERE estado = 'lixeira'"), 1);
+    assert!(contar("SELECT count(*) FROM documento_ligacao") >= 20);
+
+    // PIS e CPF de dependente válidos; os arquivos existem e passaram pelos bytes mágicos.
+    let pis: Vec<String> = estado
+        .banco
+        .ler_sync(|c| {
+            let mut st = c.prepare("SELECT pis FROM pessoa WHERE pis IS NOT NULL")?;
+            Ok(st.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?)
+        })
+        .unwrap();
+    assert!(pis.iter().all(|p| zeris_dominio::Pis::ler(p).is_ok()));
+    let mimes: Vec<(String, String)> = estado
+        .banco
+        .ler_sync(|c| {
+            let mut st = c.prepare(
+                "SELECT DISTINCT b.sha256, b.mime FROM documento_versao v JOIN blob b ON b.sha256 = v.blob_sha256",
+            )?;
+            Ok(st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?)
+        })
+        .unwrap();
+    assert!(mimes.iter().any(|(_, m)| m == "application/pdf") && mimes.iter().any(|(_, m)| m == "image/png"));
+    assert!(mimes.iter().all(|(sha, _)| estado.blobs.verificar(sha).unwrap()));
+
+    // Pendências que as telas precisam mostrar e o perfil de quem tem tudo.
+    let (_, lista) = get(&estado, "direcao", "/api/v1/pessoas?visao=todos").await;
+    let mut tipos = std::collections::HashSet::new();
+    for p in lista.as_array().unwrap() {
+        let (s, perfil) =
+            get(&estado, "direcao", &format!("/api/v1/pessoas/{}", p["id"].as_str().unwrap())).await;
+        assert_eq!(s, StatusCode::OK, "{perfil}");
+        for pend in perfil["pendencias"].as_array().unwrap() {
+            tipos.insert(pend["tipo"].as_str().unwrap().to_string());
+        }
+        if perfil["vinculos"].as_array().unwrap().len() == 2 {
+            assert_eq!(perfil["matriculas"].as_array().unwrap().len(), 2, "readmitida com duas matrículas");
+        }
+    }
+    for t in ["experiencia_vencendo", "documento_vencido"] {
+        assert!(tipos.contains(t), "{t}: {tipos:?}");
+    }
+    let (_, afastados) = get(&estado, "consulta", "/api/v1/pessoas?visao=todos&situacao=afastado").await;
+    assert_eq!(afastados.as_array().unwrap().len(), 1, "{afastados}");
+}
+
 #[test]
 fn mesma_semente_gera_os_mesmos_usuarios() {
     let logins = |semente| {
