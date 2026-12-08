@@ -195,6 +195,22 @@ async fn gera_a_ficha_completa_com_documentos() {
         estado.banco.ler_sync(move |c| Ok(c.query_row(sql, [], |r| r.get(0))?)).unwrap()
     };
 
+    // Fila "a classificar" (fatia 3): sem pessoa, com duas páginas e PDF derivado, e uma duplicata.
+    assert_eq!(r.a_classificar, 5);
+    assert_eq!(
+        contar("SELECT count(*) FROM documento WHERE estado = 'a_classificar' AND pessoa_id IS NULL"),
+        5
+    );
+    assert_eq!(contar("SELECT count(*) FROM documento_versao WHERE derivado = 1"), 1);
+    assert_eq!(contar("SELECT count(*) FROM documento_pagina"), 2);
+    assert_eq!(
+        contar(
+            "SELECT count(*) FROM (SELECT blob_sha256 FROM documento_versao v JOIN documento d ON d.id = v.documento_id
+             WHERE d.estado = 'a_classificar' GROUP BY blob_sha256 HAVING count(*) > 1)"
+        ),
+        1
+    );
+
     // Matrículas: uma por vínculo não externo, únicas; a readmitida tem duas.
     assert_eq!(contar("SELECT count(*) FROM vinculo WHERE matricula IS NULL AND tipo <> 'externo_extra'"), 0);
     assert_eq!(contar("SELECT count(*) FROM vinculo WHERE matricula IS NOT NULL"), 28);

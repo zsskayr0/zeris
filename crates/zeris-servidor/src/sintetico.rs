@@ -18,14 +18,14 @@ use zeris_dominio::ficha::{CategoriaCnh, CorRaca, Escolaridade, EstadoCivil, Ite
 use zeris_dominio::{Competencia, Cpf, Papel, Pis, TipoVinculo, formatar_data};
 
 use crate::auth::{self, Autor, NovoUsuario};
-use crate::blobs::ArmazemBlobs;
+use crate::blobs::{ArmazemBlobs, BlobGravado};
 use crate::contas::{self, LinkGerado};
 use crate::erro::Erro;
 use crate::pessoas::{
     self, AlteracaoCampo, CampoPessoa, ComoAlterar, Desligamento, NovaPessoa, NovoVinculo, Readmissao,
     TipoAlteracao, TipoEscala, ValorCampo, ValorVinculo,
 };
-use crate::{cadastros, documentos, escala, ficha, ocorrencias};
+use crate::{cadastros, documentos, escala, ficha, ocorrencias, paginas, triagem};
 use crate::{preferencias, relogio};
 
 pub const NOME_INSTITUICAO: &str = "Instituição Fictícia de Exemplo";
@@ -104,6 +104,8 @@ pub struct Resumo {
     pub cargos: usize,
     pub equipes: usize,
     pub documentos: usize,
+    /// Documentos fictícios na fila "a classificar".
+    pub a_classificar: usize,
 }
 
 fn sem_acento(s: &str) -> String {
@@ -215,6 +217,10 @@ pub fn popular(tx: &Transaction<'_>, o: &Opcoes) -> Result<Resumo, Erro> {
     let pessoas =
         popular_pessoas(tx, &direcao, &mut sorteio, o.pessoas, &cargos, &equipes, &extras, &mut anexos)?;
     popular_escala(tx, &direcao, &equipes)?;
+    let a_classificar = match o.blobs.as_ref() {
+        Some(b) => popular_a_classificar(tx, &ids[2], b)?,
+        None => 0,
+    };
 
     Ok(Resumo {
         usuarios: criados,
@@ -226,7 +232,73 @@ pub fn popular(tx: &Transaction<'_>, o: &Opcoes) -> Result<Resumo, Erro> {
         cargos: cargos.len(),
         equipes: equipes.len(),
         documentos: anexos.criados,
+        a_classificar,
     })
+}
+
+/// Fila "a classificar" (fatia 3), enviada pela conta de consulta: nomes de arquivo que
+/// exercitam as sugestões (pessoa no nome ou na pasta, palavra-chave, data do EXIF), uma foto
+/// em duas páginas, uma duplicata e um arquivo fora de escopo. Só imagens e PDFs gerados agora.
+fn popular_a_classificar(tx: &Transaction<'_>, autor: &str, blobs: &ArmazemBlobs) -> Result<usize, Erro> {
+    let vis = pessoas::Visibilidade::de(Papel::Consulta);
+    let mut stmt = tx.prepare("SELECT nome FROM pessoa WHERE mesclada_em IS NULL ORDER BY nome LIMIT 3")?;
+    let nomes: Vec<String> = stmt.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+    drop(stmt);
+    let arquivo = |nome: &str| -> String {
+        let p: Vec<String> = sem_acento(nome).to_lowercase().split_whitespace().map(str::to_string).collect();
+        p.join("_")
+    };
+    let gravar = |bytes: Vec<u8>| -> Result<String, Erro> {
+        let blob =
+            blobs.gravar(bytes.as_slice()).map_err(|e| Erro::interno(format!("blob sintético: {e}")))?;
+        documentos::registrar_envio(tx, autor, vis, &blob)?;
+        Ok(blob.sha256)
+    };
+    let mut criados = 0;
+    let mut enviar = |corpo: serde_json::Value, derivado: Option<&BlobGravado>| -> Result<(), Erro> {
+        triagem::criar(tx, autor, vis, &de_json(corpo)?, derivado)?;
+        criados += 1;
+        Ok(())
+    };
+    let primeiro = nomes.first().cloned().unwrap_or_else(|| "Pessoa Exemplo".into());
+    let segundo = nomes.get(1).cloned().unwrap_or_else(|| primeiro.clone());
+    let atestado = gravar(png_sintetico(901))?;
+    enviar(
+        json!({ "arquivo_sha256": atestado, "nome_original": format!("atestado_{}.png", arquivo(&primeiro)),
+                "origem": "compartilhamento", "data_sugerida": formatar_data(relogio::hoje()), "data_sugerida_origem": "exif" }),
+        None,
+    )?;
+    enviar(
+        json!({ "arquivo_sha256": gravar(pdf_sintetico("Carteira de trabalho", &segundo))?, "nome_original": "ctps.pdf",
+                "caminho_origem": format!("RH/{segundo}") }),
+        None,
+    )?;
+    // Duas fotos do mesmo papel: um documento com PDF derivado.
+    let (f1, f2) = (png_sintetico(902), png_sintetico(903));
+    let pdf = match paginas::gerar_pdf(&[f1.clone(), f2.clone()])? {
+        paginas::Derivacao::Gerado(b) => {
+            Some(blobs.gravar(b.as_slice()).map_err(|e| Erro::interno(format!("PDF sintético: {e}")))?)
+        }
+        paginas::Derivacao::SemDecodificador => None,
+    };
+    enviar(
+        json!({ "arquivo_sha256": gravar(f1)?, "nome_original": "IMG_0001.png", "origem": "celular",
+                "mais_paginas": [{ "sha256": gravar(f2)?, "nome_original": "IMG_0002.png" }],
+                "data_sugerida": formatar_data(relogio::hoje()), "data_sugerida_origem": "arquivo" }),
+        pdf.as_ref(),
+    )?;
+    // O mesmo atestado reenviado: aparece como duplicata.
+    gravar(png_sintetico(901))?;
+    enviar(
+        json!({ "arquivo_sha256": atestado, "nome_original": "atestado (1).png", "origem": "compartilhamento" }),
+        None,
+    )?;
+    enviar(
+        json!({ "arquivo_sha256": gravar(pdf_sintetico("Cardápio da semana", "Cozinha"))?,
+                "nome_original": "cardapio_semana.pdf", "caminho_origem": "Administrativo" }),
+        None,
+    )?;
+    Ok(criados)
 }
 
 /// Cargos com salário fictício (valores redondos, só para as telas) e um reajuste.
