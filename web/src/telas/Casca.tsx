@@ -1,9 +1,10 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
-import { ChevronDown, Clock3, House, LogOut, UsersRound, PanelLeftClose, PanelLeftOpen, Settings, UserRound } from "lucide-react";
+import { ChevronDown, Clock3, FileText, FileUp, House, LogOut, UsersRound, PanelLeftClose, PanelLeftOpen, Settings, UserRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { api, chamar, eErroApi } from "@/api/cliente";
 import { chaves, consultaEu, consultaInstalacao } from "@/api/consultas";
+import { consultaTotalAClassificar } from "@/api/documentos";
 import { Avatar } from "@/componentes/Avatar";
 import { FaixaConexao } from "@/componentes/FaixaConexao";
 import { SeloMarca } from "@/componentes/marca/Marca";
@@ -32,12 +33,33 @@ export function Raiz() {
   );
 }
 
-type Destino = "/" | "/agora" | "/pessoas";
+type Destino = "/" | "/agora" | "/pessoas" | "/documentos" | "/capturar";
 
 /**
  * Item de navegação. No computador: linha com ícone e nome (recolhido, só o ícone, com o nome num balão).
  * No celular: botão da barra inferior, ícone sobre o nome.
  */
+/** Ícone de Documentos com o contador de "A classificar" (só aparece quando há pendentes). */
+function IconeDocumentos({ recolhido }: { recolhido: boolean }) {
+  const { data: n = 0 } = useQuery(consultaTotalAClassificar);
+  return (
+    <span className="relative size-full">
+      <FileText aria-hidden className="size-full" strokeWidth={1.75} />
+      {n > 0 && (
+        <span
+          className={cn(
+            "absolute -top-1.5 -right-2 grid h-4 min-w-4 place-items-center rounded-full bg-primaria px-1 text-xs leading-none font-semibold text-sobre-primaria",
+            recolhido && "md:-right-2.5",
+          )}
+        >
+          {n > 99 ? "99+" : n}
+          <span className="sr-only"> a classificar,</span>
+        </span>
+      )}
+    </span>
+  );
+}
+
 function ItemNav({ to, icone, recolhido, children }: { to: Destino; icone: ReactNode; recolhido: boolean; children: string }) {
   return (
     <Dica texto={children} desligada={!recolhido}>
@@ -125,6 +147,15 @@ export function Casca() {
           <ItemNav to="/pessoas" icone={icone(UsersRound)} recolhido={recolhido}>
             Pessoas
           </ItemNav>
+          {eu.capacidades.editar_dados ? (
+            <ItemNav to="/documentos" icone={<IconeDocumentos recolhido={recolhido} />} recolhido={recolhido}>
+              Documentos
+            </ItemNav>
+          ) : (
+            <ItemNav to="/capturar" icone={icone(FileUp)} recolhido={recolhido}>
+              Enviar documento
+            </ItemNav>
+          )}
         </nav>
         <div className={cn("mt-auto flex max-md:hidden", recolhido ? "justify-center" : "px-1")}>
           <Dica texto={recolhido ? "Expandir menu" : "Recolher menu"}>

@@ -310,8 +310,21 @@ function novoDocumento(
     criado_por: por,
     lixeira_em: null,
     versao: 1,
-    versoes: [{ n: 1, mime: arquivo.mime, tamanho: arquivo.tamanho, nome_original: arquivo.nome, enviado_em: em, enviado_por: por }],
+    versoes: [{ n: 1, mime: arquivo.mime, tamanho: arquivo.tamanho, nome_original: arquivo.nome, enviado_em: em, enviado_por: por, derivado: false }],
     ligacoes: [],
+    pessoa_id: null,
+    pessoa_nome: null,
+    origem: "upload",
+    grupo_origem: "Enviados pelo computador",
+    caminho_origem: null,
+    data_sugerida: null,
+    data_sugerida_origem: null,
+    paginas: [{ n: 1, mime: arquivo.mime, tamanho: arquivo.tamanho, nome_original: arquivo.nome }],
+    pdf_derivado: "nao_se_aplica",
+    descarte: null,
+    duplicata_de: [],
+    duplicata_mantida: false,
+    selo_backup: { protegido: false, protegido_em: null, texto: "Salvo, ainda não protegido" },
   };
 }
 
@@ -485,7 +498,7 @@ export function afastadoEm(v: VinculoBase, d: string): boolean {
 
 function visibilidade(papel: PapelFicha): Visibilidade {
   const pleno = papel !== "consulta";
-  return { pessoal: pleno, remuneracao: pleno, bancario: pleno, beneficios: pleno, saude: pleno, sensivel: pleno };
+  return { pessoal: pleno, remuneracao: pleno, bancario: pleno, beneficios: pleno, saude: pleno, sensivel: pleno, documentos: pleno };
 }
 const veClasse = (vis: Visibilidade, c: ClasseSensibilidade) => c === "geral" || (c in vis && vis[c as keyof Visibilidade]);
 

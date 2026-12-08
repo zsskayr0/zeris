@@ -4,6 +4,8 @@ import { z } from "zod";
 import { consultaEu, consultaInstalacao } from "@/api/consultas";
 import { TelaAgora } from "@/telas/Agora";
 import { TelaCapturar } from "@/telas/Capturar";
+import { TelaAClassificar } from "@/telas/documentos/AClassificar";
+import { TelaAcervo } from "@/telas/documentos/Acervo";
 import { Casca, Raiz } from "@/telas/Casca";
 import type { Secao } from "@/telas/Configuracoes";
 import { TelaConvite } from "@/telas/Convite";
@@ -138,6 +140,18 @@ const rotaCapturar = createRoute({
   component: TelaCapturar,
 });
 
+/** Documentos: só quem edita dados vê o acervo e a fila; a Consulta só envia (D13), e vai para a captura. */
+const soQuemClassifica = ({ context }: { context: { eu: { capacidades: { editar_dados: boolean } } } }) => {
+  if (!context.eu.capacidades.editar_dados) throw redirect({ to: "/capturar", replace: true });
+};
+const rotaAcervo = createRoute({ getParentRoute: () => rotaApp, path: "/documentos", beforeLoad: soQuemClassifica, component: TelaAcervo });
+const rotaAClassificar = createRoute({
+  getParentRoute: () => rotaApp,
+  path: "/documentos/a-classificar",
+  beforeLoad: soQuemClassifica,
+  component: TelaAClassificar,
+});
+
 const lista = <T extends z.ZodType>(t: T) => z.array(t).optional().catch(undefined);
 
 /** Pessoas: o estado da tabela (visão, data, filtros, colunas, ordem) fica na URL, para voltar e compartilhar. */
@@ -191,5 +205,5 @@ export const arvore = raiz.addChildren([
   rotaInstalacao,
   rotaConvite,
   rotaTrocarSenha,
-  rotaApp.addChildren([rotaInicio, rotaAgora, rotaCapturar, rotaPessoas, rotaPessoa, ...atalhos]),
+  rotaApp.addChildren([rotaInicio, rotaAgora, rotaCapturar, rotaAcervo, rotaAClassificar, rotaPessoas, rotaPessoa, ...atalhos]),
 ]);

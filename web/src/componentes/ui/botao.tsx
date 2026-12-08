@@ -1,6 +1,6 @@
 import { cva, type VariantProps } from "class-variance-authority";
 import { LoaderCircle } from "lucide-react";
-import type { ButtonHTMLAttributes } from "react";
+import type { ButtonHTMLAttributes, Ref } from "react";
 import { cn } from "@/lib/utils";
 
 const estilos = cva(
@@ -25,7 +25,7 @@ const estilos = cva(
 /** As mesmas classes, para um link com cara de botão (ex.: `tel:` no "Agora"). */
 export const classeBotao = estilos;
 
-type Props = ButtonHTMLAttributes<HTMLButtonElement> & VariantProps<typeof estilos> & { carregando?: boolean };
+type Props = ButtonHTMLAttributes<HTMLButtonElement> & VariantProps<typeof estilos> & { carregando?: boolean; ref?: Ref<HTMLButtonElement> };
 
 /** Botão primitivo único: todo botão da interface passa por aqui. */
 export function Botao({ className, variante, tamanho, carregando, disabled, children, type, ...resto }: Props) {

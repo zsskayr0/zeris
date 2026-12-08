@@ -1,15 +1,25 @@
 // App instalável (ADR 0009) contra o servidor real: manifest, ícones, casca que abre sem rede e estados de conexão.
 import { expect, test } from "@playwright/test";
 
-test("manifest com ícones e o atalho Agora, servidos pelo próprio ZERIS", async ({ request }) => {
+test("manifest com ícones, os atalhos Atestado e Agora e o Compartilhar, servidos pelo próprio ZERIS", async ({ request }) => {
   const r = await request.get("/manifest.webmanifest");
   expect(r.ok()).toBe(true);
-  const m = (await r.json()) as { start_url: string; display: string; icons: { src: string; purpose: string }[]; shortcuts: { name: string; url: string }[] };
+  const m = (await r.json()) as {
+    start_url: string;
+    display: string;
+    icons: { src: string; purpose: string }[];
+    shortcuts: { name: string; url: string; icons: { src: string }[] }[];
+    share_target: { action: string; method: string };
+  };
   expect(m.start_url).toBe("/");
   expect(m.display).toBe("standalone");
   expect(m.icons.some((i) => i.purpose === "maskable")).toBe(true);
-  expect(m.shortcuts).toEqual([expect.objectContaining({ name: "Agora", url: "/agora" })]);
-  for (const i of m.icons) expect((await request.get(i.src)).ok(), i.src).toBe(true);
+  expect(m.shortcuts).toEqual([
+    expect.objectContaining({ name: "Atestado", url: "/capturar?modo=atestado" }),
+    expect.objectContaining({ name: "Agora", url: "/agora" }),
+  ]);
+  expect(m.share_target).toMatchObject({ action: "/compartilhar", method: "POST" });
+  for (const i of [...m.icons, ...m.shortcuts.flatMap((a) => a.icons)]) expect((await request.get(i.src)).ok(), i.src).toBe(true);
   // O worker nunca fica em cache do navegador: a versão nova chega na próxima abertura.
   const sw = await request.get("/sw.js");
   expect(sw.ok()).toBe(true);
@@ -31,7 +41,9 @@ test("sem rede, a casca abre e diz que o aparelho está sem internet, sem dado n
     const urls = (await Promise.all(nomes.map(async (n) => (await (await caches.open(n)).keys()).map((r) => new URL(r.url).pathname)))).flat();
     return { nomes, urls };
   });
-  expect(guardado.nomes).toEqual([expect.stringMatching(/^zeris-casca-[0-9a-f]{12}$/)]);
+  // A casca e, vazio, o lugar dos arquivos compartilhados (só até a captura pegá-los).
+  expect(guardado.nomes.filter((n) => n !== "zeris-compartilhado")).toEqual([expect.stringMatching(/^zeris-casca-[0-9a-f]{12}$/)]);
+  expect(guardado.urls.filter((u) => u.startsWith("/compartilhado/"))).toEqual([]);
   expect(guardado.urls).toContain("/index.html");
   expect(guardado.urls.filter((u) => u.startsWith("/api") || u.startsWith("/health"))).toEqual([]);
 
