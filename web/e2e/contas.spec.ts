@@ -1,15 +1,9 @@
 // Fluxo crítico de contas (spec F0 §5): instalação → convite → registro → login do convidado.
 // Roda contra o servidor real com banco vazio; todos os nomes e senhas são sintéticos.
-import { expect, type Page, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { entrar, SENHA_DIRECAO as SENHA_ANA } from "./direcao";
 
-const SENHA_ANA = "frase-sintetica-da-direcao";
 const SENHA_BRUNO = "frase-sintetica-do-bruno";
-
-async function entrar(page: Page, usuario: string, senha: string) {
-  await page.getByLabel("Usuário").fill(usuario);
-  await page.getByLabel("Senha", { exact: true }).fill(senha);
-  await page.getByRole("button", { name: "Entrar" }).click();
-}
 
 test("instalação, convite, registro e login do convidado", async ({ page, browser }) => {
   await test.step("configuração inicial cria a Direção e entra", async () => {
