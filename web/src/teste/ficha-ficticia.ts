@@ -2,6 +2,7 @@
 // são gerados na execução. Imita o contrato gerado (schema.d.ts, 1bfaaaa): mesmas formas, rotas e códigos de erro.
 // Só importa tipos: roda também direto no Node (prévias com Playwright, empacotado com o esbuild).
 import type {
+  Adicional,
   Beneficio,
   CategoriaDocumento,
   ClasseSensibilidade,
@@ -9,6 +10,7 @@ import type {
   ContatoExtra,
   Contribuicao,
   CorRaca,
+  DadosAdicional,
   DadosBeneficio,
   DadosContato,
   DadosDependente,
@@ -60,6 +62,7 @@ export type CamposFichaVinculo =
   | "departamento"
   | "experiencia"
   | "beneficios"
+  | "adicionais"
   | "ocorrencias";
 type LinhaCargoVista = Vinculo["cargo"][number];
 /** A linha de cargo guardada: a confiança é opcional (falso quando ausente). */
@@ -95,6 +98,7 @@ export type FichaVinculoInterna = {
   departamento: Array<{ id: string; inicio: string; fim: string | null; valor: string }>;
   experiencia: Omit<Experiencia, "termino_atual"> | null;
   beneficios: Beneficio[];
+  adicionais: Adicional[];
   ocorrencias: OcorrenciaInterna[];
   versao_campos: number;
   versao_departamento: number;
@@ -262,6 +266,7 @@ export function fichaVinculoVazia(inicio: string | null): FichaVinculoInterna {
     departamento: [],
     experiencia: null,
     beneficios: [],
+    adicionais: [],
     ocorrencias: [],
     versao_campos: 1,
     versao_departamento: 1,
@@ -415,6 +420,11 @@ export function preencherFichas(b: BancoFicha) {
             ? [{ id: `bn-${v.id}-va`, tipo: "va" as const, modalidade: "Cesta", quantidade: 1, descricao: "Cesta básica mensal", inicio, fim: null, versao: 1 }]
             : []),
         ];
+      // Adicionais de exemplo (só registro; o cálculo fica para a F3).
+      if (v.tipo === "clt" && i % 3 === 0)
+        fv.adicionais = [{ id: `ad-${v.id}-ins`, tipo: "insalubridade", parametros: "Grau médio", observacao: null, inicio, fim: null, versao: 1 }];
+      if (v.tipo === "clt" && i % 4 === 1)
+        fv.adicionais = [...fv.adicionais, { id: `ad-${v.id}-adi`, tipo: "adiantamento", parametros: null, observacao: "Pediu na admissão", inicio, fim: null, versao: 1 }];
     }
     f.documentos = [
       doc("RG e CPF", "cat-pessoais", "2019-03-10", null, "image/jpeg"),
@@ -559,6 +569,7 @@ export function completarPerfil(b: BancoFicha, p: PessoaBase, base: PerfilBase, 
         departamento: fv.departamento.map((l) => ({ ...l, valor: ref(l.valor, b.departamentos)! })),
         experiencia: fv.experiencia ? { ...fv.experiencia, termino_atual: terminoAtual(fv.experiencia) } : null,
         beneficios: vis.beneficios ? fv.beneficios : [],
+        adicionais: vis.remuneracao ? [...fv.adicionais].sort((x, y) => x.tipo.localeCompare(y.tipo) || y.inicio.localeCompare(x.inicio)) : [],
         ocorrencias: fv.ocorrencias.map((o) => ocorrenciaVista(b, o, vis)).sort((x, y) => y.inicio.localeCompare(x.inicio)),
       };
     }),
@@ -809,6 +820,39 @@ export function rotasFicha(
       const a = vinculoDe(id!, (f) => f.beneficios);
       if (!a) return naoEncontrado();
       a.f.beneficios = a.f.beneficios.filter((x) => x.id !== id);
+      return perfil(a.p);
+    },
+    "POST /api/v1/vinculos/:id/adicionais": async (req, { id }) => {
+      if (!podeEditar) return proibido();
+      const a = acharVinculo(id!);
+      if (!a) return naoEncontrado();
+      const n = (await req.json()) as DadosAdicional;
+      if (!ate(n.inicio, n.fim)) return invalido("o fim precisa ser depois do início");
+      // Mudança: a linha aberta do mesmo tipo que começou antes fecha na data da nova; outra sobreposição é recusada.
+      const aberta = a.f.adicionais.find((x) => x.tipo === n.tipo && x.fim == null && x.inicio < n.inicio);
+      const outras = a.f.adicionais.filter((x) => x.tipo === n.tipo && x !== aberta);
+      if (outras.some((x) => x.inicio < (n.fim ?? "9999-12-31") && n.inicio < (x.fim ?? "9999-12-31")))
+        return conflito("adicional_sobreposto", "já há este adicional no período");
+      if (aberta) Object.assign(aberta, { fim: n.inicio, versao: aberta.versao + 1 });
+      const novo: Adicional = { id: `ad-${++b.seq}`, tipo: n.tipo, parametros: n.parametros ?? null, observacao: n.observacao ?? null, inicio: n.inicio, fim: n.fim ?? null, versao: 1 };
+      a.f.adicionais.push(novo);
+      return criado(novo.id);
+    },
+    "PATCH /api/v1/adicionais/:id": async (req, { id }) => {
+      if (!podeEditar) return proibido();
+      const a = doVinculo(id!, (f) => f.adicionais);
+      if (!a) return naoEncontrado();
+      const n = (await req.json()) as DadosAdicional;
+      if (n.versao !== a.x.versao) return conflito("registro_alterado", "o adicional mudou desde que você abriu");
+      if (!ate(n.inicio, n.fim)) return invalido("o fim precisa ser depois do início");
+      Object.assign(a.x, { parametros: n.parametros ?? null, observacao: n.observacao ?? null, inicio: n.inicio, fim: n.fim ?? null, versao: a.x.versao + 1 });
+      return perfil(a.p);
+    },
+    "DELETE /api/v1/adicionais/:id": (_req, { id }) => {
+      if (!podeEditar) return proibido();
+      const a = vinculoDe(id!, (f) => f.adicionais);
+      if (!a) return naoEncontrado();
+      a.f.adicionais = a.f.adicionais.filter((x) => x.id !== id);
       return perfil(a.p);
     },
     "POST /api/v1/vinculos/:id/ocorrencias": async (req, { id }) => {

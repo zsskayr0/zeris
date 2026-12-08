@@ -14,6 +14,7 @@ export type TipoChavePix = Esquemas["TipoChavePix"];
 export type RelacaoDependente = Esquemas["RelacaoDependente"];
 export type SituacaoContribuicao = Esquemas["SituacaoContribuicao"];
 export type TipoBeneficio = Esquemas["TipoBeneficio"];
+export type TipoAdicional = Esquemas["TipoAdicional"];
 export type EfeitoOcorrencia = Esquemas["EfeitoOcorrencia"];
 export type ClasseSensibilidade = Esquemas["ClasseSensibilidade"];
 
@@ -108,6 +109,14 @@ export const ROTULO_CONTRIBUICAO = { autorizada: "Autorizada", nao_autorizada: "
 
 export const ROTULO_BENEFICIO = { va: "Vale-alimentação", vt: "Vale-transporte", outro: "Outro" } as const satisfies Record<TipoBeneficio, string>;
 
+/** Só registro [PENDENTE: o cálculo de cada adicional fica para a F3, verificado com fonte apropriada]. */
+export const ROTULO_ADICIONAL = {
+  insalubridade: "Insalubridade",
+  quinquenio: "Quinquênio",
+  salario_familia: "Salário-família",
+  adiantamento: "Elegível a adiantamento",
+} as const satisfies Record<TipoAdicional, string>;
+
 /** País de nascimento: o servidor guarda o nome (texto). Brasil primeiro; os demais em ordem alfabética. */
 export const PAISES = [
   "Brasil",
@@ -162,6 +171,8 @@ export type Prorrogacao = Esquemas["Prorrogacao"];
 export type Experiencia = Esquemas["ExperienciaVista"];
 export type Beneficio = Esquemas["BeneficioVista"];
 export type DadosBeneficio = Esquemas["DadosBeneficio"];
+export type Adicional = Esquemas["AdicionalVista"];
+export type DadosAdicional = Esquemas["DadosAdicional"];
 export type DadosFerias = Esquemas["DadosFerias"];
 export type Ocorrencia = Esquemas["OcorrenciaVista"];
 export type DadosOcorrencia = Esquemas["DadosOcorrencia"];
@@ -218,6 +229,11 @@ export const criarBeneficio = (vinculoId: string, b: DadosBeneficio, chave: stri
 /** Alterar manda o benefício inteiro (com `fim` para encerrar) e a versão lida. */
 export const alterarBeneficio = (id: string, b: DadosBeneficio) => chamar(api.PATCH("/api/v1/beneficios/{id}", { params: caminho(id), body: b }));
 export const excluirBeneficio = (id: string) => chamar(api.DELETE("/api/v1/beneficios/{id}", { params: caminho(id) }));
+
+export const criarAdicional = (vinculoId: string, a: DadosAdicional, chave: string) =>
+  chamar(api.POST("/api/v1/vinculos/{id}/adicionais", { params: comChave(vinculoId, chave), body: a }));
+export const alterarAdicional = (id: string, a: DadosAdicional) => chamar(api.PATCH("/api/v1/adicionais/{id}", { params: caminho(id), body: a }));
+export const excluirAdicional = (id: string) => chamar(api.DELETE("/api/v1/adicionais/{id}", { params: caminho(id) }));
 
 export const criarOcorrencia = (vinculoId: string, o: DadosOcorrencia, chave: string) =>
   chamar(api.POST("/api/v1/vinculos/{id}/ocorrencias", { params: comChave(vinculoId, chave), body: o }));

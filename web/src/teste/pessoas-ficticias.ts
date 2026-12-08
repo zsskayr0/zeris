@@ -20,6 +20,8 @@ import type {
   ValorEscala,
   Vinculo,
 } from "../api/pessoas";
+import type { Feriado, LinhaLider } from "../api/escala";
+import { rotasEscala } from "./escala-ficticia";
 import {
   afastadoEm,
   alvoFicha,
@@ -70,14 +72,18 @@ type PessoaInterna = Omit<
   ficha?: FichaInterna;
 };
 type CargoInterno = Omit<Cargo, "em_uso" | "salario_centavos" | "versao_salarios"> & { versao: number };
-type EquipeInterna = Omit<Equipe, "em_uso" | "ancora" | "versao_ancoras"> & {
+type EquipeInterna = Omit<Equipe, "em_uso" | "ancora" | "versao_ancoras" | "lider" | "lideres" | "versao_lideres"> & {
   versao: number;
+  lideres: LinhaLider[];
+  versaoLideres: number;
 };
 export type Banco = {
   hoje: string;
   pessoas: PessoaInterna[];
   cargos: CargoInterno[];
   equipes: EquipeInterna[];
+  /** Feriados cadastrados pela Direção (F1, fatia 2). */
+  feriados: Feriado[];
   seq: number;
   /** Matrículas que já existiram (D29): um número corrigido não volta a ser usado. */
   matriculasUsadas: number[];
@@ -220,6 +226,8 @@ function equipesIniciais(): EquipeInterna[] {
     ativa: true,
     ancoras: [{ id: `ea-${id}`, inicio: "2025-01-01", fim: null, data_ancora: ancora }],
     versao: 1,
+    lideres: [],
+    versaoLideres: 1,
   });
   return [
     e("e-pl1d", "PL1D", "D", "2025-01-01"),
@@ -234,7 +242,7 @@ export function criarBanco(hoje = "2026-12-07"): Banco {
   const r = aleatorio(20261207);
   const cargos = cargosIniciais();
   const equipes = equipesIniciais();
-  const banco: Banco = { hoje, pessoas: [], cargos, equipes, seq: 100, matriculasUsadas: [], ...cadastrosFicha() };
+  const banco: Banco = { hoje, pessoas: [], cargos, equipes, feriados: [], seq: 100, matriculasUsadas: [], ...cadastrosFicha() };
   const refCargo = (id: string) => ({
     id,
     nome: cargos.find((c) => c.id === id)!.nome,
@@ -391,6 +399,20 @@ export function criarBanco(hoje = "2026-12-07"): Banco {
   for (const { v, i } of todos) if (!(v.tipo === "externo_extra" && i % 2 === 1)) v.matricula = ++n;
   banco.matriculasUsadas = todos.flatMap(({ v }) => (v.matricula == null ? [] : [v.matricula]));
   preencherFichas(banco);
+  // Líderes (F1, fatia 2): uma troca no PL1D, e o PL2N fica sem líder.
+  const lider = (equipe: string, pessoa: string, inicio: string, fim: string | null): LinhaLider => ({
+    id: `el-${equipe}-${inicio}`,
+    inicio,
+    fim,
+    pessoa_id: pessoa,
+    nome: banco.pessoas.find((x) => x.id === pessoa)!.nome,
+  });
+  const eq = (id: string) => banco.equipes.find((e) => e.id === id)!;
+  eq("e-pl1d").lideres = [lider("e-pl1d", "p-09", "2025-01-01", "2026-03-01"), lider("e-pl1d", "p-01", "2026-03-01", null)];
+  eq("e-pl2d").lideres = [lider("e-pl2d", "p-02", "2025-01-01", null)];
+  eq("e-pl1n").lideres = [lider("e-pl1n", "p-03", "2025-01-01", null)];
+  // Um feriado de exemplo, marcado como tal.
+  banco.feriados = [{ id: "fe-exemplo", data: "2026-12-25", nome: "Feriado de exemplo", abrangencia: "municipal", versao: 1 }];
   return banco;
 }
 
@@ -746,10 +768,13 @@ export function rotasPessoas(
     versao_salarios: `cs${c.versao}`,
     em_uso: b.pessoas.filter((p) => p.vinculos.some((v) => v.cargo.some((l) => l.valor.id === c.id))).length,
   });
-  const equipeVista = (e: EquipeInterna): Equipe => ({
+  const equipeVista = ({ versaoLideres, ...e }: EquipeInterna): Equipe => ({
     ...e,
     ancora: vigenteEm(e.ancoras, b.hoje)?.data_ancora ?? null,
     versao_ancoras: `ea${e.versao}`,
+    lider: ((l) => (l ? { pessoa_id: l.pessoa_id, nome: l.nome } : null))(vigenteEm(e.lideres, b.hoje)),
+    lideres: [...e.lideres].sort((x, y) => y.inicio.localeCompare(x.inicio)),
+    versao_lideres: `el${versaoLideres}`,
     em_uso: b.pessoas.filter((p) => p.vinculos.some((v) => v.escala.some((l) => l.valor.equipe?.id === e.id))).length,
   });
 
@@ -1252,6 +1277,8 @@ export function rotasPessoas(
           },
         ],
         versao: 1,
+        lideres: [],
+        versaoLideres: 1,
       };
       b.equipes.push(e);
       return json(201, equipeVista(e));
@@ -1300,11 +1327,37 @@ export function rotasPessoas(
       e.versao++;
       return json(200, equipeVista(e));
     },
+    "POST /api/v1/equipes/:id/lider": async (req, { id }) => {
+      if (papel !== "direcao") return proibido();
+      const e = b.equipes.find((x) => x.id === id);
+      if (!e) return naoEncontrado();
+      const m = (await req.json()) as { pessoa_id: string | null; a_partir_de: string; tipo: "mudanca" | "correcao"; motivo?: string | null; versao?: string | null };
+      if (m.versao && m.versao !== `el${e.versaoLideres}`) return conflito("vigencia_alterada", "o histórico mudou desde a leitura; recarregue");
+      const pessoa = m.pessoa_id ? achar(m.pessoa_id) : null;
+      if (m.pessoa_id && !pessoa) return invalido("pessoa não encontrada");
+      if (m.tipo === "correcao" && !m.motivo?.trim()) return invalido("informe o motivo da correção");
+      const atual = vigenteEm(e.lideres, m.a_partir_de);
+      if (m.tipo === "correcao") {
+        if (!atual) return invalido("não há líder nesta data para corrigir");
+        if (pessoa) Object.assign(atual, { pessoa_id: pessoa.id, nome: pessoa.nome });
+        else e.lideres = e.lideres.filter((l) => l !== atual);
+      } else {
+        if ((atual?.pessoa_id ?? null) === (m.pessoa_id ?? null)) return invalido("o valor é o mesmo do vigente");
+        // Mudança: fecha a linha aberta na data; "sem líder" é um buraco, não uma linha.
+        const fimAntigo = atual?.fim ?? null;
+        if (atual) atual.fim = m.a_partir_de;
+        if (pessoa) e.lideres.push({ id: `el-${++b.seq}`, inicio: m.a_partir_de, fim: fimAntigo, pessoa_id: pessoa.id, nome: pessoa.nome });
+        e.lideres.sort((x, y) => x.inicio.localeCompare(y.inicio));
+      }
+      e.versaoLideres++;
+      return json(200, equipeVista(e));
+    },
   };
   // A ficha (fatia 1b) acrescenta rotas; o "revelar" atende os dois conjuntos de campos.
   return {
     ...base,
     ...ficha,
+    ...rotasEscala(b, papel),
     "POST /api/v1/pessoas/:id/revelar": async (req, params) => {
       const { campo } = (await req.clone().json()) as { campo: string };
       return (campo === "cpf" || campo === "bancario" ? base : ficha)["POST /api/v1/pessoas/:id/revelar"]!(req, params);
