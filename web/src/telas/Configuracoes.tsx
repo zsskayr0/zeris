@@ -2,6 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import {
   ArrowLeft,
+  BriefcaseBusiness,
+  CalendarSync,
   ChevronLeft,
   ChevronRight,
   type LucideIcon,
@@ -17,12 +19,13 @@ import { consultaEu } from "@/api/consultas";
 import { buscarConfiguracoes, type Resultado } from "@/lib/busca-config";
 import { cn } from "@/lib/utils";
 import { TelaAparencia } from "@/telas/Aparencia";
+import { TelaCargos, TelaEquipes } from "@/telas/Cadastros";
 import { CampoBusca, ResultadosBusca } from "@/telas/BuscaConfiguracoes";
 import { TelaConta } from "@/telas/Conta";
 import { TelaEstadoSistema } from "@/telas/EstadoSistema";
 import { TelaUsuarios } from "@/telas/Usuarios";
 
-export const SECOES = ["perfil", "aparencia", "usuarios", "sistema"] as const;
+export const SECOES = ["perfil", "aparencia", "usuarios", "cargos", "equipes", "sistema"] as const;
 export type Secao = (typeof SECOES)[number];
 /** `indice` é a lista de seções, a primeira tela no celular; no computador, abre a Aparência. */
 export type Destino = Secao | "indice";
@@ -31,7 +34,7 @@ type Item = { id: Secao; rotulo: string; grupo: string; Icone: LucideIcon; Tela:
 type Grupo = { titulo: string; itens: Item[] };
 
 /**
- * O Perfil no topo (quem eu sou) e, abaixo, as configurações. Usuários e Sistema só para quem
+ * O Perfil no topo (quem eu sou) e, abaixo, as configurações. Instituição (usuários, cadastros, sistema) só para quem
  * administra (`capacidades.administrar_plataforma`, nunca o papel).
  */
 function montarGrupos(administra: boolean): Grupo[] {
@@ -51,6 +54,8 @@ function montarGrupos(administra: boolean): Grupo[] {
             titulo: "Instituição",
             itens: [
               item("usuarios", "Usuários", "Instituição", UsersRound, TelaUsuarios),
+              item("cargos", "Cargos", "Instituição", BriefcaseBusiness, TelaCargos),
+              item("equipes", "Equipes", "Instituição", CalendarSync, TelaEquipes),
               item("sistema", "Sistema", "Instituição", ServerCog, TelaEstadoSistema),
             ],
           },
