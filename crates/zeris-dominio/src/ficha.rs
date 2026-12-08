@@ -17,7 +17,7 @@ pub struct ItemLista {
 }
 
 macro_rules! lista {
-    ($(#[$m:meta])* $nome:ident { $($(#[$mv:meta])* $var:ident = $cod:literal : $rot:literal),+ $(,)? }) => {
+    ($(#[$m:meta])* $nome:ident { $($(#[$mv:meta])* $var:ident = $cod:tt : $rot:literal),+ $(,)? }) => {
         $(#[$m])*
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
         #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]

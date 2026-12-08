@@ -1318,14 +1318,14 @@ export interface components {
          * @description Campos da pessoa editáveis um a um (classe A: sem vigência, conflito por campo).
          * @enum {string}
          */
-        CampoPessoa: "Nome" | "NomeSocial" | "Apelido" | "Telefone" | "Email" | "Endereco" | "Rg" | "Nascimento" | "Observacao" | "Cpf" | "Banco" | "Agencia" | "Conta" | "PixChave" | "ContaSituacao" | "RgOrgao" | "RgUf" | "Genero" | "EstadoCivil" | "CnhNumero" | "CnhCategoria" | "Nacionalidade" | "CorRaca" | "NomeMae" | "NomePai" | "NascimentoPais" | "NascimentoUf" | "NascimentoCidade" | "Escolaridade" | "FormacaoConclusao" | "FormacaoAreas" | "Pcd" | "PcdTipo" | "PcdObservacao" | "Pis" | "CtpsNumero" | "CtpsSerie" | "CtpsUf" | "RegistroNumero" | "RegistroConselho" | "RegistroUf" | "Aposentado" | "SeguroDesemprego" | "Cep" | "Logradouro" | "EnderecoNumero" | "Complemento" | "Bairro" | "Cidade" | "Uf" | "Whatsapp" | "WhatsappMesmoTelefone" | "TelefoneAlternativo" | "TipoConta" | "PixTipo";
+        CampoPessoa: "nome" | "nome_social" | "apelido" | "telefone" | "email" | "endereco" | "rg" | "nascimento" | "observacao" | "cpf" | "banco" | "agencia" | "conta" | "pix_chave" | "conta_situacao" | "rg_orgao" | "rg_uf" | "genero" | "estado_civil" | "cnh_numero" | "cnh_categoria" | "nacionalidade" | "cor_raca" | "nome_mae" | "nome_pai" | "nascimento_pais" | "nascimento_uf" | "nascimento_cidade" | "escolaridade" | "formacao_conclusao" | "formacao_areas" | "pcd" | "pcd_tipo" | "pcd_observacao" | "pis" | "ctps_numero" | "ctps_serie" | "ctps_uf" | "registro_numero" | "registro_conselho" | "registro_uf" | "aposentado" | "seguro_desemprego" | "cep" | "logradouro" | "endereco_numero" | "complemento" | "bairro" | "cidade" | "uf" | "whatsapp" | "whatsapp_mesmo_telefone" | "telefone_alternativo" | "tipo_conta" | "pix_tipo";
         /** @enum {string} */
         CampoRevelar: "cpf" | "pis" | "bancario" | "sensivel" | "dependente_cpf";
         /**
          * @description Campos do vínculo editáveis um a um (sem vigência).
          * @enum {string}
          */
-        CampoVinculo: "CodigoContabilidade" | "Especialidade" | "InicioAtividades" | "PrimeiroEmprego" | "AsoData" | "SindicatoId" | "ContribuicaoSituacao" | "ContribuicaoValorCentavos" | "ContribuicaoPercentual" | "ContribuicaoObservacao";
+        CampoVinculo: "codigo_contabilidade" | "especialidade" | "inicio_atividades" | "primeiro_emprego" | "aso_data" | "sindicato_id" | "contribuicao_situacao" | "contribuicao_valor_centavos" | "contribuicao_percentual" | "contribuicao_observacao";
         Candidato: {
             apelido?: string | null;
             coincidencia: components["schemas"]["Coincidencia"];
@@ -1371,7 +1371,7 @@ export interface components {
          *     impressas na carteira (AB, AC, AD, AE) [HIPÓTESE] também são aceitas.
          * @enum {string}
          */
-        CategoriaCnh: "Acc" | "A" | "B" | "C" | "D" | "E" | "Ab" | "Ac" | "Ad" | "Ae";
+        CategoriaCnh: "ACC" | "A" | "B" | "C" | "D" | "E" | "AB" | "AC" | "AD" | "AE";
         CategoriaVista: {
             ativa: boolean;
             classe_sensibilidade: components["schemas"]["ClasseSensibilidade"];
@@ -1456,7 +1456,7 @@ export interface components {
          *     Dado sensível (LGPD art. 5º, II): classe `sensivel`.
          * @enum {string}
          */
-        CorRaca: "Branca" | "Preta" | "Parda" | "Amarela" | "Indigena" | "NaoInformado";
+        CorRaca: "branca" | "preta" | "parda" | "amarela" | "indigena" | "nao_informado";
         /** @description Corpo de toda resposta de erro da API. */
         CorpoErro: {
             /** @description Código estável para a interface decidir o que fazer (ex.: `nao_autenticado`). */
@@ -1642,7 +1642,7 @@ export interface components {
          *     primeiro uso. `ferias` é acréscimo desta fatia.
          * @enum {string}
          */
-        EfeitoOcorrencia: "Ferias" | "Afastamento" | "Falta" | "FaltaParcial" | "Atestado" | "Extra" | "ExtraExterno" | "FeriadoTrabalhado" | "Troca" | "AvisoPrevio" | "Advertencia" | "Suspensao" | "Anotacao";
+        EfeitoOcorrencia: "ferias" | "afastamento" | "falta" | "falta_parcial" | "atestado" | "extra" | "extra_externo" | "feriado_trabalhado" | "troca" | "aviso_previo" | "advertencia" | "suspensao" | "anotacao";
         /** @description Como encerrar um vínculo antigo ainda aberto (legado sem data) antes de readmitir. */
         EncerrarAnterior: {
             /** @description Último dia do vínculo antigo. Sem data, marque `desconhecida`. */
@@ -1695,12 +1695,12 @@ export interface components {
          *     seguem a tabela do leiaute como lembrada [HIPÓTESE: conferir no MOS vigente].
          * @enum {string}
          */
-        Escolaridade: "Analfabeto" | "FundamentalAte5Incompleto" | "Fundamental5Completo" | "Fundamental6a9Incompleto" | "FundamentalCompleto" | "MedioIncompleto" | "MedioCompleto" | "SuperiorIncompleto" | "SuperiorCompleto" | "PosGraduacao" | "Mestrado" | "Doutorado";
+        Escolaridade: "01" | "02" | "03" | "04" | "05" | "06" | "07" | "08" | "09" | "10" | "11" | "12";
         /**
          * @description Estado civil como no eSocial (`estCiv`). [HIPÓTESE: conferir no leiaute vigente.]
          * @enum {string}
          */
-        EstadoCivil: "Solteiro" | "Casado" | "Divorciado" | "Separado" | "Viuvo";
+        EstadoCivil: "solteiro" | "casado" | "divorciado" | "separado" | "viuvo";
         /** @enum {string} */
         EstadoDocumento: "a_classificar" | "ativo" | "lixeira" | "descartado";
         /** @description Ajustes › Estado do sistema (só Direção). */
@@ -1773,7 +1773,7 @@ export interface components {
          * @description [HIPÓTESE] Lista própria; o eSocial só pede o sexo.
          * @enum {string}
          */
-        Genero: "Feminino" | "Masculino" | "Outro" | "NaoInformado";
+        Genero: "feminino" | "masculino" | "outro" | "nao_informado";
         /** @description Id do registro criado. */
         IdCriado: {
             id: string;
@@ -2283,7 +2283,7 @@ export interface components {
             nome: string;
         };
         /** @enum {string} */
-        RelacaoDependente: "Filho" | "Conjuge" | "Outro";
+        RelacaoDependente: "filho" | "conjuge" | "outro";
         Revelado: {
             bancario?: components["schemas"]["DadosBancarios"] | null;
             /** @description 11 dígitos, sem pontuação (só quando `campo = cpf` ou `dependente_cpf`). */
@@ -2327,7 +2327,7 @@ export interface components {
          * @description Só registra o que a casa informa [PENDENTE: regra de contribuição sindical].
          * @enum {string}
          */
-        SituacaoContribuicao: "Autorizada" | "NaoAutorizada" | "NaoInformado";
+        SituacaoContribuicao: "autorizada" | "nao_autorizada" | "nao_informado";
         /** @enum {string} */
         SituacaoProtecao: "sem_backup" | "em_dia" | "atrasado";
         Snapshot: {
@@ -2363,11 +2363,11 @@ export interface components {
          * @description Elegibilidade e valores ficam para a F3 (D18).
          * @enum {string}
          */
-        TipoBeneficio: "Va" | "Vt" | "Outro";
+        TipoBeneficio: "va" | "vt" | "outro";
         /** @enum {string} */
-        TipoChavePix: "Cpf" | "Telefone" | "Email" | "Aleatoria";
+        TipoChavePix: "cpf" | "telefone" | "email" | "aleatoria";
         /** @enum {string} */
-        TipoConta: "Corrente" | "Poupanca" | "Salario";
+        TipoConta: "corrente" | "poupanca" | "salario";
         /**
          * @description Tipo de escala. Só o plantão 12x36 tem equipe.
          * @enum {string}
@@ -2389,7 +2389,7 @@ export interface components {
          * @description Unidades da federação.
          * @enum {string}
          */
-        Uf: "Ac" | "Al" | "Ap" | "Am" | "Ba" | "Ce" | "Df" | "Es" | "Go" | "Ma" | "Mt" | "Ms" | "Mg" | "Pa" | "Pb" | "Pr" | "Pe" | "Pi" | "Rj" | "Rn" | "Rs" | "Ro" | "Rr" | "Sc" | "Sp" | "Se" | "To";
+        Uf: "AC" | "AL" | "AP" | "AM" | "BA" | "CE" | "DF" | "ES" | "GO" | "MA" | "MT" | "MS" | "MG" | "PA" | "PB" | "PR" | "PE" | "PI" | "RJ" | "RN" | "RS" | "RO" | "RR" | "SC" | "SP" | "SE" | "TO";
         UltimoVinculo: {
             /** @description Ainda aberto: o fluxo precisa pedir a data de encerramento (ou "desconhecida") antes. */
             aberto: boolean;

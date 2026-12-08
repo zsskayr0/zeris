@@ -2403,7 +2403,7 @@ enum TipoCampo {
 }
 
 macro_rules! campos_pessoa {
-    ($($var:ident = $nome:literal, $col:literal, $classe:ident, $tipo:expr;)+) => {
+    ($($var:ident = $nome:tt, $col:literal, $classe:ident, $tipo:expr;)+) => {
         /// Campos da pessoa editáveis um a um (classe A: sem vigência, conflito por campo).
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, utoipa::ToSchema)]
         pub enum CampoPessoa {
@@ -2829,7 +2829,7 @@ pub fn corrigir_matricula(
 // =============================================================================================
 
 macro_rules! campos_vinculo {
-    ($($var:ident = $nome:literal, $classe:ident, $tipo:expr;)+) => {
+    ($($var:ident = $nome:tt, $classe:ident, $tipo:expr;)+) => {
         /// Campos do vínculo editáveis um a um (sem vigência).
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, utoipa::ToSchema)]
         pub enum CampoVinculo {

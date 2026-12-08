@@ -134,6 +134,40 @@ pub fn json() -> String {
 mod testes {
     use std::path::PathBuf;
 
+    /// Enums feitos por macro: o contrato precisa trazer o código do fio (o `serde(rename)`),
+    /// não o nome da variante.
+    #[test]
+    fn enums_de_macro_usam_o_codigo_do_fio() {
+        use zeris_dominio::ficha::{CorRaca, Escolaridade, Uf};
+
+        use crate::pessoas::{CampoPessoa, CampoVinculo};
+
+        let c: serde_json::Value = serde_json::from_str(&super::json()).unwrap();
+        let valores = |nome: &str| -> Vec<String> {
+            c["components"]["schemas"][nome]["enum"]
+                .as_array()
+                .unwrap_or_else(|| panic!("{nome} sem enum no contrato"))
+                .iter()
+                .map(|v| v.as_str().unwrap().to_string())
+                .collect()
+        };
+        let codigos = |v: Vec<&str>| v.into_iter().map(str::to_string).collect::<Vec<_>>();
+        assert_eq!(valores("Uf"), codigos(Uf::TODOS.iter().map(|x| x.codigo()).collect()));
+        assert_eq!(
+            valores("Escolaridade"),
+            codigos(Escolaridade::TODOS.iter().map(|x| x.codigo()).collect())
+        );
+        assert_eq!(valores("CorRaca"), codigos(CorRaca::TODOS.iter().map(|x| x.codigo()).collect()));
+        assert_eq!(
+            valores("CampoPessoa"),
+            codigos(CampoPessoa::TODOS.iter().map(|x| x.como_str()).collect())
+        );
+        assert_eq!(
+            valores("CampoVinculo"),
+            codigos(CampoVinculo::TODOS.iter().map(|x| x.como_str()).collect())
+        );
+    }
+
     #[test]
     fn contrato_versionado_esta_atualizado() {
         let caminho = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../web/src/api/openapi.json");
