@@ -18,6 +18,7 @@ pub enum Papel {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum ClasseSensibilidade {
     Geral,
@@ -27,6 +28,9 @@ pub enum ClasseSensibilidade {
     Remuneracao,
     Bancario,
     Disciplinar,
+    /// Dado pessoal sensível (LGPD art. 5º, II): cor/raça e deficiência. Mesmo tratamento de
+    /// `saude`: Consulta não vê; Direção e Administrativo só por "revelar".
+    Sensivel,
 }
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -61,7 +65,7 @@ impl Papel {
 }
 
 impl ClasseSensibilidade {
-    pub const TODAS: [ClasseSensibilidade; 7] = [
+    pub const TODAS: [ClasseSensibilidade; 8] = [
         ClasseSensibilidade::Geral,
         ClasseSensibilidade::Pessoal,
         ClasseSensibilidade::Saude,
@@ -69,6 +73,7 @@ impl ClasseSensibilidade {
         ClasseSensibilidade::Remuneracao,
         ClasseSensibilidade::Bancario,
         ClasseSensibilidade::Disciplinar,
+        ClasseSensibilidade::Sensivel,
     ];
 
     pub fn como_str(self) -> &'static str {
@@ -80,6 +85,7 @@ impl ClasseSensibilidade {
             ClasseSensibilidade::Remuneracao => "remuneracao",
             ClasseSensibilidade::Bancario => "bancario",
             ClasseSensibilidade::Disciplinar => "disciplinar",
+            ClasseSensibilidade::Sensivel => "sensivel",
         }
     }
 

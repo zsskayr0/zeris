@@ -46,8 +46,8 @@ fn ambiente() -> Ambiente {
                 None,
             )?;
             tx.execute_batch(&format!(
-                "INSERT INTO pessoa (id, nome, nome_busca, criado_em, atualizado_em)
-                     VALUES ('pessoa-1', 'Ana Exemplo', 'ana exemplo', 'x', 'x');
+                "INSERT INTO pessoa (id, nome, nome_busca, criado_em, atualizado_em, matricula)
+                     VALUES ('pessoa-1', 'Ana Exemplo', 'ana exemplo', 'x', 'x', 1);
                  INSERT INTO vinculo (id, pessoa_id, tipo, inicio, criado_em, atualizado_em)
                      VALUES ('{VINCULO}', 'pessoa-1', 'clt', '2026-01-01', 'x', 'x');
                  INSERT INTO cargo (id, nome, criado_em, atualizado_em) VALUES

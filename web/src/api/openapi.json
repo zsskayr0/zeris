@@ -4528,6 +4528,14 @@
                   "null"
                 ]
               },
+              "matricula": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64",
+                "description": "Matrícula `#N`. Sem ela, vale a sugerida (o próximo número nunca usado). Só na criação:\ndepois, só a Direção corrige, com motivo."
+              },
               "nascimento": {
                 "type": [
                   "string",
@@ -4613,6 +4621,13 @@
             ],
             "description": "Obrigatório em CLT e Informal; opcional no Contrato; não se aplica ao externo."
           },
+          "codigo_contabilidade": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Código do empregado na contabilidade (Onvio). Aceita o nome antigo `matricula`."
+          },
           "equipe_id": {
             "type": [
               "string",
@@ -4633,12 +4648,6 @@
               "null"
             ],
             "description": "Admissão. Obrigatória, exceto no externo."
-          },
-          "matricula": {
-            "type": [
-              "string",
-              "null"
-            ]
           },
           "salario_individual_centavos": {
             "type": [
@@ -4862,6 +4871,7 @@
         "description": "Uma linha da lista de Pessoas (uma por pessoa).",
         "required": [
           "id",
+          "matricula",
           "nome",
           "agendadas"
         ],
@@ -4908,6 +4918,11 @@
           "id": {
             "type": "string"
           },
+          "matricula": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Matrícula `#N` (D29): número da pessoa, mantido na readmissão."
+          },
           "nascimento": {
             "type": [
               "string",
@@ -4952,6 +4967,7 @@
         "type": "object",
         "required": [
           "id",
+          "matricula",
           "versao",
           "nome",
           "vinculos",
@@ -5003,6 +5019,11 @@
           },
           "id": {
             "type": "string"
+          },
+          "matricula": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Matrícula `#N` (D29)."
           },
           "nascimento": {
             "type": [
@@ -5314,9 +5335,10 @@
       },
       "Situacao": {
         "type": "string",
-        "description": "Situação derivada de um vínculo numa data. Afastado e aviso prévio dependem de\nocorrências e chegam na F2.",
+        "description": "Situação derivada de um vínculo numa data. `situacao_em` só conhece as datas do vínculo;\no servidor troca `ativo` por `afastado` quando há afastamento vigente. Aviso prévio fica\npara a F2.",
         "enum": [
           "ativo",
+          "afastado",
           "desligado",
           "desconhecida"
         ]
@@ -5710,6 +5732,13 @@
             },
             "description": "Todas as linhas, inclusive as agendadas (início depois de hoje)."
           },
+          "codigo_contabilidade": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Código do empregado no sistema da contabilidade (Onvio). Era `matricula` na fatia 1."
+          },
           "encerramento": {
             "type": [
               "string",
@@ -5735,12 +5764,6 @@
             "type": "string"
           },
           "inicio": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "matricula": {
             "type": [
               "string",
               "null"

@@ -978,6 +978,12 @@ export interface components {
             /** @description Com ou sem pontuação; dígito verificador conferido. */
             cpf?: string | null;
             email?: string | null;
+            /**
+             * Format: int64
+             * @description Matrícula `#N`. Sem ela, vale a sugerida (o próximo número nunca usado). Só na criação:
+             *     depois, só a Direção corrige, com motivo.
+             */
+            matricula?: number | null;
             nascimento?: string | null;
             nome: string;
             nome_social?: string | null;
@@ -1003,13 +1009,14 @@ export interface components {
         NovoVinculo: {
             /** @description Obrigatório em CLT e Informal; opcional no Contrato; não se aplica ao externo. */
             cargo_id?: string | null;
+            /** @description Código do empregado na contabilidade (Onvio). Aceita o nome antigo `matricula`. */
+            codigo_contabilidade?: string | null;
             /** @description Só no plantão 12x36. */
             equipe_id?: string | null;
             /** @description Obrigatória no Contrato. */
             especialidade?: string | null;
             /** @description Admissão. Obrigatória, exceto no externo. */
             inicio?: string | null;
-            matricula?: string | null;
             /**
              * Format: int64
              * @description Salário individual (exceção, rara). Sem ele vale o salário do cargo.
@@ -1083,6 +1090,11 @@ export interface components {
             cpf_mascarado?: string | null;
             equipe?: components["schemas"]["RefEquipe"] | null;
             id: string;
+            /**
+             * Format: int64
+             * @description Matrícula `#N` (D29): número da pessoa, mantido na readmissão.
+             */
+            matricula: number;
             /** @description `null` para quem não vê a classe `pessoal`. */
             nascimento?: string | null;
             nome: string;
@@ -1099,6 +1111,11 @@ export interface components {
             /** @description Do fato mais recente para o mais antigo. */
             historico: components["schemas"]["EventoHistorico"][];
             id: string;
+            /**
+             * Format: int64
+             * @description Matrícula `#N` (D29).
+             */
+            matricula: number;
             nascimento?: string | null;
             nome: string;
             nome_social?: string | null;
@@ -1211,11 +1228,12 @@ export interface components {
             valor_centavos: number;
         };
         /**
-         * @description Situação derivada de um vínculo numa data. Afastado e aviso prévio dependem de
-         *     ocorrências e chegam na F2.
+         * @description Situação derivada de um vínculo numa data. `situacao_em` só conhece as datas do vínculo;
+         *     o servidor troca `ativo` por `afastado` quando há afastamento vigente. Aviso prévio fica
+         *     para a F2.
          * @enum {string}
          */
-        Situacao: "ativo" | "desligado" | "desconhecida";
+        Situacao: "ativo" | "afastado" | "desligado" | "desconhecida";
         /** @enum {string} */
         SituacaoProtecao: "sem_backup" | "em_dia" | "atrasado";
         Snapshot: {
@@ -1327,13 +1345,14 @@ export interface components {
         VinculoVista: {
             /** @description Todas as linhas, inclusive as agendadas (início depois de hoje). */
             cargo: components["schemas"]["LinhaCargo"][];
+            /** @description Código do empregado no sistema da contabilidade (Onvio). Era `matricula` na fatia 1. */
+            codigo_contabilidade?: string | null;
             encerramento?: string | null;
             encerramento_desconhecido: boolean;
             escala: components["schemas"]["LinhaEscala"][];
             especialidade?: string | null;
             id: string;
             inicio?: string | null;
-            matricula?: string | null;
             motivo_encerramento?: string | null;
             /** Format: int32 */
             numero: number;

@@ -20,6 +20,7 @@ pub const MIGRACOES: &[Migracao] = &[
     Migracao { versao: 4, nome: "backup", sql: include_str!("../migracoes/0004_backup.sql") },
     Migracao { versao: 5, nome: "foto_perfil", sql: include_str!("../migracoes/0005_foto_perfil.sql") },
     Migracao { versao: 6, nome: "pessoas", sql: include_str!("../migracoes/0006_pessoas.sql") },
+    Migracao { versao: 7, nome: "ficha_completa", sql: include_str!("../migracoes/0007_ficha_completa.sql") },
 ];
 
 pub fn versao_suportada() -> i64 {
@@ -216,6 +217,67 @@ mod testes {
         )
         .unwrap();
         assert_eq!(conn.last_insert_rowid(), 3, "o seq continua de onde parou");
+    }
+
+    /// Banco parado na 0006 com pessoas fictícias: a 0007 numera as matrículas na ordem de
+    /// criação, renomeia a matrícula do vínculo para `codigo_contabilidade` e recria
+    /// `acesso_sensivel` sem perder linhas nem os triggers.
+    #[test]
+    fn migra_da_0006_numerando_matriculas() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut conn = abrir_conexao(&dir.path().join("z.db"), false).unwrap();
+        garantir_tabela_controle(&conn).unwrap();
+        for m in &MIGRACOES[..6] {
+            conn.execute_batch(m.sql).unwrap();
+            conn.execute(
+                "INSERT INTO schema_migracao VALUES (?1, ?2, '2026-12-01T00:00:00.000Z')",
+                (m.versao, m.nome),
+            )
+            .unwrap();
+        }
+        conn.execute_batch(
+            "INSERT INTO usuario (id, login, nome, senha_hash, papel, criado_em, atualizado_em)
+             VALUES ('u1', 'sintetico', 'Pessoa Sintética', 'x', 'direcao', 't', 't');
+             INSERT INTO pessoa (id, nome, nome_busca, criado_em, atualizado_em) VALUES
+                ('0002', 'Bruna Exemplo', 'bruna exemplo', 't', 't'),
+                ('0001', 'Ana Exemplo', 'ana exemplo', 't', 't');
+             INSERT INTO vinculo (id, pessoa_id, tipo, inicio, matricula, criado_em, atualizado_em)
+                VALUES ('v1', '0001', 'informal', '2026-01-01', 'ONV-7', 't', 't');
+             INSERT INTO acesso_sensivel (ocorrido_em, usuario_id, classe, tipo, alvo)
+                VALUES ('t', 'u1', 'pessoal', 'campo', '{}');",
+        )
+        .unwrap();
+
+        let r = migrar(&mut conn, &dir.path().join("snap")).unwrap();
+        assert_eq!(r.aplicadas, vec![7]);
+        let numeros: Vec<(String, i64)> = conn
+            .prepare("SELECT id, matricula FROM pessoa ORDER BY id")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(numeros, [("0001".to_string(), 1), ("0002".to_string(), 2)]);
+        let usadas: i64 = conn.query_row("SELECT count(*) FROM matricula_usada", [], |r| r.get(0)).unwrap();
+        assert_eq!(usadas, 2);
+        let codigo: String =
+            conn.query_row("SELECT codigo_contabilidade FROM vinculo", [], |r| r.get(0)).unwrap();
+        assert_eq!(codigo, "ONV-7");
+        assert!(
+            conn.execute("INSERT INTO pessoa (id, nome, nome_busca, criado_em, atualizado_em) VALUES ('x', 'X', 'x', 't', 't')", [])
+                .is_err(),
+            "pessoa sem matrícula"
+        );
+        assert!(conn.execute("UPDATE pessoa SET matricula = 1 WHERE id = '0002'", []).is_err(), "única");
+        assert!(conn.execute("DELETE FROM matricula_usada", []).is_err());
+        conn.execute(
+            "INSERT INTO acesso_sensivel (ocorrido_em, usuario_id, classe, tipo, alvo) VALUES ('t', 'u1', 'sensivel', 'campo', '{}')",
+            [],
+        )
+        .unwrap();
+        assert_eq!(conn.last_insert_rowid(), 2, "o id continua de onde parou");
+        assert!(conn.execute("DELETE FROM acesso_sensivel", []).is_err());
+        assert!(conn.execute("UPDATE acesso_sensivel SET tipo = 'zip'", []).is_err());
     }
 
     #[test]

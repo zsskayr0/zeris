@@ -81,13 +81,16 @@ impl FromStr for TipoVinculo {
     }
 }
 
-/// Situação derivada de um vínculo numa data. Afastado e aviso prévio dependem de
-/// ocorrências e chegam na F2.
+/// Situação derivada de um vínculo numa data. `situacao_em` só conhece as datas do vínculo;
+/// o servidor troca `ativo` por `afastado` quando há afastamento vigente. Aviso prévio fica
+/// para a F2.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Situacao {
     Ativo,
+    /// Ativo, mas com afastamento vigente na data (ocorrência de efeito `afastamento`).
+    Afastado,
     Desligado,
     /// Data posterior à última informação de um vínculo legado sem data de encerramento.
     Desconhecida,
@@ -97,6 +100,7 @@ impl Situacao {
     pub fn como_str(self) -> &'static str {
         match self {
             Situacao::Ativo => "ativo",
+            Situacao::Afastado => "afastado",
             Situacao::Desligado => "desligado",
             Situacao::Desconhecida => "desconhecida",
         }

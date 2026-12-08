@@ -168,6 +168,8 @@ pub struct Agendada {
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct PessoaLinha {
     pub id: String,
+    /// Matrícula `#N` (D29): número da pessoa, mantido na readmissão.
+    pub matricula: i64,
     pub nome: String,
     pub apelido: Option<String>,
     /// Situação na data consultada. `null` = ainda não tinha vínculo começado nessa data.
@@ -244,7 +246,8 @@ pub struct VinculoVista {
     pub encerramento_desconhecido: bool,
     pub ultima_informacao: Option<String>,
     pub motivo_encerramento: Option<String>,
-    pub matricula: Option<String>,
+    /// Código do empregado no sistema da contabilidade (Onvio). Era `matricula` na fatia 1.
+    pub codigo_contabilidade: Option<String>,
     pub especialidade: Option<String>,
     /// Situação hoje (`null` = admissão futura).
     pub situacao: Option<Situacao>,
@@ -299,6 +302,8 @@ pub struct EventoHistorico {
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct PessoaPerfil {
     pub id: String,
+    /// Matrícula `#N` (D29).
+    pub matricula: i64,
     /// Mandar de volta no PATCH de campo.
     pub versao: i64,
     pub nome: String,
@@ -390,6 +395,32 @@ fn conferir_cpf_livre(conn: &Connection, cpf: &Cpf, exceto: Option<&str>) -> Res
     }
 }
 
+/// Próximo número de matrícula: um depois do maior já usado (nunca reaproveita).
+pub fn matricula_sugerida(conn: &Connection) -> Result<i64, Erro> {
+    Ok(conn.query_row("SELECT coalesce(max(numero), 0) + 1 FROM matricula_usada", [], |r| r.get(0))?)
+}
+
+/// Recusa número inválido ou já usado (por outra pessoa, ou antes, pela mesma).
+fn conferir_matricula_livre(conn: &Connection, numero: i64, dono: Option<&str>) -> Result<(), Erro> {
+    if !(1..=9_999_999).contains(&numero) {
+        return Err(Erro::Invalido("a matrícula precisa ser um número de 1 a 9999999".into()));
+    }
+    let usada: Option<String> = conn
+        .query_row("SELECT pessoa_id FROM matricula_usada WHERE numero = ?1", [numero], |r| r.get(0))
+        .optional()?;
+    match usada {
+        None => Ok(()),
+        Some(p) if dono == Some(p.as_str()) => Err(Erro::ConflitoCodigo {
+            codigo: "matricula_ja_usada",
+            mensagem: format!("a matrícula #{numero} já foi desta pessoa; números não voltam a ser usados"),
+        }),
+        Some(_) => Err(Erro::ConflitoCodigo {
+            codigo: "matricula_em_uso",
+            mensagem: format!("a matrícula #{numero} já foi usada; sugestão: a próxima livre"),
+        }),
+    }
+}
+
 fn mascarar_texto(s: &str) -> String {
     let n = s.chars().count();
     let fim: String = s.chars().skip(n.saturating_sub(2)).collect();
@@ -402,6 +433,7 @@ fn mascarar_texto(s: &str) -> String {
 
 struct PessoaBd {
     id: String,
+    matricula: i64,
     nome: String,
     nome_social: Option<String>,
     apelido: Option<String>,
@@ -422,7 +454,7 @@ struct PessoaBd {
 }
 
 const COLUNAS_PESSOA: &str = "id, nome, nome_social, apelido, data_nascimento, cpf, rg, telefone, email, endereco, \
-     banco, agencia, conta, pix_chave, conta_situacao, observacao, versao, nome_busca";
+     banco, agencia, conta, pix_chave, conta_situacao, observacao, versao, nome_busca, matricula";
 
 fn pessoa_de(r: &Row<'_>) -> rusqlite::Result<PessoaBd> {
     Ok(PessoaBd {
@@ -444,6 +476,7 @@ fn pessoa_de(r: &Row<'_>) -> rusqlite::Result<PessoaBd> {
         observacao: r.get(15)?,
         versao: r.get(16)?,
         nome_busca: r.get(17)?,
+        matricula: r.get(18)?,
     })
 }
 
@@ -463,7 +496,7 @@ struct VinculoBd {
     tipo: TipoVinculo,
     datas: DatasVinculo,
     motivo_encerramento: Option<String>,
-    matricula: Option<String>,
+    codigo_contabilidade: Option<String>,
     especialidade: Option<String>,
     criado_em: String,
     cargo: Vec<LinhaSerie>,
@@ -513,7 +546,7 @@ fn data_bd(s: Option<String>) -> Result<Option<Date>, Erro> {
 
 fn carregar_vinculos(conn: &Connection, pessoa_id: Option<&str>) -> Result<Vec<VinculoBd>, Erro> {
     let sql = "SELECT id, pessoa_id, tipo, inicio, encerramento, encerramento_desconhecido, ultima_informacao, \
-               motivo_encerramento, matricula, especialidade, criado_em FROM vinculo \
+               motivo_encerramento, codigo_contabilidade, especialidade, criado_em FROM vinculo \
                WHERE ?1 IS NULL OR pessoa_id = ?1";
     let mut stmt = conn.prepare_cached(sql)?;
     type Bruto = (
@@ -556,7 +589,7 @@ fn carregar_vinculos(conn: &Connection, pessoa_id: Option<&str>) -> Result<Vec<V
         desconhecido,
         ultima,
         motivo,
-        matricula,
+        codigo_contabilidade,
         especialidade,
         criado_em,
     ) in brutos
@@ -577,7 +610,7 @@ fn carregar_vinculos(conn: &Connection, pessoa_id: Option<&str>) -> Result<Vec<V
             pessoa_id,
             tipo,
             motivo_encerramento: motivo,
-            matricula,
+            codigo_contabilidade,
             especialidade,
             criado_em,
         });
@@ -889,6 +922,7 @@ pub fn listar(conn: &Connection, papel: Papel, f: &FiltroLista) -> Result<Vec<Pe
         }
         saida.push(PessoaLinha {
             id: p.id.clone(),
+            matricula: p.matricula,
             nome: p.nome.clone(),
             apelido: p.apelido.clone(),
             situacao,
@@ -967,7 +1001,7 @@ fn vista_vinculo(v: &VinculoBd, numero: u32, cat: &Catalogo, vis: Visibilidade, 
         encerramento_desconhecido: v.datas.encerramento_desconhecido,
         ultima_informacao: v.datas.ultima_informacao.map(formatar_data),
         motivo_encerramento: v.motivo_encerramento.clone(),
-        matricula: v.matricula.clone(),
+        codigo_contabilidade: v.codigo_contabilidade.clone(),
         especialidade: v.especialidade.clone(),
         situacao: v.datas.situacao_em(hoje),
         cargo,
@@ -1235,6 +1269,7 @@ pub fn perfil(conn: &Connection, papel: Papel, pessoa_id: &str) -> Result<Pessoa
     Ok(PessoaPerfil {
         historico: historico(conn, pessoa_id, &cat, vis, hoje)?,
         id: p.id.clone(),
+        matricula: p.matricula,
         versao: p.versao,
         nome: p.nome.clone(),
         nome_social: p.nome_social.clone(),
@@ -1276,8 +1311,9 @@ pub struct NovoVinculo {
     /// Fora do plantão (no plantão vale o turno da equipe).
     #[serde(default)]
     pub turno: Option<Turno>,
-    #[serde(default)]
-    pub matricula: Option<String>,
+    /// Código do empregado na contabilidade (Onvio). Aceita o nome antigo `matricula`.
+    #[serde(default, alias = "matricula")]
+    pub codigo_contabilidade: Option<String>,
     /// Obrigatória no Contrato.
     #[serde(default)]
     pub especialidade: Option<String>,
@@ -1289,6 +1325,10 @@ pub struct NovoVinculo {
 /// Pessoa nova com o primeiro vínculo.
 #[derive(Debug, Clone, Deserialize, Serialize, utoipa::ToSchema)]
 pub struct NovaPessoa {
+    /// Matrícula `#N`. Sem ela, vale a sugerida (o próximo número nunca usado). Só na criação:
+    /// depois, só a Direção corrige, com motivo.
+    #[serde(default)]
+    pub matricula: Option<i64>,
     pub nome: String,
     #[serde(default)]
     pub nome_social: Option<String>,
@@ -1413,7 +1453,7 @@ fn criar_vinculo(
     if tipo == TipoVinculo::Contrato && especialidade.is_none() {
         return Err(Erro::Invalido("o contrato exige a especialidade".into()));
     }
-    let matricula = opcional(n.matricula.as_deref(), 40, "a matrícula")?;
+    let codigo_contabilidade = opcional(n.codigo_contabilidade.as_deref(), 40, "o código da contabilidade")?;
     let cargo_id = n.cargo_id.as_deref().map(str::trim).filter(|c| !c.is_empty());
     if !tipo.aceita_cargo_e_escala()
         && (cargo_id.is_some() || n.tipo_escala.is_some() || n.salario_individual_centavos.is_some())
@@ -1472,9 +1512,9 @@ fn criar_vinculo(
     let id = relogio::novo_id();
     let agora = relogio::agora();
     tx.execute(
-        "INSERT INTO vinculo (id, pessoa_id, tipo, inicio, matricula, especialidade, criado_em, atualizado_em)
+        "INSERT INTO vinculo (id, pessoa_id, tipo, inicio, codigo_contabilidade, especialidade, criado_em, atualizado_em)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
-        params![id, pessoa_id, tipo.como_str(), inicio.map(formatar_data), matricula, especialidade, agora],
+        params![id, pessoa_id, tipo.como_str(), inicio.map(formatar_data), codigo_contabilidade, especialidade, agora],
     )?;
     if let Some(i) = inicio {
         if let Some(v) = valor_cargo_v {
@@ -1502,7 +1542,7 @@ fn criar_vinculo(
                 "cargo_id": cargo_id,
                 "tipo_escala": n.tipo_escala.map(TipoEscala::como_str),
                 "equipe_id": n.equipe_id,
-                "matricula": matricula,
+                "codigo_contabilidade": codigo_contabilidade,
                 "especialidade": especialidade,
                 "salario_individual_centavos": n.salario_individual_centavos,
             })),
@@ -1528,12 +1568,19 @@ pub fn criar(tx: &Transaction<'_>, usuario_id: &str, n: &NovaPessoa, origem: &st
     if let Some(c) = &cpf {
         conferir_cpf_livre(tx, c, None)?;
     }
+    let matricula = match n.matricula {
+        Some(m) => {
+            conferir_matricula_livre(tx, m, None)?;
+            m
+        }
+        None => matricula_sugerida(tx)?,
+    };
     let id = relogio::novo_id();
     let agora = relogio::agora();
     tx.execute(
         "INSERT INTO pessoa (id, nome, nome_busca, nome_social, apelido, data_nascimento, cpf, telefone, email,
-                             pix_chave, criado_em, atualizado_em)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11)",
+                             pix_chave, criado_em, atualizado_em, matricula)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11, ?12)",
         params![
             id,
             nome,
@@ -1545,8 +1592,13 @@ pub fn criar(tx: &Transaction<'_>, usuario_id: &str, n: &NovaPessoa, origem: &st
             telefone,
             email,
             pix,
-            agora
+            agora,
+            matricula
         ],
+    )?;
+    tx.execute(
+        "INSERT INTO matricula_usada (numero, pessoa_id, usada_em) VALUES (?1, ?2, ?3)",
+        params![matricula, id, agora],
     )?;
     auditoria::registrar(
         tx,
@@ -1558,7 +1610,7 @@ pub fn criar(tx: &Transaction<'_>, usuario_id: &str, n: &NovaPessoa, origem: &st
             depois: Some(json!({
                 "nome": nome, "nome_social": nome_social, "apelido": apelido, "telefone": telefone,
                 "email": email, "nascimento": nascimento.map(formatar_data), "cpf": cpf.as_ref().map(Cpf::digitos),
-                "pix_chave": pix, "versao": 1,
+                "pix_chave": pix, "versao": 1, "matricula": matricula,
             })),
             origem,
             ..Default::default()
