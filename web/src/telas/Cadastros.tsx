@@ -1,7 +1,7 @@
 // Configurações › Instituição: cadastros de cargos (salário por vigência) e equipes de plantão (âncora por vigência).
 // Qualquer papel lê; só a Direção grava (o servidor recusa com 403 e a tela mostra a recusa).
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarClock, ChevronRight, CircleCheck, CircleMinus, Plus } from "lucide-react";
+import { CalendarClock, ChevronRight, CircleCheck, CircleMinus, Plus, UserRoundX } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { eErroApi } from "@/api/cliente";
 import {
@@ -11,6 +11,7 @@ import {
   chavesPessoas,
   consultaCargos,
   consultaEquipes,
+  consultaPessoas,
   criarCargo,
   criarEquipe,
   type Equipe,
@@ -20,6 +21,7 @@ import {
   type TipoAlteracao,
   type Turno,
 } from "@/api/pessoas";
+import { definirLider } from "@/api/escala";
 import { Cabecalho } from "@/componentes/config/pecas";
 import { formatarReais, lerReais } from "@/componentes/pessoas/edicao";
 import { Aviso } from "@/componentes/ui/aviso";
@@ -31,6 +33,7 @@ import { Dialogo } from "@/componentes/ui/dialogo";
 import { Interruptor } from "@/componentes/ui/interruptor";
 import { type Filtro, ItemLista, Lista } from "@/componentes/ui/lista";
 import { Segmentos } from "@/componentes/ui/segmentos";
+import { type OpcaoSeletor, Seletor } from "@/componentes/ui/seletor";
 import { ancoraDe } from "@/lib/busca-config";
 import { formatarData, formatarDataCurta, hoje, primeiroDoMes, primeiroDoProximoMes, somarDias } from "@/lib/datas";
 import { mensagemDeErro } from "@/lib/erros";
@@ -108,6 +111,7 @@ function AlterarPorData<V>({
   rotuloNovo,
   rotuloSalvar,
   tipoValor,
+  opcoes = [],
   versao,
   ler,
   motivoNaCorrecao,
@@ -116,7 +120,9 @@ function AlterarPorData<V>({
 }: {
   rotuloNovo: string;
   rotuloSalvar: string;
-  tipoValor: "reais" | "data";
+  tipoValor: "reais" | "data" | "pessoa";
+  /** Só em `pessoa`: as escolhas do seletor. */
+  opcoes?: readonly OpcaoSeletor<string>[];
   versao: string;
   ler: (texto: string) => V | null;
   motivoNaCorrecao: boolean;
@@ -134,7 +140,8 @@ function AlterarPorData<V>({
 
   async function enviar() {
     const valor = ler(texto);
-    if (valor === null) return setErro(tipoValor === "reais" ? "Valor inválido. Use, por exemplo, 2.450,00." : "Data inválida.");
+    if (valor === null)
+      return setErro(tipoValor === "reais" ? "Valor inválido. Use, por exemplo, 2.450,00." : tipoValor === "pessoa" ? "Escolha uma pessoa." : "Data inválida.");
     if (exigeMotivo && !motivo.trim()) return setErro("Informe o motivo da correção.");
     const corpo = { valor, a_partir_de: data, tipo, motivo: motivo.trim() || null, versao };
     setSalvando(true);
@@ -160,6 +167,8 @@ function AlterarPorData<V>({
     >
       {tipoValor === "reais" ? (
         <Campo rotulo={rotuloNovo} inputMode="decimal" autoComplete="off" placeholder="0,00" value={texto} onChange={(e) => setTexto(e.target.value)} />
+      ) : tipoValor === "pessoa" ? (
+        <Seletor rotulo={rotuloNovo} opcoes={opcoes} valor={texto} aoMudar={setTexto} busca />
       ) : (
         <CampoData rotulo={rotuloNovo} valor={texto} aoMudar={setTexto} />
       )}
@@ -493,6 +502,7 @@ export function TelaEquipes() {
                     <span className="tabular-nums">
                       {e.hora_inicio}–{e.hora_fim}
                       {e.ancora && ` · âncora ${formatarDataCurta(e.ancora)}`}
+                      {` · ${e.lider ? `líder ${e.lider.nome}` : "sem líder"}`}
                       {" · "}
                       {e.em_uso === 1 ? "1 vínculo" : `${e.em_uso} vínculos`}
                     </span>
@@ -716,6 +726,68 @@ function EditarEquipe({ equipe }: { equipe: Equipe }) {
           />
         )}
       </div>
+      <LiderPorVigencia equipe={equipe} atualizar={atualizar} />
+    </div>
+  );
+}
+
+const SEM_LIDER = "-";
+
+/**
+ * Líder ou supervisora da equipe, com histórico (F1, fatia 2): aparece no topo do "Agora". Mudança fecha a linha
+ * vigente na data; correção troca no lugar, com motivo (fica na auditoria). "Sem líder" deixa um buraco desde a data.
+ */
+function LiderPorVigencia({ equipe, atualizar }: { equipe: Equipe; atualizar: (e: Equipe) => void }) {
+  const avisar = useAvisar();
+  const [mudando, setMudando] = useState(false);
+  const pessoas = useQuery({ ...consultaPessoas({ visao: "equipe_atual" }), enabled: mudando });
+  const opcoes: OpcaoSeletor<string>[] = [
+    { valor: SEM_LIDER, rotulo: "Sem líder", descricao: "A equipe fica sem líder a partir da data" },
+    ...(pessoas.data ?? []).map((p) => ({
+      valor: p.id,
+      rotulo: p.nome,
+      descricao: [p.matricula != null ? `#${p.matricula}` : null, p.equipe?.codigo === equipe.codigo ? `equipe ${equipe.codigo}` : null]
+        .filter(Boolean)
+        .join(" · "),
+    })),
+  ];
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-xs font-semibold tracking-wide text-texto-fraco uppercase">Líder por vigência</h3>
+        {!mudando && (
+          <Botao variante="secundaria" tamanho="pequeno" onClick={() => setMudando(true)}>
+            Trocar líder
+          </Botao>
+        )}
+      </div>
+      <p className="text-sm text-texto-suave">Quem a Direção procura primeiro no plantão. Aparece no topo do “Agora”.</p>
+      {equipe.lideres.length === 0 ? (
+        <p className="flex items-center gap-2 text-sm text-texto-fraco">
+          <UserRoundX aria-hidden className="size-4" />
+          Nenhuma líder registrada.
+        </p>
+      ) : (
+        <Trilha itens={[...equipe.lideres].sort((a, b) => a.inicio.localeCompare(b.inicio)).map((l) => ({ ...l, texto: l.nome }))} />
+      )}
+      {mudando && (
+        <AlterarPorData<{ pessoa_id: string | null }>
+          rotuloNovo="Nova líder"
+          rotuloSalvar="Salvar líder"
+          tipoValor="pessoa"
+          opcoes={opcoes}
+          versao={equipe.versao_lideres}
+          ler={(t) => (t ? { pessoa_id: t === SEM_LIDER ? null : t } : null)}
+          motivoNaCorrecao
+          salvar={(c) =>
+            definirLider(equipe.id, { pessoa_id: c.valor.pessoa_id, a_partir_de: c.a_partir_de, tipo: c.tipo, motivo: c.motivo, versao: c.versao }).then(atualizar)
+          }
+          aoConcluir={(c) => {
+            setMudando(false);
+            avisar(c.tipo === "correcao" ? "Líder corrigida." : `Líder alterada a partir de ${formatarData(c.a_partir_de)}.`);
+          }}
+        />
+      )}
     </div>
   );
 }

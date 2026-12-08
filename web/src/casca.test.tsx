@@ -99,6 +99,7 @@ describe("casca", () => {
       "Usuários",
       "Cargos",
       "Equipes",
+      "Feriados",
       "Departamentos",
       "Sindicatos",
       "Sistema",

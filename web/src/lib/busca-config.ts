@@ -33,7 +33,11 @@ const INDICE: Record<string, Entrada[]> = {
     ["Convites pendentes", "convidar pessoa link revogar"],
   ],
   cargos: [["Cargos da instituição", "cargo função salário reajuste tabela piso desativar"]],
-  equipes: [["Equipes de plantão", "equipe plantão 12x36 turno diurno noturno âncora alternância horário"]],
+  equipes: [["Equipes de plantão", "equipe plantão 12x36 turno diurno noturno âncora alternância horário líder supervisora"]],
+  feriados: [
+    ["Feriados de", "feriado data nacional estadual municipal expediente calendário"],
+    ["Sugestões: nacionais de data fixa", "feriado nacional sugestão lei norma fonte"],
+  ],
   departamentos: [["Departamentos da instituição", "departamento setor área lotação desativar"]],
   sindicatos: [["Sindicatos cadastrados", "sindicato cnpj contribuição sindical categoria desativar"]],
   sistema: [

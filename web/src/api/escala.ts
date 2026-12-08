@@ -40,10 +40,6 @@ export function instanteLocal(d: Date = new Date()): string {
   return `${partes.year}-${partes.month}-${partes.day}T${partes.hour}:${partes.minute}`;
 }
 
-// PROVISÓRIO: no contrato 89dbb4f, `em` e `ano` saíram como parâmetro de caminho (falta `parameter_in = Query` no
-// servidor), mas o servidor os lê da query. Sai quando o contrato for corrigido (pedido ao Backend).
-const naQuery = (query: Record<string, string | number>) => ({ query }) as never;
-
 export const chavesEscala = {
   agora: (em: string) => ["escala", "agora", em] as const,
   dia: (dia: string) => ["escala", "dia", dia] as const,
@@ -55,7 +51,7 @@ export const chavesEscala = {
 export const consultaAgora = (em: string) =>
   queryOptions({
     queryKey: chavesEscala.agora(em),
-    queryFn: () => chamar(api.GET("/api/v1/agora", { params: naQuery({ em }) })),
+    queryFn: () => chamar(api.GET("/api/v1/agora", { params: { query: { em } } })),
     placeholderData: keepPreviousData,
   });
 
@@ -69,14 +65,14 @@ export const consultaEscalaDia = (dia: string) =>
 export const consultaFeriados = (ano: number) =>
   queryOptions({
     queryKey: chavesEscala.feriados(ano),
-    queryFn: () => chamar(api.GET("/api/v1/feriados", { params: naQuery({ ano }) })),
+    queryFn: () => chamar(api.GET("/api/v1/feriados", { params: { query: { ano } } })),
     placeholderData: keepPreviousData,
   });
 
 export const consultaSugestoesFeriados = (ano: number) =>
   queryOptions({
     queryKey: chavesEscala.sugestoes(ano),
-    queryFn: () => chamar(api.GET("/api/v1/feriados/sugestoes", { params: naQuery({ ano }) })),
+    queryFn: () => chamar(api.GET("/api/v1/feriados/sugestoes", { params: { query: { ano } } })),
   });
 
 export const definirLider = (equipeId: string, a: AlteracaoLider) =>
