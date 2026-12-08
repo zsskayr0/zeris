@@ -99,6 +99,8 @@ describe("casca", () => {
       "Usuários",
       "Cargos",
       "Equipes",
+      "Departamentos",
+      "Sindicatos",
       "Sistema",
     ]);
 

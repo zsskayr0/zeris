@@ -3,9 +3,11 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import {
   ArrowLeft,
   BriefcaseBusiness,
+  Building2,
   CalendarSync,
   ChevronLeft,
   ChevronRight,
+  Landmark,
   type LucideIcon,
   Palette,
   ServerCog,
@@ -20,12 +22,13 @@ import { buscarConfiguracoes, type Resultado } from "@/lib/busca-config";
 import { cn } from "@/lib/utils";
 import { TelaAparencia } from "@/telas/Aparencia";
 import { TelaCargos, TelaEquipes } from "@/telas/Cadastros";
+import { TelaDepartamentos, TelaSindicatos } from "@/telas/CadastrosVinculo";
 import { CampoBusca, ResultadosBusca } from "@/telas/BuscaConfiguracoes";
 import { TelaConta } from "@/telas/Conta";
 import { TelaEstadoSistema } from "@/telas/EstadoSistema";
 import { TelaUsuarios } from "@/telas/Usuarios";
 
-export const SECOES = ["perfil", "aparencia", "usuarios", "cargos", "equipes", "sistema"] as const;
+export const SECOES = ["perfil", "aparencia", "usuarios", "cargos", "equipes", "departamentos", "sindicatos", "sistema"] as const;
 export type Secao = (typeof SECOES)[number];
 /** `indice` é a lista de seções, a primeira tela no celular; no computador, abre a Aparência. */
 export type Destino = Secao | "indice";
@@ -56,6 +59,8 @@ function montarGrupos(administra: boolean): Grupo[] {
               item("usuarios", "Usuários", "Instituição", UsersRound, TelaUsuarios),
               item("cargos", "Cargos", "Instituição", BriefcaseBusiness, TelaCargos),
               item("equipes", "Equipes", "Instituição", CalendarSync, TelaEquipes),
+              item("departamentos", "Departamentos", "Instituição", Building2, TelaDepartamentos),
+              item("sindicatos", "Sindicatos", "Instituição", Landmark, TelaSindicatos),
               item("sistema", "Sistema", "Instituição", ServerCog, TelaEstadoSistema),
             ],
           },

@@ -38,7 +38,7 @@ import { cn } from "@/lib/utils";
 
 const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-function Situacao({ ativo, feminino = false }: { ativo: boolean; feminino?: boolean }) {
+export function Situacao({ ativo, feminino = false }: { ativo: boolean; feminino?: boolean }) {
   const Icone = ativo ? CircleCheck : CircleMinus;
   return (
     <span className={cn("inline-flex items-center gap-1.5 text-sm", ativo ? "text-sucesso" : "text-texto-suave")}>
@@ -48,7 +48,7 @@ function Situacao({ ativo, feminino = false }: { ativo: boolean; feminino?: bool
   );
 }
 
-function Grupo({ titulo, children }: { titulo: string; children: ReactNode }) {
+export function Grupo({ titulo, children }: { titulo: string; children: ReactNode }) {
   const id = useId();
   return (
     <section aria-labelledby={id} data-config={ancoraDe(titulo)} className="flex flex-col gap-2">
@@ -61,7 +61,7 @@ function Grupo({ titulo, children }: { titulo: string; children: ReactNode }) {
 }
 
 /** Recusa de leitura (raro: listas abertas a todos) ou erro de rede. */
-function ErroLista({ erro }: { erro: unknown }) {
+export function ErroLista({ erro }: { erro: unknown }) {
   return <Aviso tom="perigo">{mensagemDeErro(erro)}</Aviso>;
 }
 

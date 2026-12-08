@@ -1,4 +1,5 @@
-// Configurações › Instituição: cargos (salário por vigência) e equipes (âncora por vigência). Só dados fictícios.
+// Configurações › Instituição: cargos (salário por vigência), equipes (âncora por vigência), departamentos e sindicatos.
+// Só dados fictícios.
 import { createMemoryHistory } from "@tanstack/react-router";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -9,7 +10,7 @@ import { pronto, servidorFalso, usuario } from "@/teste/servidor";
 
 const HOJE = "2026-12-07";
 
-function abrir(secao: "cargos" | "equipes", papel: "direcao" | "administrativo" = "direcao") {
+function abrir(secao: "cargos" | "equipes" | "departamentos" | "sindicatos", papel: "direcao" | "administrativo" = "direcao") {
   const banco: Banco = criarBanco(HOJE);
   const corpos: Array<{ chave: string; corpo: unknown }> = [];
   const rotas = Object.fromEntries(
@@ -149,5 +150,79 @@ describe("equipes", () => {
     expect(await screen.findByText("Âncora alterada a partir de 01/01/2027.")).toBeInTheDocument();
     expect(corpos.at(-1)?.corpo).toEqual({ valor: "2027-01-02", a_partir_de: "2027-01-01", tipo: "mudanca", motivo: null, versao: "ea1" });
     await waitFor(() => expect(banco.equipes.find((e) => e.id === "e-pl2n")!.ancoras).toHaveLength(2));
+  });
+});
+
+describe("departamentos", () => {
+  it("lista com o uso; cria um departamento novo", async () => {
+    const user = userEvent.setup();
+    const { banco, corpos } = abrir("departamentos");
+    expect(await screen.findByRole("button", { name: "Editar Cuidados" })).toHaveTextContent(/\d+ vínculos?/);
+    await user.click(screen.getByRole("button", { name: "Novo departamento" }));
+    const dlg = await screen.findByRole("dialog", { name: "Novo departamento" });
+    await user.type(within(dlg).getByRole("textbox", { name: "Nome" }), "Recepção");
+    await user.click(within(dlg).getByRole("button", { name: "Criar" }));
+    expect(await screen.findByText("Departamento criado.")).toBeInTheDocument();
+    expect(corpos.at(-1)).toEqual({ chave: "POST /api/v1/departamentos", corpo: { nome: "Recepção" } });
+    expect(banco.departamentos.some((d) => d.nome === "Recepção")).toBe(true);
+  });
+
+  it("nome repetido aparece no campo", async () => {
+    const user = userEvent.setup();
+    abrir("departamentos");
+    await user.click(await screen.findByRole("button", { name: "Novo departamento" }));
+    const dlg = await screen.findByRole("dialog", { name: "Novo departamento" });
+    await user.type(within(dlg).getByRole("textbox", { name: "Nome" }), "cozinha");
+    await user.click(within(dlg).getByRole("button", { name: "Criar" }));
+    expect(await within(dlg).findByText("Já existe um departamento com este nome.")).toBeInTheDocument();
+  });
+
+  it("desativar tira das escolhas novas; o filtro mostra os desativados", async () => {
+    const user = userEvent.setup();
+    const { banco, corpos } = abrir("departamentos");
+    await user.click(await screen.findByRole("button", { name: "Editar Cozinha" }));
+    const dlg = await screen.findByRole("dialog", { name: "Cozinha" });
+    await user.click(within(dlg).getByRole("switch", { name: "Ativo" }));
+    expect(await screen.findByText("Departamento desativado.")).toBeInTheDocument();
+    expect(corpos.at(-1)).toEqual({ chave: "PATCH /api/v1/departamentos/d-cozinha", corpo: { nome: "Cozinha", ativo: false } });
+    expect(banco.departamentos.find((d) => d.id === "d-cozinha")!.ativo).toBe(false);
+  });
+});
+
+describe("sindicatos", () => {
+  it("CNPJ com máscara ao digitar; vai só com os dígitos", async () => {
+    const user = userEvent.setup();
+    const { corpos } = abrir("sindicatos");
+    await user.click(await screen.findByRole("button", { name: "Novo sindicato" }));
+    const dlg = await screen.findByRole("dialog", { name: "Novo sindicato" });
+    await user.type(within(dlg).getByRole("textbox", { name: "Nome" }), "Sindicato Inventado");
+    const cnpj = within(dlg).getByRole("textbox", { name: "CNPJ (opcional)" });
+    const digitos = ["12", "345", "678", "0001", "90"].join("");
+    await user.type(cnpj, digitos);
+    expect(cnpj).toHaveValue(`12.345.678/0001-90`);
+    await user.click(within(dlg).getByRole("button", { name: "Criar" }));
+    expect(await screen.findByText("Sindicato criado.")).toBeInTheDocument();
+    expect(corpos.at(-1)).toEqual({ chave: "POST /api/v1/sindicatos", corpo: { nome: "Sindicato Inventado", cnpj: digitos } });
+    expect(await screen.findByRole("button", { name: "Editar Sindicato Inventado" })).toHaveTextContent("12.345.678/0001-90");
+  });
+
+  it("CNPJ incompleto não sai do formulário", async () => {
+    const user = userEvent.setup();
+    const { corpos } = abrir("sindicatos");
+    await user.click(await screen.findByRole("button", { name: "Editar Sindicato Fictício da Saúde" }));
+    const dlg = await screen.findByRole("dialog", { name: "Sindicato Fictício da Saúde" });
+    await user.type(within(dlg).getByRole("textbox", { name: "CNPJ (opcional)" }), "1234");
+    await user.click(within(dlg).getByRole("button", { name: "Salvar" }));
+    expect(await within(dlg).findByText("O CNPJ tem 14 dígitos. Deixe vazio se não souber.")).toBeInTheDocument();
+    expect(corpos).toHaveLength(0);
+  });
+
+  it("Administrativo lê, mas o servidor recusa a gravação", async () => {
+    const user = userEvent.setup();
+    abrir("sindicatos", "administrativo");
+    await user.click(await screen.findByRole("button", { name: "Editar Sindicato Exemplo de Hotelaria" }));
+    const dlg = await screen.findByRole("dialog", { name: "Sindicato Exemplo de Hotelaria" });
+    await user.click(within(dlg).getByRole("switch", { name: "Ativo" }));
+    expect(await within(dlg).findByText("sem permissão")).toBeInTheDocument();
   });
 });

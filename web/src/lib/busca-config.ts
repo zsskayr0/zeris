@@ -34,6 +34,8 @@ const INDICE: Record<string, Entrada[]> = {
   ],
   cargos: [["Cargos da instituição", "cargo função salário reajuste tabela piso desativar"]],
   equipes: [["Equipes de plantão", "equipe plantão 12x36 turno diurno noturno âncora alternância horário"]],
+  departamentos: [["Departamentos da instituição", "departamento setor área lotação desativar"]],
+  sindicatos: [["Sindicatos cadastrados", "sindicato cnpj contribuição sindical categoria desativar"]],
   sistema: [
     ["Proteção dos dados", "backup cópia de segurança restaurar"],
     ["Banco de dados", "integridade snapshot versão"],
