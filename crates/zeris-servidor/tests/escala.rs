@@ -1,0 +1,620 @@
+//! Escala-base e "Agora" (F1, fatia 2), pela API, com os casos de borda da especificação:
+//! virada da meia-noite, troca de âncora, feriado, pessoa desligada no meio do período e equipe
+//! sem líder. Também líder com vigência, adicionais do vínculo (só registro) e feriados.
+//! Só dados sintéticos; as datas são fixas e passadas em `em`, sem depender do relógio.
+//!
+//! Calendário de dezembro de 2026: dia 1 é terça; dia 9 é quarta; dia 12 é sábado.
+
+use std::time::Duration;
+
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
+use http_body_util::BodyExt;
+use serde_json::{Value, json};
+use tower::ServiceExt;
+use zeris_dominio::Papel;
+use zeris_servidor::blobs::ArmazemBlobs;
+use zeris_servidor::config::Config;
+use zeris_servidor::db::Banco;
+use zeris_servidor::http::{Estado, rotas};
+use zeris_servidor::{auth, cadastros, contas, migracoes, relogio};
+
+const ORIGEM: &str = "http://127.0.0.1:8480";
+const TIPO_DOENCA: &str = "01a25104-d181-7001-8001-000000000001";
+
+struct Ambiente {
+    _dir: tempfile::TempDir,
+    estado: Estado,
+    cargo: String,
+}
+
+fn ambiente() -> Ambiente {
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = Config::para_dir(dir.path());
+    config.cookie_seguro = false;
+    let banco = Banco::abrir(&config.caminho_banco()).unwrap();
+    banco.com_conexao_escrita(|c| migracoes::migrar(c, &config.dir_snapshots())).unwrap();
+    banco
+        .escrever_sync(|tx| {
+            for (login, papel) in [
+                ("direcao", Papel::Direcao),
+                ("administrativo", Papel::Administrativo),
+                ("consulta", Papel::Consulta),
+            ] {
+                auth::criar_usuario(
+                    tx,
+                    auth::NovoUsuario {
+                        login,
+                        nome: "Pessoa Sintética",
+                        papel,
+                        senha: "senha-sintetica-123",
+                        trocar_senha: false,
+                    },
+                    auth::Autor::Nenhum,
+                    "teste",
+                    None,
+                )?;
+            }
+            Ok(())
+        })
+        .unwrap();
+    let cargo = banco
+        .escrever_sync(|tx| {
+            let d = contas::usuario_por_login(tx, "direcao")?;
+            cadastros::criar_cargo(
+                tx,
+                &d,
+                &serde_json::from_value(json!({ "nome": "Cargo Exemplo" })).unwrap(),
+            )
+        })
+        .unwrap();
+    let blobs =
+        ArmazemBlobs::abrir(&config.dir_blobs(), &config.dir_tmp(), config.limite_upload_bytes).unwrap();
+    Ambiente { _dir: dir, estado: Estado::novo(banco, blobs, config), cargo }
+}
+
+impl Ambiente {
+    fn cookie(&self, login: &str) -> String {
+        let login = login.to_string();
+        let s = self
+            .estado
+            .banco
+            .escrever_sync(move |tx| {
+                let id = contas::usuario_por_login(tx, &login)?;
+                auth::abrir_sessao(tx, &id, "teste", Duration::from_secs(3600))
+            })
+            .unwrap();
+        format!("zeris_sessao={}", s.token)
+    }
+
+    async fn pedir(
+        &self,
+        login: &str,
+        metodo: &str,
+        caminho: &str,
+        corpo: Option<Value>,
+    ) -> (StatusCode, Value) {
+        let mut req = Request::builder()
+            .method(metodo)
+            .uri(caminho)
+            .header(header::ORIGIN, ORIGEM)
+            .header(header::COOKIE, self.cookie(login))
+            .header("idempotency-key", format!("chave-{}", relogio::novo_id()));
+        if corpo.is_some() {
+            req = req.header(header::CONTENT_TYPE, "application/json");
+        }
+        let req = req.body(corpo.map(|v| Body::from(v.to_string())).unwrap_or_else(Body::empty)).unwrap();
+        let resp = rotas(self.estado.clone()).oneshot(req).await.unwrap();
+        let status = resp.status();
+        let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+        (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+    }
+
+    async fn ok(&self, login: &str, metodo: &str, caminho: &str, corpo: Option<Value>) -> Value {
+        let (s, v) = self.pedir(login, metodo, caminho, corpo).await;
+        assert!(s.is_success(), "{metodo} {caminho}: {s} {v}");
+        v
+    }
+
+    async fn equipe(&self, codigo: &str, turno: &str, ancora: &str) -> String {
+        let (inicio, fim) = if turno == "D" { ("07:00", "19:00") } else { ("19:00", "07:00") };
+        let e = self
+            .ok(
+                "direcao",
+                "POST",
+                "/api/v1/equipes",
+                Some(json!({ "codigo": codigo, "turno": turno, "hora_inicio": inicio, "hora_fim": fim, "ancora": ancora })),
+            )
+            .await;
+        e["id"].as_str().unwrap().into()
+    }
+
+    /// Pessoa com vínculo informal desde 2026-11-02 e a escala dada: `(pessoa, vínculo)`.
+    async fn pessoa(
+        &self,
+        nome: &str,
+        escala: &str,
+        equipe: Option<&str>,
+        telefone: &str,
+    ) -> (String, String) {
+        let c = self
+            .ok(
+                "administrativo",
+                "POST",
+                "/api/v1/pessoas",
+                Some(
+                    json!({ "nome": nome, "tipo": "informal", "inicio": "2026-11-02", "cargo_id": self.cargo,
+                             "tipo_escala": escala, "equipe_id": equipe, "telefone": telefone }),
+                ),
+            )
+            .await;
+        (c["id"].as_str().unwrap().into(), c["vinculo_id"].as_str().unwrap().into())
+    }
+
+    async fn agora(&self, login: &str, em: &str) -> Value {
+        self.ok(login, "GET", &format!("/api/v1/agora?em={em}"), None).await
+    }
+
+    async fn dia(&self, login: &str, dia: &str) -> Value {
+        self.ok(login, "GET", &format!("/api/v1/escala/{dia}"), None).await
+    }
+
+    async fn lider(&self, equipe: &str, pessoa: Option<&str>, a_partir_de: &str) -> Value {
+        self.ok(
+            "direcao",
+            "POST",
+            &format!("/api/v1/equipes/{equipe}/lider"),
+            Some(json!({ "pessoa_id": pessoa, "a_partir_de": a_partir_de, "tipo": "mudanca" })),
+        )
+        .await
+    }
+}
+
+/// `"CÓDIGO dia"` de cada plantão da lista.
+fn plantoes(v: &Value) -> Vec<String> {
+    v.as_array()
+        .unwrap()
+        .iter()
+        .map(|p| format!("{} {}", p["equipe"]["codigo"].as_str().unwrap(), p["dia"].as_str().unwrap()))
+        .collect()
+}
+
+fn plantao<'a>(lista: &'a Value, codigo: &str) -> &'a Value {
+    lista.as_array().unwrap().iter().find(|p| p["equipe"]["codigo"] == codigo).unwrap_or(&Value::Null)
+}
+
+fn nomes(membros: &Value) -> Vec<String> {
+    membros.as_array().unwrap().iter().map(|m| m["nome"].as_str().unwrap().to_string()).collect()
+}
+
+/// Quatro equipes 12x36: PL1D e PL1N trabalham nos dias 1, 3, 5… de dezembro; PL2D e PL2N
+/// nos dias 2, 4, 6…
+async fn quatro_equipes(a: &Ambiente) -> [String; 4] {
+    [
+        a.equipe("pl1d", "D", "2026-12-01").await,
+        a.equipe("pl2d", "D", "2026-12-02").await,
+        a.equipe("pl1n", "N", "2026-12-01").await,
+        a.equipe("pl2n", "N", "2026-12-02").await,
+    ]
+}
+
+#[tokio::test]
+async fn virada_da_meia_noite_mostra_o_noturno_da_vespera() {
+    let a = ambiente();
+    let [_, _, pl1n, _] = quatro_equipes(&a).await;
+    a.pessoa("Caio Exemplo", "plantao_12x36", Some(&pl1n), "(00) 0000-0003").await;
+
+    // 02:00 do dia 8: em curso, o noturno que começou às 19:00 do dia 7 (paridade da véspera).
+    let r = a.agora("consulta", "2026-12-08T02:00").await;
+    assert_eq!(r["fuso"], "America/Sao_Paulo");
+    assert_eq!(r["em"], "2026-12-08T02:00");
+    assert_eq!(plantoes(&r["em_curso"]), ["PL1N 2026-12-07"]);
+    let p = &r["em_curso"][0];
+    assert_eq!(
+        (p["inicio"].as_str(), p["fim"].as_str()),
+        (Some("2026-12-07T19:00"), Some("2026-12-08T07:00"))
+    );
+    assert_eq!(p["paridade"], "impar");
+    assert_eq!(nomes(&p["membros"]), ["Caio Exemplo"]);
+    assert_eq!(plantoes(&r["a_seguir"]), ["PL2D 2026-12-08"]);
+
+    // 23:59 do dia 7 e 06:59 do dia 8: o mesmo plantão. 07:00: troca para o diurno.
+    for em in ["2026-12-07T23:59", "2026-12-08T00:00", "2026-12-08T06:59"] {
+        assert_eq!(plantoes(&a.agora("consulta", em).await["em_curso"]), ["PL1N 2026-12-07"], "{em}");
+    }
+    let r = a.agora("consulta", "2026-12-08T07:00").await;
+    assert_eq!(plantoes(&r["em_curso"]), ["PL2D 2026-12-08"]);
+    assert_eq!(plantoes(&r["a_seguir"]), ["PL2N 2026-12-08"]);
+
+    // Virada do ano: 31/12 e 01/01 são ímpares no calendário, mas a âncora manda.
+    let r = a.agora("consulta", "2027-01-01T03:00").await;
+    assert_eq!(plantoes(&r["em_curso"]), ["PL1N 2026-12-31"]);
+    assert_eq!(plantoes(&r["a_seguir"]), ["PL2D 2027-01-01"]);
+    assert_eq!(r["a_seguir"][0]["paridade"], "impar");
+
+    // `em` inválido.
+    let (s, _) = a.pedir("consulta", "GET", "/api/v1/agora?em=2026-12-08%2002:00", None).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    let (s, _) = a.pedir("consulta", "GET", "/api/v1/escala/2026-13-01", None).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[tokio::test]
+async fn troca_de_ancora_vale_a_partir_da_data_e_o_noturno_usa_a_do_dia_de_inicio() {
+    let a = ambiente();
+    let [pl1d, _, pl1n, _] = quatro_equipes(&a).await;
+    for equipe in [&pl1d, &pl1n] {
+        // A partir do dia 10, a âncora passa a ser o próprio dia 10: dias 9 e 10 seguidos.
+        a.ok(
+            "direcao",
+            "POST",
+            &format!("/api/v1/equipes/{equipe}/ancora"),
+            Some(json!({ "valor": "2026-12-10", "a_partir_de": "2026-12-10", "tipo": "mudanca" })),
+        )
+        .await;
+    }
+    let d9 = a.dia("consulta", "2026-12-09").await;
+    assert_eq!(plantoes(&d9["plantoes"]), ["PL1D 2026-12-09", "PL1N 2026-12-09"]);
+    assert_eq!(d9["plantoes"][0]["ancora"], "2026-12-01");
+    let d10 = a.dia("consulta", "2026-12-10").await;
+    assert_eq!(
+        plantoes(&d10["plantoes"]),
+        ["PL1D 2026-12-10", "PL2D 2026-12-10", "PL1N 2026-12-10", "PL2N 2026-12-10"]
+    );
+    assert_eq!(plantao(&d10["plantoes"], "PL1D")["ancora"], "2026-12-10");
+    let d11 = a.dia("consulta", "2026-12-11").await;
+    assert!(plantoes(&d11["plantoes"]).is_empty(), "{d11}");
+
+    // 02:00 do dia 10: o noturno em curso começou no dia 9, com a âncora antiga.
+    let r = a.agora("consulta", "2026-12-10T02:00").await;
+    assert_eq!(plantoes(&r["em_curso"]), ["PL1N 2026-12-09"]);
+    assert_eq!(r["em_curso"][0]["ancora"], "2026-12-01");
+    // A seguir, às 07:00 do dia 10, as duas equipes diurnas.
+    assert_eq!(plantoes(&r["a_seguir"]), ["PL1D 2026-12-10", "PL2D 2026-12-10"]);
+}
+
+#[tokio::test]
+async fn feriado_tira_o_expediente_e_marca_o_plantao() {
+    let a = ambiente();
+    let [pl1d, ..] = quatro_equipes(&a).await;
+    a.pessoa("Eva Exemplo", "expediente_5x2", None, "(00) 0000-0005").await;
+    a.pessoa("Ana Exemplo", "plantao_12x36", Some(&pl1d), "(00) 0000-0001").await;
+
+    let corpo =
+        json!({ "data": "2026-12-09", "nome": "Feriado municipal de exemplo", "abrangencia": "municipal" });
+    let (s, _) = a.pedir("administrativo", "POST", "/api/v1/feriados", Some(corpo.clone())).await;
+    assert_eq!(s, StatusCode::FORBIDDEN, "feriado: só a Direção");
+    let (s, f) = a.pedir("direcao", "POST", "/api/v1/feriados", Some(corpo.clone())).await;
+    assert_eq!(s, StatusCode::CREATED, "{f}");
+    let (s, e) = a.pedir("direcao", "POST", "/api/v1/feriados", Some(corpo)).await;
+    assert_eq!((s, e["erro"].as_str()), (StatusCode::CONFLICT, Some("feriado_existente")));
+
+    let d9 = a.dia("consulta", "2026-12-09").await;
+    assert_eq!(d9["expediente"]["dia_util"], false);
+    assert!(nomes(&d9["expediente"]["membros"]).is_empty());
+    assert_eq!(d9["expediente"]["feriados"][0]["nome"], "Feriado municipal de exemplo");
+    // O 12x36 trabalha no feriado; o plantão leva o nome. [PENDENTE F3: adicional de feriado.]
+    assert_eq!(plantao(&d9["plantoes"], "PL1D")["feriado"], "Feriado municipal de exemplo");
+    assert_eq!(nomes(&plantao(&d9["plantoes"], "PL1D")["membros"]), ["Ana Exemplo"]);
+
+    let d10 = a.dia("consulta", "2026-12-10").await;
+    assert_eq!(d10["expediente"]["dia_util"], true);
+    assert_eq!(nomes(&d10["expediente"]["membros"]), ["Eva Exemplo"]);
+    assert_eq!(plantao(&d10["plantoes"], "PL2D")["feriado"], Value::Null);
+    let sabado = a.dia("consulta", "2026-12-12").await;
+    assert_eq!(sabado["expediente"]["dia_util"], false);
+
+    // Correção com versão; a versão velha é recusada. Excluir devolve o dia útil.
+    let id = f["id"].as_str().unwrap();
+    let caminho = format!("/api/v1/feriados/{id}");
+    let f2 = a
+        .ok("direcao", "PATCH", &caminho, Some(json!({ "data": "2026-12-10", "versao": f["versao"] })))
+        .await;
+    assert_eq!(f2["data"], "2026-12-10");
+    let (s, e) =
+        a.pedir("direcao", "PATCH", &caminho, Some(json!({ "nome": "Outro", "versao": f["versao"] }))).await;
+    assert_eq!((s, e["erro"].as_str()), (StatusCode::CONFLICT, Some("registro_alterado")));
+    assert_eq!(a.dia("consulta", "2026-12-09").await["expediente"]["dia_util"], true);
+    let lista = a.ok("consulta", "GET", "/api/v1/feriados?ano=2026", None).await;
+    assert_eq!(lista.as_array().unwrap().len(), 1);
+    assert!(a.ok("consulta", "GET", "/api/v1/feriados?ano=2027", None).await.as_array().unwrap().is_empty());
+    let (s, _) = a.pedir("administrativo", "DELETE", &caminho, None).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+    let (s, _) = a.pedir("direcao", "DELETE", &caminho, None).await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    assert_eq!(a.dia("consulta", "2026-12-10").await["expediente"]["dia_util"], true);
+    let auditados: i64 = a
+        .estado
+        .banco
+        .ler_sync(|c| {
+            Ok(c.query_row("SELECT count(*) FROM auditoria WHERE entidade = 'feriado'", [], |r| r.get(0))?)
+        })
+        .unwrap();
+    assert_eq!(auditados, 3, "criação, correção e exclusão");
+}
+
+#[tokio::test]
+async fn sugestoes_de_feriado_citam_a_lei_e_nada_e_pre_carregado() {
+    let a = ambiente();
+    assert!(a.ok("consulta", "GET", "/api/v1/feriados", None).await.as_array().unwrap().is_empty());
+    let s = a.ok("consulta", "GET", "/api/v1/feriados/sugestoes?ano=2026", None).await;
+    let s = s.as_array().unwrap();
+    assert!(s.iter().all(|f| f["abrangencia"] == "nacional" && f["fonte"].as_str().unwrap().contains("Lei")));
+    assert!(s.iter().any(|f| f["data"] == "2026-11-20"), "Lei 14.759/2023, desde 2024");
+    let antes = a.ok("consulta", "GET", "/api/v1/feriados/sugestoes?ano=2023", None).await;
+    assert!(antes.as_array().unwrap().iter().all(|f| f["data"] != "2023-11-20"));
+
+    // A Direção confirma uma: a sugestão passa a constar como cadastrada.
+    let natal = s.iter().find(|f| f["data"] == "2026-12-25").unwrap();
+    a.ok(
+        "direcao",
+        "POST",
+        "/api/v1/feriados",
+        Some(json!({ "data": natal["data"], "nome": natal["nome"], "abrangencia": "nacional" })),
+    )
+    .await;
+    let s = a.ok("consulta", "GET", "/api/v1/feriados/sugestoes?ano=2026", None).await;
+    let cadastradas: Vec<_> =
+        s.as_array().unwrap().iter().filter(|f| f["cadastrado"] == true).map(|f| f["data"].clone()).collect();
+    assert_eq!(cadastradas, [json!("2026-12-25")]);
+    let (st, _) = a.pedir("consulta", "GET", "/api/v1/feriados/sugestoes?ano=1999", None).await;
+    assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[tokio::test]
+async fn pessoa_desligada_no_meio_do_periodo_sai_depois_do_ultimo_dia() {
+    let a = ambiente();
+    let [_, _, _, pl2n] = quatro_equipes(&a).await;
+    a.pessoa("Bruno Exemplo", "plantao_12x36", Some(&pl2n), "(00) 0000-0006").await;
+    let (_, duda) = a.pessoa("Duda Exemplo", "plantao_12x36", Some(&pl2n), "(00) 0000-0004").await;
+    a.ok(
+        "administrativo",
+        "POST",
+        &format!("/api/v1/vinculos/{duda}/desligar"),
+        Some(json!({ "data": "2026-12-04", "motivo": "pedido de demissão" })),
+    )
+    .await;
+
+    // Último dia (04): o noturno que começa nele ainda é dela, inclusive depois da meia-noite.
+    let d4 = a.dia("consulta", "2026-12-04").await;
+    assert_eq!(nomes(&plantao(&d4["plantoes"], "PL2N")["membros"]), ["Bruno Exemplo", "Duda Exemplo"]);
+    let r = a.agora("consulta", "2026-12-05T02:00").await;
+    assert_eq!(nomes(&r["em_curso"][0]["membros"]), ["Bruno Exemplo", "Duda Exemplo"]);
+    // Próximo plantão da equipe (06): já sem ela.
+    let d6 = a.dia("consulta", "2026-12-06").await;
+    assert_eq!(nomes(&plantao(&d6["plantoes"], "PL2N")["membros"]), ["Bruno Exemplo"]);
+    // Antes da âncora inicial a equipe não tem plantão; antes da admissão, ninguém.
+    let antes = a.dia("consulta", "2026-10-31").await;
+    assert!(
+        antes["plantoes"].as_array().unwrap().iter().all(|p| p["membros"].as_array().unwrap().is_empty())
+    );
+}
+
+#[tokio::test]
+async fn lider_com_vigencia_e_equipe_sem_lider() {
+    let a = ambiente();
+    let [pl1d, pl2d, pl1n, _] = quatro_equipes(&a).await;
+    let (ana, _) = a.pessoa("Ana Exemplo", "plantao_12x36", Some(&pl1d), "(00) 0000-0001").await;
+    let (bia, _) = a.pessoa("Bia Exemplo", "plantao_12x36", Some(&pl1d), "(00) 0000-0002").await;
+    a.pessoa("Fábio Exemplo", "plantao_12x36", Some(&pl2d), "(00) 0000-0007").await;
+    let (eva, _) = a.pessoa("Eva Exemplo", "expediente_5x2", None, "(00) 0000-0005").await;
+
+    let corpo = json!({ "pessoa_id": bia, "a_partir_de": "2026-12-01", "tipo": "mudanca" });
+    let (s, _) =
+        a.pedir("administrativo", "POST", &format!("/api/v1/equipes/{pl1d}/lider"), Some(corpo)).await;
+    assert_eq!(s, StatusCode::FORBIDDEN, "líder: só a Direção");
+    let (s, e) = a
+        .pedir(
+            "direcao",
+            "POST",
+            &format!("/api/v1/equipes/{pl1d}/lider"),
+            Some(json!({ "pessoa_id": "inexistente", "a_partir_de": "2026-12-01", "tipo": "mudanca" })),
+        )
+        .await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY, "{e}");
+
+    a.lider(&pl1d, Some(&bia), "2026-12-01").await;
+    // Mudança no dia 9: passa a ser a Ana. No dia 11, a equipe fica sem líder.
+    a.lider(&pl1d, Some(&ana), "2026-12-09").await;
+    let e = a.lider(&pl1d, None, "2026-12-11").await;
+    assert_eq!(e["lideres"].as_array().unwrap().len(), 2);
+    // Líder que não é da equipe (a Eva é do expediente) também vale.
+    a.lider(&pl1n, Some(&eva), "2026-12-01").await;
+
+    let d7 = a.dia("consulta", "2026-12-07").await;
+    let p = plantao(&d7["plantoes"], "PL1D");
+    assert_eq!(p["lider"]["nome"], "Bia Exemplo");
+    assert_eq!(nomes(&p["membros"]), ["Ana Exemplo"], "a líder sai da lista de membros");
+    assert_eq!(plantao(&d7["plantoes"], "PL1N")["lider"]["nome"], "Eva Exemplo");
+    assert_eq!(plantao(&d7["plantoes"], "PL1N")["lider"]["vinculo_id"], Value::Null);
+
+    let d9 = a.dia("consulta", "2026-12-09").await;
+    let p = plantao(&d9["plantoes"], "PL1D");
+    assert_eq!(p["lider"]["nome"], "Ana Exemplo");
+    assert_eq!(nomes(&p["membros"]), ["Bia Exemplo"]);
+
+    let d11 = a.dia("consulta", "2026-12-11").await;
+    let p = plantao(&d11["plantoes"], "PL1D");
+    assert_eq!(p["lider"], Value::Null);
+    assert_eq!(nomes(&p["membros"]), ["Ana Exemplo", "Bia Exemplo"]);
+
+    // Equipe que nunca teve líder.
+    let d8 = a.dia("consulta", "2026-12-08").await;
+    let p = plantao(&d8["plantoes"], "PL2D");
+    assert_eq!(p["lider"], Value::Null);
+    assert_eq!(nomes(&p["membros"]), ["Fábio Exemplo"]);
+
+    // A lista de equipes traz a líder vigente hoje e o histórico.
+    let equipes = a.ok("consulta", "GET", "/api/v1/equipes", None).await;
+    let e = equipes.as_array().unwrap().iter().find(|e| e["codigo"] == "PL1D").unwrap();
+    assert!(e["versao_lideres"].is_string());
+    assert_eq!(e["lideres"].as_array().unwrap().len(), 2);
+
+    // Correção no lugar: a linha que começa no dia 9 troca de pessoa, sem abrir outra.
+    let e = a
+        .ok(
+            "direcao",
+            "POST",
+            &format!("/api/v1/equipes/{pl1d}/lider"),
+            Some(json!({ "pessoa_id": eva, "a_partir_de": "2026-12-09", "tipo": "correcao", "motivo": "líder trocada" })),
+        )
+        .await;
+    assert_eq!(e["lideres"].as_array().unwrap().len(), 2);
+    let d9 = a.dia("consulta", "2026-12-09").await;
+    assert_eq!(plantao(&d9["plantoes"], "PL1D")["lider"]["nome"], "Eva Exemplo");
+    assert_eq!(nomes(&plantao(&d9["plantoes"], "PL1D")["membros"]), ["Ana Exemplo", "Bia Exemplo"]);
+}
+
+#[tokio::test]
+async fn consulta_ve_telefone_mas_nao_whatsapp_separado_nem_o_tipo_da_ausencia() {
+    let a = ambiente();
+    let [pl1d, ..] = quatro_equipes(&a).await;
+    let (ana, ana_vinculo) = a.pessoa("Ana Exemplo", "plantao_12x36", Some(&pl1d), "(00) 0000-0001").await;
+    let (bia, _) = a.pessoa("Bia Exemplo", "plantao_12x36", Some(&pl1d), "(00) 0000-0002").await;
+    for (pessoa, campo, valor) in
+        [(&ana, "whatsapp", json!("(00) 0000-0011")), (&bia, "whatsapp_mesmo_telefone", json!(true))]
+    {
+        let versao = a.ok("direcao", "GET", &format!("/api/v1/pessoas/{pessoa}"), None).await["versao"]
+            .as_i64()
+            .unwrap();
+        a.ok(
+            "administrativo",
+            "PATCH",
+            &format!("/api/v1/pessoas/{pessoa}"),
+            Some(json!({ "campo": campo, "valor": valor, "versao": versao })),
+        )
+        .await;
+    }
+    a.ok(
+        "administrativo",
+        "POST",
+        &format!("/api/v1/vinculos/{ana_vinculo}/ocorrencias"),
+        Some(json!({ "tipo_id": TIPO_DOENCA, "inicio": "2026-12-06", "fim": "2026-12-10" })),
+    )
+    .await;
+
+    let membro = |v: &Value, nome: &str| -> Value {
+        plantao(&v["plantoes"], "PL1D")["membros"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["nome"] == nome)
+            .unwrap()
+            .clone()
+    };
+    let c = a.dia("consulta", "2026-12-07").await;
+    let ana_c = membro(&c, "Ana Exemplo");
+    assert_eq!(ana_c["telefone"], "(00) 0000-0001");
+    assert_eq!(ana_c["whatsapp"], Value::Null, "WhatsApp separado é da classe pessoal");
+    assert_eq!(ana_c["ausencia"], "Ausência");
+    assert_eq!(membro(&c, "Bia Exemplo")["whatsapp"], "(00) 0000-0002", "mesmo número do telefone");
+    assert_eq!(membro(&c, "Bia Exemplo")["ausencia"], Value::Null);
+
+    let d = a.dia("direcao", "2026-12-07").await;
+    let ana_d = membro(&d, "Ana Exemplo");
+    assert_eq!(ana_d["whatsapp"], "(00) 0000-0011");
+    assert_eq!(ana_d["ausencia"], "Afastamento por doença");
+    // Fora do período do afastamento, nada.
+    assert_eq!(membro(&a.dia("direcao", "2026-12-11").await, "Ana Exemplo")["ausencia"], Value::Null);
+}
+
+#[tokio::test]
+async fn adicionais_do_vinculo_so_como_registro() {
+    let a = ambiente();
+    let (pessoa, vinculo) = a.pessoa("Ana Exemplo", "expediente_5x2", None, "(00) 0000-0001").await;
+    let criar = format!("/api/v1/vinculos/{vinculo}/adicionais");
+    let perfil = format!("/api/v1/pessoas/{pessoa}");
+
+    let corpo = json!({ "tipo": "insalubridade", "parametros": "grau de exemplo", "inicio": "2026-11-02" });
+    let (s, _) = a.pedir("consulta", "POST", &criar, Some(corpo.clone())).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+    let (s, primeiro) = a.pedir("administrativo", "POST", &criar, Some(corpo)).await;
+    assert_eq!(s, StatusCode::CREATED, "{primeiro}");
+    // Antes do vínculo: recusa.
+    let (s, _) = a
+        .pedir(
+            "administrativo",
+            "POST",
+            &criar,
+            Some(json!({ "tipo": "quinquenio", "inicio": "2026-01-01" })),
+        )
+        .await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // Mudança: a linha aberta do mesmo tipo é fechada na data da nova.
+    a.ok(
+        "administrativo",
+        "POST",
+        &criar,
+        Some(
+            json!({ "tipo": "insalubridade", "parametros": "outro grau de exemplo", "inicio": "2026-12-01" }),
+        ),
+    )
+    .await;
+    a.ok("administrativo", "POST", &criar, Some(json!({ "tipo": "adiantamento", "inicio": "2026-11-02" })))
+        .await;
+    let p = a.ok("direcao", "GET", &perfil, None).await;
+    let ad = p["vinculos"][0]["adicionais"].as_array().unwrap().clone();
+    assert_eq!(ad.len(), 3, "{ad:?}");
+    let antigo = ad.iter().find(|x| x["id"] == primeiro["id"]).unwrap();
+    assert_eq!(antigo["fim"], "2026-12-01");
+
+    // Sobreposição que não é a linha aberta mais antiga: 409.
+    let (s, e) = a
+        .pedir(
+            "administrativo",
+            "POST",
+            &criar,
+            Some(json!({ "tipo": "insalubridade", "inicio": "2026-11-10" })),
+        )
+        .await;
+    assert_eq!((s, e["erro"].as_str()), (StatusCode::CONFLICT, Some("adicional_sobreposto")));
+
+    // Correção no lugar, com versão.
+    let caminho = format!("/api/v1/adicionais/{}", primeiro["id"].as_str().unwrap());
+    let p = a
+        .ok(
+            "administrativo",
+            "PATCH",
+            &caminho,
+            Some(json!({ "tipo": "insalubridade", "parametros": "grau corrigido", "observacao": "conferido",
+                         "inicio": "2026-11-02", "fim": "2026-12-01", "versao": antigo["versao"] })),
+        )
+        .await;
+    let corrigido = p["vinculos"][0]["adicionais"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["id"] == primeiro["id"])
+        .unwrap()
+        .clone();
+    assert_eq!(corrigido["parametros"], "grau corrigido");
+    let (s, _) = a
+        .pedir(
+            "administrativo",
+            "PATCH",
+            &caminho,
+            Some(json!({ "tipo": "insalubridade", "inicio": "2026-11-02", "fim": "2026-12-01", "versao": antigo["versao"] })),
+        )
+        .await;
+    assert_eq!(s, StatusCode::CONFLICT, "versão velha");
+
+    // A Consulta não vê adicionais (classe remuneração).
+    let c = a.ok("consulta", "GET", &perfil, None).await;
+    assert!(c["vinculos"][0]["adicionais"].as_array().unwrap().is_empty());
+
+    // Excluir.
+    a.ok("administrativo", "DELETE", &caminho, None).await;
+    let p = a.ok("direcao", "GET", &perfil, None).await;
+    assert_eq!(p["vinculos"][0]["adicionais"].as_array().unwrap().len(), 2);
+    assert!(
+        p["historico"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["campo"] == "adicional" && e["acao"] == "exclusao"),
+        "o histórico mostra os adicionais"
+    );
+    let c = a.ok("consulta", "GET", &perfil, None).await;
+    assert!(c["historico"].as_array().unwrap().iter().all(|e| e["campo"] != "adicional"));
+}

@@ -29,19 +29,21 @@ pub enum Serie {
     VinculoDepartamento,
     CargoSalario,
     EquipeAncora,
+    EquipeLider,
 }
 
 pub type Valor = Vec<Sql>;
 pub type LinhaSerie = Linha<String, Valor>;
 
 impl Serie {
-    pub const TODAS: [Serie; 6] = [
+    pub const TODAS: [Serie; 7] = [
         Serie::VinculoCargo,
         Serie::VinculoEscala,
         Serie::VinculoSalarioExcecao,
         Serie::VinculoDepartamento,
         Serie::CargoSalario,
         Serie::EquipeAncora,
+        Serie::EquipeLider,
     ];
 
     /// Nome da tabela (também é o nome usado na rota `/vigencias/{tabela}/{id}`).
@@ -53,6 +55,7 @@ impl Serie {
             Serie::VinculoDepartamento => "vinculo_departamento",
             Serie::CargoSalario => "cargo_salario",
             Serie::EquipeAncora => "equipe_ancora",
+            Serie::EquipeLider => "equipe_lider",
         }
     }
 
@@ -64,7 +67,7 @@ impl Serie {
             | Serie::VinculoSalarioExcecao
             | Serie::VinculoDepartamento => "vinculo_id",
             Serie::CargoSalario => "cargo_id",
-            Serie::EquipeAncora => "equipe_id",
+            Serie::EquipeAncora | Serie::EquipeLider => "equipe_id",
         }
     }
 
@@ -76,7 +79,7 @@ impl Serie {
             | Serie::VinculoSalarioExcecao
             | Serie::VinculoDepartamento => "vinculo",
             Serie::CargoSalario => "cargo",
-            Serie::EquipeAncora => "equipe",
+            Serie::EquipeAncora | Serie::EquipeLider => "equipe",
         }
     }
 
@@ -89,6 +92,7 @@ impl Serie {
             Serie::VinculoDepartamento => "departamento",
             Serie::CargoSalario => "salario_do_cargo",
             Serie::EquipeAncora => "ancora",
+            Serie::EquipeLider => "lider",
         }
     }
 
@@ -100,6 +104,7 @@ impl Serie {
             Serie::VinculoEscala => &["tipo_escala", "equipe_id", "turno"],
             Serie::VinculoSalarioExcecao | Serie::CargoSalario => &["valor_centavos"],
             Serie::EquipeAncora => &["data_ancora"],
+            Serie::EquipeLider => &["pessoa_id"],
         }
     }
 

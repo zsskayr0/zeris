@@ -4,6 +4,38 @@
  */
 
 export interface paths {
+    "/api/v1/adicionais/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["excluir_adicional"];
+        options?: never;
+        head?: never;
+        patch: operations["alterar_adicional"];
+        trace?: never;
+    };
+    "/api/v1/agora": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["agora"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/arquivos": {
         parameters: {
             query?: never;
@@ -404,6 +436,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/equipes/{id}/lider": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["alterar_lider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/escala/{dia}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["escala_do_dia"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/eu": {
         parameters: {
             query?: never;
@@ -498,6 +562,54 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/feriados": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listar_feriados"];
+        put?: never;
+        post: operations["criar_feriado"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/feriados/sugestoes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["sugestoes_feriados"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/feriados/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["excluir_feriado"];
+        options?: never;
+        head?: never;
+        patch: operations["alterar_feriado"];
         trace?: never;
     };
     "/api/v1/instalacao": {
@@ -948,6 +1060,22 @@ export interface paths {
         patch: operations["alterar_campo_vinculo"];
         trace?: never;
     };
+    "/api/v1/vinculos/{id}/adicionais": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["criar_adicional"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/vinculos/{id}/beneficios": {
         parameters: {
             query?: never;
@@ -1128,8 +1256,25 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * @description Abrangência de um feriado (arquitetura §5).
+         * @enum {string}
+         */
+        AbrangenciaFeriado: "nacional" | "estadual" | "municipal";
         /** @enum {string} */
         AcaoHistorico: "criacao" | "mudanca" | "correcao" | "agendada" | "desligamento" | "readmissao" | "exclusao";
+        AdicionalVista: {
+            /** @description Exclusivo (`[inicio, fim)`); nulo = vigente. */
+            fim?: string | null;
+            id: string;
+            inicio: string;
+            observacao?: string | null;
+            /** @description Texto livre, como a casa informa (ex.: o grau da insalubridade). */
+            parametros?: string | null;
+            tipo: components["schemas"]["TipoAdicional"];
+            /** Format: int64 */
+            versao: number;
+        };
         /** @description Mudança agendada (data futura), mostrada como chip na célula. */
         Agendada: {
             a_partir_de: string;
@@ -1137,6 +1282,17 @@ export interface components {
             campo: string;
             /** @description Texto pronto para mostrar (nome do cargo, escala e equipe, valor). */
             valor: string;
+        };
+        Agora: {
+            /** @description Próximo(s) plantão(ões) a começar depois do instante. */
+            a_seguir: components["schemas"]["Plantao"][];
+            /** @description Instante consultado, hora local `YYYY-MM-DDTHH:MM`. */
+            em: string;
+            /** @description Plantões em curso no instante (às 02:00, o noturno da véspera). */
+            em_curso: components["schemas"]["Plantao"][];
+            /** @description Expediente do dia do instante. */
+            expediente: components["schemas"]["ExpedienteDia"];
+            fuso: string;
         };
         /**
          * @description Correção de uma linha de vigência: mover o início (a fronteira com a anterior) ou remover
@@ -1242,6 +1398,25 @@ export interface components {
             motivo?: string | null;
             tipo: components["schemas"]["TipoAlteracao"];
             valor: components["schemas"]["ValorEscala"];
+            versao?: string | null;
+        };
+        AlteracaoFeriado: {
+            abrangencia?: components["schemas"]["AbrangenciaFeriado"] | null;
+            data?: string | null;
+            nome?: string | null;
+            /**
+             * Format: int64
+             * @description Versão lida.
+             */
+            versao: number;
+        };
+        AlteracaoLider: {
+            a_partir_de: string;
+            motivo?: string | null;
+            /** @description Pessoa líder a partir da data. `null` deixa a equipe sem líder desde a data. */
+            pessoa_id?: string | null;
+            tipo: components["schemas"]["TipoAlteracao"];
+            /** @description `versao_lideres` lida. */
             versao?: string | null;
         };
         AlteracaoOcorrenciaTipo: {
@@ -1483,6 +1658,26 @@ export interface components {
             id: string;
             vinculo_id: string;
         };
+        /**
+         * @description Só registro. [PENDENTE: o cálculo de cada adicional fica para a F3.]
+         *
+         *     Na criação, uma linha aberta do mesmo tipo que começou antes é fechada na véspera da nova
+         *     (mudança). Qualquer outra sobreposição do mesmo tipo é recusada com 409
+         *     `adicional_sobreposto`. A alteração (`PATCH`) corrige no lugar.
+         */
+        DadosAdicional: {
+            /** @description Exclusivo. */
+            fim?: string | null;
+            inicio: string;
+            observacao?: string | null;
+            parametros?: string | null;
+            tipo: components["schemas"]["TipoAdicional"];
+            /**
+             * Format: int64
+             * @description Versão lida (obrigatória na alteração).
+             */
+            versao?: number | null;
+        };
         DadosBancarios: {
             agencia?: string | null;
             banco?: string | null;
@@ -1683,14 +1878,24 @@ export interface components {
             /** @description `HH:MM`. No noturno, o fim é no dia seguinte. */
             hora_inicio: string;
             id: string;
+            lider?: components["schemas"]["RefLider"] | null;
+            /** @description Histórico de líderes, inclusive o agendado. Buracos são períodos sem líder. */
+            lideres: components["schemas"]["LinhaLider"][];
             nome?: string | null;
             turno: components["schemas"]["Turno"];
             versao_ancoras: string;
+            versao_lideres: string;
         };
         Escala: {
             equipe?: components["schemas"]["RefEquipe"] | null;
             tipo: components["schemas"]["TipoEscala"];
             turno?: components["schemas"]["Turno"] | null;
+        };
+        EscalaDia: {
+            dia: string;
+            expediente: components["schemas"]["ExpedienteDia"];
+            /** @description Plantões que começam no dia, em ordem de início. */
+            plantoes: components["schemas"]["Plantao"][];
         };
         /**
          * @description Grau de instrução do eSocial (`grauInstr`, eventos S-2200/S-2205, leiaute S-1.3).
@@ -1745,6 +1950,14 @@ export interface components {
             registrado_em: string;
             usuario?: string | null;
         };
+        ExpedienteDia: {
+            dia: string;
+            /** @description Segunda a sexta, fora dos feriados cadastrados. */
+            dia_util: boolean;
+            feriados: components["schemas"]["FeriadoVista"][];
+            /** @description Quem tem expediente 5x2 vigente no dia (vazio se não é dia útil). */
+            membros: components["schemas"]["PessoaNaEscala"][];
+        };
         ExperienciaVista: {
             /** Format: int64 */
             duracao_dias: number;
@@ -1760,6 +1973,14 @@ export interface components {
              * Format: int64
              * @description Mandar de volta no `PUT`; se mudou, 409 `registro_alterado`.
              */
+            versao: number;
+        };
+        FeriadoVista: {
+            abrangencia: components["schemas"]["AbrangenciaFeriado"];
+            data: string;
+            id: string;
+            nome: string;
+            /** Format: int64 */
             versao: number;
         };
         Formacao: {
@@ -1856,6 +2077,15 @@ export interface components {
             inicio: string;
             valor: components["schemas"]["Escala"];
         };
+        /** @description Líder ou supervisora da equipe num período. */
+        LinhaLider: {
+            /** @description Exclusivo (`null` = vigente). */
+            fim?: string | null;
+            id: string;
+            inicio: string;
+            nome: string;
+            pessoa_id: string;
+        };
         LinhaSalario: {
             fim?: string | null;
             id: string;
@@ -1880,6 +2110,7 @@ export interface components {
         };
         /** @description Listas de domínio da ficha (código estável + rótulo). */
         Listas: {
+            abrangencia_feriado: components["schemas"]["ItemLista"][];
             categoria_cnh: components["schemas"]["ItemLista"][];
             /** @description IBGE (classe `sensivel`). */
             cor_raca: components["schemas"]["ItemLista"][];
@@ -1891,6 +2122,7 @@ export interface components {
             genero: components["schemas"]["ItemLista"][];
             relacao_dependente: components["schemas"]["ItemLista"][];
             situacao_contribuicao: components["schemas"]["ItemLista"][];
+            tipo_adicional: components["schemas"]["ItemLista"][];
             tipo_beneficio: components["schemas"]["ItemLista"][];
             tipo_chave_pix: components["schemas"]["ItemLista"][];
             tipo_conta: components["schemas"]["ItemLista"][];
@@ -1997,6 +2229,11 @@ export interface components {
             /** @description Obrigatória quando a categoria exige validade. */
             valido_ate?: string | null;
         };
+        NovoFeriado: {
+            abrangencia: components["schemas"]["AbrangenciaFeriado"];
+            data: string;
+            nome: string;
+        };
         NovoOcorrenciaTipo: {
             atalho?: string | null;
             classe_sensibilidade: components["schemas"]["ClasseSensibilidade"];
@@ -2082,6 +2319,13 @@ export interface components {
         OrigemSalario: "individual" | "cargo";
         /** @enum {string} */
         Papel: "direcao" | "administrativo" | "consulta";
+        /**
+         * @description Paridade do dia do mês, como a casa chama o plantão ("PL4N, dias pares"). Só para mostrar:
+         *     quem trabalha sai da âncora. Em meses de 31 dias, a paridade do calendário inverte na virada
+         *     (dia 31 e dia 1 são ímpares), e a da âncora não.
+         * @enum {string}
+         */
+        ParidadeDia: "par" | "impar";
         PedidoAceitarLink: {
             /** @description Nome do aparelho, para o usuário reconhecer a sessão depois. */
             dispositivo?: string;
@@ -2164,6 +2408,28 @@ export interface components {
             telefone?: string | null;
             vinculo?: components["schemas"]["VinculoResumo"] | null;
         };
+        /** @description Uma pessoa na escala, com o que é preciso para ligar. */
+        PessoaNaEscala: {
+            apelido?: string | null;
+            /** @description Férias ou afastamento registrado no dia. "Ausência" para quem não vê a classe do tipo. */
+            ausencia?: string | null;
+            /**
+             * Format: int64
+             * @description Matrícula `#N` do vínculo.
+             */
+            matricula?: number | null;
+            nome: string;
+            pessoa_id: string;
+            /** @description Visível a todos os papéis (arquitetura §10). */
+            telefone?: string | null;
+            /** @description Vínculo pelo qual está na escala (`null` para a líder que não é da equipe). */
+            vinculo_id?: string | null;
+            /**
+             * @description O telefone, se a ficha marca "WhatsApp no mesmo número"; senão o número de WhatsApp
+             *     cadastrado, que é da classe `pessoal` (`null` para a Consulta).
+             */
+            whatsapp?: string | null;
+        };
         PessoaPerfil: {
             apelido?: string | null;
             bancario?: components["schemas"]["BancarioMascarado"] | null;
@@ -2211,6 +2477,29 @@ export interface components {
             /** @description Do mais recente para o mais antigo. */
             vinculos: components["schemas"]["VinculoVista"][];
             visivel: components["schemas"]["Visibilidade"];
+        };
+        Plantao: {
+            /** @description Âncora vigente no dia de início. */
+            ancora: string;
+            /** @description Dia de início (o noturno pertence a ele). */
+            dia: string;
+            equipe: components["schemas"]["RefEquipeEscala"];
+            /** @description Nome do feriado no dia de início, se houver. */
+            feriado?: string | null;
+            /** @description Hora local `YYYY-MM-DDTHH:MM` (no noturno, no dia seguinte). */
+            fim: string;
+            hora_fim: string;
+            hora_inicio: string;
+            /** @description Hora local `YYYY-MM-DDTHH:MM`. */
+            inicio: string;
+            lider?: components["schemas"]["PessoaNaEscala"] | null;
+            /** @description Membros em ordem de nome, sem a líder. */
+            membros: components["schemas"]["PessoaNaEscala"][];
+            /**
+             * @description Paridade do dia de início no calendário (dia do mês), como a casa chama o plantão.
+             *     Quem trabalha sai da âncora, não disto.
+             */
+            paridade: components["schemas"]["ParidadeDia"];
         };
         /** @description Preferências completas de um perfil. Sem nada salvo, valem os padrões. */
         Preferencias: {
@@ -2305,6 +2594,16 @@ export interface components {
             id: string;
             turno: components["schemas"]["Turno"];
         };
+        RefEquipeEscala: {
+            codigo: string;
+            id: string;
+            nome?: string | null;
+            turno: components["schemas"]["Turno"];
+        };
+        RefLider: {
+            nome: string;
+            pessoa_id: string;
+        };
         RefSindicato: {
             id: string;
             nome: string;
@@ -2373,6 +2672,19 @@ export interface components {
             tipo_escala?: components["schemas"]["TipoEscala"] | null;
             turno?: components["schemas"]["Turno"] | null;
         };
+        /**
+         * @description Feriado nacional de data fixa, sugerido com a lei que o institui. Só entra no calendário
+         *     quando a Direção confirma (`POST /feriados`).
+         */
+        SugestaoFeriado: {
+            abrangencia: components["schemas"]["AbrangenciaFeriado"];
+            /** @description Já há feriado cadastrado nesta data. */
+            cadastrado: boolean;
+            data: string;
+            /** @description Norma que institui o feriado. */
+            fonte: string;
+            nome: string;
+        };
         SugestaoMatricula: {
             /**
              * Format: int64
@@ -2384,6 +2696,12 @@ export interface components {
         TamanhoTexto: "pequeno" | "normal" | "grande" | "maior";
         /** @enum {string} */
         Tema: "escuro" | "claro" | "sistema";
+        /**
+         * @description Adicional do vínculo (arquitetura §4, tabela 3), com vigência por tipo. Só registro:
+         *     [PENDENTE: o cálculo de cada adicional fica para a F3, verificado com fonte apropriada.]
+         * @enum {string}
+         */
+        TipoAdicional: "insalubridade" | "quinquenio" | "salario_familia" | "adiantamento";
         /** @enum {string} */
         TipoAlteracao: "mudanca" | "correcao";
         /**
@@ -2508,6 +2826,11 @@ export interface components {
             tipo: components["schemas"]["TipoVinculo"];
         };
         VinculoVista: {
+            /**
+             * @description Insalubridade, quinquênio, salário-família e adiantamento, com vigência por tipo.
+             *     Só registro (cálculo na F3). Vazio para quem não vê a classe `remuneracao`.
+             */
+            adicionais: components["schemas"]["AdicionalVista"][];
             /** @description Data do exame admissional (ASO); o documento vem ligado ao vínculo. */
             aso_data?: string | null;
             /** @description Vazio para quem não vê a classe `beneficios`. */
@@ -2586,6 +2909,169 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    excluir_adicional: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id do adicional */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Excluído; devolve o perfil */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PessoaPerfil"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Adicional inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    alterar_adicional: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id do adicional */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DadosAdicional"];
+            };
+        };
+        responses: {
+            /** @description Alterado; devolve o perfil */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PessoaPerfil"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Adicional inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `registro_alterado` ou `adicional_sobreposto` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Dados inválidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    agora: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Hora local `YYYY-MM-DDTHH:MM` (fuso America/Sao_Paulo). Sem ela, agora. */
+                em: string | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Plantão em curso, a seguir e expediente do dia */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Agora"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `em` inválido */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
     enviar_arquivo: {
         parameters: {
             query?: never;
@@ -4508,6 +4994,119 @@ export interface operations {
             };
         };
     };
+    alterar_lider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id da equipe */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlteracaoLider"];
+            };
+        };
+        responses: {
+            /** @description Líder alterada */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EquipeVista"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Equipe inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `vigencia_alterada` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Pessoa inexistente, data inválida ou regra de vigência */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    escala_do_dia: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Data `YYYY-MM-DD` */
+                dia: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Plantões que começam no dia e expediente */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EscalaDia"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Data inválida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
     eu: {
         parameters: {
             query?: never;
@@ -4851,6 +5450,258 @@ export interface operations {
             };
             /** @description Sessão inexistente para este usuário */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    listar_feriados: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Só os feriados deste ano. */
+                ano: number | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Feriados em ordem de data */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeriadoVista"][];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    criar_feriado: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NovoFeriado"];
+            };
+        };
+        responses: {
+            /** @description Feriado cadastrado */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeriadoVista"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `feriado_existente` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Data ou nome inválidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    sugestoes_feriados: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ano: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Feriados nacionais de data fixa, com a lei; a Direção confirma um a um */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SugestaoFeriado"][];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Ano fora da faixa */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    excluir_feriado: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id do feriado */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Excluído (a auditoria guarda o que era) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Feriado inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    alterar_feriado: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id do feriado */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlteracaoFeriado"];
+            };
+        };
+        responses: {
+            /** @description Feriado corrigido */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeriadoVista"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Feriado inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `registro_alterado` ou `feriado_existente` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Data ou nome inválidos */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6668,7 +7519,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description `vinculo_cargo`, `vinculo_escala`, `vinculo_salario_excecao`, `vinculo_departamento`, `cargo_salario` ou `equipe_ancora` */
+                /** @description `vinculo_cargo`, `vinculo_escala`, `vinculo_salario_excecao`, `vinculo_departamento`, `cargo_salario`, `equipe_ancora` ou `equipe_lider` */
                 tabela: string;
                 /** @description Id da linha */
                 id: string;
@@ -6797,6 +7648,81 @@ export interface operations {
                 };
             };
             /** @description Valor inválido */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    criar_adicional: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chave única por tentativa */
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description Id do vínculo */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DadosAdicional"];
+            };
+        };
+        responses: {
+            /** @description Adicional registrado (fecha a linha aberta anterior do mesmo tipo) */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdCriado"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Vínculo inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `adicional_sobreposto` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Datas inválidas ou fora do vínculo */
             422: {
                 headers: {
                     [name: string]: unknown;

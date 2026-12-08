@@ -21,7 +21,9 @@ use zeris_servidor::config::Config;
 use zeris_servidor::db::Banco;
 use zeris_servidor::erro::Erro;
 use zeris_servidor::http::{Estado, rotas};
-use zeris_servidor::{auth, cadastros, contas, documentos, ficha, foto, migracoes, ocorrencias, pessoas};
+use zeris_servidor::{
+    auth, cadastros, contas, documentos, escala, ficha, foto, migracoes, ocorrencias, pessoas,
+};
 
 const ORIGEM: &str = "http://127.0.0.1:8480";
 const SENHA: &str = "senha-sintetica-123";
@@ -93,6 +95,18 @@ const MATRIZ: &[(&str, &str, Acesso, u16)] = &[
     ("post", "/api/v1/equipes", Acesso::Direcao, 201),
     ("patch", "/api/v1/equipes/{id}", Acesso::Direcao, 200),
     ("post", "/api/v1/equipes/{id}/ancora", Acesso::Direcao, 200),
+    // F1, fatia 2: escala-base, "Agora", líder, adicionais e feriados.
+    ("post", "/api/v1/equipes/{id}/lider", Acesso::Direcao, 200),
+    ("get", "/api/v1/agora", Acesso::Autenticado, 200),
+    ("get", "/api/v1/escala/{dia}", Acesso::Autenticado, 200),
+    ("get", "/api/v1/feriados", Acesso::Autenticado, 200),
+    ("post", "/api/v1/feriados", Acesso::Direcao, 201),
+    ("get", "/api/v1/feriados/sugestoes", Acesso::Autenticado, 200),
+    ("patch", "/api/v1/feriados/{id}", Acesso::Direcao, 200),
+    ("delete", "/api/v1/feriados/{id}", Acesso::Direcao, 204),
+    ("post", "/api/v1/vinculos/{id}/adicionais", Acesso::Edicao, 201),
+    ("patch", "/api/v1/adicionais/{id}", Acesso::Edicao, 200),
+    ("delete", "/api/v1/adicionais/{id}", Acesso::Edicao, 200),
     // F1, fatia 1b: ficha completa.
     ("get", "/api/v1/listas", Acesso::Autenticado, 200),
     ("get", "/api/v1/matriculas/sugestao", Acesso::Autenticado, 200),
@@ -570,6 +584,48 @@ fn preparar(a: &Ambiente, metodo: &str, caminho: &str, sessao_id: &str, n: usize
             format!("/api/v1/equipes/{}/ancora", equipe_nova(a, n)),
             Some(json!({ "valor": "2026-01-02", "a_partir_de": "2026-03-01", "tipo": "mudanca" })),
         ),
+        // ---------- F1, fatia 2 ----------
+        ("post", "/api/v1/equipes/{id}/lider") => (
+            format!("/api/v1/equipes/{}/lider", equipe_nova(a, n)),
+            Some(json!({ "pessoa_id": a.pessoa_id, "a_partir_de": "2026-03-01", "tipo": "mudanca" })),
+        ),
+        ("get", "/api/v1/agora") => ("/api/v1/agora?em=2026-12-08T02:00".into(), None),
+        ("get", "/api/v1/escala/{dia}") => ("/api/v1/escala/2026-12-08".into(), None),
+        ("get", "/api/v1/feriados/sugestoes") => ("/api/v1/feriados/sugestoes?ano=2026".into(), None),
+        ("post", "/api/v1/feriados") => (
+            caminho.into(),
+            Some(
+                json!({ "data": "2026-12-09", "nome": format!("Feriado de exemplo {n}"), "abrangencia": "municipal" }),
+            ),
+        ),
+        ("patch" | "delete", "/api/v1/feriados/{id}") => {
+            let id = como_direcao(a, |tx, d| {
+                let f: escala::NovoFeriado = serde_json::from_value(
+                    json!({ "data": "2026-12-10", "nome": format!("Feriado velho {n}"), "abrangencia": "estadual" }),
+                )
+                .unwrap();
+                escala::criar_feriado(tx, d, &f)
+            });
+            let corpo =
+                (metodo == "patch").then(|| json!({ "nome": format!("Feriado corrigido {n}"), "versao": 1 }));
+            (format!("/api/v1/feriados/{id}"), corpo)
+        }
+        ("post", "/api/v1/vinculos/{id}/adicionais") => (
+            format!("/api/v1/vinculos/{}/adicionais", vinculo_novo(a, n).1),
+            Some(json!({ "tipo": "insalubridade", "parametros": "grau de exemplo", "inicio": "2026-01-01" })),
+        ),
+        ("patch" | "delete", "/api/v1/adicionais/{id}") => {
+            let (_, vinculo) = vinculo_novo(a, n);
+            let id = como_direcao(a, |tx, d| {
+                let b: ficha::DadosAdicional =
+                    serde_json::from_value(json!({ "tipo": "salario_familia", "inicio": "2026-01-01" }))
+                        .unwrap();
+                Ok(ficha::criar_adicional(tx, d, &vinculo, &b)?.id)
+            });
+            let corpo = (metodo == "patch")
+                .then(|| json!({ "tipo": "salario_familia", "inicio": "2026-02-01", "versao": 1 }));
+            (format!("/api/v1/adicionais/{id}"), corpo)
+        }
         // ---------- F1, fatia 1b ----------
         ("patch", "/api/v1/vinculos/{id}/matricula") => {
             let (_, vinculo) = vinculo_novo(a, n);

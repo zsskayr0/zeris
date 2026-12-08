@@ -1,0 +1,686 @@
+//! Escala-base e "Agora" (F1, fatia 2; arquitetura §5): feriados mantidos pela Direção e
+//! "quem trabalha no dia D / na hora H".
+//!
+//! - 12x36: membros com `vinculo_escala` vigente na equipe no **dia de início** do plantão, se a
+//!   paridade da âncora vigente nesse dia casa (`(D − âncora) mod 2 = 0`). O noturno que começou
+//!   às 19:00 da véspera é o plantão em curso às 02:00.
+//! - 5x2: dias úteis menos os feriados cadastrados.
+//! - Fuso fixo da instituição (America/Sao_Paulo, [`relogio`]).
+//!
+//! Só a escala-base: trocas, faltas e extras entram na F2. Férias e afastamentos já registrados
+//! aparecem como ausência do membro (a classe Consulta vê só "Ausência" quando não vê a classe do
+//! tipo). Nenhum cálculo de adicional ou de horas aqui.
+
+use std::collections::HashMap;
+
+use rusqlite::{Connection, OptionalExtension, Transaction, params};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use time::{Date, Duration, PrimitiveDateTime};
+use zeris_dominio::escala::{self, Horario, ParidadeDia};
+use zeris_dominio::ficha::AbrangenciaFeriado;
+use zeris_dominio::{ClasseSensibilidade, formatar_data, ler_data};
+
+use crate::auditoria::{self, Registro};
+use crate::erro::Erro;
+use crate::ficha::{classe_bd, conferir_versao};
+use crate::pessoas::{Turno, Visibilidade, turno_de};
+use crate::relogio;
+use crate::vigencias::{self, LinhaSerie, Serie, texto};
+
+pub const FUSO: &str = "America/Sao_Paulo";
+
+// =============================================================================================
+// Feriados
+// =============================================================================================
+
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct FeriadoVista {
+    pub id: String,
+    pub data: String,
+    pub nome: String,
+    pub abrangencia: AbrangenciaFeriado,
+    pub versao: i64,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, utoipa::ToSchema)]
+pub struct NovoFeriado {
+    pub data: String,
+    pub nome: String,
+    pub abrangencia: AbrangenciaFeriado,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, utoipa::ToSchema)]
+pub struct AlteracaoFeriado {
+    #[serde(default)]
+    pub data: Option<String>,
+    #[serde(default)]
+    pub nome: Option<String>,
+    #[serde(default)]
+    pub abrangencia: Option<AbrangenciaFeriado>,
+    /// Versão lida.
+    pub versao: i64,
+}
+
+/// Feriado nacional de data fixa, sugerido com a lei que o institui. Só entra no calendário
+/// quando a Direção confirma (`POST /feriados`).
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct SugestaoFeriado {
+    pub data: String,
+    pub nome: String,
+    pub abrangencia: AbrangenciaFeriado,
+    /// Norma que institui o feriado.
+    pub fonte: String,
+    /// Já há feriado cadastrado nesta data.
+    pub cadastrado: bool,
+}
+
+/// `(mês, dia, nome, fonte, desde o ano)`. Só feriados nacionais de data fixa, com a lei citada.
+/// Os móveis (Carnaval, Sexta-feira Santa, Corpus Christi) e os estaduais e municipais ficam com a
+/// Direção.
+const NACIONAIS_FIXOS: &[(u8, u8, &str, &str, i32)] = &[
+    (1, 1, "Confraternização Universal", LEI_662, 1949),
+    (4, 21, "Tiradentes", LEI_662, 2002),
+    (5, 1, "Dia do Trabalho", LEI_662, 1949),
+    (9, 7, "Independência do Brasil", LEI_662, 1949),
+    (10, 12, "Nossa Senhora Aparecida", "Lei nº 6.802/1980", 1980),
+    (11, 2, "Finados", LEI_662, 2002),
+    (11, 15, "Proclamação da República", LEI_662, 1949),
+    (11, 20, "Dia Nacional de Zumbi e da Consciência Negra", "Lei nº 14.759/2023", 2024),
+    (12, 25, "Natal", LEI_662, 1949),
+];
+const LEI_662: &str = "Lei nº 662/1949, art. 1º (redação da Lei nº 10.607/2002)";
+
+fn abrangencia_bd(s: &str) -> Result<AbrangenciaFeriado, Erro> {
+    AbrangenciaFeriado::de_codigo(s).ok_or_else(|| Erro::interno(format!("abrangência desconhecida: {s}")))
+}
+
+fn feriado_de(r: &rusqlite::Row<'_>) -> rusqlite::Result<(String, String, String, String, i64)> {
+    Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+}
+
+fn vista_feriado(
+    (id, data, nome, abrangencia, versao): (String, String, String, String, i64),
+) -> Result<FeriadoVista, Erro> {
+    Ok(FeriadoVista { id, data, nome, abrangencia: abrangencia_bd(&abrangencia)?, versao })
+}
+
+/// Feriados em ordem de data; com `ano`, só os desse ano.
+pub fn listar_feriados(conn: &Connection, ano: Option<i32>) -> Result<Vec<FeriadoVista>, Erro> {
+    let (de, ate) = match ano {
+        Some(a) => (format!("{a:04}-01-01"), format!("{a:04}-12-31")),
+        None => ("0000-01-01".into(), "9999-12-31".into()),
+    };
+    let mut stmt = conn.prepare_cached(
+        "SELECT id, data, nome, abrangencia, versao FROM feriado WHERE data BETWEEN ?1 AND ?2 ORDER BY data, nome",
+    )?;
+    let brutos: Vec<_> = stmt.query_map([de, ate], feriado_de)?.collect::<Result<_, _>>()?;
+    brutos.into_iter().map(vista_feriado).collect()
+}
+
+pub fn feriado(conn: &Connection, id: &str) -> Result<FeriadoVista, Erro> {
+    let bruto = conn
+        .query_row("SELECT id, data, nome, abrangencia, versao FROM feriado WHERE id = ?1", [id], feriado_de)
+        .optional()?
+        .ok_or(Erro::NaoEncontrado)?;
+    vista_feriado(bruto)
+}
+
+fn validar_feriado(data: &str, nome: &str) -> Result<(String, String), Erro> {
+    let data = ler_data(data).map_err(|_| Erro::Invalido("data inválida (use AAAA-MM-DD)".into()))?;
+    let nome = nome.trim();
+    if nome.is_empty() || nome.chars().count() > 120 {
+        return Err(Erro::Invalido("informe o nome do feriado (até 120 caracteres)".into()));
+    }
+    Ok((formatar_data(data), nome.to_string()))
+}
+
+fn conferir_livre(conn: &Connection, data: &str, nome: &str, exceto: Option<&str>) -> Result<(), Erro> {
+    let dono: Option<String> = conn
+        .query_row("SELECT id FROM feriado WHERE data = ?1 AND nome = ?2", [data, nome], |r| r.get(0))
+        .optional()?;
+    match dono {
+        Some(d) if Some(d.as_str()) != exceto => Err(Erro::ConflitoCodigo {
+            codigo: "feriado_existente",
+            mensagem: "este feriado já está cadastrado nesta data".into(),
+        }),
+        _ => Ok(()),
+    }
+}
+
+fn json_feriado(data: &str, nome: &str, abrangencia: AbrangenciaFeriado) -> serde_json::Value {
+    json!({ "data": data, "nome": nome, "abrangencia": abrangencia.codigo() })
+}
+
+fn auditar_feriado(
+    tx: &Transaction<'_>,
+    acao: &str,
+    id: &str,
+    usuario_id: &str,
+    antes: Option<serde_json::Value>,
+    depois: Option<serde_json::Value>,
+) -> Result<(), Erro> {
+    auditoria::registrar(
+        tx,
+        Registro {
+            acao,
+            entidade: "feriado",
+            entidade_id: id,
+            usuario_id: Some(usuario_id),
+            antes,
+            depois,
+            origem: "ui",
+            ..Default::default()
+        },
+    )?;
+    Ok(())
+}
+
+pub fn criar_feriado(tx: &Transaction<'_>, usuario_id: &str, n: &NovoFeriado) -> Result<String, Erro> {
+    let (data, nome) = validar_feriado(&n.data, &n.nome)?;
+    conferir_livre(tx, &data, &nome, None)?;
+    let id = relogio::novo_id();
+    tx.execute(
+        "INSERT INTO feriado (id, data, nome, abrangencia, criado_em, atualizado_em) VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
+        params![id, data, nome, n.abrangencia.codigo(), relogio::agora()],
+    )?;
+    auditar_feriado(tx, "criacao", &id, usuario_id, None, Some(json_feriado(&data, &nome, n.abrangencia)))?;
+    Ok(id)
+}
+
+pub fn alterar_feriado(
+    tx: &Transaction<'_>,
+    usuario_id: &str,
+    id: &str,
+    a: &AlteracaoFeriado,
+) -> Result<(), Erro> {
+    let atual = feriado(tx, id)?;
+    conferir_versao(Some(a.versao), atual.versao)?;
+    let (data, nome) =
+        validar_feriado(a.data.as_deref().unwrap_or(&atual.data), a.nome.as_deref().unwrap_or(&atual.nome))?;
+    let abrangencia = a.abrangencia.unwrap_or(atual.abrangencia);
+    if (data.as_str(), nome.as_str(), abrangencia)
+        == (atual.data.as_str(), atual.nome.as_str(), atual.abrangencia)
+    {
+        return Ok(());
+    }
+    conferir_livre(tx, &data, &nome, Some(id))?;
+    tx.execute(
+        "UPDATE feriado SET data = ?2, nome = ?3, abrangencia = ?4, versao = versao + 1, atualizado_em = ?5 WHERE id = ?1",
+        params![id, data, nome, abrangencia.codigo(), relogio::agora()],
+    )?;
+    auditar_feriado(
+        tx,
+        "correcao",
+        id,
+        usuario_id,
+        Some(json_feriado(&atual.data, &atual.nome, atual.abrangencia)),
+        Some(json_feriado(&data, &nome, abrangencia)),
+    )
+}
+
+/// Exclusão física; a auditoria guarda o que era.
+pub fn excluir_feriado(tx: &Transaction<'_>, usuario_id: &str, id: &str) -> Result<(), Erro> {
+    let atual = feriado(tx, id)?;
+    tx.execute("DELETE FROM feriado WHERE id = ?1", [id])?;
+    auditar_feriado(
+        tx,
+        "exclusao_logica",
+        id,
+        usuario_id,
+        Some(json_feriado(&atual.data, &atual.nome, atual.abrangencia)),
+        None,
+    )
+}
+
+pub fn sugestoes(conn: &Connection, ano: i32) -> Result<Vec<SugestaoFeriado>, Erro> {
+    if !(2000..=2999).contains(&ano) {
+        return Err(Erro::Invalido("ano fora da faixa".into()));
+    }
+    let cadastradas: Vec<String> = listar_feriados(conn, Some(ano))?.into_iter().map(|f| f.data).collect();
+    Ok(NACIONAIS_FIXOS
+        .iter()
+        .filter(|(.., desde)| ano >= *desde)
+        .filter_map(|(mes, dia, nome, fonte, _)| {
+            let mes = time::Month::try_from(*mes).ok()?;
+            let data = formatar_data(Date::from_calendar_date(ano, mes, *dia).ok()?);
+            Some(SugestaoFeriado {
+                cadastrado: cadastradas.contains(&data),
+                data,
+                nome: (*nome).to_string(),
+                abrangencia: AbrangenciaFeriado::Nacional,
+                fonte: (*fonte).to_string(),
+            })
+        })
+        .collect())
+}
+
+// =============================================================================================
+// Quem trabalha
+// =============================================================================================
+
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct RefEquipeEscala {
+    pub id: String,
+    pub codigo: String,
+    pub nome: Option<String>,
+    pub turno: Turno,
+}
+
+/// Uma pessoa na escala, com o que é preciso para ligar.
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct PessoaNaEscala {
+    pub pessoa_id: String,
+    /// Vínculo pelo qual está na escala (`null` para a líder que não é da equipe).
+    pub vinculo_id: Option<String>,
+    pub nome: String,
+    pub apelido: Option<String>,
+    /// Matrícula `#N` do vínculo.
+    pub matricula: Option<i64>,
+    /// Visível a todos os papéis (arquitetura §10).
+    pub telefone: Option<String>,
+    /// O telefone, se a ficha marca "WhatsApp no mesmo número"; senão o número de WhatsApp
+    /// cadastrado, que é da classe `pessoal` (`null` para a Consulta).
+    pub whatsapp: Option<String>,
+    /// Férias ou afastamento registrado no dia. "Ausência" para quem não vê a classe do tipo.
+    pub ausencia: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct Plantao {
+    pub equipe: RefEquipeEscala,
+    /// Dia de início (o noturno pertence a ele).
+    pub dia: String,
+    /// Hora local `YYYY-MM-DDTHH:MM`.
+    pub inicio: String,
+    /// Hora local `YYYY-MM-DDTHH:MM` (no noturno, no dia seguinte).
+    pub fim: String,
+    pub hora_inicio: String,
+    pub hora_fim: String,
+    /// Paridade do dia de início no calendário (dia do mês), como a casa chama o plantão.
+    /// Quem trabalha sai da âncora, não disto.
+    pub paridade: ParidadeDia,
+    /// Âncora vigente no dia de início.
+    pub ancora: String,
+    /// Nome do feriado no dia de início, se houver.
+    pub feriado: Option<String>,
+    /// Líder vigente no dia de início (`null` = equipe sem líder). Sai da lista de membros.
+    pub lider: Option<PessoaNaEscala>,
+    /// Membros em ordem de nome, sem a líder.
+    pub membros: Vec<PessoaNaEscala>,
+}
+
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct ExpedienteDia {
+    pub dia: String,
+    /// Segunda a sexta, fora dos feriados cadastrados.
+    pub dia_util: bool,
+    pub feriados: Vec<FeriadoVista>,
+    /// Quem tem expediente 5x2 vigente no dia (vazio se não é dia útil).
+    pub membros: Vec<PessoaNaEscala>,
+}
+
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct Agora {
+    /// Instante consultado, hora local `YYYY-MM-DDTHH:MM`.
+    pub em: String,
+    pub fuso: String,
+    /// Plantões em curso no instante (às 02:00, o noturno da véspera).
+    pub em_curso: Vec<Plantao>,
+    /// Próximo(s) plantão(ões) a começar depois do instante.
+    pub a_seguir: Vec<Plantao>,
+    /// Expediente do dia do instante.
+    pub expediente: ExpedienteDia,
+}
+
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct EscalaDia {
+    pub dia: String,
+    /// Plantões que começam no dia, em ordem de início.
+    pub plantoes: Vec<Plantao>,
+    pub expediente: ExpedienteDia,
+}
+
+struct EquipeBd {
+    referencia: RefEquipeEscala,
+    hora_inicio: String,
+    hora_fim: String,
+    horario: Horario,
+    ancoras: Vec<LinhaSerie>,
+    lideres: Vec<LinhaSerie>,
+}
+
+struct EscalaBd {
+    vinculo_id: String,
+    pessoa_id: String,
+    matricula: Option<i64>,
+    inicio: Date,
+    fim: Option<Date>,
+    tipo_escala: String,
+    equipe_id: Option<String>,
+    vinculo_inicio: Option<Date>,
+    /// Último dia do vínculo (inclusive), se conhecido.
+    vinculo_encerramento: Option<Date>,
+}
+
+struct PessoaBd {
+    nome: String,
+    apelido: Option<String>,
+    telefone: Option<String>,
+    whatsapp: Option<String>,
+    whatsapp_mesmo: bool,
+}
+
+struct AusenciaBd {
+    pessoa_id: String,
+    inicio: Date,
+    /// Inclusive; `None` = sem data de volta.
+    fim: Option<Date>,
+    nome: String,
+    classe: ClasseSensibilidade,
+}
+
+/// Tudo o que a escala precisa, lido uma vez (a casa tem dezenas de pessoas, não milhares).
+struct Carga {
+    equipes: Vec<EquipeBd>,
+    escalas: Vec<EscalaBd>,
+    pessoas: HashMap<String, PessoaBd>,
+    ausencias: Vec<AusenciaBd>,
+    feriados: Vec<FeriadoVista>,
+}
+
+fn data_bd(s: &str) -> Result<Date, Erro> {
+    ler_data(s).map_err(|e| Erro::interno(format!("data gravada inválida: {e}")))
+}
+
+fn data_bd_opcional(s: Option<String>) -> Result<Option<Date>, Erro> {
+    s.as_deref().map(data_bd).transpose()
+}
+
+impl Carga {
+    fn ler(conn: &Connection) -> Result<Self, Erro> {
+        let mut stmt = conn.prepare_cached(
+            "SELECT id, codigo, nome, turno, hora_inicio, hora_fim FROM equipe WHERE ativa = 1 ORDER BY hora_inicio, codigo",
+        )?;
+        type BrutoEquipe = (String, String, Option<String>, String, String, String);
+        let brutas: Vec<BrutoEquipe> = stmt
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?
+            .collect::<Result<_, _>>()?;
+        let mut equipes = Vec::new();
+        for (id, codigo, nome, turno, hora_inicio, hora_fim) in brutas {
+            let horario = Horario::ler(&hora_inicio, &hora_fim)
+                .ok_or_else(|| Erro::interno(format!("horário gravado inválido na equipe {codigo}")))?;
+            equipes.push(EquipeBd {
+                ancoras: vigencias::carregar(conn, Serie::EquipeAncora, &id)?,
+                lideres: vigencias::carregar(conn, Serie::EquipeLider, &id)?,
+                referencia: RefEquipeEscala { id, codigo, nome, turno: turno_de(&turno) },
+                hora_inicio,
+                hora_fim,
+                horario,
+            });
+        }
+
+        let mut stmt = conn.prepare_cached(
+            "SELECT e.vinculo_id, v.pessoa_id, v.matricula, e.inicio, e.fim, e.tipo_escala, e.equipe_id,
+                    v.inicio, v.encerramento, v.encerramento_desconhecido, v.ultima_informacao
+             FROM vinculo_escala e JOIN vinculo v ON v.id = e.vinculo_id
+             JOIN pessoa p ON p.id = v.pessoa_id AND p.mesclada_em IS NULL",
+        )?;
+        type BrutoEscala = (
+            String,
+            String,
+            Option<i64>,
+            String,
+            Option<String>,
+            String,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            bool,
+            Option<String>,
+        );
+        let brutas: Vec<BrutoEscala> = stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                    r.get(6)?,
+                    r.get(7)?,
+                    r.get(8)?,
+                    r.get(9)?,
+                    r.get(10)?,
+                ))
+            })?
+            .collect::<Result<_, _>>()?;
+        let mut escalas = Vec::with_capacity(brutas.len());
+        for (
+            vinculo_id,
+            pessoa_id,
+            matricula,
+            inicio,
+            fim,
+            tipo_escala,
+            equipe_id,
+            vi,
+            enc,
+            desconhecido,
+            ultima,
+        ) in brutas
+        {
+            // Encerramento desconhecido: vale a última informação como último dia conhecido.
+            let encerramento = if desconhecido { data_bd_opcional(ultima)? } else { data_bd_opcional(enc)? };
+            escalas.push(EscalaBd {
+                vinculo_id,
+                pessoa_id,
+                matricula,
+                inicio: data_bd(&inicio)?,
+                fim: data_bd_opcional(fim)?,
+                tipo_escala,
+                equipe_id,
+                vinculo_inicio: data_bd_opcional(vi)?,
+                vinculo_encerramento: encerramento,
+            });
+        }
+
+        let mut stmt = conn.prepare_cached(
+            "SELECT id, nome, apelido, telefone, whatsapp, coalesce(whatsapp_mesmo_telefone, 0)
+             FROM pessoa WHERE mesclada_em IS NULL",
+        )?;
+        let pessoas: HashMap<String, PessoaBd> = stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    PessoaBd {
+                        nome: r.get(1)?,
+                        apelido: r.get(2)?,
+                        telefone: r.get(3)?,
+                        whatsapp: r.get(4)?,
+                        whatsapp_mesmo: r.get::<_, i64>(5)? != 0,
+                    },
+                ))
+            })?
+            .collect::<Result<_, _>>()?;
+
+        let mut stmt = conn.prepare_cached(
+            "SELECT v.pessoa_id, o.inicio, o.fim, t.nome, t.classe_sensibilidade
+             FROM ocorrencia o JOIN ocorrencia_tipo t ON t.id = o.tipo_id JOIN vinculo v ON v.id = o.vinculo_id
+             WHERE o.excluida_em IS NULL AND t.efeito IN ('ferias', 'afastamento')",
+        )?;
+        type BrutoAusencia = (String, String, Option<String>, String, String);
+        let brutas: Vec<BrutoAusencia> = stmt
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?
+            .collect::<Result<_, _>>()?;
+        let mut ausencias = Vec::with_capacity(brutas.len());
+        for (pessoa_id, inicio, fim, nome, classe) in brutas {
+            ausencias.push(AusenciaBd {
+                pessoa_id,
+                inicio: data_bd(&inicio)?,
+                fim: data_bd_opcional(fim)?,
+                nome,
+                classe: classe_bd(&classe)?,
+            });
+        }
+
+        Ok(Carga { equipes, escalas, pessoas, ausencias, feriados: listar_feriados(conn, None)? })
+    }
+
+    fn feriados_em(&self, dia: Date) -> Vec<FeriadoVista> {
+        let d = formatar_data(dia);
+        self.feriados.iter().filter(|f| f.data == d).cloned().collect()
+    }
+
+    fn pessoa(
+        &self,
+        vis: Visibilidade,
+        pessoa_id: &str,
+        escala: Option<&EscalaBd>,
+        dia: Date,
+    ) -> PessoaNaEscala {
+        let p = self.pessoas.get(pessoa_id);
+        let telefone = p.and_then(|p| p.telefone.clone());
+        let whatsapp = match p {
+            Some(p) if p.whatsapp_mesmo => telefone.clone(),
+            Some(p) => p.whatsapp.clone().filter(|_| vis.pessoal),
+            None => None,
+        };
+        let ausencia = self
+            .ausencias
+            .iter()
+            .find(|a| a.pessoa_id == pessoa_id && a.inicio <= dia && a.fim.is_none_or(|f| dia <= f))
+            .map(|a| if vis.ve(a.classe) { a.nome.clone() } else { "Ausência".to_string() });
+        PessoaNaEscala {
+            pessoa_id: pessoa_id.to_string(),
+            vinculo_id: escala.map(|e| e.vinculo_id.clone()),
+            nome: p.map(|p| p.nome.clone()).unwrap_or_default(),
+            apelido: p.and_then(|p| p.apelido.clone()),
+            matricula: escala.and_then(|e| e.matricula),
+            telefone,
+            whatsapp,
+            ausencia,
+        }
+    }
+
+    /// Linhas de escala vigentes no dia, de vínculo em curso nesse dia.
+    fn escalas_em(&self, dia: Date) -> impl Iterator<Item = &EscalaBd> {
+        self.escalas.iter().filter(move |e| {
+            e.inicio <= dia
+                && e.fim.is_none_or(|f| dia < f)
+                && e.vinculo_inicio.is_some_and(|i| i <= dia)
+                && e.vinculo_encerramento.is_none_or(|f| dia <= f)
+        })
+    }
+
+    /// O plantão da equipe que começa no dia, se a paridade da âncora vigente casa.
+    fn plantao(&self, vis: Visibilidade, equipe: &EquipeBd, dia: Date) -> Option<Plantao> {
+        let ancora = vigencias::vigente(&equipe.ancoras, dia)
+            .and_then(|l| texto(&l.valor, 0))
+            .and_then(|a| ler_data(&a).ok())?;
+        if !escala::trabalha_no_dia(dia, ancora) {
+            return None;
+        }
+        let lider_id = vigencias::vigente(&equipe.lideres, dia).and_then(|l| texto(&l.valor, 0));
+        let mut lider = None;
+        let mut membros = Vec::new();
+        for e in
+            self.escalas_em(dia).filter(|e| e.equipe_id.as_deref() == Some(equipe.referencia.id.as_str()))
+        {
+            let p = self.pessoa(vis, &e.pessoa_id, Some(e), dia);
+            if lider_id.as_deref() == Some(e.pessoa_id.as_str()) {
+                lider = Some(p);
+            } else {
+                membros.push(p);
+            }
+        }
+        if lider.is_none()
+            && let Some(id) = &lider_id
+        {
+            lider = Some(self.pessoa(vis, id, None, dia));
+        }
+        membros.sort_by(|a, b| a.nome.cmp(&b.nome).then_with(|| a.pessoa_id.cmp(&b.pessoa_id)));
+        let (inicio, fim) = equipe.horario.intervalo(dia);
+        Some(Plantao {
+            equipe: equipe.referencia.clone(),
+            dia: formatar_data(dia),
+            inicio: escala::formatar_instante(inicio),
+            fim: escala::formatar_instante(fim),
+            hora_inicio: equipe.hora_inicio.clone(),
+            hora_fim: equipe.hora_fim.clone(),
+            paridade: ParidadeDia::do_dia(dia),
+            ancora: formatar_data(ancora),
+            feriado: self.feriados_em(dia).into_iter().map(|f| f.nome).next(),
+            lider,
+            membros,
+        })
+    }
+
+    fn plantoes_do_dia(&self, vis: Visibilidade, dia: Date) -> Vec<(PrimitiveDateTime, Plantao)> {
+        let mut saida: Vec<(PrimitiveDateTime, Plantao)> = self
+            .equipes
+            .iter()
+            .filter_map(|e| Some((e.horario.intervalo(dia).0, self.plantao(vis, e, dia)?)))
+            .collect();
+        saida.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.equipe.codigo.cmp(&b.1.equipe.codigo)));
+        saida
+    }
+
+    fn expediente(&self, vis: Visibilidade, dia: Date) -> ExpedienteDia {
+        let feriados = self.feriados_em(dia);
+        let datas: Vec<Date> = feriados.iter().filter_map(|f| ler_data(&f.data).ok()).collect();
+        let dia_util = escala::dia_util(dia, &datas);
+        let mut membros: Vec<PessoaNaEscala> = if dia_util {
+            self.escalas_em(dia)
+                .filter(|e| e.tipo_escala == "expediente_5x2")
+                .map(|e| self.pessoa(vis, &e.pessoa_id, Some(e), dia))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        membros.sort_by(|a, b| a.nome.cmp(&b.nome).then_with(|| a.pessoa_id.cmp(&b.pessoa_id)));
+        ExpedienteDia { dia: formatar_data(dia), dia_util, feriados, membros }
+    }
+}
+
+fn dia_mais(d: Date, n: i64) -> Date {
+    d.checked_add(Duration::days(n)).unwrap_or(d)
+}
+
+/// Quem trabalha no instante (hora local) e o que vem a seguir.
+pub fn agora(conn: &Connection, vis: Visibilidade, em: PrimitiveDateTime) -> Result<Agora, Erro> {
+    let carga = Carga::ler(conn)?;
+    let dia = em.date();
+    let mut em_curso = Vec::new();
+    let mut futuros: Vec<(PrimitiveDateTime, Plantao)> = Vec::new();
+    for n in -1..=2 {
+        for (inicio, p) in carga.plantoes_do_dia(vis, dia_mais(dia, n)) {
+            let fim = escala::ler_instante(&p.fim).unwrap_or(inicio);
+            if inicio <= em && em < fim {
+                em_curso.push(p);
+            } else if inicio > em {
+                futuros.push((inicio, p));
+            }
+        }
+    }
+    let primeiro = futuros.iter().map(|(i, _)| *i).min();
+    let a_seguir = futuros.into_iter().filter(|(i, _)| Some(*i) == primeiro).map(|(_, p)| p).collect();
+    Ok(Agora {
+        em: escala::formatar_instante(em),
+        fuso: FUSO.into(),
+        em_curso,
+        a_seguir,
+        expediente: carga.expediente(vis, dia),
+    })
+}
+
+/// Plantões que começam no dia e o expediente do dia.
+pub fn escala_do_dia(conn: &Connection, vis: Visibilidade, dia: Date) -> Result<EscalaDia, Erro> {
+    let carga = Carga::ler(conn)?;
+    Ok(EscalaDia {
+        dia: formatar_data(dia),
+        plantoes: carga.plantoes_do_dia(vis, dia).into_iter().map(|(_, p)| p).collect(),
+        expediente: carga.expediente(vis, dia),
+    })
+}

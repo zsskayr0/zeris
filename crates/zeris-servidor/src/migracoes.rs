@@ -21,6 +21,7 @@ pub const MIGRACOES: &[Migracao] = &[
     Migracao { versao: 5, nome: "foto_perfil", sql: include_str!("../migracoes/0005_foto_perfil.sql") },
     Migracao { versao: 6, nome: "pessoas", sql: include_str!("../migracoes/0006_pessoas.sql") },
     Migracao { versao: 7, nome: "ficha_completa", sql: include_str!("../migracoes/0007_ficha_completa.sql") },
+    Migracao { versao: 8, nome: "escala", sql: include_str!("../migracoes/0008_escala.sql") },
 ];
 
 pub fn versao_suportada() -> i64 {
@@ -252,7 +253,7 @@ mod testes {
         .unwrap();
 
         let r = migrar(&mut conn, &dir.path().join("snap")).unwrap();
-        assert_eq!(r.aplicadas, vec![7]);
+        assert_eq!(r.aplicadas, (7..=versao_suportada()).collect::<Vec<_>>());
         let numeros: Vec<(String, i64)> = conn
             .prepare("SELECT id, matricula FROM vinculo ORDER BY matricula")
             .unwrap()

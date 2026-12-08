@@ -11,7 +11,7 @@ use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use time::{Date, Duration};
-use zeris_dominio::ficha::{RelacaoDependente, TipoBeneficio};
+use zeris_dominio::ficha::{RelacaoDependente, TipoAdicional, TipoBeneficio};
 use zeris_dominio::vigencia::br;
 use zeris_dominio::{ClasseSensibilidade, formatar_data, ler_data};
 
@@ -897,6 +897,288 @@ pub fn excluir_beneficio(tx: &Transaction<'_>, usuario_id: &str, id: &str) -> Re
         id,
         usuario_id,
         Some(resumo_beneficio(&pessoa_id, &vinculo_id, &antes)),
+        None,
+    )?;
+    Ok(pessoa_id)
+}
+
+// =============================================================================================
+// Adicionais do vínculo (F1, fatia 2; classe remuneração)
+// =============================================================================================
+
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct AdicionalVista {
+    pub id: String,
+    pub tipo: TipoAdicional,
+    /// Texto livre, como a casa informa (ex.: o grau da insalubridade).
+    pub parametros: Option<String>,
+    pub observacao: Option<String>,
+    pub inicio: String,
+    /// Exclusivo (`[inicio, fim)`); nulo = vigente.
+    pub fim: Option<String>,
+    pub versao: i64,
+}
+
+/// Só registro. [PENDENTE: o cálculo de cada adicional fica para a F3.]
+///
+/// Na criação, uma linha aberta do mesmo tipo que começou antes é fechada na véspera da nova
+/// (mudança). Qualquer outra sobreposição do mesmo tipo é recusada com 409
+/// `adicional_sobreposto`. A alteração (`PATCH`) corrige no lugar.
+#[derive(Debug, Clone, Deserialize, Serialize, utoipa::ToSchema)]
+pub struct DadosAdicional {
+    pub tipo: TipoAdicional,
+    #[serde(default)]
+    pub parametros: Option<String>,
+    #[serde(default)]
+    pub observacao: Option<String>,
+    pub inicio: String,
+    /// Exclusivo.
+    #[serde(default)]
+    pub fim: Option<String>,
+    /// Versão lida (obrigatória na alteração).
+    #[serde(default)]
+    pub versao: Option<i64>,
+}
+
+pub fn adicionais(conn: &Connection, vinculo_id: &str) -> Result<Vec<AdicionalVista>, Erro> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT id, tipo, parametros, observacao, inicio, fim, versao FROM vinculo_adicional
+         WHERE vinculo_id = ?1 ORDER BY tipo, inicio DESC",
+    )?;
+    type Bruto = (String, String, Option<String>, Option<String>, String, Option<String>, i64);
+    let brutos: Vec<Bruto> = stmt
+        .query_map([vinculo_id], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?))
+        })?
+        .collect::<Result<_, _>>()?;
+    brutos
+        .into_iter()
+        .map(|(id, tipo, parametros, observacao, inicio, fim, versao)| {
+            Ok(AdicionalVista {
+                id,
+                tipo: TipoAdicional::de_codigo(&tipo)
+                    .ok_or_else(|| Erro::interno(format!("tipo de adicional desconhecido: {tipo}")))?,
+                parametros,
+                observacao,
+                inicio,
+                fim,
+                versao,
+            })
+        })
+        .collect()
+}
+
+struct AdicionalValido {
+    tipo: TipoAdicional,
+    parametros: Option<String>,
+    observacao: Option<String>,
+    inicio: Date,
+    fim: Option<Date>,
+}
+
+fn validar_adicional(
+    conn: &Connection,
+    vinculo_id: &str,
+    d: &DadosAdicional,
+) -> Result<AdicionalValido, Erro> {
+    let inicio = data_obrigatoria(&d.inicio, "início do adicional")?;
+    let fim = data_opcional(d.fim.as_deref(), "fim do adicional")?;
+    if fim.is_some_and(|f| f <= inicio) {
+        return Err(Erro::Invalido("o fim precisa ser depois do início".into()));
+    }
+    // Dentro do período do vínculo (o fim do vínculo é o dia seguinte ao último dia).
+    let (v_inicio, v_fim) = pessoas::periodo_do_vinculo(conn, vinculo_id)?;
+    let Some(v_inicio) = v_inicio else {
+        return Err(Erro::Invalido("o vínculo externo não tem adicionais".into()));
+    };
+    if inicio < v_inicio || v_fim.is_some_and(|vf| inicio >= vf || fim.is_none_or(|f| f > vf)) {
+        return Err(Erro::Invalido("o adicional precisa caber no período do vínculo".into()));
+    }
+    Ok(AdicionalValido {
+        tipo: d.tipo,
+        parametros: opcional(d.parametros.as_deref(), 200, "parâmetros")?,
+        observacao: opcional(d.observacao.as_deref(), 500, "observação")?,
+        inicio,
+        fim,
+    })
+}
+
+fn resumo_adicional(pessoa_id: &str, vinculo_id: &str, a: &AdicionalValido) -> Value {
+    let periodo = match a.fim {
+        Some(f) => format!("de {} a {}", br(a.inicio), br(f.previous_day().unwrap_or(f))),
+        None => format!("desde {}", br(a.inicio)),
+    };
+    let param = a.parametros.as_deref().map(|p| format!(" ({p})")).unwrap_or_default();
+    json!({
+        "pessoa_id": pessoa_id,
+        "vinculo_id": vinculo_id,
+        "classe": ClasseSensibilidade::Remuneracao.como_str(),
+        "resumo": format!("{}{param} {periodo}", a.tipo.rotulo()),
+        "tipo": a.tipo.codigo(), "parametros": a.parametros, "observacao": a.observacao,
+        "inicio": formatar_data(a.inicio), "fim": a.fim.map(formatar_data),
+    })
+}
+
+fn sobreposto() -> Erro {
+    Erro::ConflitoCodigo {
+        codigo: "adicional_sobreposto",
+        mensagem: "já há este adicional no período; altere o existente ou escolha outra data".into(),
+    }
+}
+
+/// Sobreposição com outra linha do mesmo tipo (exceto `exceto`).
+fn conflito_adicional(
+    conn: &Connection,
+    vinculo_id: &str,
+    a: &AdicionalValido,
+    exceto: Option<&str>,
+) -> Result<Option<(String, String, Option<String>)>, Erro> {
+    Ok(conn
+        .query_row(
+            "SELECT id, inicio, fim FROM vinculo_adicional
+             WHERE vinculo_id = ?1 AND tipo = ?2 AND id <> coalesce(?3, '')
+               AND inicio < coalesce(?5, '9999-12-31') AND ?4 < coalesce(fim, '9999-12-31')
+             ORDER BY inicio LIMIT 1",
+            params![vinculo_id, a.tipo.codigo(), exceto, formatar_data(a.inicio), a.fim.map(formatar_data)],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()?)
+}
+
+pub fn criar_adicional(
+    tx: &Transaction<'_>,
+    usuario_id: &str,
+    vinculo_id: &str,
+    d: &DadosAdicional,
+) -> Result<IdCriado, Erro> {
+    let pessoa_id = pessoas::pessoa_do_vinculo(tx, vinculo_id)?;
+    let a = validar_adicional(tx, vinculo_id, d)?;
+    // Mudança: a linha aberta do mesmo tipo que começou antes fecha na véspera da nova.
+    if let Some((id, inicio, fim)) = conflito_adicional(tx, vinculo_id, &a, None)? {
+        let anterior_aberta = fim.is_none() && inicio < formatar_data(a.inicio);
+        if !anterior_aberta {
+            return Err(sobreposto());
+        }
+        let (_, _, antes) = adicional_atual(tx, &id)?;
+        tx.execute(
+            "UPDATE vinculo_adicional SET fim = ?2, versao = versao + 1, atualizado_em = ?3 WHERE id = ?1",
+            params![id, formatar_data(a.inicio), relogio::agora()],
+        )?;
+        let antes_json = resumo_adicional(&pessoa_id, vinculo_id, &antes);
+        let depois = AdicionalValido { fim: Some(a.inicio), ..antes };
+        auditar(
+            tx,
+            "mudanca",
+            "vinculo_adicional",
+            &id,
+            usuario_id,
+            Some(antes_json),
+            Some(resumo_adicional(&pessoa_id, vinculo_id, &depois)),
+        )?;
+        if conflito_adicional(tx, vinculo_id, &a, None)?.is_some() {
+            return Err(sobreposto());
+        }
+    }
+    let id = relogio::novo_id();
+    tx.execute(
+        "INSERT INTO vinculo_adicional (id, vinculo_id, tipo, parametros, observacao, inicio, fim, criado_em, atualizado_em)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)",
+        params![
+            id,
+            vinculo_id,
+            a.tipo.codigo(),
+            a.parametros,
+            a.observacao,
+            formatar_data(a.inicio),
+            a.fim.map(formatar_data),
+            relogio::agora()
+        ],
+    )?;
+    auditar(
+        tx,
+        "criacao",
+        "vinculo_adicional",
+        &id,
+        usuario_id,
+        None,
+        Some(resumo_adicional(&pessoa_id, vinculo_id, &a)),
+    )?;
+    Ok(IdCriado { id })
+}
+
+fn adicional_atual(conn: &Connection, id: &str) -> Result<(String, i64, AdicionalValido), Erro> {
+    type Bruto = (String, i64, String, Option<String>, Option<String>, String, Option<String>);
+    let (vinculo_id, versao, tipo, parametros, observacao, inicio, fim): Bruto = conn
+        .query_row(
+            "SELECT vinculo_id, versao, tipo, parametros, observacao, inicio, fim FROM vinculo_adicional WHERE id = ?1",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?)),
+        )
+        .optional()?
+        .ok_or(Erro::NaoEncontrado)?;
+    let ler = |s: &str| ler_data(s).map_err(|e| Erro::interno(format!("data gravada inválida: {e}")));
+    let tipo = TipoAdicional::de_codigo(&tipo)
+        .ok_or_else(|| Erro::interno(format!("tipo de adicional desconhecido: {tipo}")))?;
+    let a = AdicionalValido {
+        tipo,
+        parametros,
+        observacao,
+        inicio: ler(&inicio)?,
+        fim: fim.as_deref().map(ler).transpose()?,
+    };
+    Ok((vinculo_id, versao, a))
+}
+
+/// Correção no lugar. Devolve o id da pessoa.
+pub fn alterar_adicional(
+    tx: &Transaction<'_>,
+    usuario_id: &str,
+    id: &str,
+    d: &DadosAdicional,
+) -> Result<String, Erro> {
+    let (vinculo_id, versao, antes) = adicional_atual(tx, id)?;
+    conferir_versao(d.versao, versao)?;
+    let pessoa_id = pessoas::pessoa_do_vinculo(tx, &vinculo_id)?;
+    let a = validar_adicional(tx, &vinculo_id, d)?;
+    if conflito_adicional(tx, &vinculo_id, &a, Some(id))?.is_some() {
+        return Err(sobreposto());
+    }
+    tx.execute(
+        "UPDATE vinculo_adicional SET tipo = ?2, parametros = ?3, observacao = ?4, inicio = ?5, fim = ?6,
+                versao = versao + 1, atualizado_em = ?7 WHERE id = ?1",
+        params![
+            id,
+            a.tipo.codigo(),
+            a.parametros,
+            a.observacao,
+            formatar_data(a.inicio),
+            a.fim.map(formatar_data),
+            relogio::agora()
+        ],
+    )?;
+    auditar(
+        tx,
+        "correcao",
+        "vinculo_adicional",
+        id,
+        usuario_id,
+        Some(resumo_adicional(&pessoa_id, &vinculo_id, &antes)),
+        Some(resumo_adicional(&pessoa_id, &vinculo_id, &a)),
+    )?;
+    Ok(pessoa_id)
+}
+
+pub fn excluir_adicional(tx: &Transaction<'_>, usuario_id: &str, id: &str) -> Result<String, Erro> {
+    let (vinculo_id, _, antes) = adicional_atual(tx, id)?;
+    let pessoa_id = pessoas::pessoa_do_vinculo(tx, &vinculo_id)?;
+    tx.execute("DELETE FROM vinculo_adicional WHERE id = ?1", [id])?;
+    auditar(
+        tx,
+        "exclusao_logica",
+        "vinculo_adicional",
+        id,
+        usuario_id,
+        Some(resumo_adicional(&pessoa_id, &vinculo_id, &antes)),
         None,
     )?;
     Ok(pessoa_id)

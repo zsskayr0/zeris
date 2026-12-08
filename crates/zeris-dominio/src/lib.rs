@@ -7,6 +7,7 @@ pub mod acesso;
 pub mod calendario;
 pub mod cpf;
 pub mod dinheiro;
+pub mod escala;
 pub mod ficha;
 pub mod vigencia;
 pub mod vinculo;

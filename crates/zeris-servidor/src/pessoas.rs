@@ -27,7 +27,9 @@ use zeris_dominio::{
 use crate::auditoria::{self, Registro};
 use crate::auth;
 use crate::erro::{ConflitoCampo, Erro};
-use crate::ficha::{self as filhas, BeneficioVista, ContatoEmergencia, Dependente, ExperienciaVista};
+use crate::ficha::{
+    self as filhas, AdicionalVista, BeneficioVista, ContatoEmergencia, Dependente, ExperienciaVista,
+};
 use crate::ocorrencias::{self, OcorrenciaVista};
 use crate::relogio;
 use crate::vigencias::{self, Limite, LinhaSerie, Pedido, Serie, Valor, inteiro, texto};
@@ -343,6 +345,9 @@ pub struct VinculoVista {
     pub experiencia: Option<ExperienciaVista>,
     /// Vazio para quem não vê a classe `beneficios`.
     pub beneficios: Vec<BeneficioVista>,
+    /// Insalubridade, quinquênio, salário-família e adiantamento, com vigência por tipo.
+    /// Só registro (cálculo na F3). Vazio para quem não vê a classe `remuneracao`.
+    pub adicionais: Vec<AdicionalVista>,
     /// Férias e afastamentos, do mais recente para o mais antigo.
     pub ocorrencias: Vec<OcorrenciaVista>,
 }
@@ -1003,6 +1008,8 @@ impl Catalogo {
                 Centavos(inteiro(v, 0).unwrap_or(0)).to_string()
             }
             Serie::EquipeAncora => texto(v, 0).and_then(|d| ler_data(&d).ok()).map(br).unwrap_or_default(),
+            // Líder de equipe não entra no histórico da pessoa; o id basta.
+            Serie::EquipeLider => texto(v, 0).unwrap_or_default(),
         }
     }
 
@@ -1367,6 +1374,7 @@ fn vista_vinculo(
         },
         experiencia: filhas::experiencia(conn, &v.id)?,
         beneficios: if vis.beneficios { filhas::beneficios(conn, &v.id)? } else { Vec::new() },
+        adicionais: if vis.remuneracao { filhas::adicionais(conn, &v.id)? } else { Vec::new() },
         ocorrencias: ocorrencias::do_vinculo(conn, &v.id, vis)?,
     })
 }
@@ -1439,7 +1447,7 @@ fn historico(
          WHERE (a.entidade = 'pessoa' AND a.entidade_id = ?1)
             OR (a.entidade = 'vinculo' AND a.entidade_id IN (SELECT id FROM vinculo WHERE pessoa_id = ?1))
             OR (a.entidade IN ('pessoa_dependente', 'pessoa_contato_emergencia', 'vinculo_experiencia',
-                               'vinculo_beneficio', 'ocorrencia', 'documento')
+                               'vinculo_beneficio', 'vinculo_adicional', 'ocorrencia', 'documento')
                 AND json_extract(coalesce(a.depois, a.antes), '$.pessoa_id') = ?1)
          ORDER BY a.seq",
     )?;
@@ -2413,7 +2421,7 @@ pub fn ajustar_linha(
         | Serie::VinculoEscala
         | Serie::VinculoSalarioExcecao
         | Serie::VinculoDepartamento => carregar_vinculo(tx, &dono)?.limite(serie)?,
-        Serie::CargoSalario | Serie::EquipeAncora => Limite::Livre,
+        Serie::CargoSalario | Serie::EquipeAncora | Serie::EquipeLider => Limite::Livre,
     };
     vigencias::alterar(
         tx,
@@ -2423,6 +2431,15 @@ pub fn ajustar_linha(
 }
 
 /// Pessoa dona de um vínculo.
+/// Admissão e fim exclusivo do vínculo (dia seguinte ao último dia), se houver.
+pub(crate) fn periodo_do_vinculo(
+    conn: &Connection,
+    vinculo_id: &str,
+) -> Result<(Option<Date>, Option<Date>), Erro> {
+    let v = carregar_vinculo(conn, vinculo_id)?;
+    Ok((v.datas.inicio, v.datas.fim_exclusivo()))
+}
+
 pub fn pessoa_do_vinculo(conn: &Connection, vinculo_id: &str) -> Result<String, Erro> {
     conn.query_row("SELECT pessoa_id FROM vinculo WHERE id = ?1", [vinculo_id], |r| r.get(0))
         .optional()?

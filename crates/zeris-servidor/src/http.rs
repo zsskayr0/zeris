@@ -26,6 +26,7 @@ use crate::erro::{CorpoErro, Erro};
 use crate::foto;
 use crate::relogio;
 use crate::rotas_contas as contas;
+use crate::rotas_escala as escala;
 use crate::rotas_ficha as ficha;
 use crate::rotas_pessoas as pessoas;
 use crate::sistema::{self, EstadoSistema, Protecao};
@@ -110,6 +111,8 @@ pub fn rotas(estado: Estado) -> Router {
         .route("/api/v1/prorrogacoes/{id}", delete(ficha::excluir_prorrogacao))
         .route("/api/v1/vinculos/{id}/beneficios", post(ficha::criar_beneficio))
         .route("/api/v1/beneficios/{id}", patch(ficha::alterar_beneficio).delete(ficha::excluir_beneficio))
+        .route("/api/v1/vinculos/{id}/adicionais", post(ficha::criar_adicional))
+        .route("/api/v1/adicionais/{id}", patch(ficha::alterar_adicional).delete(ficha::excluir_adicional))
         .route("/api/v1/vinculos/{id}/ocorrencias", post(ficha::criar_ocorrencia))
         .route("/api/v1/ocorrencias/{id}", patch(ficha::alterar_ocorrencia).delete(ficha::excluir_ocorrencia))
         .route(
@@ -147,6 +150,12 @@ pub fn rotas(estado: Estado) -> Router {
         .route("/api/v1/equipes", get(pessoas::listar_equipes).post(pessoas::criar_equipe))
         .route("/api/v1/equipes/{id}", patch(pessoas::alterar_equipe))
         .route("/api/v1/equipes/{id}/ancora", post(pessoas::alterar_ancora))
+        .route("/api/v1/equipes/{id}/lider", post(pessoas::alterar_lider))
+        .route("/api/v1/agora", get(escala::agora))
+        .route("/api/v1/escala/{dia}", get(escala::escala_do_dia))
+        .route("/api/v1/feriados", get(escala::listar_feriados).post(escala::criar_feriado))
+        .route("/api/v1/feriados/sugestoes", get(escala::sugestoes_feriados))
+        .route("/api/v1/feriados/{id}", patch(escala::alterar_feriado).delete(escala::excluir_feriado))
         .route(
             "/api/v1/instalacao",
             get(contas::ver_instalacao).post(contas::instalar).patch(contas::renomear_instituicao),

@@ -30,6 +30,13 @@ pub fn hoje() -> time::Date {
     OffsetDateTime::now_utc().to_offset(FUSO_LOCAL).date()
 }
 
+/// Hora local de agora no fuso da instituição, sem segundos (a escala trabalha em minutos).
+pub fn agora_local() -> time::PrimitiveDateTime {
+    let t = OffsetDateTime::now_utc().to_offset(FUSO_LOCAL);
+    let hora = time::Time::from_hms(t.hour(), t.minute(), 0).expect("hora e minuto válidos");
+    time::PrimitiveDateTime::new(t.date(), hora)
+}
+
 /// Data local (fuso da instituição) de um carimbo RFC 3339 gravado pelo servidor.
 pub fn data_local(carimbo: &str) -> Option<time::Date> {
     ler(carimbo).map(|t| t.to_offset(FUSO_LOCAL).date())

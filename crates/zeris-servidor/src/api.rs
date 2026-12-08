@@ -6,6 +6,7 @@ use utoipa::{Modify, OpenApi};
 
 use crate::http::{self, COOKIE_SESSAO};
 use crate::rotas_contas as contas;
+use crate::rotas_escala as escala;
 use crate::rotas_ficha as ficha;
 use crate::rotas_pessoas as pessoas;
 
@@ -58,6 +59,7 @@ use crate::rotas_pessoas as pessoas;
         pessoas::criar_equipe,
         pessoas::alterar_equipe,
         pessoas::alterar_ancora,
+        pessoas::alterar_lider,
         pessoas::alterar_departamento_vinculo,
         ficha::listas,
         ficha::sugerir_matricula,
@@ -82,6 +84,9 @@ use crate::rotas_pessoas as pessoas;
         ficha::criar_beneficio,
         ficha::alterar_beneficio,
         ficha::excluir_beneficio,
+        ficha::criar_adicional,
+        ficha::alterar_adicional,
+        ficha::excluir_adicional,
         ficha::listar_tipos_ocorrencia,
         ficha::criar_tipo_ocorrencia,
         ficha::alterar_tipo_ocorrencia,
@@ -102,6 +107,13 @@ use crate::rotas_pessoas as pessoas;
         ficha::ligar_documento,
         ficha::desligar_documento,
         ficha::abrir_arquivo,
+        escala::agora,
+        escala::escala_do_dia,
+        escala::listar_feriados,
+        escala::sugestoes_feriados,
+        escala::criar_feriado,
+        escala::alterar_feriado,
+        escala::excluir_feriado,
         http::protecao,
         http::estado_sistema,
     ),

@@ -16,8 +16,9 @@ use axum::response::{IntoResponse, Response};
 use rusqlite::Transaction;
 use serde::{Deserialize, Serialize};
 use zeris_dominio::ficha::{
-    CategoriaCnh, CorRaca, EfeitoOcorrencia, Escolaridade, EstadoCivil, Genero, ItemLista, RelacaoDependente,
-    SituacaoContribuicao, TipoBeneficio, TipoChavePix, TipoConta, Uf,
+    AbrangenciaFeriado, CategoriaCnh, CorRaca, EfeitoOcorrencia, Escolaridade, EstadoCivil, Genero,
+    ItemLista, RelacaoDependente, SituacaoContribuicao, TipoAdicional, TipoBeneficio, TipoChavePix,
+    TipoConta, Uf,
 };
 
 use crate::auth::UsuarioSessao;
@@ -32,7 +33,8 @@ use crate::documentos::{
 };
 use crate::erro::{ConflitoCampo, CorpoErro, Erro};
 use crate::ficha::{
-    self, DadosBeneficio, DadosContato, DadosDependente, DadosExperiencia, IdCriado, NovaProrrogacao,
+    self, DadosAdicional, DadosBeneficio, DadosContato, DadosDependente, DadosExperiencia, IdCriado,
+    NovaProrrogacao,
 };
 use crate::http::{Autenticado, Estado};
 use crate::idempotencia;
@@ -102,6 +104,8 @@ pub struct Listas {
     pub relacao_dependente: Vec<ItemLista>,
     pub situacao_contribuicao: Vec<ItemLista>,
     pub tipo_beneficio: Vec<ItemLista>,
+    pub tipo_adicional: Vec<ItemLista>,
+    pub abrangencia_feriado: Vec<ItemLista>,
     /// Efeitos aceitos nos tipos de ocorrência nesta fatia.
     pub efeito_ocorrencia: Vec<ItemLista>,
 }
@@ -125,6 +129,8 @@ pub async fn listas(_: Autenticado) -> Json<Listas> {
         relacao_dependente: RelacaoDependente::itens(),
         situacao_contribuicao: SituacaoContribuicao::itens(),
         tipo_beneficio: TipoBeneficio::itens(),
+        tipo_adicional: TipoAdicional::itens(),
+        abrangencia_feriado: AbrangenciaFeriado::itens(),
         efeito_ocorrencia: [EfeitoOcorrencia::Ferias, EfeitoOcorrencia::Afastamento]
             .into_iter()
             .map(|e| ItemLista { codigo: e.codigo(), rotulo: e.rotulo() })
@@ -641,6 +647,80 @@ pub async fn excluir_beneficio(
     Path(id): Path<String>,
 ) -> Result<Json<PessoaPerfil>, Erro> {
     escrever_ficha(estado, usuario, move |tx, u| ficha::excluir_beneficio(tx, &u.id, &id)).await
+}
+
+// ---------- adicionais (fatia 2) ----------
+
+#[utoipa::path(post, path = "/api/v1/vinculos/{id}/adicionais", tag = "ficha",
+    security(("sessao" = [])),
+    params(
+        ("id" = String, Path, description = "Id do vínculo"),
+        ("Idempotency-Key" = String, Header, description = "Chave única por tentativa"),
+    ),
+    request_body = DadosAdicional,
+    responses(
+        (status = 201, description = "Adicional registrado (fecha a linha aberta anterior do mesmo tipo)", body = IdCriado),
+        (status = 401, description = "Sem sessão válida", body = CorpoErro),
+        (status = 403, description = "Só Direção e Administrativo", body = CorpoErro),
+        (status = 404, description = "Vínculo inexistente", body = CorpoErro),
+        (status = 409, description = "`adicional_sobreposto`", body = CorpoErro),
+        (status = 422, description = "Datas inválidas ou fora do vínculo", body = CorpoErro),
+    ))]
+pub async fn criar_adicional(
+    State(estado): State<Estado>,
+    Autenticado(usuario): Autenticado,
+    Path(id): Path<String>,
+    cabecalhos: HeaderMap,
+    Json(d): Json<DadosAdicional>,
+) -> Result<(StatusCode, Json<IdCriado>), Erro> {
+    let corpo = serde_json::json!({ "vinculo": id, "pedido": corpo_json(&d)? });
+    criar_uma_vez(
+        estado,
+        usuario,
+        cabecalhos,
+        "POST /api/v1/vinculos/{id}/adicionais",
+        corpo,
+        move |tx, u| ficha::criar_adicional(tx, &u.id, &id, &d),
+    )
+    .await
+}
+
+#[utoipa::path(patch, path = "/api/v1/adicionais/{id}", tag = "ficha",
+    security(("sessao" = [])),
+    params(("id" = String, Path, description = "Id do adicional")),
+    request_body = DadosAdicional,
+    responses(
+        (status = 200, description = "Alterado; devolve o perfil", body = PessoaPerfil),
+        (status = 401, description = "Sem sessão válida", body = CorpoErro),
+        (status = 403, description = "Só Direção e Administrativo", body = CorpoErro),
+        (status = 404, description = "Adicional inexistente", body = CorpoErro),
+        (status = 409, description = "`registro_alterado` ou `adicional_sobreposto`", body = CorpoErro),
+        (status = 422, description = "Dados inválidos", body = CorpoErro),
+    ))]
+pub async fn alterar_adicional(
+    State(estado): State<Estado>,
+    Autenticado(usuario): Autenticado,
+    Path(id): Path<String>,
+    Json(d): Json<DadosAdicional>,
+) -> Result<Json<PessoaPerfil>, Erro> {
+    escrever_ficha(estado, usuario, move |tx, u| ficha::alterar_adicional(tx, &u.id, &id, &d)).await
+}
+
+#[utoipa::path(delete, path = "/api/v1/adicionais/{id}", tag = "ficha",
+    security(("sessao" = [])),
+    params(("id" = String, Path, description = "Id do adicional")),
+    responses(
+        (status = 200, description = "Excluído; devolve o perfil", body = PessoaPerfil),
+        (status = 401, description = "Sem sessão válida", body = CorpoErro),
+        (status = 403, description = "Só Direção e Administrativo", body = CorpoErro),
+        (status = 404, description = "Adicional inexistente", body = CorpoErro),
+    ))]
+pub async fn excluir_adicional(
+    State(estado): State<Estado>,
+    Autenticado(usuario): Autenticado,
+    Path(id): Path<String>,
+) -> Result<Json<PessoaPerfil>, Erro> {
+    escrever_ficha(estado, usuario, move |tx, u| ficha::excluir_adicional(tx, &u.id, &id)).await
 }
 
 // ---------- tipos de ocorrência e ocorrências ----------

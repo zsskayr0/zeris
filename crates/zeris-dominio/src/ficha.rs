@@ -184,6 +184,26 @@ lista! {
 }
 
 lista! {
+    /// Adicional do vínculo (arquitetura §4, tabela 3), com vigência por tipo. Só registro:
+    /// [PENDENTE: o cálculo de cada adicional fica para a F3, verificado com fonte apropriada.]
+    TipoAdicional {
+        Insalubridade = "insalubridade": "Insalubridade",
+        Quinquenio = "quinquenio": "Quinquênio",
+        SalarioFamilia = "salario_familia": "Salário-família",
+        Adiantamento = "adiantamento": "Elegível a adiantamento",
+    }
+}
+
+lista! {
+    /// Abrangência de um feriado (arquitetura §5).
+    AbrangenciaFeriado {
+        Nacional = "nacional": "Nacional",
+        Estadual = "estadual": "Estadual",
+        Municipal = "municipal": "Municipal",
+    }
+}
+
+lista! {
     /// Efeito de um tipo de ocorrência (arquitetura §6). Fechado no código; imutável depois do
     /// primeiro uso. `ferias` é acréscimo desta fatia.
     EfeitoOcorrencia {

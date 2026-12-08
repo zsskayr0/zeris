@@ -470,7 +470,7 @@ pub struct AjusteLinha {
 #[utoipa::path(patch, path = "/api/v1/vigencias/{tabela}/{id}", tag = "vínculos",
     security(("sessao" = [])),
     params(
-        ("tabela" = String, Path, description = "`vinculo_cargo`, `vinculo_escala`, `vinculo_salario_excecao`, `vinculo_departamento`, `cargo_salario` ou `equipe_ancora`"),
+        ("tabela" = String, Path, description = "`vinculo_cargo`, `vinculo_escala`, `vinculo_salario_excecao`, `vinculo_departamento`, `cargo_salario`, `equipe_ancora` ou `equipe_lider`"),
         ("id" = String, Path, description = "Id da linha"),
     ),
     request_body = AjusteLinha,
@@ -490,7 +490,7 @@ pub async fn ajustar_linha(
 ) -> Result<StatusCode, Erro> {
     let serie: Serie = tabela.parse()?;
     match serie {
-        Serie::CargoSalario | Serie::EquipeAncora => exigir_direcao(&usuario)?,
+        Serie::CargoSalario | Serie::EquipeAncora | Serie::EquipeLider => exigir_direcao(&usuario)?,
         _ => exigir_edicao(&usuario)?,
     }
     estado
@@ -731,6 +731,56 @@ pub async fn alterar_ancora(
                     versao_vista: a.versao.as_deref(),
                 };
                 cadastros::alterar_ancora(tx, &usuario.id, &id, &a.valor, como)?;
+                cadastros::equipe(tx, &id)
+            })
+            .await?,
+    ))
+}
+
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+pub struct AlteracaoLider {
+    /// Pessoa líder a partir da data. `null` deixa a equipe sem líder desde a data.
+    #[serde(default)]
+    pub pessoa_id: Option<String>,
+    pub a_partir_de: String,
+    pub tipo: TipoAlteracao,
+    #[serde(default)]
+    pub motivo: Option<String>,
+    /// `versao_lideres` lida.
+    #[serde(default)]
+    pub versao: Option<String>,
+}
+
+#[utoipa::path(post, path = "/api/v1/equipes/{id}/lider", tag = "cadastros",
+    security(("sessao" = [])),
+    params(("id" = String, Path, description = "Id da equipe")),
+    request_body = AlteracaoLider,
+    responses(
+        (status = 200, description = "Líder alterada", body = EquipeVista),
+        (status = 401, description = "Sem sessão válida", body = CorpoErro),
+        (status = 403, description = "Só Direção", body = CorpoErro),
+        (status = 404, description = "Equipe inexistente", body = CorpoErro),
+        (status = 409, description = "`vigencia_alterada`", body = CorpoErro),
+        (status = 422, description = "Pessoa inexistente, data inválida ou regra de vigência", body = CorpoErro),
+    ))]
+pub async fn alterar_lider(
+    State(estado): State<Estado>,
+    Autenticado(usuario): Autenticado,
+    Path(id): Path<String>,
+    Json(a): Json<AlteracaoLider>,
+) -> Result<Json<EquipeVista>, Erro> {
+    exigir_direcao(&usuario)?;
+    Ok(Json(
+        estado
+            .banco
+            .escrever(move |tx| {
+                let como = ComoAlterar {
+                    a_partir_de: &a.a_partir_de,
+                    tipo: a.tipo,
+                    motivo: a.motivo.as_deref(),
+                    versao_vista: a.versao.as_deref(),
+                };
+                cadastros::alterar_lider(tx, &usuario.id, &id, a.pessoa_id.as_deref(), como)?;
                 cadastros::equipe(tx, &id)
             })
             .await?,

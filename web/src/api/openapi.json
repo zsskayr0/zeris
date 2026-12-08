@@ -10,6 +10,225 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/api/v1/adicionais/{id}": {
+      "delete": {
+        "tags": [
+          "ficha"
+        ],
+        "operationId": "excluir_adicional",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id do adicional",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Excluído; devolve o perfil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PessoaPerfil"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Adicional inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "ficha"
+        ],
+        "operationId": "alterar_adicional",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id do adicional",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DadosAdicional"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Alterado; devolve o perfil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PessoaPerfil"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Adicional inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`registro_alterado` ou `adicional_sobreposto`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/agora": {
+      "get": {
+        "tags": [
+          "escala"
+        ],
+        "operationId": "agora",
+        "parameters": [
+          {
+            "name": "em",
+            "in": "path",
+            "description": "Hora local `YYYY-MM-DDTHH:MM` (fuso America/Sao_Paulo). Sem ela, agora.",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Plantão em curso, a seguir e expediente do dia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Agora"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`em` inválido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
     "/api/v1/arquivos": {
       "post": {
         "tags": [
@@ -2524,6 +2743,158 @@
         ]
       }
     },
+    "/api/v1/equipes/{id}/lider": {
+      "post": {
+        "tags": [
+          "cadastros"
+        ],
+        "operationId": "alterar_lider",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id da equipe",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlteracaoLider"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Líder alterada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EquipeVista"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Equipe inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`vigencia_alterada`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Pessoa inexistente, data inválida ou regra de vigência",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/escala/{dia}": {
+      "get": {
+        "tags": [
+          "escala"
+        ],
+        "operationId": "escala_do_dia",
+        "parameters": [
+          {
+            "name": "dia",
+            "in": "path",
+            "description": "Data `YYYY-MM-DD`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Plantões que começam no dia e expediente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EscalaDia"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Data inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
     "/api/v1/eu": {
       "get": {
         "tags": [
@@ -2940,6 +3311,344 @@
           },
           "404": {
             "description": "Sessão inexistente para este usuário",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/feriados": {
+      "get": {
+        "tags": [
+          "escala"
+        ],
+        "operationId": "listar_feriados",
+        "parameters": [
+          {
+            "name": "ano",
+            "in": "path",
+            "description": "Só os feriados deste ano.",
+            "required": true,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Feriados em ordem de data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FeriadoVista"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "escala"
+        ],
+        "operationId": "criar_feriado",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NovoFeriado"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Feriado cadastrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeriadoVista"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`feriado_existente`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Data ou nome inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/feriados/sugestoes": {
+      "get": {
+        "tags": [
+          "escala"
+        ],
+        "operationId": "sugestoes_feriados",
+        "parameters": [
+          {
+            "name": "ano",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Feriados nacionais de data fixa, com a lei; a Direção confirma um a um",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SugestaoFeriado"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Ano fora da faixa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/feriados/{id}": {
+      "delete": {
+        "tags": [
+          "escala"
+        ],
+        "operationId": "excluir_feriado",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id do feriado",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Excluído (a auditoria guarda o que era)"
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Feriado inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "escala"
+        ],
+        "operationId": "alterar_feriado",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id do feriado",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlteracaoFeriado"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Feriado corrigido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeriadoVista"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Feriado inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`registro_alterado` ou `feriado_existente`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Data ou nome inválidos",
             "content": {
               "application/json": {
                 "schema": {
@@ -5374,7 +6083,7 @@
           {
             "name": "tabela",
             "in": "path",
-            "description": "`vinculo_cargo`, `vinculo_escala`, `vinculo_salario_excecao`, `vinculo_departamento`, `cargo_salario` ou `equipe_ancora`",
+            "description": "`vinculo_cargo`, `vinculo_escala`, `vinculo_salario_excecao`, `vinculo_departamento`, `cargo_salario`, `equipe_ancora` ou `equipe_lider`",
             "required": true,
             "schema": {
               "type": "string"
@@ -5542,6 +6251,111 @@
           },
           "422": {
             "description": "Valor inválido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/vinculos/{id}/adicionais": {
+      "post": {
+        "tags": [
+          "ficha"
+        ],
+        "operationId": "criar_adicional",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id do vínculo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Chave única por tentativa",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DadosAdicional"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Adicional registrado (fecha a linha aberta anterior do mesmo tipo)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdCriado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vínculo inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`adicional_sobreposto`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datas inválidas ou fora do vínculo",
             "content": {
               "application/json": {
                 "schema": {
@@ -6622,6 +7436,15 @@
   },
   "components": {
     "schemas": {
+      "AbrangenciaFeriado": {
+        "type": "string",
+        "description": "Abrangência de um feriado (arquitetura §5).",
+        "enum": [
+          "nacional",
+          "estadual",
+          "municipal"
+        ]
+      },
       "AcaoHistorico": {
         "type": "string",
         "enum": [
@@ -6633,6 +7456,50 @@
           "readmissao",
           "exclusao"
         ]
+      },
+      "AdicionalVista": {
+        "type": "object",
+        "required": [
+          "id",
+          "tipo",
+          "inicio",
+          "versao"
+        ],
+        "properties": {
+          "fim": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Exclusivo (`[inicio, fim)`); nulo = vigente."
+          },
+          "id": {
+            "type": "string"
+          },
+          "inicio": {
+            "type": "string"
+          },
+          "observacao": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "parametros": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Texto livre, como a casa informa (ex.: o grau da insalubridade)."
+          },
+          "tipo": {
+            "$ref": "#/components/schemas/TipoAdicional"
+          },
+          "versao": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       },
       "Agendada": {
         "type": "object",
@@ -6653,6 +7520,43 @@
           "valor": {
             "type": "string",
             "description": "Texto pronto para mostrar (nome do cargo, escala e equipe, valor)."
+          }
+        }
+      },
+      "Agora": {
+        "type": "object",
+        "required": [
+          "em",
+          "fuso",
+          "em_curso",
+          "a_seguir",
+          "expediente"
+        ],
+        "properties": {
+          "a_seguir": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Plantao"
+            },
+            "description": "Próximo(s) plantão(ões) a começar depois do instante."
+          },
+          "em": {
+            "type": "string",
+            "description": "Instante consultado, hora local `YYYY-MM-DDTHH:MM`."
+          },
+          "em_curso": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Plantao"
+            },
+            "description": "Plantões em curso no instante (às 02:00, o noturno da véspera)."
+          },
+          "expediente": {
+            "$ref": "#/components/schemas/ExpedienteDia",
+            "description": "Expediente do dia do instante."
+          },
+          "fuso": {
+            "type": "string"
           }
         }
       },
@@ -7053,6 +7957,76 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "AlteracaoFeriado": {
+        "type": "object",
+        "required": [
+          "versao"
+        ],
+        "properties": {
+          "abrangencia": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AbrangenciaFeriado"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "data": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nome": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "versao": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Versão lida."
+          }
+        }
+      },
+      "AlteracaoLider": {
+        "type": "object",
+        "required": [
+          "a_partir_de",
+          "tipo"
+        ],
+        "properties": {
+          "a_partir_de": {
+            "type": "string"
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pessoa_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pessoa líder a partir da data. `null` deixa a equipe sem líder desde a data."
+          },
+          "tipo": {
+            "$ref": "#/components/schemas/TipoAlteracao"
+          },
+          "versao": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`versao_lideres` lida."
           }
         }
       },
@@ -7874,6 +8848,49 @@
           }
         }
       },
+      "DadosAdicional": {
+        "type": "object",
+        "description": "Só registro. [PENDENTE: o cálculo de cada adicional fica para a F3.]\n\nNa criação, uma linha aberta do mesmo tipo que começou antes é fechada na véspera da nova\n(mudança). Qualquer outra sobreposição do mesmo tipo é recusada com 409\n`adicional_sobreposto`. A alteração (`PATCH`) corrige no lugar.",
+        "required": [
+          "tipo",
+          "inicio"
+        ],
+        "properties": {
+          "fim": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Exclusivo."
+          },
+          "inicio": {
+            "type": "string"
+          },
+          "observacao": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "parametros": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tipo": {
+            "$ref": "#/components/schemas/TipoAdicional"
+          },
+          "versao": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Versão lida (obrigatória na alteração)."
+          }
+        }
+      },
       "DadosBancarios": {
         "type": "object",
         "properties": {
@@ -8577,6 +9594,8 @@
           "ativa",
           "ancoras",
           "versao_ancoras",
+          "lideres",
+          "versao_lideres",
           "em_uso"
         ],
         "properties": {
@@ -8618,6 +9637,24 @@
           "id": {
             "type": "string"
           },
+          "lider": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RefLider",
+                "description": "Líder vigente hoje (`null` = equipe sem líder)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lideres": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinhaLider"
+            },
+            "description": "Histórico de líderes, inclusive o agendado. Buracos são períodos sem líder."
+          },
           "nome": {
             "type": [
               "string",
@@ -8628,6 +9665,9 @@
             "$ref": "#/components/schemas/Turno"
           },
           "versao_ancoras": {
+            "type": "string"
+          },
+          "versao_lideres": {
             "type": "string"
           }
         }
@@ -8661,6 +9701,29 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "EscalaDia": {
+        "type": "object",
+        "required": [
+          "dia",
+          "plantoes",
+          "expediente"
+        ],
+        "properties": {
+          "dia": {
+            "type": "string"
+          },
+          "expediente": {
+            "$ref": "#/components/schemas/ExpedienteDia"
+          },
+          "plantoes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Plantao"
+            },
+            "description": "Plantões que começam no dia, em ordem de início."
           }
         }
       },
@@ -8837,6 +9900,37 @@
           }
         }
       },
+      "ExpedienteDia": {
+        "type": "object",
+        "required": [
+          "dia",
+          "dia_util",
+          "feriados",
+          "membros"
+        ],
+        "properties": {
+          "dia": {
+            "type": "string"
+          },
+          "dia_util": {
+            "type": "boolean",
+            "description": "Segunda a sexta, fora dos feriados cadastrados."
+          },
+          "feriados": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeriadoVista"
+            }
+          },
+          "membros": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PessoaNaEscala"
+            },
+            "description": "Quem tem expediente 5x2 vigente no dia (vazio se não é dia útil)."
+          }
+        }
+      },
       "ExperienciaVista": {
         "type": "object",
         "required": [
@@ -8883,6 +9977,34 @@
             "type": "integer",
             "format": "int64",
             "description": "Mandar de volta no `PUT`; se mudou, 409 `registro_alterado`."
+          }
+        }
+      },
+      "FeriadoVista": {
+        "type": "object",
+        "required": [
+          "id",
+          "data",
+          "nome",
+          "abrangencia",
+          "versao"
+        ],
+        "properties": {
+          "abrangencia": {
+            "$ref": "#/components/schemas/AbrangenciaFeriado"
+          },
+          "data": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "nome": {
+            "type": "string"
+          },
+          "versao": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -9276,6 +10398,37 @@
           }
         }
       },
+      "LinhaLider": {
+        "type": "object",
+        "description": "Líder ou supervisora da equipe num período.",
+        "required": [
+          "id",
+          "inicio",
+          "pessoa_id",
+          "nome"
+        ],
+        "properties": {
+          "fim": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Exclusivo (`null` = vigente)."
+          },
+          "id": {
+            "type": "string"
+          },
+          "inicio": {
+            "type": "string"
+          },
+          "nome": {
+            "type": "string"
+          },
+          "pessoa_id": {
+            "type": "string"
+          }
+        }
+      },
       "LinhaSalario": {
         "type": "object",
         "required": [
@@ -9370,9 +10523,17 @@
           "relacao_dependente",
           "situacao_contribuicao",
           "tipo_beneficio",
+          "tipo_adicional",
+          "abrangencia_feriado",
           "efeito_ocorrencia"
         ],
         "properties": {
+          "abrangencia_feriado": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemLista"
+            }
+          },
           "categoria_cnh": {
             "type": "array",
             "items": {
@@ -9419,6 +10580,12 @@
             }
           },
           "situacao_contribuicao": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemLista"
+            }
+          },
+          "tipo_adicional": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ItemLista"
@@ -9821,6 +10988,25 @@
           }
         }
       },
+      "NovoFeriado": {
+        "type": "object",
+        "required": [
+          "data",
+          "nome",
+          "abrangencia"
+        ],
+        "properties": {
+          "abrangencia": {
+            "$ref": "#/components/schemas/AbrangenciaFeriado"
+          },
+          "data": {
+            "type": "string"
+          },
+          "nome": {
+            "type": "string"
+          }
+        }
+      },
       "NovoOcorrenciaTipo": {
         "type": "object",
         "required": [
@@ -10103,6 +11289,14 @@
           "direcao",
           "administrativo",
           "consulta"
+        ]
+      },
+      "ParidadeDia": {
+        "type": "string",
+        "description": "Paridade do dia do mês, como a casa chama o plantão (\"PL4N, dias pares\"). Só para mostrar:\nquem trabalha sai da âncora. Em meses de 31 dias, a paridade do calendário inverte na virada\n(dia 31 e dia 1 são ímpares), e a da âncora não.",
+        "enum": [
+          "par",
+          "impar"
         ]
       },
       "PedidoAceitarLink": {
@@ -10413,6 +11607,64 @@
           }
         }
       },
+      "PessoaNaEscala": {
+        "type": "object",
+        "description": "Uma pessoa na escala, com o que é preciso para ligar.",
+        "required": [
+          "pessoa_id",
+          "nome"
+        ],
+        "properties": {
+          "apelido": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ausencia": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Férias ou afastamento registrado no dia. \"Ausência\" para quem não vê a classe do tipo."
+          },
+          "matricula": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Matrícula `#N` do vínculo."
+          },
+          "nome": {
+            "type": "string"
+          },
+          "pessoa_id": {
+            "type": "string"
+          },
+          "telefone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Visível a todos os papéis (arquitetura §10)."
+          },
+          "vinculo_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Vínculo pelo qual está na escala (`null` para a líder que não é da equipe)."
+          },
+          "whatsapp": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "O telefone, se a ficha marca \"WhatsApp no mesmo número\"; senão o número de WhatsApp\ncadastrado, que é da classe `pessoal` (`null` para a Consulta)."
+          }
+        }
+      },
       "PessoaPerfil": {
         "type": "object",
         "required": [
@@ -10599,6 +11851,76 @@
           },
           "visivel": {
             "$ref": "#/components/schemas/Visibilidade"
+          }
+        }
+      },
+      "Plantao": {
+        "type": "object",
+        "required": [
+          "equipe",
+          "dia",
+          "inicio",
+          "fim",
+          "hora_inicio",
+          "hora_fim",
+          "paridade",
+          "ancora",
+          "membros"
+        ],
+        "properties": {
+          "ancora": {
+            "type": "string",
+            "description": "Âncora vigente no dia de início."
+          },
+          "dia": {
+            "type": "string",
+            "description": "Dia de início (o noturno pertence a ele)."
+          },
+          "equipe": {
+            "$ref": "#/components/schemas/RefEquipeEscala"
+          },
+          "feriado": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nome do feriado no dia de início, se houver."
+          },
+          "fim": {
+            "type": "string",
+            "description": "Hora local `YYYY-MM-DDTHH:MM` (no noturno, no dia seguinte)."
+          },
+          "hora_fim": {
+            "type": "string"
+          },
+          "hora_inicio": {
+            "type": "string"
+          },
+          "inicio": {
+            "type": "string",
+            "description": "Hora local `YYYY-MM-DDTHH:MM`."
+          },
+          "lider": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PessoaNaEscala",
+                "description": "Líder vigente no dia de início (`null` = equipe sem líder). Sai da lista de membros."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "membros": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PessoaNaEscala"
+            },
+            "description": "Membros em ordem de nome, sem a líder."
+          },
+          "paridade": {
+            "$ref": "#/components/schemas/ParidadeDia",
+            "description": "Paridade do dia de início no calendário (dia do mês), como a casa chama o plantão.\nQuem trabalha sai da âncora, não disto."
           }
         }
       },
@@ -10845,6 +12167,46 @@
           }
         }
       },
+      "RefEquipeEscala": {
+        "type": "object",
+        "required": [
+          "id",
+          "codigo",
+          "turno"
+        ],
+        "properties": {
+          "codigo": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "nome": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "turno": {
+            "$ref": "#/components/schemas/Turno"
+          }
+        }
+      },
+      "RefLider": {
+        "type": "object",
+        "required": [
+          "pessoa_id",
+          "nome"
+        ],
+        "properties": {
+          "nome": {
+            "type": "string"
+          },
+          "pessoa_id": {
+            "type": "string"
+          }
+        }
+      },
       "RefSindicato": {
         "type": "object",
         "required": [
@@ -11077,6 +12439,36 @@
           }
         }
       },
+      "SugestaoFeriado": {
+        "type": "object",
+        "description": "Feriado nacional de data fixa, sugerido com a lei que o institui. Só entra no calendário\nquando a Direção confirma (`POST /feriados`).",
+        "required": [
+          "data",
+          "nome",
+          "abrangencia",
+          "fonte",
+          "cadastrado"
+        ],
+        "properties": {
+          "abrangencia": {
+            "$ref": "#/components/schemas/AbrangenciaFeriado"
+          },
+          "cadastrado": {
+            "type": "boolean",
+            "description": "Já há feriado cadastrado nesta data."
+          },
+          "data": {
+            "type": "string"
+          },
+          "fonte": {
+            "type": "string",
+            "description": "Norma que institui o feriado."
+          },
+          "nome": {
+            "type": "string"
+          }
+        }
+      },
       "SugestaoMatricula": {
         "type": "object",
         "required": [
@@ -11105,6 +12497,16 @@
           "escuro",
           "claro",
           "sistema"
+        ]
+      },
+      "TipoAdicional": {
+        "type": "string",
+        "description": "Adicional do vínculo (arquitetura §4, tabela 3), com vigência por tipo. Só registro:\n[PENDENTE: o cálculo de cada adicional fica para a F3, verificado com fonte apropriada.]",
+        "enum": [
+          "insalubridade",
+          "quinquenio",
+          "salario_familia",
+          "adiantamento"
         ]
       },
       "TipoAlteracao": {
@@ -11535,9 +12937,17 @@
           "salario_excecao",
           "versoes",
           "beneficios",
+          "adicionais",
           "ocorrencias"
         ],
         "properties": {
+          "adicionais": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdicionalVista"
+            },
+            "description": "Insalubridade, quinquênio, salário-família e adiantamento, com vigência por tipo.\nSó registro (cálculo na F3). Vazio para quem não vê a classe `remuneracao`."
+          },
           "aso_data": {
             "type": [
               "string",

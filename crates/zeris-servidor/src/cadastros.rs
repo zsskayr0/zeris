@@ -1,5 +1,5 @@
 //! Cadastros da instituição: cargos (com salário por vigência) e equipes de plantão (com âncora
-//! de paridade por vigência). Escrita só para a Direção (verificada nas rotas).
+//! de paridade e líder, ambos por vigência). Escrita só para a Direção (verificada nas rotas).
 
 use rusqlite::types::Value as Sql;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -46,6 +46,23 @@ pub struct LinhaAncora {
     pub data_ancora: String,
 }
 
+/// Líder ou supervisora da equipe num período.
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct LinhaLider {
+    pub id: String,
+    pub inicio: String,
+    /// Exclusivo (`null` = vigente).
+    pub fim: Option<String>,
+    pub pessoa_id: String,
+    pub nome: String,
+}
+
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct RefLider {
+    pub pessoa_id: String,
+    pub nome: String,
+}
+
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct EquipeVista {
     pub id: String,
@@ -62,6 +79,11 @@ pub struct EquipeVista {
     pub ancora: Option<String>,
     pub ancoras: Vec<LinhaAncora>,
     pub versao_ancoras: String,
+    /// Líder vigente hoje (`null` = equipe sem líder).
+    pub lider: Option<RefLider>,
+    /// Histórico de líderes, inclusive o agendado. Buracos são períodos sem líder.
+    pub lideres: Vec<LinhaLider>,
+    pub versao_lideres: String,
     /// Vínculos com escala nesta equipe (em qualquer data).
     pub em_uso: i64,
 }
@@ -338,7 +360,26 @@ pub fn listar_equipes(conn: &Connection) -> Result<Vec<EquipeVista>, Erro> {
     let mut saida = Vec::with_capacity(brutos.len());
     for (id, codigo, nome, turno, hora_inicio, hora_fim, ciclo, ativa, em_uso) in brutos {
         let linhas = vigencias::carregar(conn, Serie::EquipeAncora, &id)?;
+        let lideres_bd = vigencias::carregar(conn, Serie::EquipeLider, &id)?;
+        let mut lideres = Vec::with_capacity(lideres_bd.len());
+        for l in &lideres_bd {
+            let pessoa_id = texto(&l.valor, 0).unwrap_or_default();
+            lideres.push(LinhaLider {
+                id: l.id.clone().unwrap_or_default(),
+                inicio: formatar_data(l.vigencia.inicio),
+                fim: l.vigencia.fim.map(formatar_data),
+                nome: nome_pessoa(conn, &pessoa_id)?,
+                pessoa_id,
+            });
+        }
+        let lider = vigencias::vigente(&lideres_bd, hoje).and_then(|l| texto(&l.valor, 0));
+        let lider = lider
+            .map(|p| Ok::<_, Erro>(RefLider { nome: nome_pessoa(conn, &p)?, pessoa_id: p }))
+            .transpose()?;
         saida.push(EquipeVista {
+            versao_lideres: vigencias::versao(&lideres_bd),
+            lider,
+            lideres,
             ancora: vigencias::vigente(&linhas, hoje).and_then(|l| texto(&l.valor, 0)),
             ancoras: linhas
                 .iter()
@@ -515,6 +556,52 @@ pub fn alterar_ancora(
         tx,
         Pedido {
             serie: Serie::EquipeAncora,
+            dono_id: equipe_id,
+            alteracao,
+            limite: Limite::Livre,
+            motivo: como.motivo,
+            versao_vista: como.versao_vista,
+            usuario_id,
+            origem: "ui",
+        },
+    )?;
+    Ok(())
+}
+
+fn nome_pessoa(conn: &Connection, id: &str) -> Result<String, Erro> {
+    Ok(conn
+        .query_row("SELECT nome FROM pessoa WHERE id = ?1", [id], |r| r.get(0))
+        .optional()?
+        .unwrap_or_default())
+}
+
+/// Troca (mudança) ou corrige a líder da equipe a partir de uma data. `pessoa_id` nulo deixa a
+/// equipe sem líder desde a data. A líder não precisa ser da equipe (pode ser supervisora de
+/// outra escala); a casa decide.
+pub fn alterar_lider(
+    tx: &Transaction<'_>,
+    usuario_id: &str,
+    equipe_id: &str,
+    pessoa_id: Option<&str>,
+    como: ComoAlterar<'_>,
+) -> Result<(), Erro> {
+    tx.query_row("SELECT 1 FROM equipe WHERE id = ?1", [equipe_id], |_| Ok(()))
+        .optional()?
+        .ok_or(Erro::NaoEncontrado)?;
+    let valor = match pessoa_id.map(str::trim).filter(|p| !p.is_empty()) {
+        Some(p) => {
+            tx.query_row("SELECT 1 FROM pessoa WHERE id = ?1 AND mesclada_em IS NULL", [p], |_| Ok(()))
+                .optional()?
+                .ok_or_else(|| Erro::Invalido("pessoa inexistente".into()))?;
+            Some(vec![Sql::Text(p.to_string())])
+        }
+        None => None,
+    };
+    let alteracao = como.alteracao(valor)?;
+    vigencias::alterar(
+        tx,
+        Pedido {
+            serie: Serie::EquipeLider,
             dono_id: equipe_id,
             alteracao,
             limite: Limite::Livre,
