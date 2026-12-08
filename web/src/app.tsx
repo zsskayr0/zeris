@@ -3,7 +3,7 @@ import { createRouter, type RouterHistory, RouterProvider } from "@tanstack/reac
 import { ErroDeRede, eErroApi } from "@/api/cliente";
 import { chaves } from "@/api/consultas";
 import { ProvedorAvisos } from "@/componentes/ui/avisos";
-import { Carregando, ErroDeRota } from "@/telas/Estados";
+import { CarregandoRota, ErroDeRota } from "@/telas/Estados";
 import { arvore } from "@/rotas";
 
 export function criarApp(history?: RouterHistory) {
@@ -45,7 +45,7 @@ function criarRoteador(queryClient: QueryClient, history?: RouterHistory) {
     ...(history ? { history } : {}),
     defaultPreload: "intent",
     defaultPendingMs: 300,
-    defaultPendingComponent: Carregando,
+    defaultPendingComponent: CarregandoRota,
     defaultErrorComponent: ErroDeRota,
     scrollRestoration: true,
   });

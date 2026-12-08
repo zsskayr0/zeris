@@ -544,3 +544,20 @@ html[data-movimento="reduzido"] {
 .marca-grad-inicio { stop-color: oklch(0.88 0.058 var(--matiz)); }
 .marca-grad-fim { stop-color: oklch(0.5 0.085 var(--matiz)); }
 .marca-traco { stroke: oklch(0.82 0.088 var(--matiz)); }
+
+/* Tela de abertura (index.html, dentro de #raiz): o selo no fundo da casca até o React montar. Some sozinha, porque
+   o React troca o conteúdo de #raiz. Aparece só depois de um instante, para não piscar quando a casca abre rápido. */
+.abertura {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--color-fundo);
+  animation: abertura-aparece 300ms ease-out 250ms both;
+}
+.abertura img { width: 4.5rem; height: 4.5rem; }
+@keyframes abertura-aparece {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+html[data-movimento="reduzido"] .abertura { animation: none; }

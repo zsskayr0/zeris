@@ -1,6 +1,12 @@
 // Estados de conexão distintos (ZERIS-FRONTEND.md §10; ADR 0014 N1).
+//
+// Como cada um aparece em produção (ADR 0011: o ZERIS escuta em 127.0.0.1 e o `tailscale serve` publica o HTTPS):
+// - sem internet: o próprio aparelho diz que está desconectado (`navigator.onLine`);
+// - inacessível: o pedido nem chega (Tailscale desligado no aparelho, ou a máquina do servidor fora da rede);
+// - fora do ar: alguém responde, mas não o ZERIS pronto (o `tailscale serve` devolve 502 com o processo parado;
+//   o próprio ZERIS devolve 503 sem banco ou disco).
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 export type Conexao =
   | { tipo: "ok" }
@@ -28,6 +34,25 @@ export function classificar(online: boolean, sondagem: Sondagem | undefined, des
   return { tipo: "ok" };
 }
 
+// Quando o servidor começou a falhar, para dizer "fora do ar desde 14:32". Um só para a página inteira: a faixa e a
+// tela de conexão mostram a mesma hora. Só na memória; nada fica guardado no aparelho.
+let inicioDaFalha: Date | null = null;
+
+/** Sonda e anota o começo da falha (a primeira sondagem que falhou depois de uma que deu certo). */
+async function sondarAnotando(): Promise<Sondagem> {
+  const s = await sondar();
+  if (s === "falha_do_servidor") inicioDaFalha ??= new Date();
+  else if (s === "pronto") inicioDaFalha = null;
+  return s;
+}
+
+/** Só para os testes: esquece a hora da falha anterior. */
+export function esquecerFalha() {
+  inicioDaFalha = null;
+}
+
+export const chaveConexao = ["conexao"] as const;
+
 export function useConexao(): Conexao {
   const [online, setOnline] = useState(() => globalThis.navigator?.onLine ?? true);
   useEffect(() => {
@@ -42,18 +67,44 @@ export function useConexao(): Conexao {
   }, []);
 
   const { data } = useQuery({
-    queryKey: ["conexao"],
-    queryFn: sondar,
+    queryKey: chaveConexao,
+    queryFn: sondarAnotando,
     retry: false,
     refetchInterval: (q) => (q.state.data === "pronto" ? 60_000 : 15_000),
     refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
+    // A sondagem roda mesmo "sem internet": é ela que descobre a volta.
     networkMode: "always",
   });
 
-  // Guarda quando o servidor começou a falhar, para dizer "fora do ar desde 14:32".
-  const desde = useRef<Date | null>(null);
-  if (data === "falha_do_servidor") desde.current ??= new Date();
-  else desde.current = null;
+  return classificar(online, data, inicioDaFalha);
+}
 
-  return classificar(online, data, desde.current);
+// Tela cheia de conexão (abrir o app sem servidor): enquanto ela aparece, a faixa do topo não repete a mensagem.
+let telasCheias = 0;
+const ouvintes = new Set<() => void>();
+const avisarOuvintes = () => ouvintes.forEach((f) => f());
+
+/** A tela cheia se anuncia enquanto está montada. */
+export function useAnunciarTelaCheia() {
+  useEffect(() => {
+    telasCheias++;
+    avisarOuvintes();
+    return () => {
+      telasCheias--;
+      avisarOuvintes();
+    };
+  }, []);
+}
+
+/** A faixa pergunta se há uma tela cheia de conexão aberta. */
+export function useHaTelaCheia(): boolean {
+  return useSyncExternalStore(
+    (f) => {
+      ouvintes.add(f);
+      return () => ouvintes.delete(f);
+    },
+    () => telasCheias > 0,
+    () => false,
+  );
 }

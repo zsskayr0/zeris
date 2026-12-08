@@ -1,10 +1,12 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
 import { afterEach, vi } from "vitest";
+import { esquecerFalha } from "@/lib/conexao";
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  esquecerFalha();
   // Cada teste começa com as preferências padrão (o cache fica num cookie, que o jsdom guarda entre testes).
   if (typeof document !== "undefined") document.cookie = "zeris-pref=; Path=/; Max-Age=0";
 });

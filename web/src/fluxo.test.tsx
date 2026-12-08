@@ -183,6 +183,6 @@ describe("casca e papéis", () => {
       "GET /api/v1/eu": semSessao,
     });
     abrir("/entrar");
-    expect(await screen.findByText(/O servidor está com problema desde/)).toBeInTheDocument();
+    expect(await screen.findByText(/O servidor está fora do ar desde/)).toBeInTheDocument();
   });
 });
