@@ -86,7 +86,12 @@ describe("adicionais", () => {
     const { banco, corpos } = abrir(com.id);
     await user.click(await screen.findByRole("button", { name: "Mudar insalubridade" }));
     const balao = await screen.findByRole("dialog", { name: "Mudar insalubridade" });
-    expect(within(balao).getByRole("radio", { name: "Não tem" })).toBeChecked();
+    // Abre em "Tem" com o registrado; Enter + Enter sem mudar nada não grava.
+    expect(within(balao).getByRole("radio", { name: "Tem" })).toBeChecked();
+    expect(within(balao).getByRole("textbox", { name: "Detalhe (opcional)" })).toHaveValue("Grau médio");
+    await user.click(within(balao).getByRole("button", { name: /Salvar/ }));
+    expect(await within(balao).findByText(/Nada mudou/)).toBeInTheDocument();
+    await user.click(within(balao).getByRole("radio", { name: "Não tem" }));
     await user.click(within(balao).getByRole("button", { name: "1º do próximo mês" }));
     expect(within(balao).getByText("Fica agendada: até lá, vale o atual.")).toBeInTheDocument();
     await user.click(within(balao).getByRole("button", { name: /Salvar/ }));
@@ -122,7 +127,7 @@ describe("adicionais", () => {
     abrir(com.id);
     await user.click(await screen.findByRole("button", { name: "Mudar insalubridade" }));
     const balao = await screen.findByRole("dialog", { name: "Mudar insalubridade" });
-    await user.click(within(balao).getByRole("radio", { name: "Tem" }));
+    await user.clear(within(balao).getByRole("textbox", { name: "Detalhe (opcional)" }));
     // Antes do início da linha vigente: o servidor recusa.
     const data = within(balao).getByRole("textbox", { name: "A partir de" });
     await user.tripleClick(data);

@@ -124,7 +124,8 @@ function PainelAdicional({
   const avisar = useAvisar();
   const hj = hoje();
   const rotulo = ROTULO_ADICIONAL[tipo];
-  const [tem, setTem] = useState<"sim" | "nao">(atual ? "nao" : "sim");
+  // Abre em "Tem" com o registrado: encerrar é uma escolha explícita, nunca o Enter + Enter.
+  const [tem, setTem] = useState<"sim" | "nao">("sim");
   const [parametros, setParametros] = useState(atual?.parametros ?? "");
   const [observacao, setObservacao] = useState(atual?.observacao ?? "");
   const [data, setData] = useState(hj);
@@ -162,6 +163,8 @@ function PainelAdicional({
           aviso = `${rotulo} corrigido.`;
         }
       } else if (tem === "sim") {
+        if (atual && texto(parametros) === (atual.parametros ?? null) && texto(observacao) === (atual.observacao ?? null))
+          throw new Error("Nada mudou. Troque o detalhe, ou escolha “Não tem” para encerrar.");
         await criarAdicional(vinculoId, { tipo, parametros: texto(parametros), observacao: texto(observacao), inicio: dataFinal }, chave);
         aviso = dataFinal > hj ? `Mudança agendada para ${formatarData(dataFinal)}.` : `${rotulo} a partir de ${formatarData(dataFinal)}.`;
       } else {
