@@ -26,6 +26,7 @@ use crate::erro::{CorpoErro, Erro};
 use crate::foto;
 use crate::relogio;
 use crate::rotas_contas as contas;
+use crate::rotas_documentos as docs;
 use crate::rotas_escala as escala;
 use crate::rotas_ficha as ficha;
 use crate::rotas_pessoas as pessoas;
@@ -37,6 +38,11 @@ pub const COOKIE_SESSAO: &str = "zeris_sessao";
 const CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; \
 font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; \
 frame-ancestors 'none'";
+
+/// Página de prévia de documentos (`/previa.html`), aberta só em `<iframe sandbox>` pela própria
+/// SPA: recebe os bytes por `postMessage`, sem rede nem origem (o `sandbox` da CSP isola mesmo
+/// se aberta direto). O estilo inline é do docx-preview.
+const CSP_PREVIA: &str = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src blob: data:; font-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox allow-scripts";
 
 #[derive(Clone)]
 pub struct Estado {
@@ -132,6 +138,22 @@ pub fn rotas(estado: Estado) -> Router {
                 usize::try_from(estado.config.limite_upload_bytes).unwrap_or(usize::MAX),
             )),
         )
+        .route("/api/v1/documentos", get(docs::acervo))
+        .route(
+            "/api/v1/documentos/a-classificar",
+            get(docs::fila_a_classificar).post(docs::enviar_a_classificar),
+        )
+        .route("/api/v1/documentos/a-classificar/aplicar", post(docs::aplicar_selecionados))
+        .route("/api/v1/documentos/{id}/sugestoes", get(docs::sugestoes))
+        .route("/api/v1/documentos/{id}/classificar", post(docs::classificar))
+        .route("/api/v1/documentos/{id}/fora-de-escopo", post(docs::fora_de_escopo))
+        .route("/api/v1/documentos/{id}/descartar", post(docs::descartar))
+        .route("/api/v1/documentos/{id}/descartar-duplicata", post(docs::descartar_duplicata))
+        .route("/api/v1/documentos/{id}/manter-duplicata", post(docs::manter_duplicata))
+        .route("/api/v1/documentos/{id}/paginas/{n}/arquivo", get(docs::abrir_pagina))
+        .route("/api/v1/atestados", post(docs::criar_atestado))
+        .route("/api/v1/documento-palavras", get(docs::listar_palavras).post(docs::criar_palavra))
+        .route("/api/v1/documento-palavras/{id}", patch(docs::alterar_palavra).delete(docs::excluir_palavra))
         .route("/api/v1/documentos/{id}", get(ficha::ver_documento).patch(ficha::alterar_documento))
         .route("/api/v1/documentos/{id}/versoes", post(ficha::nova_versao_documento))
         .route("/api/v1/documentos/{id}/lixeira", post(ficha::documento_para_lixeira))
@@ -172,6 +194,8 @@ pub fn rotas(estado: Estado) -> Router {
         .route("/api/v1/sistema/protecao", get(protecao))
         .route("/api/v1/sistema/estado", get(estado_sistema))
         // Rota de API desconhecida responde JSON, nunca a página da SPA.
+        // Share Target sem service worker ativo: volta para a captura, sem ler o corpo.
+        .route("/compartilhar", post(compartilhar_sem_service_worker))
         .route("/api", any(nao_encontrado))
         .route("/api/{*resto}", any(nao_encontrado));
     if let Some(dir) = &estado.config.dir_web {
@@ -183,6 +207,10 @@ pub fn rotas(estado: Estado) -> Router {
         .with_state(estado)
 }
 
+async fn compartilhar_sem_service_worker() -> Response {
+    (StatusCode::SEE_OTHER, [(header::LOCATION, "/capturar?compartilhado=falhou")]).into_response()
+}
+
 async fn nao_encontrado() -> Erro {
     Erro::NaoEncontrado
 }
@@ -192,7 +220,9 @@ async fn nao_encontrado() -> Erro {
 /// Recusa requisições que alteram dados vindas de outra origem (defesa contra CSRF,
 /// em conjunto com o cookie `SameSite=Lax`).
 async fn conferir_origem(State(estado): State<Estado>, req: Request, next: Next) -> Response {
-    let seguro = matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS);
+    let seguro = matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS)
+        // Só redireciona, sem ler nem gravar nada (o sistema pode mandar `Origin: null`).
+        || req.uri().path() == "/compartilhar";
     if !seguro {
         let origem = req.headers().get(header::ORIGIN).and_then(|v| v.to_str().ok());
         let aceita = origem.is_some_and(|o| estado.config.origens.iter().any(|p| p == o));
@@ -213,14 +243,25 @@ async fn conferir_origem(State(estado): State<Estado>, req: Request, next: Next)
 async fn cabecalhos_seguranca(req: Request, next: Next) -> Response {
     // Os arquivos de `/assets/` têm hash no nome: podem ficar em cache para sempre.
     let imutavel = req.uri().path().starts_with("/assets/");
+    let previa = req.uri().path() == "/previa.html";
     let mut resp = next.run(req).await;
     let ok = resp.status().is_success();
     let h = resp.headers_mut();
     h.insert("x-content-type-options", HeaderValue::from_static("nosniff"));
-    h.insert("x-frame-options", HeaderValue::from_static("DENY"));
     h.insert("referrer-policy", HeaderValue::from_static("no-referrer"));
-    // Uma rota pode definir política própria (ex.: arquivos); senão vale o padrão.
-    h.entry("content-security-policy").or_insert(HeaderValue::from_static(CSP));
+    if previa {
+        h.insert("x-frame-options", HeaderValue::from_static("SAMEORIGIN"));
+        h.insert("content-security-policy", HeaderValue::from_static(CSP_PREVIA));
+    } else {
+        h.insert("x-frame-options", HeaderValue::from_static("DENY"));
+        // Uma rota pode definir política própria (ex.: arquivos); senão vale o padrão.
+        h.entry("content-security-policy").or_insert(HeaderValue::from_static(CSP));
+    }
+    // A prévia tem origem opaca: scripts e estilos vêm por CORS com `Origin: null`. São
+    // estáticos públicos, sem credencial.
+    if imutavel {
+        h.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
+    }
     if imutavel && ok {
         h.insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=31536000, immutable"));
     } else {

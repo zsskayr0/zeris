@@ -242,7 +242,7 @@ async fn sensibilidade_por_papel_e_revelar_registra_acesso() {
     assert_eq!(k["vinculos"][0]["salario_excecao"], json!([]));
     assert_eq!(
         k["visivel"],
-        json!({ "pessoal": false, "remuneracao": false, "bancario": false, "beneficios": false, "saude": false, "sensivel": false })
+        json!({ "pessoal": false, "remuneracao": false, "bancario": false, "beneficios": false, "saude": false, "sensivel": false, "documentos": false })
     );
     let (_, lista) = a.pedir("consulta", "GET", "/api/v1/pessoas", None).await;
     assert_eq!(lista[0]["cpf_mascarado"], Value::Null);

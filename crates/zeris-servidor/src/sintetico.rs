@@ -962,7 +962,7 @@ fn completar_ficha(
             let blob = blobs
                 .gravar(arquivo.as_slice())
                 .map_err(|e| Erro::interno(format!("blob sintético: {e}")))?;
-            documentos::registrar_envio(tx, autor, &blob)?;
+            documentos::registrar_envio(tx, autor, vis, &blob)?;
             let mut corpo = json!({
                 "categoria_id": categoria, "titulo": titulo, "arquivo_sha256": blob.sha256,
                 "nome_original": nome,
@@ -970,7 +970,7 @@ fn completar_ficha(
             if let (Some(c), Some(e)) = (corpo.as_object_mut(), extra.as_object()) {
                 c.extend(e.clone());
             }
-            let id = documentos::criar(tx, autor, vis, p.pessoa_id, &de_json(corpo)?)?.id;
+            let id = documentos::criar(tx, autor, vis, p.pessoa_id, &de_json(corpo)?, None)?.id;
             anexos.criados += 1;
             Ok::<_, Erro>(id)
         };

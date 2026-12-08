@@ -21,7 +21,9 @@ use crate::pessoas::{self, Visibilidade, data_obrigatoria, data_opcional, opcion
 use crate::relogio;
 
 /// Efeitos aceitos nesta fatia.
-const EFEITOS_ACEITOS: [EfeitoOcorrencia; 2] = [EfeitoOcorrencia::Ferias, EfeitoOcorrencia::Afastamento];
+/// `atestado` entra na fatia 3 só como registro: nada é calculado com ele (F3, D30).
+pub const EFEITOS_ACEITOS: [EfeitoOcorrencia; 3] =
+    [EfeitoOcorrencia::Ferias, EfeitoOcorrencia::Afastamento, EfeitoOcorrencia::Atestado];
 
 // =============================================================================================
 // Tipos de ocorrência (cadastro da Direção)

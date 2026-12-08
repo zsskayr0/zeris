@@ -16,9 +16,8 @@ use axum::response::{IntoResponse, Response};
 use rusqlite::Transaction;
 use serde::{Deserialize, Serialize};
 use zeris_dominio::ficha::{
-    AbrangenciaFeriado, CategoriaCnh, CorRaca, EfeitoOcorrencia, Escolaridade, EstadoCivil, Genero,
-    ItemLista, RelacaoDependente, SituacaoContribuicao, TipoAdicional, TipoBeneficio, TipoChavePix,
-    TipoConta, Uf,
+    AbrangenciaFeriado, CategoriaCnh, CorRaca, Escolaridade, EstadoCivil, Genero, ItemLista,
+    RelacaoDependente, SituacaoContribuicao, TipoAdicional, TipoBeneficio, TipoChavePix, TipoConta, Uf,
 };
 
 use crate::auth::UsuarioSessao;
@@ -131,7 +130,7 @@ pub async fn listas(_: Autenticado) -> Json<Listas> {
         tipo_beneficio: TipoBeneficio::itens(),
         tipo_adicional: TipoAdicional::itens(),
         abrangencia_feriado: AbrangenciaFeriado::itens(),
-        efeito_ocorrencia: [EfeitoOcorrencia::Ferias, EfeitoOcorrencia::Afastamento]
+        efeito_ocorrencia: crate::ocorrencias::EFEITOS_ACEITOS
             .into_iter()
             .map(|e| ItemLista { codigo: e.codigo(), rotulo: e.rotulo() })
             .collect(),
@@ -947,11 +946,10 @@ pub async fn alterar_categoria(
 #[utoipa::path(post, path = "/api/v1/arquivos", tag = "documentos",
     security(("sessao" = [])),
     request_body(content = Vec<u8>, content_type = "application/octet-stream",
-        description = "Os bytes do arquivo: PDF, JPEG, PNG, WebP ou DOCX (o tipo é conferido pelo conteúdo)."),
+        description = "Os bytes do arquivo: PDF, JPEG, PNG, WebP, HEIC ou DOCX (o tipo é conferido pelo conteúdo)."),
     responses(
-        (status = 201, description = "Gravado e reservado por 24 h para quem enviou; use o `sha256` no documento", body = ArquivoEnviado),
+        (status = 201, description = "Gravado e reservado por 24 h para quem enviou; use o `sha256` no documento. Todos os papéis (a Consulta só manda para \"a classificar\")", body = ArquivoEnviado),
         (status = 401, description = "Sem sessão válida", body = CorpoErro),
-        (status = 403, description = "Só Direção e Administrativo", body = CorpoErro),
         (status = 413, description = "`arquivo_grande_demais`", body = CorpoErro),
         (status = 422, description = "`formato_nao_aceito` ou arquivo vazio", body = CorpoErro),
     ))]
@@ -960,7 +958,8 @@ pub async fn enviar_arquivo(
     Autenticado(usuario): Autenticado,
     corpo: Result<Bytes, BytesRejection>,
 ) -> Result<(StatusCode, Json<ArquivoEnviado>), Erro> {
-    exigir_edicao(&usuario)?;
+    // D13: a Consulta também envia (o documento entra "a classificar", sem pessoa).
+    let vis = Visibilidade::de(usuario.papel);
     let limite = estado.config.limite_upload_bytes;
     let corpo = corpo.map_err(|e| {
         if e.status() == StatusCode::PAYLOAD_TOO_LARGE {
@@ -971,9 +970,9 @@ pub async fn enviar_arquivo(
     })?;
     let recusado = || Erro::ImagemRecusada {
         codigo: "formato_nao_aceito",
-        mensagem: "tipo de arquivo não aceito em documentos (use PDF, JPEG, PNG, WebP ou DOCX)".into(),
+        mensagem: "tipo de arquivo não aceito em documentos (use PDF, JPEG, PNG, WebP, HEIC ou DOCX)".into(),
     };
-    // Confere antes de gravar: o armazém aceita HEIC (fotos de perfil), os documentos não.
+    // Confere antes de gravar: só os tipos aceitos em documentos.
     let cabeca = &corpo[..corpo.len().min(512)];
     if !blobs::detectar_mime(cabeca).is_some_and(|m| documentos::MIMES_DOCUMENTO.contains(&m)) {
         return Err(if corpo.is_empty() { Erro::Invalido("arquivo vazio".into()) } else { recusado() });
@@ -991,7 +990,7 @@ pub async fn enviar_arquivo(
             e => Erro::interno(format!("falha ao guardar o arquivo: {e}")),
         })?;
     let enviado =
-        estado.banco.escrever(move |tx| documentos::registrar_envio(tx, &usuario.id, &blob)).await?;
+        estado.banco.escrever(move |tx| documentos::registrar_envio(tx, &usuario.id, vis, &blob)).await?;
     Ok((StatusCode::CREATED, Json(enviado)))
 }
 
@@ -1010,6 +1009,7 @@ pub struct FiltroDocumentos {
     responses(
         (status = 200, description = "Documentos que o papel pode ver", body = [DocumentoVista]),
         (status = 401, description = "Sem sessão válida", body = CorpoErro),
+        (status = 403, description = "Só Direção e Administrativo (D13: a Consulta só envia)", body = CorpoErro),
         (status = 404, description = "Pessoa inexistente", body = CorpoErro),
     ))]
 pub async fn listar_documentos(
@@ -1018,6 +1018,7 @@ pub async fn listar_documentos(
     Path(id): Path<String>,
     Query(f): Query<FiltroDocumentos>,
 ) -> Result<Json<Vec<DocumentoVista>>, Erro> {
+    exigir_edicao(&usuario)?;
     let vis = Visibilidade::de(usuario.papel);
     Ok(Json(estado.banco.ler(move |c| documentos::listar(c, vis, &id, f.lixeira, relogio::hoje())).await?))
 }
@@ -1044,9 +1045,11 @@ pub async fn criar_documento(
     cabecalhos: HeaderMap,
     Json(n): Json<NovoDocumento>,
 ) -> Result<(StatusCode, Json<IdCriado>), Erro> {
+    exigir_edicao(&usuario)?;
+    let derivado = crate::rotas_documentos::preparar_paginas(&estado, n.arquivos()).await?;
     let corpo = serde_json::json!({ "pessoa": id, "pedido": corpo_json(&n)? });
     criar_uma_vez(estado, usuario, cabecalhos, "POST /api/v1/pessoas/{id}/documentos", corpo, move |tx, u| {
-        documentos::criar(tx, &u.id, Visibilidade::de(u.papel), &id, &n)
+        documentos::criar(tx, &u.id, Visibilidade::de(u.papel), &id, &n, derivado.as_ref())
     })
     .await
 }
@@ -1055,8 +1058,9 @@ pub async fn criar_documento(
     security(("sessao" = [])),
     params(("id" = String, Path, description = "Id do documento")),
     responses(
-        (status = 200, description = "O documento, com versões e ligações", body = DocumentoVista),
+        (status = 200, description = "O documento, com versões, páginas e ligações", body = DocumentoVista),
         (status = 401, description = "Sem sessão válida", body = CorpoErro),
+        (status = 403, description = "Só Direção e Administrativo", body = CorpoErro),
         (status = 404, description = "Inexistente ou de classe que o papel não vê", body = CorpoErro),
     ))]
 pub async fn ver_documento(
@@ -1064,6 +1068,7 @@ pub async fn ver_documento(
     Autenticado(usuario): Autenticado,
     Path(id): Path<String>,
 ) -> Result<Json<DocumentoVista>, Erro> {
+    exigir_edicao(&usuario)?;
     let vis = Visibilidade::de(usuario.papel);
     Ok(Json(estado.banco.ler(move |c| documentos::um(c, vis, &id, relogio::hoje())).await?))
 }
@@ -1127,8 +1132,10 @@ pub async fn nova_versao_documento(
     Path(id): Path<String>,
     Json(v): Json<NovaVersaoArquivo>,
 ) -> Result<Json<DocumentoVista>, Erro> {
+    exigir_edicao(&usuario)?;
+    let derivado = crate::rotas_documentos::preparar_paginas(&estado, v.arquivos()).await?;
     escrever_documento(estado, usuario, id, move |tx, u, vis, id| {
-        documentos::nova_versao(tx, &u.id, vis, id, &v)
+        documentos::nova_versao(tx, &u.id, vis, id, &v, derivado.as_ref())
     })
     .await
 }
@@ -1232,7 +1239,7 @@ pub struct PedidoArquivo {
 }
 
 /// Nome de arquivo seguro para o cabeçalho: ASCII simples em `filename`, UTF-8 em `filename*`.
-fn disposicao(baixar: bool, nome: &str) -> String {
+pub(crate) fn disposicao(baixar: bool, nome: &str) -> String {
     let simples: String = nome
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | ' ') { c } else { '_' })
@@ -1259,8 +1266,9 @@ fn disposicao(baixar: bool, nome: &str) -> String {
         ("baixar" = Option<bool>, Query, description = "`true` = download; senão, abre no navegador"),
     ),
     responses(
-        (status = 200, description = "O arquivo. Classe diferente de `geral` grava o acesso em `acesso_sensivel`", content_type = "application/octet-stream", body = Vec<u8>),
+        (status = 200, description = "O arquivo (com várias fotos, o PDF derivado). Classe diferente de `geral` grava o acesso em `acesso_sensivel`", content_type = "application/octet-stream", body = Vec<u8>),
         (status = 401, description = "Sem sessão válida", body = CorpoErro),
+        (status = 403, description = "Só Direção e Administrativo", body = CorpoErro),
         (status = 404, description = "Documento ou versão inexistente, ou classe que o papel não vê", body = CorpoErro),
     ))]
 pub async fn abrir_arquivo(
@@ -1269,12 +1277,22 @@ pub async fn abrir_arquivo(
     Path(id): Path<String>,
     Query(p): Query<PedidoArquivo>,
 ) -> Result<Response, Erro> {
+    exigir_edicao(&usuario)?;
     let vis = Visibilidade::de(usuario.papel);
     let baixar = p.baixar;
     let a = estado
         .banco
         .escrever(move |tx| documentos::abrir_arquivo(tx, &usuario.id, vis, &id, p.versao, baixar))
         .await?;
+    responder_arquivo(&estado, a, baixar).await
+}
+
+/// Os bytes do arquivo, para abrir no navegador (isolado por CSP `sandbox`) ou baixar.
+pub(crate) async fn responder_arquivo(
+    estado: &Estado,
+    a: documentos::ArquivoDocumento,
+    baixar: bool,
+) -> Result<Response, Erro> {
     let caminho = estado.blobs.caminho(&a.sha256).map_err(|e| Erro::interno(e.to_string()))?;
     let bytes = tokio::fs::read(caminho).await?;
     let cabecalhos = [

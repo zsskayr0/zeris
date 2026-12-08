@@ -52,6 +52,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/atestados": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["criar_atestado"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/beneficios/{id}": {
         parameters: {
             query?: never;
@@ -292,6 +308,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/documento-palavras": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listar_palavras"];
+        put?: never;
+        post: operations["criar_palavra"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documento-palavras/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["excluir_palavra"];
+        options?: never;
+        head?: never;
+        patch: operations["alterar_palavra"];
+        trace?: never;
+    };
+    "/api/v1/documentos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["acervo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documentos/a-classificar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["fila_a_classificar"];
+        put?: never;
+        post: operations["enviar_a_classificar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documentos/a-classificar/aplicar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["aplicar_selecionados"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/documentos/{id}": {
         parameters: {
             query?: never;
@@ -318,6 +414,70 @@ export interface paths {
         get: operations["abrir_arquivo"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documentos/{id}/classificar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["classificar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documentos/{id}/descartar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["descartar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documentos/{id}/descartar-duplicata": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["descartar_duplicata"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documentos/{id}/fora-de-escopo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["fora_de_escopo"];
         delete?: never;
         options?: never;
         head?: never;
@@ -356,6 +516,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/documentos/{id}/manter-duplicata": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["manter_duplicata"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documentos/{id}/paginas/{n}/arquivo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["abrir_pagina"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/documentos/{id}/restaurar": {
         parameters: {
             query?: never;
@@ -366,6 +558,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["restaurar_documento"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documentos/{id}/sugestoes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["sugestoes"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1263,6 +1471,17 @@ export interface components {
         AbrangenciaFeriado: "nacional" | "estadual" | "municipal";
         /** @enum {string} */
         AcaoHistorico: "criacao" | "mudanca" | "correcao" | "agendada" | "desligamento" | "readmissao" | "exclusao";
+        Acervo: {
+            /** @description Em ordem Pessoa › Categoria › data (mais nova antes); sem pessoa por último. */
+            itens: components["schemas"]["DocumentoVista"][];
+            /** Format: int32 */
+            proximo_cursor?: number | null;
+            /**
+             * Format: int64
+             * @description Total com os filtros.
+             */
+            total: number;
+        };
         AdicionalVista: {
             /** @description Exclusivo (`[inicio, fim)`); nulo = vigente. */
             fim?: string | null;
@@ -1274,6 +1493,15 @@ export interface components {
             tipo: components["schemas"]["TipoAdicional"];
             /** Format: int64 */
             versao: number;
+        };
+        /** @description Dias de trabalho da pessoa dentro do período, pela escala vigente. */
+        Afeta: {
+            dias: components["schemas"]["DiaDeTrabalho"][];
+            /**
+             * Format: int64
+             * @description "Afeta N plantões": plantões que começam no período mais dias de expediente.
+             */
+            n: number;
         };
         /** @description Mudança agendada (data futura), mostrada como chip na célula. */
         Agendada: {
@@ -1456,12 +1684,26 @@ export interface components {
             id: string;
             ultimo_uso_em: string;
         };
+        AplicarSelecionados: {
+            categoria_id?: string | null;
+            ids: string[];
+            pessoa_id?: string | null;
+        };
         ArquivoEnviado: {
+            /** @description Documentos (ativos ou a classificar) que já têm este mesmo arquivo. Vazio para a Consulta. */
+            duplicata_de: components["schemas"]["RefDuplicata"][];
             mime: string;
             /** @description Mandar no documento novo (ou na versão nova) em até 24 h. */
             sha256: string;
             /** Format: int64 */
             tamanho: number;
+        };
+        AtestadoCriado: {
+            afeta: components["schemas"]["Afeta"];
+            documento_id: string;
+            /** @description Documentos que já têm algum destes arquivos. */
+            duplicata_de: components["schemas"]["RefDuplicata"][];
+            ocorrencia_id: string;
         };
         BancarioMascarado: {
             agencia?: string | null;
@@ -1562,6 +1804,23 @@ export interface components {
         };
         /** @enum {string} */
         ClasseSensibilidade: "geral" | "pessoal" | "saude" | "beneficios" | "remuneracao" | "bancario" | "disciplinar" | "sensivel";
+        Classificacao: {
+            categoria_id: string;
+            classe_sensibilidade?: components["schemas"]["ClasseSensibilidade"] | null;
+            data_referencia?: string | null;
+            ligacao?: components["schemas"]["LigacaoClassificacao"];
+            pessoa_id: string;
+            /** @description Ausente = mantém o título atual. */
+            titulo?: string | null;
+            valido_ate?: string | null;
+            /** Format: int64 */
+            versao: number;
+        };
+        Classificado: {
+            documento: components["schemas"]["DocumentoVista"];
+            /** @description Ocorrência criada junto, se pedida. */
+            ocorrencia_criada?: string | null;
+        };
         /** @enum {string} */
         Coincidencia: "cpf" | "nome";
         /**
@@ -1657,6 +1916,11 @@ export interface components {
             /** @description Id da pessoa. */
             id: string;
             vinculo_id: string;
+        };
+        CriadoAClassificar: {
+            /** @description Documentos que já têm o mesmo arquivo (vazio para a Consulta, que não vê documentos). */
+            duplicata_de: components["schemas"]["RefDuplicata"][];
+            id: string;
         };
         /**
          * @description Só registro. [PENDENTE: o cálculo de cada adicional fica para a F3.]
@@ -1781,6 +2045,12 @@ export interface components {
             nome: string;
             relacao: components["schemas"]["RelacaoDependente"];
         };
+        DescarteVista: {
+            em: string;
+            motivo?: string | null;
+            por?: string | null;
+            tipo: components["schemas"]["TipoDescarte"];
+        };
         Desligamento: {
             /** @description Último dia do vínculo (inclusive). Pode ser futuro (desligamento agendado). */
             data?: string | null;
@@ -1797,18 +2067,44 @@ export interface components {
             ultima_mensagem?: string | null;
             ultimo_sucesso_em?: string | null;
         };
+        /** @description Um dia em que o vínculo trabalharia pela escala. */
+        DiaDeTrabalho: {
+            data: string;
+            equipe_codigo?: string | null;
+            hora_fim?: string | null;
+            hora_inicio?: string | null;
+            tipo: components["schemas"]["TipoDiaTrabalho"];
+        };
         DocumentoVista: {
+            caminho_origem?: string | null;
             categoria_id: string;
             categoria_nome: string;
             classe_sensibilidade: components["schemas"]["ClasseSensibilidade"];
             criado_em: string;
             criado_por?: string | null;
             data_referencia?: string | null;
+            /** @description Data mandada pelo navegador no envio (EXIF ou data do arquivo). */
+            data_sugerida?: string | null;
+            data_sugerida_origem?: components["schemas"]["OrigemDataArquivo"] | null;
+            descarte?: components["schemas"]["DescarteVista"] | null;
+            /** @description Outros documentos com o mesmo arquivo (vazio depois de "manter mesmo assim"). */
+            duplicata_de: components["schemas"]["RefDuplicata"][];
+            duplicata_mantida: boolean;
             estado: components["schemas"]["EstadoDocumento"];
+            /** @description Pasta de origem ou, sem ela, o meio de envio ("Compartilhados pelo celular"). */
+            grupo_origem: string;
             id: string;
             ligacoes: components["schemas"]["LigacaoDocumento"][];
             lixeira_em?: string | null;
             observacao?: string | null;
+            origem: components["schemas"]["OrigemDocumento"];
+            /** @description Páginas da versão mais nova (vazio quando é um arquivo só). */
+            paginas: components["schemas"]["PaginaDocumento"][];
+            pdf_derivado: components["schemas"]["PdfDerivado"];
+            /** @description Nulo enquanto "a classificar". */
+            pessoa_id?: string | null;
+            pessoa_nome?: string | null;
+            selo_backup: components["schemas"]["SeloBackup"];
             titulo: string;
             valido_ate?: string | null;
             /** @description Validade passou (comparada com hoje). */
@@ -1910,7 +2206,7 @@ export interface components {
          */
         EstadoCivil: "solteiro" | "casado" | "divorciado" | "separado" | "viuvo";
         /** @enum {string} */
-        EstadoDocumento: "a_classificar" | "ativo" | "lixeira" | "descartado";
+        EstadoDocumento: "a_classificar" | "ativo" | "lixeira" | "fora_de_escopo" | "descartado";
         /** @description Ajustes › Estado do sistema (só Direção). */
         EstadoSistema: {
             backups: components["schemas"]["DestinoBackup"][];
@@ -1983,6 +2279,20 @@ export interface components {
             /** Format: int64 */
             versao: number;
         };
+        FilaAClassificar: {
+            grupos: components["schemas"]["GrupoFila"][];
+            /** @description Do mais antigo para o mais novo. */
+            itens: components["schemas"]["DocumentoVista"][];
+            /** @description Mandar em `cursor` para a próxima página; nulo no fim. */
+            proximo_cursor?: string | null;
+            /**
+             * Format: int64
+             * @description Total na fila (todos os grupos).
+             */
+            total: number;
+        };
+        /** @enum {string} */
+        FiltroValidade: "vencido" | "a_vencer" | "valido" | "sem_validade";
         Formacao: {
             escolaridade?: components["schemas"]["Escolaridade"] | null;
             formacao_areas: string[];
@@ -1998,6 +2308,12 @@ export interface components {
          * @enum {string}
          */
         Genero: "feminino" | "masculino" | "outro" | "nao_informado";
+        GrupoFila: {
+            /** @description Pasta de origem ou "Compartilhados pelo celular", "Enviados pelo computador"… */
+            grupo: string;
+            /** Format: int64 */
+            total: number;
+        };
         /** @description Id do registro criado. */
         IdCriado: {
             id: string;
@@ -2043,6 +2359,22 @@ export interface components {
         ItemLista: {
             codigo: string;
             rotulo: string;
+        };
+        /** @description O que ligar ao classificar. */
+        LigacaoClassificacao: {
+            /** @enum {string} */
+            tipo: "nenhuma";
+        } | {
+            ocorrencia_id: string;
+            /** @enum {string} */
+            tipo: "ocorrencia";
+        } | {
+            fim?: string | null;
+            inicio: string;
+            observacao?: string | null;
+            /** @enum {string} */
+            tipo: "nova_ocorrencia";
+            tipo_id: string;
         };
         LigacaoDocumento: {
             alvo_id: string;
@@ -2147,6 +2479,8 @@ export interface components {
             vinculo_id: string;
         };
         /** @enum {string} */
+        MotivoSugestaoPessoa: "nome_do_arquivo" | "pasta";
+        /** @enum {string} */
         Movimento: "sistema" | "completo" | "reduzido";
         NovaCategoria: {
             classe_sensibilidade: components["schemas"]["ClasseSensibilidade"];
@@ -2170,6 +2504,11 @@ export interface components {
         NovaLigacao: {
             alvo_id: string;
             alvo_tipo: components["schemas"]["AlvoLigacao"];
+        };
+        NovaPalavraChave: {
+            categoria_id: string;
+            /** @description Uma palavra (2 a 40 letras ou dígitos); acentos e maiúsculas são ignorados. */
+            palavra: string;
         };
         /** @description Pessoa nova com o primeiro vínculo. */
         NovaPessoa: components["schemas"]["NovoVinculo"] & {
@@ -2197,9 +2536,43 @@ export interface components {
         };
         NovaVersaoArquivo: {
             arquivo_sha256: string;
+            /** @description Demais páginas da versão nova, em ordem. */
+            mais_paginas?: components["schemas"]["NovoArquivo"][];
             nome_original?: string | null;
             /** Format: int64 */
             versao: number;
+        };
+        /** @description Documento enviado sem pessoa nem categoria (qualquer papel; a Consulta só faz isto). */
+        NovoAClassificar: {
+            /** @description SHA-256 devolvido por `POST /arquivos` (a primeira página). */
+            arquivo_sha256: string;
+            /** @description Pasta de onde veio (ex.: `Atestados/2026`), se o navegador souber. */
+            caminho_origem?: string | null;
+            /** @description Data lida pelo navegador (`YYYY-MM-DD`): EXIF da foto ou data do arquivo. */
+            data_sugerida?: string | null;
+            data_sugerida_origem?: components["schemas"]["OrigemDataArquivo"] | null;
+            /** @description Demais fotos do mesmo documento, em ordem. */
+            mais_paginas?: components["schemas"]["NovoArquivo"][];
+            nome_original?: string | null;
+            origem?: components["schemas"]["OrigemDocumento"] | null;
+            /** @description Ausente = o nome do arquivo sem a extensão. */
+            titulo?: string | null;
+        };
+        /** @description Arquivo já enviado por `POST /arquivos`. */
+        NovoArquivo: {
+            nome_original?: string | null;
+            sha256: string;
+        };
+        NovoAtestado: {
+            /** @description Fotos ou PDF, já enviados por `POST /arquivos`, em ordem (várias fotos = um documento). */
+            arquivos: components["schemas"]["NovoArquivo"][];
+            /** @description Último dia, inclusive. Ausente = um dia só. */
+            fim?: string | null;
+            /** @description Primeiro dia (`YYYY-MM-DD`). */
+            inicio: string;
+            observacao?: string | null;
+            origem?: components["schemas"]["OrigemDocumento"] | null;
+            pessoa_id: string;
         };
         NovoCargo: {
             /** @description Obrigatório com o salário. */
@@ -2217,14 +2590,17 @@ export interface components {
             nome: string;
         };
         NovoDocumento: {
-            /** @description SHA-256 devolvido por `POST /arquivos`. */
+            /** @description SHA-256 devolvido por `POST /arquivos` (a primeira página). */
             arquivo_sha256: string;
             categoria_id: string;
             classe_sensibilidade?: components["schemas"]["ClasseSensibilidade"] | null;
             data_referencia?: string | null;
             ligacoes?: components["schemas"]["NovaLigacao"][];
+            /** @description "+ página": as demais fotos, em ordem. Com JPEG, PNG ou WebP, gera um PDF derivado. */
+            mais_paginas?: components["schemas"]["NovoArquivo"][];
             nome_original?: string | null;
             observacao?: string | null;
+            origem?: components["schemas"]["OrigemDocumento"] | null;
             titulo: string;
             /** @description Obrigatória quando a categoria exige validade. */
             valido_ate?: string | null;
@@ -2313,10 +2689,39 @@ export interface components {
             versao: number;
         };
         /**
+         * @description De onde veio a data sugerida que o navegador mandou (o servidor não lê EXIF).
+         * @enum {string}
+         */
+        OrigemDataArquivo: "exif" | "arquivo";
+        /**
+         * @description Por onde o documento chegou.
+         * @enum {string}
+         */
+        OrigemDocumento: "upload" | "celular" | "compartilhamento" | "importacao_drive";
+        /**
          * @description De onde veio o salário efetivo.
          * @enum {string}
          */
         OrigemSalario: "individual" | "cargo";
+        /** @enum {string} */
+        OrigemSugestaoData: "exif" | "arquivo" | "envio";
+        /** @description Página (foto original) da versão mais nova. */
+        PaginaDocumento: {
+            mime: string;
+            /** Format: int64 */
+            n: number;
+            nome_original?: string | null;
+            /** Format: int64 */
+            tamanho: number;
+        };
+        PalavraChave: {
+            categoria_ativa: boolean;
+            categoria_id: string;
+            categoria_nome: string;
+            id: string;
+            /** @description Minúsculas, sem acento. */
+            palavra: string;
+        };
         /** @enum {string} */
         Papel: "direcao" | "administrativo" | "consulta";
         /**
@@ -2326,6 +2731,11 @@ export interface components {
          * @enum {string}
          */
         ParidadeDia: "par" | "impar";
+        /**
+         * @description PDF derivado das páginas da versão mais nova.
+         * @enum {string}
+         */
+        PdfDerivado: "nao_se_aplica" | "gerado" | "indisponivel";
         PedidoAceitarLink: {
             /** @description Nome do aparelho, para o usuário reconhecer a sessão depois. */
             dispositivo?: string;
@@ -2348,6 +2758,12 @@ export interface components {
             /** @description Nome da pessoa convidada. */
             nome: string;
             papel: components["schemas"]["Papel"];
+        };
+        PedidoDescarte: {
+            /** @description Obrigatório (3 a 500 caracteres). */
+            motivo: string;
+            /** Format: int64 */
+            versao: number;
         };
         PedidoEntrar: {
             /** @description Nome do aparelho, para o usuário reconhecer a sessão depois. */
@@ -2589,6 +3005,15 @@ export interface components {
             id: string;
             nome: string;
         };
+        /** @description Outro documento (ativo ou a classificar) com o mesmo arquivo. */
+        RefDuplicata: {
+            categoria_nome: string;
+            documento_id: string;
+            estado: components["schemas"]["EstadoDocumento"];
+            pessoa_id?: string | null;
+            pessoa_nome?: string | null;
+            titulo: string;
+        };
         RefEquipe: {
             codigo: string;
             id: string;
@@ -2610,6 +3035,13 @@ export interface components {
         };
         /** @enum {string} */
         RelacaoDependente: "filho" | "conjuge" | "outro";
+        ResultadoItem: {
+            /** @description Por que este item não mudou (os outros mudam assim mesmo). */
+            erro?: string | null;
+            estado?: components["schemas"]["EstadoDocumento"] | null;
+            id: string;
+            ok: boolean;
+        };
         Revelado: {
             bancario?: components["schemas"]["DadosBancarios"] | null;
             /** @description 11 dígitos, sem pontuação (só quando `campo = cpf` ou `dependente_cpf`). */
@@ -2624,6 +3056,14 @@ export interface components {
             origem: components["schemas"]["OrigemSalario"];
             /** Format: int64 */
             valor_centavos: number;
+        };
+        /** @description Selo de backup: só destino **externo** protege (ADR 0012). */
+        SeloBackup: {
+            protegido: boolean;
+            /** @description Momento (UTC) até o qual o backup externo cobre este documento. */
+            protegido_em?: string | null;
+            /** @description "Salvo, ainda não protegido" ou "Protegido às HH:MM". */
+            texto: string;
         };
         /** @description Só diz **se** há dado sensível; o valor sai pelo "revelar" (`campo = sensivel`). */
         SensivelInformado: {
@@ -2655,6 +3095,8 @@ export interface components {
          */
         SituacaoContribuicao: "autorizada" | "nao_autorizada" | "nao_informado";
         /** @enum {string} */
+        SituacaoPessoaFiltro: "ativo" | "desligado";
+        /** @enum {string} */
         SituacaoProtecao: "sem_backup" | "em_dia" | "atrasado";
         Snapshot: {
             /** @description Só o nome do arquivo, sem o caminho no servidor. */
@@ -2671,6 +3113,16 @@ export interface components {
             tipo: components["schemas"]["TipoVinculo"];
             tipo_escala?: components["schemas"]["TipoEscala"] | null;
             turno?: components["schemas"]["Turno"] | null;
+        };
+        SugestaoCategoria: {
+            categoria_id: string;
+            nome: string;
+            /** @description Palavra-chave encontrada. */
+            palavra: string;
+        };
+        SugestaoData: {
+            data: string;
+            origem: components["schemas"]["OrigemSugestaoData"];
         };
         /**
          * @description Feriado nacional de data fixa, sugerido com a lei que o institui. Só entra no calendário
@@ -2691,6 +3143,36 @@ export interface components {
              * @description Próximo número livre (um depois do maior já usado; nunca reaproveita).
              */
             matricula: number;
+        };
+        SugestaoOcorrencia: {
+            fim?: string | null;
+            inicio: string;
+            ocorrencia_id: string;
+            tipo_nome: string;
+        };
+        SugestaoPessoa: {
+            ativa: boolean;
+            /** @description Escalada hoje ou ontem (desempate). */
+            escalada_recente: boolean;
+            motivo: components["schemas"]["MotivoSugestaoPessoa"];
+            nome: string;
+            /**
+             * Format: int64
+             * @description Partes do nome (ou apelido) encontradas.
+             */
+            partes: number;
+            pessoa_id: string;
+        };
+        Sugestoes: {
+            categoria?: components["schemas"]["SugestaoCategoria"] | null;
+            data: components["schemas"]["SugestaoData"];
+            /**
+             * @description Atestados ou afastamentos da pessoa (a pedida, a do documento ou a primeira sugerida)
+             *     sem documento, a até 7 dias da data sugerida.
+             */
+            ocorrencias: components["schemas"]["SugestaoOcorrencia"][];
+            /** @description Melhores primeiro; vazio se nada casou. */
+            pessoas: components["schemas"]["SugestaoPessoa"][];
         };
         /** @enum {string} */
         TamanhoTexto: "pequeno" | "normal" | "grande" | "maior";
@@ -2713,6 +3195,13 @@ export interface components {
         TipoChavePix: "cpf" | "telefone" | "email" | "aleatoria";
         /** @enum {string} */
         TipoConta: "corrente" | "poupanca" | "salario";
+        /** @enum {string} */
+        TipoDescarte: "fora_de_escopo" | "descarte" | "duplicata";
+        /**
+         * @description Tipo de dia de trabalho afetado por uma ausência.
+         * @enum {string}
+         */
+        TipoDiaTrabalho: "plantao" | "expediente";
         /**
          * @description Tipo de escala. Só o plantão 12x36 tem equipe.
          * @enum {string}
@@ -2786,6 +3275,8 @@ export interface components {
             turno?: components["schemas"]["Turno"] | null;
         };
         VersaoDocumento: {
+            /** @description O arquivo é o PDF gerado das páginas (regenerável); as fotos originais estão em `paginas`. */
+            derivado: boolean;
             enviado_em: string;
             enviado_por?: string | null;
             mime: string;
@@ -2891,6 +3382,8 @@ export interface components {
             bancario: boolean;
             /** @description Benefícios (VA, VT…). */
             beneficios: boolean;
+            /** @description Listar e abrir documentos (D13: a Consulta só envia, para "a classificar"). */
+            documentos: boolean;
             /** @description Nascimento, CPF, RG, e-mail, endereço, observação, documentos de trabalho, dependentes. */
             pessoal: boolean;
             /** @description Salário (do cargo e individual). */
@@ -3079,20 +3572,74 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description Os bytes do arquivo: PDF, JPEG, PNG, WebP ou DOCX (o tipo é conferido pelo conteúdo). */
+        /** @description Os bytes do arquivo: PDF, JPEG, PNG, WebP, HEIC ou DOCX (o tipo é conferido pelo conteúdo). */
         requestBody: {
             content: {
                 "application/octet-stream": number[];
             };
         };
         responses: {
-            /** @description Gravado e reservado por 24 h para quem enviou; use o `sha256` no documento */
+            /** @description Gravado e reservado por 24 h para quem enviou; use o `sha256` no documento. Todos os papéis (a Consulta só manda para "a classificar") */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ArquivoEnviado"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `arquivo_grande_demais` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `formato_nao_aceito` ou arquivo vazio */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    criar_atestado: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chave única por tentativa */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NovoAtestado"];
+            };
+        };
+        responses: {
+            /** @description Ocorrência, documento e ligação numa transação; diz quantos plantões o período afeta (sem efeito em VA, VT ou folha nesta fatia) */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AtestadoCriado"];
                 };
             };
             /** @description Sem sessão válida */
@@ -3113,8 +3660,8 @@ export interface operations {
                     "application/json": components["schemas"]["CorpoErro"];
                 };
             };
-            /** @description `arquivo_grande_demais` */
-            413: {
+            /** @description `arquivo_nao_enviado` ou `chave_reutilizada` */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3122,7 +3669,7 @@ export interface operations {
                     "application/json": components["schemas"]["CorpoErro"];
                 };
             };
-            /** @description `formato_nao_aceito` ou arquivo vazio */
+            /** @description `sem_vinculo_ativo`, `pagina_nao_imagem` ou dados inválidos */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4341,6 +4888,438 @@ export interface operations {
             };
         };
     };
+    listar_palavras: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Palavras-chave que sugerem a categoria */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PalavraChave"][];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    criar_palavra: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NovaPalavraChave"];
+            };
+        };
+        responses: {
+            /** @description Criada */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdCriado"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `palavra_existente` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Palavra ou categoria inválida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    excluir_palavra: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id da palavra-chave */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Excluída */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    alterar_palavra: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id da palavra-chave */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NovaPalavraChave"];
+            };
+        };
+        responses: {
+            /** @description Alterada */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PalavraChave"][];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `palavra_existente` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Palavra ou categoria inválida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    acervo: {
+        parameters: {
+            query?: {
+                categoria_id?: string;
+                pessoa_id?: string;
+                situacao?: components["schemas"]["SituacaoPessoaFiltro"];
+                /** @description Data do documento (referência ou, sem ela, o envio) a partir de. */
+                de?: string;
+                /** @description Data do documento até (inclusive). */
+                ate?: string;
+                validade?: components["schemas"]["FiltroValidade"];
+                origem?: components["schemas"]["OrigemDocumento"];
+                /** @description Ausente = `ativo`. */
+                estado?: components["schemas"]["EstadoDocumento"];
+                /** @description No título e no nome original dos arquivos (sem acento, sem caixa). */
+                busca?: string;
+                /** @description Posição devolvida em `proximo_cursor`. */
+                cursor?: number;
+                limite?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Acervo filtrado, em ordem Pessoa › Categoria */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Acervo"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Filtro inválido */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    fila_a_classificar: {
+        parameters: {
+            query?: {
+                /** @description Só um grupo (o texto de `grupos[].grupo`). */
+                grupo?: string;
+                /** @description `proximo_cursor` da página anterior. */
+                cursor?: string;
+                /** @description Padrão 50, máximo 200. */
+                limite?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A fila, do mais antigo para o mais novo, com o total por grupo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilaAClassificar"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    enviar_a_classificar: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chave única por tentativa */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NovoAClassificar"];
+            };
+        };
+        responses: {
+            /** @description Na fila "a classificar", sem pessoa nem categoria. Todos os papéis */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CriadoAClassificar"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `arquivo_nao_enviado` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `pagina_nao_imagem` ou dados inválidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    aplicar_selecionados: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AplicarSelecionados"];
+            };
+        };
+        responses: {
+            /** @description Resultado por documento; um item inválido não desfaz os outros */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResultadoItem"][];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Sem pessoa nem categoria, pessoa ou categoria inválida, ou seleção vazia */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
     ver_documento: {
         parameters: {
             query?: never;
@@ -4353,7 +5332,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description O documento, com versões e ligações */
+            /** @description O documento, com versões, páginas e ligações */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -4364,6 +5343,15 @@ export interface operations {
             };
             /** @description Sem sessão válida */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4471,7 +5459,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description O arquivo. Classe diferente de `geral` grava o acesso em `acesso_sensivel` */
+            /** @description O arquivo (com várias fotos, o PDF derivado). Classe diferente de `geral` grava o acesso em `acesso_sensivel` */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -4489,8 +5477,287 @@ export interface operations {
                     "application/json": components["schemas"]["CorpoErro"];
                 };
             };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
             /** @description Documento ou versão inexistente, ou classe que o papel não vê */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    classificar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id do documento */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Classificacao"];
+            };
+        };
+        responses: {
+            /** @description Classificado (ativo), com a ligação pedida */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Classificado"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Documento inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `registro_alterado` ou `nao_esta_a_classificar` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `sem_vinculo_ativo` ou dados inválidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    descartar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id do documento */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PedidoDescarte"];
+            };
+        };
+        responses: {
+            /** @description Descartado com motivo (o arquivo fica guardado) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentoVista"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Documento inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `registro_alterado` ou `documento_descartado` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Sem motivo */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    descartar_duplicata: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id do documento */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersaoLida"];
+            };
+        };
+        responses: {
+            /** @description "Descartar este": o conteúdo continua no outro documento */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentoVista"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Documento inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `registro_alterado` ou `nao_e_duplicata` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    fora_de_escopo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id do documento */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersaoLida"];
+            };
+        };
+        responses: {
+            /** @description Fora de escopo (sai da fila; o arquivo fica guardado) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentoVista"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Documento inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `registro_alterado` ou `nao_esta_a_classificar` */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4635,6 +5902,124 @@ export interface operations {
             };
         };
     };
+    manter_duplicata: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id do documento */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersaoLida"];
+            };
+        };
+        responses: {
+            /** @description "Manter mesmo assim": deixa de apontar a duplicata */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentoVista"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Documento inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `registro_alterado` ou `nao_e_duplicata` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    abrir_pagina: {
+        parameters: {
+            query?: {
+                /** @description `true` = download; senão, abre no navegador */
+                baixar?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Id do documento */
+                id: string;
+                /** @description Número da página (1, 2…) da versão mais nova */
+                n: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A foto original. Classe diferente de `geral` grava o acesso */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": number[];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Documento ou página inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
     restaurar_documento: {
         parameters: {
             query?: never;
@@ -4689,6 +6074,59 @@ export interface operations {
             };
             /** @description `registro_alterado` ou `documento_fora_da_lixeira` */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    sugestoes: {
+        parameters: {
+            query?: {
+                /** @description Pessoa já escolhida (para sugerir as ocorrências dela). */
+                pessoa_id?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Id do documento */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sugestões sem IA: pessoa, categoria, data e ocorrência */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sugestoes"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Documento inexistente */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6610,6 +8048,15 @@ export interface operations {
             };
             /** @description Sem sessão válida */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo (D13: a Consulta só envia) */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

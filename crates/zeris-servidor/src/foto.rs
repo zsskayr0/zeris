@@ -66,9 +66,9 @@ fn formato(entrada: &[u8]) -> Result<ImageFormat, Erro> {
     }
 }
 
-/// Decodifica, corta o quadrado central, reduz, aplica a orientação do EXIF e recodifica.
-/// Consome CPU e memória: chame fora das threads assíncronas.
-pub fn processar(entrada: &[u8]) -> Result<Vec<u8>, Erro> {
+/// Decodifica com limites de tamanho e de memória; devolve a imagem e a orientação do EXIF
+/// (ainda não aplicada).
+fn decodificar_limitada(entrada: &[u8]) -> Result<(DynamicImage, image::metadata::Orientation), Erro> {
     let mut leitor = ImageReader::with_format(Cursor::new(entrada), formato(entrada)?);
     let mut limites = Limits::default();
     limites.max_image_width = Some(LIMITE_LADO_PX);
@@ -84,7 +84,43 @@ pub fn processar(entrada: &[u8]) -> Result<Vec<u8>, Erro> {
     // EXIF ilegível não impede o envio: a imagem fica como está.
     let orientacao = decodificador.orientation().unwrap_or(image::metadata::Orientation::NoTransforms);
     let imagem = DynamicImage::from_decoder(decodificador).map_err(erro_de_imagem)?;
+    Ok((imagem, orientacao))
+}
 
+/// Decodifica (JPEG, PNG ou WebP, com os limites da foto de perfil) e aplica a orientação.
+/// Consome CPU e memória: chame fora das threads assíncronas.
+pub(crate) fn decodificar(entrada: &[u8]) -> Result<DynamicImage, Erro> {
+    let (mut imagem, orientacao) = decodificar_limitada(entrada)?;
+    imagem.apply_orientation(orientacao);
+    Ok(imagem)
+}
+
+/// JPEG não tem transparência: compõe sobre branco.
+pub(crate) fn sobre_branco(imagem: DynamicImage) -> RgbImage {
+    let rgba = imagem.into_rgba8();
+    let mut rgb = RgbImage::new(rgba.width(), rgba.height());
+    for (destino, origem) in rgb.pixels_mut().zip(rgba.pixels()) {
+        let [r, g, b, a] = origem.0;
+        let sobre_branco =
+            |c: u8| ((u16::from(c) * u16::from(a) + 255 * (255 - u16::from(a)) + 127) / 255) as u8;
+        *destino = Rgb([sobre_branco(r), sobre_branco(g), sobre_branco(b)]);
+    }
+    rgb
+}
+
+/// JPEG na qualidade de sempre.
+pub(crate) fn codificar_jpeg(rgb: &RgbImage) -> Result<Vec<u8>, Erro> {
+    let mut saida = Vec::new();
+    JpegEncoder::new_with_quality(&mut saida, QUALIDADE_JPEG)
+        .encode_image(rgb)
+        .map_err(|e| Erro::interno(format!("falha ao codificar a imagem: {e}")))?;
+    Ok(saida)
+}
+
+/// Decodifica, corta o quadrado central, reduz, aplica a orientação do EXIF e recodifica.
+/// Consome CPU e memória: chame fora das threads assíncronas.
+pub fn processar(entrada: &[u8]) -> Result<Vec<u8>, Erro> {
+    let (imagem, orientacao) = decodificar_limitada(entrada)?;
     let (largura, altura) = (imagem.width(), imagem.height());
     let lado = largura.min(altura);
     let quadrada = imagem.crop_imm((largura - lado) / 2, (altura - lado) / 2, lado, lado);
@@ -98,21 +134,7 @@ pub fn processar(entrada: &[u8]) -> Result<Vec<u8>, Erro> {
     // Girar depois de reduzir dá o mesmo recorte central e gasta menos memória.
     reduzida.apply_orientation(orientacao);
 
-    // JPEG não tem transparência: compõe sobre branco.
-    let rgba = reduzida.into_rgba8();
-    let mut rgb = RgbImage::new(rgba.width(), rgba.height());
-    for (destino, origem) in rgb.pixels_mut().zip(rgba.pixels()) {
-        let [r, g, b, a] = origem.0;
-        let sobre_branco =
-            |c: u8| ((u16::from(c) * u16::from(a) + 255 * (255 - u16::from(a)) + 127) / 255) as u8;
-        *destino = Rgb([sobre_branco(r), sobre_branco(g), sobre_branco(b)]);
-    }
-
-    let mut saida = Vec::new();
-    JpegEncoder::new_with_quality(&mut saida, QUALIDADE_JPEG)
-        .encode_image(&rgb)
-        .map_err(|e| Erro::interno(format!("falha ao codificar a foto: {e}")))?;
-    Ok(saida)
+    codificar_jpeg(&sobre_branco(reduzida))
 }
 
 /// Hash da foto atual. `NaoEncontrado` se o usuário não existe.

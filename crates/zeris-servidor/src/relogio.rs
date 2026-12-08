@@ -23,7 +23,7 @@ pub fn ler(s: &str) -> Option<OffsetDateTime> {
 
 /// Fuso da instituição (America/Sao_Paulo). Fixo em UTC−3: o Brasil não tem horário de verão
 /// desde 2019. Se voltar a ter, este é o único lugar a mudar.
-const FUSO_LOCAL: time::UtcOffset = time::macros::offset!(-3);
+pub const FUSO_LOCAL: time::UtcOffset = time::macros::offset!(-3);
 
 /// Data lógica de hoje no fuso da instituição (datas operacionais não têm hora).
 pub fn hoje() -> time::Date {
@@ -40,6 +40,12 @@ pub fn agora_local() -> time::PrimitiveDateTime {
 /// Data local (fuso da instituição) de um carimbo RFC 3339 gravado pelo servidor.
 pub fn data_local(carimbo: &str) -> Option<time::Date> {
     ler(carimbo).map(|t| t.to_offset(FUSO_LOCAL).date())
+}
+
+/// `HH:MM` local de um carimbo UTC (para "protegido às HH:MM").
+pub fn hora_local(carimbo: &str) -> Option<String> {
+    let t = ler(carimbo)?.to_offset(FUSO_LOCAL);
+    Some(format!("{:02}:{:02}", t.hour(), t.minute()))
 }
 
 /// Carimbo para nomes de arquivo: `20261204T153012123Z`.

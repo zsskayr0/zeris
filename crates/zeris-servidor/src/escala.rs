@@ -684,3 +684,100 @@ pub fn escala_do_dia(conn: &Connection, vis: Visibilidade, dia: Date) -> Result<
         expediente: carga.expediente(vis, dia),
     })
 }
+
+/// Tipo de dia de trabalho afetado por uma ausência.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum TipoDiaTrabalho {
+    Plantao,
+    Expediente,
+}
+
+/// Um dia em que o vínculo trabalharia pela escala.
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct DiaDeTrabalho {
+    pub data: String,
+    pub tipo: TipoDiaTrabalho,
+    pub equipe_codigo: Option<String>,
+    pub hora_inicio: Option<String>,
+    pub hora_fim: Option<String>,
+}
+
+/// [HIPÓTESE] período máximo consultado de uma vez (um ano).
+pub const MAX_DIAS_CONSULTA: i64 = 366;
+
+/// Dias de `inicio` a `fim` (inclusive) em que o vínculo trabalharia: plantões que **começam**
+/// no dia (o noturno da véspera não conta) e expediente em dia útil. Jornada programada não
+/// tem dias definidos pela escala e fica de fora.
+pub fn dias_do_vinculo(
+    conn: &Connection,
+    vinculo_id: &str,
+    inicio: Date,
+    fim: Date,
+) -> Result<Vec<DiaDeTrabalho>, Erro> {
+    if (fim - inicio).whole_days() >= MAX_DIAS_CONSULTA {
+        return Err(Erro::Invalido(format!("período longo demais: no máximo {MAX_DIAS_CONSULTA} dias")));
+    }
+    let carga = Carga::ler(conn)?;
+    let mut saida = Vec::new();
+    let mut dia = inicio;
+    while dia <= fim {
+        for e in carga.escalas_em(dia).filter(|e| e.vinculo_id == vinculo_id) {
+            match e.tipo_escala.as_str() {
+                "expediente_5x2" => {
+                    let feriados: Vec<Date> =
+                        carga.feriados_em(dia).iter().filter_map(|f| ler_data(&f.data).ok()).collect();
+                    if escala::dia_util(dia, &feriados) {
+                        saida.push(DiaDeTrabalho {
+                            data: formatar_data(dia),
+                            tipo: TipoDiaTrabalho::Expediente,
+                            equipe_codigo: None,
+                            hora_inicio: None,
+                            hora_fim: None,
+                        });
+                    }
+                }
+                "plantao_12x36" => {
+                    let Some(eq) = carga
+                        .equipes
+                        .iter()
+                        .find(|q| Some(q.referencia.id.as_str()) == e.equipe_id.as_deref())
+                    else {
+                        continue;
+                    };
+                    let trabalha = vigencias::vigente(&eq.ancoras, dia)
+                        .and_then(|l| texto(&l.valor, 0))
+                        .and_then(|a| ler_data(&a).ok())
+                        .is_some_and(|a| escala::trabalha_no_dia(dia, a));
+                    if trabalha {
+                        saida.push(DiaDeTrabalho {
+                            data: formatar_data(dia),
+                            tipo: TipoDiaTrabalho::Plantao,
+                            equipe_codigo: Some(eq.referencia.codigo.clone()),
+                            hora_inicio: Some(eq.hora_inicio.clone()),
+                            hora_fim: Some(eq.hora_fim.clone()),
+                        });
+                    }
+                }
+                _ => {}
+            }
+        }
+        dia = dia_mais(dia, 1);
+    }
+    Ok(saida)
+}
+
+/// Pessoas escaladas (plantão que começa no dia ou expediente) em algum destes dias.
+pub fn pessoas_escaladas(conn: &Connection, vis: Visibilidade, dias: &[Date]) -> Result<Vec<String>, Erro> {
+    let carga = Carga::ler(conn)?;
+    let mut ids = Vec::new();
+    for &dia in dias {
+        for (_, p) in carga.plantoes_do_dia(vis, dia) {
+            ids.extend(p.lider.into_iter().chain(p.membros).map(|m| m.pessoa_id));
+        }
+        ids.extend(carga.expediente(vis, dia).membros.into_iter().map(|m| m.pessoa_id));
+    }
+    ids.sort();
+    ids.dedup();
+    Ok(ids)
+}

@@ -6,6 +6,7 @@ use utoipa::{Modify, OpenApi};
 
 use crate::http::{self, COOKIE_SESSAO};
 use crate::rotas_contas as contas;
+use crate::rotas_documentos as docs;
 use crate::rotas_escala as escala;
 use crate::rotas_ficha as ficha;
 use crate::rotas_pessoas as pessoas;
@@ -107,6 +108,22 @@ use crate::rotas_pessoas as pessoas;
         ficha::ligar_documento,
         ficha::desligar_documento,
         ficha::abrir_arquivo,
+        docs::enviar_a_classificar,
+        docs::fila_a_classificar,
+        docs::aplicar_selecionados,
+        docs::sugestoes,
+        docs::classificar,
+        docs::fora_de_escopo,
+        docs::descartar,
+        docs::descartar_duplicata,
+        docs::manter_duplicata,
+        docs::criar_atestado,
+        docs::acervo,
+        docs::abrir_pagina,
+        docs::listar_palavras,
+        docs::criar_palavra,
+        docs::alterar_palavra,
+        docs::excluir_palavra,
         escala::agora,
         escala::escala_do_dia,
         escala::listar_feriados,
@@ -118,7 +135,15 @@ use crate::rotas_pessoas as pessoas;
         http::estado_sistema,
     ),
     // Tipos usados só em parâmetros de query (os de corpo entram sozinhos).
-    components(schemas(crate::pessoas::Visao, zeris_dominio::TipoVinculo, zeris_dominio::Situacao)),
+    components(schemas(
+        crate::pessoas::Visao,
+        zeris_dominio::TipoVinculo,
+        zeris_dominio::Situacao,
+        crate::acervo::SituacaoPessoaFiltro,
+        crate::acervo::FiltroValidade,
+        crate::documentos::OrigemDocumento,
+        crate::documentos::EstadoDocumento,
+    )),
     modifiers(&CookieDeSessao),
 )]
 pub struct Api;

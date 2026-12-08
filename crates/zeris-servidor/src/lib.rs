@@ -1,6 +1,8 @@
 //! Servidor do ZERIS: banco, blobs, HTTP e operação.
 
+pub mod acervo;
 pub mod api;
+pub mod atestado;
 pub mod auditoria;
 pub mod auth;
 pub mod backup;
@@ -18,15 +20,18 @@ pub mod http;
 pub mod idempotencia;
 pub mod migracoes;
 pub mod ocorrencias;
+pub mod paginas;
 pub mod pessoas;
 pub mod preferencias;
 pub mod relogio;
 pub mod rotas_contas;
+pub mod rotas_documentos;
 pub mod rotas_escala;
 pub mod rotas_ficha;
 pub mod rotas_pessoas;
 pub mod sintetico;
 pub mod sistema;
 pub mod snapshot;
+pub mod triagem;
 pub mod verificacao;
 pub mod vigencias;

@@ -514,19 +514,21 @@ async fn documentos_envio_sensibilidade_e_acesso_registrado() {
     let a = ambiente();
     let (p, v) = a.pessoa("Pessoa Documentos").await;
 
-    // HEIC (aceito no armazém para fotos) e texto qualquer: recusados.
-    let mut heic = vec![0, 0, 0, 24];
-    heic.extend_from_slice(b"ftypheic");
-    heic.extend_from_slice(&[0; 16]);
-    let r = a.enviar("administrativo", heic).await;
+    // Texto qualquer: recusado. HEIC (foto do celular) entra desde a fatia 3, sem PDF derivado.
+    let r = a.enviar("administrativo", b"texto qualquer".to_vec()).await;
     assert_eq!(
         (r.status, r.json["erro"].as_str()),
         (StatusCode::UNPROCESSABLE_ENTITY, Some("formato_nao_aceito"))
     );
-    let r = a.enviar("administrativo", b"texto qualquer".to_vec()).await;
-    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let mut heic = vec![0, 0, 0, 24];
+    heic.extend_from_slice(b"ftypheic");
+    heic.extend_from_slice(&[0; 16]);
+    let r = a.enviar("administrativo", heic).await;
+    assert_eq!(r.status, StatusCode::CREATED);
+    // D13: a Consulta envia (para "a classificar"), mas não lista nem abre.
     let r = a.enviar("consulta", pdf(1)).await;
-    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    assert_eq!(r.status, StatusCode::CREATED);
+    assert_eq!(r.json["duplicata_de"], json!([]), "a Consulta não recebe detalhes de duplicata");
 
     let r = a.enviar("administrativo", pdf(1)).await;
     assert_eq!(r.status, StatusCode::CREATED, "{}", r.json);
@@ -564,11 +566,11 @@ async fn documentos_envio_sensibilidade_e_acesso_registrado() {
         .await;
     assert_eq!(s, StatusCode::CONFLICT);
 
-    // Consulta não vê documento de saúde; Direção vê, com a ligação e a pendência de validade.
-    let lista = a.ok("consulta", "GET", &format!("/api/v1/pessoas/{p}/documentos"), None).await;
-    assert!(lista.as_array().unwrap().is_empty());
+    // Consulta não lista nem abre documentos (D13); Direção vê, com a ligação e a pendência.
+    let (s, _) = a.pedir("consulta", "GET", &format!("/api/v1/pessoas/{p}/documentos"), None).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
     let (s, _) = a.pedir("consulta", "GET", &format!("/api/v1/documentos/{doc_id}/arquivo"), None).await;
-    assert_eq!(s, StatusCode::NOT_FOUND);
+    assert_eq!(s, StatusCode::FORBIDDEN);
     let lista = a.ok("direcao", "GET", &format!("/api/v1/pessoas/{p}/documentos"), None).await;
     let d = &lista[0];
     assert_eq!((d["classe_sensibilidade"].as_str(), d["vencido"].as_bool()), (Some("saude"), Some(true)));
@@ -662,7 +664,7 @@ async fn documentos_envio_sensibilidade_e_acesso_registrado() {
     let total = a.contar("SELECT count(*) FROM acesso_sensivel");
     let r = a
         .bruto(
-            "consulta",
+            "administrativo",
             "GET",
             &format!("/api/v1/documentos/{}/arquivo", g["id"].as_str().unwrap()),
             None,

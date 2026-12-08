@@ -319,6 +319,32 @@ async fn serve_a_interface_com_fallback_e_cache_certo() {
     let resp = rotas(estado.clone()).oneshot(pedir("/assets/app-abc123.js")).await.unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
     assert!(resp.headers()[header::CACHE_CONTROL].to_str().unwrap().contains("immutable"));
+    // A prévia (iframe sandbox, origem opaca) busca os assets com `Origin: null`.
+    assert_eq!(resp.headers()[header::ACCESS_CONTROL_ALLOW_ORIGIN], "*");
+    assert_eq!(resp.headers()["x-frame-options"], "DENY");
+
+    // Prévia de documentos: só ela pode ir num quadro da própria origem, isolada pela CSP.
+    let resp = rotas(estado.clone()).oneshot(pedir("/previa.html")).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert_eq!(resp.headers()["x-frame-options"], "SAMEORIGIN");
+    let csp = resp.headers()["content-security-policy"].to_str().unwrap();
+    for parte in
+        ["frame-ancestors 'self'", "sandbox allow-scripts", "connect-src 'none'", "default-src 'none'"]
+    {
+        assert!(csp.contains(parte), "{csp}");
+    }
+    let resp = rotas(estado.clone()).oneshot(pedir("/ajustes/sistema")).await.unwrap();
+    assert_eq!(resp.headers()["x-frame-options"], "DENY");
+    assert!(resp.headers()["content-security-policy"].to_str().unwrap().contains("frame-ancestors 'none'"));
+    assert!(resp.headers().get(header::ACCESS_CONTROL_ALLOW_ORIGIN).is_none());
+
+    // Share Target sem service worker: volta para a captura, mesmo sem `Origin`.
+    let resp = rotas(estado.clone())
+        .oneshot(Request::post("/compartilhar").body(Body::from("qualquer coisa")).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::SEE_OTHER);
+    assert_eq!(resp.headers()[header::LOCATION], "/capturar?compartilhado=falhou");
 
     let resp = rotas(estado).oneshot(pedir("/api/v1/eu")).await.unwrap();
     assert_eq!(resp.status(), StatusCode::UNAUTHORIZED, "a API não cai no fallback da interface");

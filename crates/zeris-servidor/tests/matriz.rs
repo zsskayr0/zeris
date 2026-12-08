@@ -22,7 +22,7 @@ use zeris_servidor::db::Banco;
 use zeris_servidor::erro::Erro;
 use zeris_servidor::http::{Estado, rotas};
 use zeris_servidor::{
-    auth, cadastros, contas, documentos, escala, ficha, foto, migracoes, ocorrencias, pessoas,
+    auth, cadastros, contas, documentos, escala, ficha, foto, migracoes, ocorrencias, pessoas, triagem,
 };
 
 const ORIGEM: &str = "http://127.0.0.1:8480";
@@ -141,18 +141,34 @@ const MATRIZ: &[(&str, &str, Acesso, u16)] = &[
     ("get", "/api/v1/documento-categorias", Acesso::Autenticado, 200),
     ("post", "/api/v1/documento-categorias", Acesso::Direcao, 201),
     ("patch", "/api/v1/documento-categorias/{id}", Acesso::Direcao, 200),
-    ("post", "/api/v1/arquivos", Acesso::Edicao, 201),
-    ("get", "/api/v1/pessoas/{id}/documentos", Acesso::Autenticado, 200),
+    // F1, fatia 3 (D13): a Consulta só envia; listar e abrir documento é da Edição.
+    ("post", "/api/v1/arquivos", Acesso::Autenticado, 201),
+    ("get", "/api/v1/pessoas/{id}/documentos", Acesso::Edicao, 200),
     ("post", "/api/v1/pessoas/{id}/documentos", Acesso::Edicao, 201),
-    // Documento de classe `geral` (categoria Certificado): Consulta também vê.
-    ("get", "/api/v1/documentos/{id}", Acesso::Autenticado, 200),
+    ("get", "/api/v1/documentos/{id}", Acesso::Edicao, 200),
     ("patch", "/api/v1/documentos/{id}", Acesso::Edicao, 200),
     ("post", "/api/v1/documentos/{id}/versoes", Acesso::Edicao, 200),
     ("post", "/api/v1/documentos/{id}/lixeira", Acesso::Edicao, 200),
     ("post", "/api/v1/documentos/{id}/restaurar", Acesso::Edicao, 200),
     ("post", "/api/v1/documentos/{id}/ligacoes", Acesso::Edicao, 201),
     ("delete", "/api/v1/documento-ligacoes/{id}", Acesso::Edicao, 204),
-    ("get", "/api/v1/documentos/{id}/arquivo", Acesso::Autenticado, 200),
+    ("get", "/api/v1/documentos/{id}/arquivo", Acesso::Edicao, 200),
+    ("get", "/api/v1/documentos", Acesso::Edicao, 200),
+    ("post", "/api/v1/documentos/a-classificar", Acesso::Autenticado, 201),
+    ("get", "/api/v1/documentos/a-classificar", Acesso::Edicao, 200),
+    ("post", "/api/v1/documentos/a-classificar/aplicar", Acesso::Edicao, 200),
+    ("get", "/api/v1/documentos/{id}/sugestoes", Acesso::Edicao, 200),
+    ("post", "/api/v1/documentos/{id}/classificar", Acesso::Edicao, 200),
+    ("post", "/api/v1/documentos/{id}/fora-de-escopo", Acesso::Edicao, 200),
+    ("post", "/api/v1/documentos/{id}/descartar", Acesso::Direcao, 200),
+    ("post", "/api/v1/documentos/{id}/descartar-duplicata", Acesso::Edicao, 200),
+    ("post", "/api/v1/documentos/{id}/manter-duplicata", Acesso::Edicao, 200),
+    ("get", "/api/v1/documentos/{id}/paginas/{n}/arquivo", Acesso::Edicao, 200),
+    ("post", "/api/v1/atestados", Acesso::Edicao, 201),
+    ("get", "/api/v1/documento-palavras", Acesso::Edicao, 200),
+    ("post", "/api/v1/documento-palavras", Acesso::Direcao, 201),
+    ("patch", "/api/v1/documento-palavras/{id}", Acesso::Direcao, 200),
+    ("delete", "/api/v1/documento-palavras/{id}", Acesso::Direcao, 204),
 ];
 
 /// Categoria `Certificado` (classe `geral`) da migração 0007.
@@ -345,7 +361,7 @@ fn arquivo_reservado(a: &Ambiente, n: usize) -> String {
         .escrever_sync(move |tx| {
             for login in ["direcao", "administrativo", "consulta", "pendente"] {
                 let id = contas::usuario_por_login(tx, login)?;
-                documentos::registrar_envio(tx, &id, &blob)?;
+                documentos::registrar_envio(tx, &id, vis_total(), &blob)?;
             }
             Ok(())
         })
@@ -372,11 +388,54 @@ fn documento_novo(a: &Ambiente, n: usize, ligado: bool) -> (String, Option<Strin
             "ligacoes": ligacoes,
         }))
         .unwrap();
-        let id = documentos::criar(tx, d, vis_total(), &pessoa, &novo)?.id;
+        let id = documentos::criar(tx, d, vis_total(), &pessoa, &novo, None)?.id;
         let lig: Option<String> = tx
             .query_row("SELECT id FROM documento_ligacao WHERE documento_id = ?1", [&id], |r| r.get(0))
             .ok();
         Ok((id, lig))
+    })
+}
+
+/// Documento "a classificar" com o PDF sintético `n` (o mesmo arquivo de `documento_novo(a, n)`
+/// vira duplicata).
+fn a_classificar_novo(a: &Ambiente, n: usize) -> String {
+    let sha = arquivo_reservado(a, n);
+    como_direcao(a, |tx, d| {
+        let novo: triagem::NovoAClassificar = serde_json::from_value(
+            json!({ "arquivo_sha256": sha, "nome_original": format!("enviado_{n}.pdf") }),
+        )
+        .unwrap();
+        Ok(triagem::criar(tx, d, vis_total(), &novo, None)?.id)
+    })
+}
+
+/// PNG de uma cor que depende de `n`, reservado para todos os logins.
+fn png_reservado(a: &Ambiente, n: usize) -> String {
+    let mut saida = std::io::Cursor::new(Vec::new());
+    let cor = [(n % 251) as u8, (n / 251 % 251) as u8, 77];
+    image::RgbImage::from_pixel(4, 4, image::Rgb(cor)).write_to(&mut saida, image::ImageFormat::Png).unwrap();
+    let blob = a.estado.blobs.gravar(saida.into_inner().as_slice()).unwrap();
+    let sha = blob.sha256.clone();
+    a.estado
+        .banco
+        .escrever_sync(move |tx| {
+            for login in ["direcao", "administrativo", "consulta", "pendente"] {
+                let id = contas::usuario_por_login(tx, login)?;
+                documentos::registrar_envio(tx, &id, vis_total(), &blob)?;
+            }
+            Ok(())
+        })
+        .unwrap();
+    sha
+}
+
+fn palavra_nova(a: &Ambiente, n: usize) -> String {
+    como_direcao(a, |tx, d| {
+        let p: triagem::NovaPalavraChave = serde_json::from_value(
+            json!({ "palavra": format!("matriz{n}"), "categoria_id": CATEGORIA_GERAL }),
+        )
+        .unwrap();
+        triagem::criar_palavra(tx, d, &p)
     })
 }
 
@@ -861,6 +920,68 @@ fn preparar(a: &Ambiente, metodo: &str, caminho: &str, sessao_id: &str, n: usize
         ("delete", "/api/v1/documento-ligacoes/{id}") => {
             let (_, lig) = documento_novo(a, n, true);
             (format!("/api/v1/documento-ligacoes/{}", lig.unwrap()), None)
+        }
+        ("post", "/api/v1/documentos/a-classificar") => {
+            let sha = arquivo_reservado(a, n);
+            (caminho.into(), Some(json!({ "arquivo_sha256": sha, "nome_original": "atestado_matriz.pdf" })))
+        }
+        ("post", "/api/v1/documentos/a-classificar/aplicar") => {
+            (caminho.into(), Some(json!({ "ids": [a_classificar_novo(a, n)], "pessoa_id": a.pessoa_id })))
+        }
+        ("get", "/api/v1/documentos/{id}/sugestoes") => {
+            (format!("/api/v1/documentos/{}/sugestoes", a_classificar_novo(a, n)), None)
+        }
+        ("post", "/api/v1/documentos/{id}/classificar") => (
+            format!("/api/v1/documentos/{}/classificar", a_classificar_novo(a, n)),
+            Some(json!({ "pessoa_id": a.pessoa_id, "categoria_id": CATEGORIA_GERAL, "versao": 1 })),
+        ),
+        ("post", "/api/v1/documentos/{id}/fora-de-escopo") => (
+            format!("/api/v1/documentos/{}/fora-de-escopo", a_classificar_novo(a, n)),
+            Some(json!({ "versao": 1 })),
+        ),
+        ("post", "/api/v1/documentos/{id}/descartar") => (
+            format!("/api/v1/documentos/{}/descartar", documento_novo(a, n, false).0),
+            Some(json!({ "motivo": "enviado por engano", "versao": 1 })),
+        ),
+        (
+            "post",
+            "/api/v1/documentos/{id}/descartar-duplicata" | "/api/v1/documentos/{id}/manter-duplicata",
+        ) => {
+            documento_novo(a, n, false);
+            let acao = caminho.rsplit('/').next().unwrap();
+            (format!("/api/v1/documentos/{}/{acao}", a_classificar_novo(a, n)), Some(json!({ "versao": 1 })))
+        }
+        ("get", "/api/v1/documentos/{id}/paginas/{n}/arquivo") => {
+            let (p1, p2) = (png_reservado(a, 2 * n), png_reservado(a, 2 * n + 1));
+            let pessoa = a.pessoa_id.clone();
+            let doc = como_direcao(a, |tx, d| {
+                let novo: documentos::NovoDocumento = serde_json::from_value(json!({
+                    "categoria_id": CATEGORIA_GERAL, "titulo": format!("Fotos {n}"), "arquivo_sha256": p1,
+                    "mais_paginas": [{ "sha256": p2 }],
+                }))
+                .unwrap();
+                Ok(documentos::criar(tx, d, vis_total(), &pessoa, &novo, None)?.id)
+            });
+            (format!("/api/v1/documentos/{doc}/paginas/2/arquivo"), None)
+        }
+        ("post", "/api/v1/atestados") => {
+            let (pessoa, _) = vinculo_novo(a, n);
+            let sha = arquivo_reservado(a, n);
+            (
+                caminho.into(),
+                Some(json!({ "pessoa_id": pessoa, "inicio": "2026-02-02", "fim": "2026-02-03",
+                             "arquivos": [{ "sha256": sha }] })),
+            )
+        }
+        ("post", "/api/v1/documento-palavras") => {
+            (caminho.into(), Some(json!({ "palavra": format!("nova{n}"), "categoria_id": CATEGORIA_GERAL })))
+        }
+        ("patch", "/api/v1/documento-palavras/{id}") => (
+            format!("/api/v1/documento-palavras/{}", palavra_nova(a, n)),
+            Some(json!({ "palavra": format!("trocada{n}"), "categoria_id": CATEGORIA_GERAL })),
+        ),
+        ("delete", "/api/v1/documento-palavras/{id}") => {
+            (format!("/api/v1/documento-palavras/{}", palavra_nova(a, n)), None)
         }
         (_, c) if !c.contains('{') => (c.into(), None),
         _ => panic!("a matriz não sabe montar {metodo} {caminho}; acrescente em `preparar`"),

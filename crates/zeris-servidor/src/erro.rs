@@ -58,6 +58,9 @@ pub enum Erro {
     /// Imagem enviada que o servidor não aceita (422), com código próprio.
     #[error("imagem recusada ({codigo}): {mensagem}")]
     ImagemRecusada { codigo: &'static str, mensagem: String },
+    /// Pedido recusado (422) com código próprio, para a interface reagir.
+    #[error("inválido ({codigo}): {mensagem}")]
+    InvalidoCodigo { codigo: &'static str, mensagem: String },
     /// Conflito por campo, com o valor atual (409 `conflito_campo`).
     #[error("conflito no campo {}", .0.campo)]
     ConflitoCampo(Box<ConflitoCampo>),
@@ -106,7 +109,9 @@ impl Erro {
             Erro::LinkIndisponivel(m) => (StatusCode::GONE, m.codigo()),
             Erro::Invalido(_) => (StatusCode::UNPROCESSABLE_ENTITY, "invalido"),
             Erro::GrandeDemais(_) => (StatusCode::PAYLOAD_TOO_LARGE, "arquivo_grande_demais"),
-            Erro::ImagemRecusada { codigo, .. } => (StatusCode::UNPROCESSABLE_ENTITY, codigo),
+            Erro::ImagemRecusada { codigo, .. } | Erro::InvalidoCodigo { codigo, .. } => {
+                (StatusCode::UNPROCESSABLE_ENTITY, codigo)
+            }
             Erro::MuitasTentativas => (StatusCode::TOO_MANY_REQUESTS, "muitas_tentativas"),
             Erro::Sqlite(_) | Erro::Io(_) | Erro::Interno(_) => {
                 (StatusCode::INTERNAL_SERVER_ERROR, "interno")
@@ -131,7 +136,7 @@ fn frase(texto: &str) -> String {
 
 impl Erro {
     /// Texto mostrado na interface. O `Display` continua sendo o texto técnico, para o log.
-    fn mensagem_usuario(&self) -> String {
+    pub fn mensagem_usuario(&self) -> String {
         match self {
             Erro::NaoAutenticado => "Entre com seu login e senha.".into(),
             Erro::Proibido => "Você não tem permissão para isso.".into(),
@@ -141,7 +146,8 @@ impl Erro {
             | Erro::Invalido(m)
             | Erro::GrandeDemais(m)
             | Erro::ConflitoCodigo { mensagem: m, .. }
-            | Erro::ImagemRecusada { mensagem: m, .. } => frase(m),
+            | Erro::ImagemRecusada { mensagem: m, .. }
+            | Erro::InvalidoCodigo { mensagem: m, .. } => frase(m),
             Erro::ConflitoCampo(c) => frase(&c.mensagem),
             Erro::LinkIndisponivel(MotivoLink::Expirado) => {
                 "Este link expirou. Peça um novo link à Direção.".into()

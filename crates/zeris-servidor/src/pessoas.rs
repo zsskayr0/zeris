@@ -131,6 +131,8 @@ pub struct Visibilidade {
     pub saude: bool,
     /// Cor/raça e deficiência: só pelo "revelar", que registra o acesso.
     pub sensivel: bool,
+    /// Listar e abrir documentos (D13: a Consulta só envia, para "a classificar").
+    pub documentos: bool,
 }
 
 impl Visibilidade {
@@ -142,6 +144,7 @@ impl Visibilidade {
             beneficios: papel.ve_classe(ClasseSensibilidade::Beneficios),
             saude: papel.ve_classe(ClasseSensibilidade::Saude),
             sensivel: papel.ve_classe(ClasseSensibilidade::Sensivel),
+            documentos: papel.edita_dados(),
         }
     }
 

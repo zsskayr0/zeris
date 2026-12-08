@@ -233,7 +233,7 @@
         ],
         "operationId": "enviar_arquivo",
         "requestBody": {
-          "description": "Os bytes do arquivo: PDF, JPEG, PNG, WebP ou DOCX (o tipo é conferido pelo conteúdo).",
+          "description": "Os bytes do arquivo: PDF, JPEG, PNG, WebP, HEIC ou DOCX (o tipo é conferido pelo conteúdo).",
           "content": {
             "application/octet-stream": {
               "schema": {
@@ -250,11 +250,87 @@
         },
         "responses": {
           "201": {
-            "description": "Gravado e reservado por 24 h para quem enviou; use o `sha256` no documento",
+            "description": "Gravado e reservado por 24 h para quem enviou; use o `sha256` no documento. Todos os papéis (a Consulta só manda para \"a classificar\")",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ArquivoEnviado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "`arquivo_grande_demais`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`formato_nao_aceito` ou arquivo vazio",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/atestados": {
+      "post": {
+        "tags": [
+          "documentos"
+        ],
+        "operationId": "criar_atestado",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Chave única por tentativa",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NovoAtestado"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Ocorrência, documento e ligação numa transação; diz quantos plantões o período afeta (sem efeito em VA, VT ou folha nesta fatia)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AtestadoCriado"
                 }
               }
             }
@@ -279,8 +355,8 @@
               }
             }
           },
-          "413": {
-            "description": "`arquivo_grande_demais`",
+          "409": {
+            "description": "`arquivo_nao_enviado` ou `chave_reutilizada`",
             "content": {
               "application/json": {
                 "schema": {
@@ -290,7 +366,7 @@
             }
           },
           "422": {
-            "description": "`formato_nao_aceito` ou arquivo vazio",
+            "description": "`sem_vinculo_ativo`, `pagina_nao_imagem` ou dados inválidos",
             "content": {
               "application/json": {
                 "schema": {
@@ -1853,6 +1929,655 @@
         ]
       }
     },
+    "/api/v1/documento-palavras": {
+      "get": {
+        "tags": [
+          "cadastros"
+        ],
+        "operationId": "listar_palavras",
+        "responses": {
+          "200": {
+            "description": "Palavras-chave que sugerem a categoria",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PalavraChave"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "cadastros"
+        ],
+        "operationId": "criar_palavra",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NovaPalavraChave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Criada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdCriado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`palavra_existente`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Palavra ou categoria inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/documento-palavras/{id}": {
+      "delete": {
+        "tags": [
+          "cadastros"
+        ],
+        "operationId": "excluir_palavra",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id da palavra-chave",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Excluída"
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "cadastros"
+        ],
+        "operationId": "alterar_palavra",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id da palavra-chave",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NovaPalavraChave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Alterada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PalavraChave"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`palavra_existente`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Palavra ou categoria inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/documentos": {
+      "get": {
+        "tags": [
+          "documentos"
+        ],
+        "operationId": "acervo",
+        "parameters": [
+          {
+            "name": "categoria_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pessoa_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/SituacaoPessoaFiltro"
+            }
+          },
+          {
+            "name": "de",
+            "in": "query",
+            "description": "Data do documento (referência ou, sem ela, o envio) a partir de.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ate",
+            "in": "query",
+            "description": "Data do documento até (inclusive).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "validade",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/FiltroValidade"
+            }
+          },
+          {
+            "name": "origem",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/OrigemDocumento"
+            }
+          },
+          {
+            "name": "estado",
+            "in": "query",
+            "description": "Ausente = `ativo`.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/EstadoDocumento"
+            }
+          },
+          {
+            "name": "busca",
+            "in": "query",
+            "description": "No título e no nome original dos arquivos (sem acento, sem caixa).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Posição devolvida em `proximo_cursor`.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Acervo filtrado, em ordem Pessoa › Categoria",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Acervo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Filtro inválido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/documentos/a-classificar": {
+      "get": {
+        "tags": [
+          "documentos"
+        ],
+        "operationId": "fila_a_classificar",
+        "parameters": [
+          {
+            "name": "grupo",
+            "in": "query",
+            "description": "Só um grupo (o texto de `grupos[].grupo`).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`proximo_cursor` da página anterior.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "description": "Padrão 50, máximo 200.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A fila, do mais antigo para o mais novo, com o total por grupo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilaAClassificar"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "documentos"
+        ],
+        "operationId": "enviar_a_classificar",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Chave única por tentativa",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NovoAClassificar"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Na fila \"a classificar\", sem pessoa nem categoria. Todos os papéis",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CriadoAClassificar"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`arquivo_nao_enviado`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`pagina_nao_imagem` ou dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/documentos/a-classificar/aplicar": {
+      "post": {
+        "tags": [
+          "documentos"
+        ],
+        "operationId": "aplicar_selecionados",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AplicarSelecionados"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Resultado por documento; um item inválido não desfaz os outros",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ResultadoItem"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Sem pessoa nem categoria, pessoa ou categoria inválida, ou seleção vazia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
     "/api/v1/documentos/{id}": {
       "get": {
         "tags": [
@@ -1872,7 +2597,7 @@
         ],
         "responses": {
           "200": {
-            "description": "O documento, com versões e ligações",
+            "description": "O documento, com versões, páginas e ligações",
             "content": {
               "application/json": {
                 "schema": {
@@ -1883,6 +2608,16 @@
           },
           "401": {
             "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
             "content": {
               "application/json": {
                 "schema": {
@@ -2041,7 +2776,7 @@
         ],
         "responses": {
           "200": {
-            "description": "O arquivo. Classe diferente de `geral` grava o acesso em `acesso_sensivel`",
+            "description": "O arquivo (com várias fotos, o PDF derivado). Classe diferente de `geral` grava o acesso em `acesso_sensivel`",
             "content": {
               "application/octet-stream": {
                 "schema": {
@@ -2065,8 +2800,382 @@
               }
             }
           },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Documento ou versão inexistente, ou classe que o papel não vê",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/documentos/{id}/classificar": {
+      "post": {
+        "tags": [
+          "documentos"
+        ],
+        "operationId": "classificar",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id do documento",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Classificacao"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Classificado (ativo), com a ligação pedida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Classificado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Documento inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`registro_alterado` ou `nao_esta_a_classificar`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`sem_vinculo_ativo` ou dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/documentos/{id}/descartar": {
+      "post": {
+        "tags": [
+          "documentos"
+        ],
+        "operationId": "descartar",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id do documento",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoDescarte"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Descartado com motivo (o arquivo fica guardado)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoVista"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Documento inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`registro_alterado` ou `documento_descartado`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Sem motivo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/documentos/{id}/descartar-duplicata": {
+      "post": {
+        "tags": [
+          "documentos"
+        ],
+        "operationId": "descartar_duplicata",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id do documento",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersaoLida"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "\"Descartar este\": o conteúdo continua no outro documento",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoVista"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Documento inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`registro_alterado` ou `nao_e_duplicata`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/documentos/{id}/fora-de-escopo": {
+      "post": {
+        "tags": [
+          "documentos"
+        ],
+        "operationId": "fora_de_escopo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id do documento",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersaoLida"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Fora de escopo (sai da fila; o arquivo fica guardado)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoVista"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Documento inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`registro_alterado` ou `nao_esta_a_classificar`",
             "content": {
               "application/json": {
                 "schema": {
@@ -2265,6 +3374,182 @@
         ]
       }
     },
+    "/api/v1/documentos/{id}/manter-duplicata": {
+      "post": {
+        "tags": [
+          "documentos"
+        ],
+        "operationId": "manter_duplicata",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id do documento",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersaoLida"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "\"Manter mesmo assim\": deixa de apontar a duplicata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoVista"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Documento inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`registro_alterado` ou `nao_e_duplicata`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/documentos/{id}/paginas/{n}/arquivo": {
+      "get": {
+        "tags": [
+          "documentos"
+        ],
+        "operationId": "abrir_pagina",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id do documento",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "n",
+            "in": "path",
+            "description": "Número da página (1, 2…) da versão mais nova",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "baixar",
+            "in": "query",
+            "description": "`true` = download; senão, abre no navegador",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A foto original. Classe diferente de `geral` grava o acesso",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Documento ou página inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
     "/api/v1/documentos/{id}/restaurar": {
       "post": {
         "tags": [
@@ -2335,6 +3620,81 @@
           },
           "409": {
             "description": "`registro_alterado` ou `documento_fora_da_lixeira`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/documentos/{id}/sugestoes": {
+      "get": {
+        "tags": [
+          "documentos"
+        ],
+        "operationId": "sugestoes",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id do documento",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pessoa_id",
+            "in": "query",
+            "description": "Pessoa já escolhida (para sugerir as ocorrências dela).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sugestões sem IA: pessoa, categoria, data e ocorrência",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Sugestoes"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Documento inexistente",
             "content": {
               "application/json": {
                 "schema": {
@@ -4887,6 +6247,16 @@
           },
           "401": {
             "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo (D13: a Consulta só envia)",
             "content": {
               "application/json": {
                 "schema": {
@@ -7451,6 +8821,35 @@
           "exclusao"
         ]
       },
+      "Acervo": {
+        "type": "object",
+        "required": [
+          "total",
+          "itens"
+        ],
+        "properties": {
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentoVista"
+            },
+            "description": "Em ordem Pessoa › Categoria › data (mais nova antes); sem pessoa por último."
+          },
+          "proximo_cursor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Total com os filtros."
+          }
+        }
+      },
       "AdicionalVista": {
         "type": "object",
         "required": [
@@ -7492,6 +8891,27 @@
           "versao": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "Afeta": {
+        "type": "object",
+        "description": "Dias de trabalho da pessoa dentro do período, pela escala vigente.",
+        "required": [
+          "n",
+          "dias"
+        ],
+        "properties": {
+          "dias": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiaDeTrabalho"
+            }
+          },
+          "n": {
+            "type": "integer",
+            "format": "int64",
+            "description": "\"Afeta N plantões\": plantões que começam no período mais dias de expediente."
           }
         }
       },
@@ -8166,14 +9586,48 @@
           }
         }
       },
+      "AplicarSelecionados": {
+        "type": "object",
+        "required": [
+          "ids"
+        ],
+        "properties": {
+          "categoria_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "pessoa_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "ArquivoEnviado": {
         "type": "object",
         "required": [
           "sha256",
           "tamanho",
-          "mime"
+          "mime",
+          "duplicata_de"
         ],
         "properties": {
+          "duplicata_de": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RefDuplicata"
+            },
+            "description": "Documentos (ativos ou a classificar) que já têm este mesmo arquivo. Vazio para a Consulta."
+          },
           "mime": {
             "type": "string"
           },
@@ -8184,6 +9638,33 @@
           "tamanho": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "AtestadoCriado": {
+        "type": "object",
+        "required": [
+          "ocorrencia_id",
+          "documento_id",
+          "afeta",
+          "duplicata_de"
+        ],
+        "properties": {
+          "afeta": {
+            "$ref": "#/components/schemas/Afeta"
+          },
+          "documento_id": {
+            "type": "string"
+          },
+          "duplicata_de": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RefDuplicata"
+            },
+            "description": "Documentos que já têm algum destes arquivos."
+          },
+          "ocorrencia_id": {
+            "type": "string"
           }
         }
       },
@@ -8595,6 +10076,76 @@
           "sensivel"
         ]
       },
+      "Classificacao": {
+        "type": "object",
+        "required": [
+          "pessoa_id",
+          "categoria_id",
+          "versao"
+        ],
+        "properties": {
+          "categoria_id": {
+            "type": "string"
+          },
+          "classe_sensibilidade": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ClasseSensibilidade"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "data_referencia": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ligacao": {
+            "$ref": "#/components/schemas/LigacaoClassificacao"
+          },
+          "pessoa_id": {
+            "type": "string"
+          },
+          "titulo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Ausente = mantém o título atual."
+          },
+          "valido_ate": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "versao": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "Classificado": {
+        "type": "object",
+        "required": [
+          "documento"
+        ],
+        "properties": {
+          "documento": {
+            "$ref": "#/components/schemas/DocumentoVista"
+          },
+          "ocorrencia_criada": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Ocorrência criada junto, se pedida."
+          }
+        }
+      },
       "Coincidencia": {
         "type": "string",
         "enum": [
@@ -8838,6 +10389,25 @@
             "description": "Id da pessoa."
           },
           "vinculo_id": {
+            "type": "string"
+          }
+        }
+      },
+      "CriadoAClassificar": {
+        "type": "object",
+        "required": [
+          "id",
+          "duplicata_de"
+        ],
+        "properties": {
+          "duplicata_de": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RefDuplicata"
+            },
+            "description": "Documentos que já têm o mesmo arquivo (vazio para a Consulta, que não vê documentos)."
+          },
+          "id": {
             "type": "string"
           }
         }
@@ -9257,6 +10827,33 @@
           }
         }
       },
+      "DescarteVista": {
+        "type": "object",
+        "required": [
+          "tipo",
+          "em"
+        ],
+        "properties": {
+          "em": {
+            "type": "string"
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "por": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tipo": {
+            "$ref": "#/components/schemas/TipoDescarte"
+          }
+        }
+      },
       "Desligamento": {
         "type": "object",
         "properties": {
@@ -9314,6 +10911,40 @@
           }
         }
       },
+      "DiaDeTrabalho": {
+        "type": "object",
+        "description": "Um dia em que o vínculo trabalharia pela escala.",
+        "required": [
+          "data",
+          "tipo"
+        ],
+        "properties": {
+          "data": {
+            "type": "string"
+          },
+          "equipe_codigo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hora_fim": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hora_inicio": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tipo": {
+            "$ref": "#/components/schemas/TipoDiaTrabalho"
+          }
+        }
+      },
       "DocumentoVista": {
         "type": "object",
         "required": [
@@ -9324,12 +10955,25 @@
           "vencido",
           "classe_sensibilidade",
           "estado",
+          "origem",
+          "grupo_origem",
           "versao",
           "criado_em",
           "versoes",
-          "ligacoes"
+          "paginas",
+          "pdf_derivado",
+          "ligacoes",
+          "duplicata_de",
+          "duplicata_mantida",
+          "selo_backup"
         ],
         "properties": {
+          "caminho_origem": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "categoria_id": {
             "type": "string"
           },
@@ -9354,8 +10998,49 @@
               "null"
             ]
           },
+          "data_sugerida": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Data mandada pelo navegador no envio (EXIF ou data do arquivo)."
+          },
+          "data_sugerida_origem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OrigemDataArquivo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "descarte": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DescarteVista"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "duplicata_de": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RefDuplicata"
+            },
+            "description": "Outros documentos com o mesmo arquivo (vazio depois de \"manter mesmo assim\")."
+          },
+          "duplicata_mantida": {
+            "type": "boolean"
+          },
           "estado": {
             "$ref": "#/components/schemas/EstadoDocumento"
+          },
+          "grupo_origem": {
+            "type": "string",
+            "description": "Pasta de origem ou, sem ela, o meio de envio (\"Compartilhados pelo celular\")."
           },
           "id": {
             "type": "string"
@@ -9377,6 +11062,35 @@
               "string",
               "null"
             ]
+          },
+          "origem": {
+            "$ref": "#/components/schemas/OrigemDocumento"
+          },
+          "paginas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaginaDocumento"
+            },
+            "description": "Páginas da versão mais nova (vazio quando é um arquivo só)."
+          },
+          "pdf_derivado": {
+            "$ref": "#/components/schemas/PdfDerivado"
+          },
+          "pessoa_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nulo enquanto \"a classificar\"."
+          },
+          "pessoa_nome": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "selo_backup": {
+            "$ref": "#/components/schemas/SeloBackup"
           },
           "titulo": {
             "type": "string"
@@ -9756,6 +11470,7 @@
           "a_classificar",
           "ativo",
           "lixeira",
+          "fora_de_escopo",
           "descartado"
         ]
       },
@@ -10002,6 +11717,50 @@
           }
         }
       },
+      "FilaAClassificar": {
+        "type": "object",
+        "required": [
+          "total",
+          "grupos",
+          "itens"
+        ],
+        "properties": {
+          "grupos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GrupoFila"
+            }
+          },
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentoVista"
+            },
+            "description": "Do mais antigo para o mais novo."
+          },
+          "proximo_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mandar em `cursor` para a próxima página; nulo no fim."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Total na fila (todos os grupos)."
+          }
+        }
+      },
+      "FiltroValidade": {
+        "type": "string",
+        "enum": [
+          "vencido",
+          "a_vencer",
+          "valido",
+          "sem_validade"
+        ]
+      },
       "Formacao": {
         "type": "object",
         "required": [
@@ -10054,6 +11813,23 @@
           "outro",
           "nao_informado"
         ]
+      },
+      "GrupoFila": {
+        "type": "object",
+        "required": [
+          "grupo",
+          "total"
+        ],
+        "properties": {
+          "grupo": {
+            "type": "string",
+            "description": "Pasta de origem ou \"Compartilhados pelo celular\", \"Enviados pelo computador\"…"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       },
       "IdCriado": {
         "type": "object",
@@ -10265,6 +12041,79 @@
             "type": "string"
           }
         }
+      },
+      "LigacaoClassificacao": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "tipo"
+            ],
+            "properties": {
+              "tipo": {
+                "type": "string",
+                "enum": [
+                  "nenhuma"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Ocorrência que já existe (de um vínculo da pessoa).",
+            "required": [
+              "ocorrencia_id",
+              "tipo"
+            ],
+            "properties": {
+              "ocorrencia_id": {
+                "type": "string"
+              },
+              "tipo": {
+                "type": "string",
+                "enum": [
+                  "ocorrencia"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Cria a ocorrência no vínculo da pessoa que cobre o início.",
+            "required": [
+              "tipo_id",
+              "inicio",
+              "tipo"
+            ],
+            "properties": {
+              "fim": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "inicio": {
+                "type": "string"
+              },
+              "observacao": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "tipo": {
+                "type": "string",
+                "enum": [
+                  "nova_ocorrencia"
+                ]
+              },
+              "tipo_id": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "description": "O que ligar ao classificar."
       },
       "LigacaoDocumento": {
         "type": "object",
@@ -10661,6 +12510,13 @@
           }
         }
       },
+      "MotivoSugestaoPessoa": {
+        "type": "string",
+        "enum": [
+          "nome_do_arquivo",
+          "pasta"
+        ]
+      },
       "Movimento": {
         "type": "string",
         "enum": [
@@ -10753,6 +12609,22 @@
           },
           "alvo_tipo": {
             "$ref": "#/components/schemas/AlvoLigacao"
+          }
+        }
+      },
+      "NovaPalavraChave": {
+        "type": "object",
+        "required": [
+          "palavra",
+          "categoria_id"
+        ],
+        "properties": {
+          "categoria_id": {
+            "type": "string"
+          },
+          "palavra": {
+            "type": "string",
+            "description": "Uma palavra (2 a 40 letras ou dígitos); acentos e maiúsculas são ignorados."
           }
         }
       },
@@ -10864,6 +12736,13 @@
           "arquivo_sha256": {
             "type": "string"
           },
+          "mais_paginas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NovoArquivo"
+            },
+            "description": "Demais páginas da versão nova, em ordem."
+          },
           "nome_original": {
             "type": [
               "string",
@@ -10873,6 +12752,141 @@
           "versao": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "NovoAClassificar": {
+        "type": "object",
+        "description": "Documento enviado sem pessoa nem categoria (qualquer papel; a Consulta só faz isto).",
+        "required": [
+          "arquivo_sha256"
+        ],
+        "properties": {
+          "arquivo_sha256": {
+            "type": "string",
+            "description": "SHA-256 devolvido por `POST /arquivos` (a primeira página)."
+          },
+          "caminho_origem": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pasta de onde veio (ex.: `Atestados/2026`), se o navegador souber."
+          },
+          "data_sugerida": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Data lida pelo navegador (`YYYY-MM-DD`): EXIF da foto ou data do arquivo."
+          },
+          "data_sugerida_origem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OrigemDataArquivo",
+                "description": "Obrigatória com `data_sugerida`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mais_paginas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NovoArquivo"
+            },
+            "description": "Demais fotos do mesmo documento, em ordem."
+          },
+          "nome_original": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "origem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OrigemDocumento",
+                "description": "Ausente = `upload`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "titulo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Ausente = o nome do arquivo sem a extensão."
+          }
+        }
+      },
+      "NovoArquivo": {
+        "type": "object",
+        "description": "Arquivo já enviado por `POST /arquivos`.",
+        "required": [
+          "sha256"
+        ],
+        "properties": {
+          "nome_original": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sha256": {
+            "type": "string"
+          }
+        }
+      },
+      "NovoAtestado": {
+        "type": "object",
+        "required": [
+          "pessoa_id",
+          "inicio",
+          "arquivos"
+        ],
+        "properties": {
+          "arquivos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NovoArquivo"
+            },
+            "description": "Fotos ou PDF, já enviados por `POST /arquivos`, em ordem (várias fotos = um documento)."
+          },
+          "fim": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Último dia, inclusive. Ausente = um dia só."
+          },
+          "inicio": {
+            "type": "string",
+            "description": "Primeiro dia (`YYYY-MM-DD`)."
+          },
+          "observacao": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "origem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OrigemDocumento",
+                "description": "Ausente = `upload`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pessoa_id": {
+            "type": "string"
           }
         }
       },
@@ -10930,7 +12944,7 @@
         "properties": {
           "arquivo_sha256": {
             "type": "string",
-            "description": "SHA-256 devolvido por `POST /arquivos`."
+            "description": "SHA-256 devolvido por `POST /arquivos` (a primeira página)."
           },
           "categoria_id": {
             "type": "string"
@@ -10958,6 +12972,13 @@
               "$ref": "#/components/schemas/NovaLigacao"
             }
           },
+          "mais_paginas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NovoArquivo"
+            },
+            "description": "\"+ página\": as demais fotos, em ordem. Com JPEG, PNG ou WebP, gera um PDF derivado."
+          },
           "nome_original": {
             "type": [
               "string",
@@ -10968,6 +12989,17 @@
             "type": [
               "string",
               "null"
+            ]
+          },
+          "origem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OrigemDocumento",
+                "description": "Ausente = `upload`."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "titulo": {
@@ -11269,6 +13301,24 @@
           }
         }
       },
+      "OrigemDataArquivo": {
+        "type": "string",
+        "description": "De onde veio a data sugerida que o navegador mandou (o servidor não lê EXIF).",
+        "enum": [
+          "exif",
+          "arquivo"
+        ]
+      },
+      "OrigemDocumento": {
+        "type": "string",
+        "description": "Por onde o documento chegou.",
+        "enum": [
+          "upload",
+          "celular",
+          "compartilhamento",
+          "importacao_drive"
+        ]
+      },
       "OrigemSalario": {
         "type": "string",
         "description": "De onde veio o salário efetivo.",
@@ -11276,6 +13326,70 @@
           "individual",
           "cargo"
         ]
+      },
+      "OrigemSugestaoData": {
+        "type": "string",
+        "enum": [
+          "exif",
+          "arquivo",
+          "envio"
+        ]
+      },
+      "PaginaDocumento": {
+        "type": "object",
+        "description": "Página (foto original) da versão mais nova.",
+        "required": [
+          "n",
+          "mime",
+          "tamanho"
+        ],
+        "properties": {
+          "mime": {
+            "type": "string"
+          },
+          "n": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "nome_original": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tamanho": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PalavraChave": {
+        "type": "object",
+        "required": [
+          "id",
+          "palavra",
+          "categoria_id",
+          "categoria_nome",
+          "categoria_ativa"
+        ],
+        "properties": {
+          "categoria_ativa": {
+            "type": "boolean"
+          },
+          "categoria_id": {
+            "type": "string"
+          },
+          "categoria_nome": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "palavra": {
+            "type": "string",
+            "description": "Minúsculas, sem acento."
+          }
+        }
       },
       "Papel": {
         "type": "string",
@@ -11291,6 +13405,15 @@
         "enum": [
           "par",
           "impar"
+        ]
+      },
+      "PdfDerivado": {
+        "type": "string",
+        "description": "PDF derivado das páginas da versão mais nova.",
+        "enum": [
+          "nao_se_aplica",
+          "gerado",
+          "indisponivel"
         ]
       },
       "PedidoAceitarLink": {
@@ -11372,6 +13495,23 @@
           },
           "papel": {
             "$ref": "#/components/schemas/Papel"
+          }
+        }
+      },
+      "PedidoDescarte": {
+        "type": "object",
+        "required": [
+          "motivo",
+          "versao"
+        ],
+        "properties": {
+          "motivo": {
+            "type": "string",
+            "description": "Obrigatório (3 a 500 caracteres)."
+          },
+          "versao": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -12142,6 +14282,42 @@
           }
         }
       },
+      "RefDuplicata": {
+        "type": "object",
+        "description": "Outro documento (ativo ou a classificar) com o mesmo arquivo.",
+        "required": [
+          "documento_id",
+          "titulo",
+          "categoria_nome",
+          "estado"
+        ],
+        "properties": {
+          "categoria_nome": {
+            "type": "string"
+          },
+          "documento_id": {
+            "type": "string"
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoDocumento"
+          },
+          "pessoa_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pessoa_nome": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "titulo": {
+            "type": "string"
+          }
+        }
+      },
       "RefEquipe": {
         "type": "object",
         "required": [
@@ -12224,6 +14400,39 @@
           "outro"
         ]
       },
+      "ResultadoItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "ok"
+        ],
+        "properties": {
+          "erro": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Por que este item não mudou (os outros mudam assim mesmo)."
+          },
+          "estado": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EstadoDocumento",
+                "description": "Estado depois (ativo quando ficou com pessoa e categoria)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          }
+        }
+      },
       "Revelado": {
         "type": "object",
         "properties": {
@@ -12283,6 +14492,30 @@
           "valor_centavos": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "SeloBackup": {
+        "type": "object",
+        "description": "Selo de backup: só destino **externo** protege (ADR 0012).",
+        "required": [
+          "protegido",
+          "texto"
+        ],
+        "properties": {
+          "protegido": {
+            "type": "boolean"
+          },
+          "protegido_em": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Momento (UTC) até o qual o backup externo cobre este documento."
+          },
+          "texto": {
+            "type": "string",
+            "description": "\"Salvo, ainda não protegido\" ou \"Protegido às HH:MM\"."
           }
         }
       },
@@ -12351,6 +14584,13 @@
           "autorizada",
           "nao_autorizada",
           "nao_informado"
+        ]
+      },
+      "SituacaoPessoaFiltro": {
+        "type": "string",
+        "enum": [
+          "ativo",
+          "desligado"
         ]
       },
       "SituacaoProtecao": {
@@ -12433,6 +14673,41 @@
           }
         }
       },
+      "SugestaoCategoria": {
+        "type": "object",
+        "required": [
+          "categoria_id",
+          "nome",
+          "palavra"
+        ],
+        "properties": {
+          "categoria_id": {
+            "type": "string"
+          },
+          "nome": {
+            "type": "string"
+          },
+          "palavra": {
+            "type": "string",
+            "description": "Palavra-chave encontrada."
+          }
+        }
+      },
+      "SugestaoData": {
+        "type": "object",
+        "required": [
+          "data",
+          "origem"
+        ],
+        "properties": {
+          "data": {
+            "type": "string"
+          },
+          "origem": {
+            "$ref": "#/components/schemas/OrigemSugestaoData"
+          }
+        }
+      },
       "SugestaoFeriado": {
         "type": "object",
         "description": "Feriado nacional de data fixa, sugerido com a lei que o institui. Só entra no calendário\nquando a Direção confirma (`POST /feriados`).",
@@ -12473,6 +14748,102 @@
             "type": "integer",
             "format": "int64",
             "description": "Próximo número livre (um depois do maior já usado; nunca reaproveita)."
+          }
+        }
+      },
+      "SugestaoOcorrencia": {
+        "type": "object",
+        "required": [
+          "ocorrencia_id",
+          "tipo_nome",
+          "inicio"
+        ],
+        "properties": {
+          "fim": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "inicio": {
+            "type": "string"
+          },
+          "ocorrencia_id": {
+            "type": "string"
+          },
+          "tipo_nome": {
+            "type": "string"
+          }
+        }
+      },
+      "SugestaoPessoa": {
+        "type": "object",
+        "required": [
+          "pessoa_id",
+          "nome",
+          "motivo",
+          "partes",
+          "escalada_recente",
+          "ativa"
+        ],
+        "properties": {
+          "ativa": {
+            "type": "boolean"
+          },
+          "escalada_recente": {
+            "type": "boolean",
+            "description": "Escalada hoje ou ontem (desempate)."
+          },
+          "motivo": {
+            "$ref": "#/components/schemas/MotivoSugestaoPessoa"
+          },
+          "nome": {
+            "type": "string"
+          },
+          "partes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Partes do nome (ou apelido) encontradas."
+          },
+          "pessoa_id": {
+            "type": "string"
+          }
+        }
+      },
+      "Sugestoes": {
+        "type": "object",
+        "required": [
+          "pessoas",
+          "data",
+          "ocorrencias"
+        ],
+        "properties": {
+          "categoria": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SugestaoCategoria"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/SugestaoData"
+          },
+          "ocorrencias": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SugestaoOcorrencia"
+            },
+            "description": "Atestados ou afastamentos da pessoa (a pedida, a do documento ou a primeira sugerida)\nsem documento, a até 7 dias da data sugerida."
+          },
+          "pessoas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SugestaoPessoa"
+            },
+            "description": "Melhores primeiro; vazio se nada casou."
           }
         }
       },
@@ -12534,6 +14905,22 @@
           "corrente",
           "poupanca",
           "salario"
+        ]
+      },
+      "TipoDescarte": {
+        "type": "string",
+        "enum": [
+          "fora_de_escopo",
+          "descarte",
+          "duplicata"
+        ]
+      },
+      "TipoDiaTrabalho": {
+        "type": "string",
+        "description": "Tipo de dia de trabalho afetado por uma ausência.",
+        "enum": [
+          "plantao",
+          "expediente"
         ]
       },
       "TipoEscala": {
@@ -12802,9 +15189,14 @@
           "n",
           "mime",
           "tamanho",
-          "enviado_em"
+          "enviado_em",
+          "derivado"
         ],
         "properties": {
+          "derivado": {
+            "type": "boolean",
+            "description": "O arquivo é o PDF gerado das páginas (regenerável); as fotos originais estão em `paginas`."
+          },
           "enviado_em": {
             "type": "string"
           },
@@ -13145,7 +15537,8 @@
           "bancario",
           "beneficios",
           "saude",
-          "sensivel"
+          "sensivel",
+          "documentos"
         ],
         "properties": {
           "bancario": {
@@ -13155,6 +15548,10 @@
           "beneficios": {
             "type": "boolean",
             "description": "Benefícios (VA, VT…)."
+          },
+          "documentos": {
+            "type": "boolean",
+            "description": "Listar e abrir documentos (D13: a Consulta só envia, para \"a classificar\")."
           },
           "pessoal": {
             "type": "boolean",
