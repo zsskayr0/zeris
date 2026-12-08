@@ -156,9 +156,19 @@ describe("tabela de Pessoas", () => {
     abrir("/pessoas");
     const t = await tabela();
     expect(within(t).getByRole("columnheader", { name: /Matrícula/ })).toBeInTheDocument();
-    expect(within(t).getByRole("row", { name: /Davi Amostra/ })).toHaveTextContent("#4");
-    await user.type(screen.getByRole("textbox", { name: "Buscar pessoa" }), "#4");
+    expect(within(t).getByRole("row", { name: /Davi Amostra/ })).toHaveTextContent("#17");
+    await user.type(screen.getByRole("textbox", { name: "Buscar pessoa" }), "#17");
     await waitFor(() => expect(nomes(screen.getByRole("table"))).toEqual(["Davi Amostra"]));
+  });
+
+  it("a busca por uma matrícula antiga, com ou sem #, acha a pessoa readmitida", async () => {
+    const user = userEvent.setup();
+    abrir("/pessoas");
+    const t = await tabela();
+    // Fábio foi readmitido: hoje é #27; o vínculo de 2019–2021 era #2.
+    expect(within(t).getByRole("row", { name: /Fábio Imaginário/ })).toHaveTextContent("#27");
+    await user.type(screen.getByRole("textbox", { name: "Buscar pessoa" }), "2");
+    await waitFor(() => expect(nomes(screen.getByRole("table"))).toEqual(["Fábio Imaginário"]));
   });
 
   it("ordenar por coluna marca o cabeçalho com aria-sort", async () => {

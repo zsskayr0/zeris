@@ -52,12 +52,32 @@ describe("perfil", () => {
     expect(screen.getByText(/Técnico\(a\) de enfermagem/, { selector: "p" })).toBeInTheDocument();
     expect(screen.getByText(/Na casa há 7a 11m/)).toBeInTheDocument();
     const abas = screen.getAllByRole("tab").map((t) => t.textContent);
-    expect(abas).toEqual(["Visão geral", "Dados", "Vínculo e contrato", "Histórico"]);
+    expect(abas).toEqual([
+      "Visão geral",
+      "Dados pessoais",
+      "Documentos de trabalho e bancário",
+      "Vínculo e contrato",
+      "Dependentes",
+      "Benefícios",
+      "Férias e afastamentos",
+      "Documentos",
+      "Histórico",
+    ]);
   });
 
   it("readmitida: mostra o número do vínculo e o mês da readmissão", async () => {
     abrir("/pessoas/p-06");
     expect(await screen.findByText(/2º vínculo \(readmissão em 03\/2026\)/)).toBeInTheDocument();
+  });
+
+  it("matrícula por vínculo: a atual em destaque, a antiga discreta com o período, e cada cartão com a sua", async () => {
+    abrir("/pessoas/p-06?aba=vinculo");
+    const cab = (await screen.findByRole("heading", { level: 1, name: /Fábio/ })).closest("header")!;
+    expect(within(cab).getByText("#27")).toBeInTheDocument();
+    expect(within(cab).getByText(/^antes/).closest("p")).toHaveTextContent("antes #2 · 2019–2021");
+    const primeiro = await screen.findByRole("button", { name: /1º vínculo/ });
+    expect(primeiro).toHaveTextContent("#2");
+    expect(screen.getByRole("button", { name: /2º vínculo/ })).toHaveTextContent("#27");
   });
 
   it("abas pelo teclado, com a aba na URL", async () => {
@@ -66,9 +86,9 @@ describe("perfil", () => {
     const geral = await screen.findByRole("tab", { name: "Visão geral" });
     geral.focus();
     await user.keyboard("{ArrowRight}");
-    await waitFor(() => expect(app.router.state.location.search).toMatchObject({ aba: "dados" }));
-    expect(screen.getByRole("tab", { name: "Dados" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("tabpanel")).toHaveTextContent("Pessoais");
+    await waitFor(() => expect(app.router.state.location.search).toMatchObject({ aba: "pessoais" }));
+    expect(screen.getByRole("tab", { name: "Dados pessoais" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tabpanel")).toHaveTextContent("Identificação");
     await user.keyboard("{End}");
     await waitFor(() => expect(app.router.state.location.search).toMatchObject({ aba: "historico" }));
   });
@@ -77,7 +97,7 @@ describe("perfil", () => {
 describe("classe A", () => {
   it("clicar, digitar, Enter: grava com a versão; o aviso oferece Desfazer", async () => {
     const user = userEvent.setup();
-    const { banco, corpos } = abrir("/pessoas/p-01?aba=dados");
+    const { banco, corpos } = abrir("/pessoas/p-01?aba=pessoais");
     await user.click(await screen.findByRole("button", { name: /^Apelido: vazio\. Editar$/ }));
     await user.type(screen.getByRole("textbox", { name: "Apelido" }), "Lili{Enter}");
     expect(await screen.findByText("Salvo.")).toBeInTheDocument();
@@ -90,7 +110,7 @@ describe("classe A", () => {
 
   it("Esc cancela sem gravar", async () => {
     const user = userEvent.setup();
-    const { corpos } = abrir("/pessoas/p-01?aba=dados");
+    const { corpos } = abrir("/pessoas/p-01?aba=pessoais");
     await user.click(await screen.findByRole("button", { name: /^Apelido: vazio\. Editar$/ }));
     await user.type(screen.getByRole("textbox", { name: "Apelido" }), "Lili{Escape}");
     expect(screen.queryByRole("textbox", { name: "Apelido" })).not.toBeInTheDocument();
@@ -99,7 +119,7 @@ describe("classe A", () => {
 
   it("conflito por campo: mostra quem alterou e deixa escolher", async () => {
     const user = userEvent.setup();
-    const { banco } = abrir("/pessoas/p-01?aba=dados");
+    const { banco } = abrir("/pessoas/p-01?aba=pessoais");
     await user.click(await screen.findByRole("button", { name: /^Apelido: vazio\. Editar$/ }));
     // Outra pessoa grava antes.
     const p = pessoa(banco, "p-01");
@@ -181,10 +201,11 @@ describe("classe B", () => {
 describe("visibilidade e revelar", () => {
   it("Consulta: dados pessoais, salário e bancário aparecem como sem acesso, não como vazios", async () => {
     const user = userEvent.setup();
-    abrir("/pessoas/p-01?aba=dados", "consulta");
+    abrir("/pessoas/p-01?aba=pessoais", "consulta");
     await screen.findByRole("heading", { level: 1, name: "Alice Fictícia" });
     expect(screen.getAllByText("Sem acesso").length).toBeGreaterThanOrEqual(5);
-    expect(screen.getByText("Seu acesso não inclui os dados bancários.")).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Documentos de trabalho e bancário" }));
+    expect(await screen.findByText("Seu acesso não inclui os dados bancários.")).toBeInTheDocument();
     await user.click(screen.getByRole("tab", { name: "Visão geral" }));
     expect(await screen.findByText("Cargo")).toBeInTheDocument();
     expect(screen.queryByText("Salário")).not.toBeInTheDocument();
@@ -192,7 +213,7 @@ describe("visibilidade e revelar", () => {
 
   it("bancário vem mascarado; Revelar pede ao servidor", async () => {
     const user = userEvent.setup();
-    const { corpos } = abrir("/pessoas/p-01?aba=dados");
+    const { corpos } = abrir("/pessoas/p-01?aba=trabalho");
     expect(await screen.findByText("••••00")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Revelar dados bancários" }));
     expect(await screen.findByText("20000-0")).toBeInTheDocument();
@@ -226,7 +247,7 @@ describe("classe B: salário e conflito de vigência", () => {
 
 describe("classe C, desligar e histórico", () => {
   it("o ƒ explica a conta", async () => {
-    abrir("/pessoas/p-01?aba=dados");
+    abrir("/pessoas/p-01?aba=pessoais");
     const user = userEvent.setup();
     const f = await screen.findByRole("img", { name: "Idade: calculado" });
     await user.hover(f);

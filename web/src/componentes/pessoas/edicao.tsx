@@ -18,6 +18,7 @@ import {
   type Turno,
   type ValorEscala,
 } from "@/api/pessoas";
+import { alterarCampoFicha, type CampoFicha, type CampoVinculo, mudarDepartamento, type ValorCampo } from "@/api/ficha";
 import { Aviso } from "@/componentes/ui/aviso";
 import { useAvisar } from "@/componentes/ui/avisos";
 import { Balao } from "@/componentes/ui/balao";
@@ -50,6 +51,11 @@ const quando = (iso: string) => {
   return q.includes(" às ") ? `em ${q}` : `às ${q}`;
 };
 
+/** Texto do campo → valor do PATCH: "Sim"/"Não" vão como `true`/`false`. */
+export function valorDoTexto(tipo: string, v: string | null): ValorCampo | null {
+  return tipo === "simnao" && v != null ? v === "true" : v;
+}
+
 /** Classe A: clicar → digitar → Enter. Esc cancela. Grava com a versão lida; 409 vira o aviso de conflito. */
 export function CampoSimples({
   pessoa,
@@ -58,19 +64,43 @@ export function CampoSimples({
   podeEditar,
   tipo = "texto",
   vazio = "Adicionar",
-  formatar = (v) => v,
+  formatar: formatarDado,
+  valor: valorDado,
+  opcoes,
+  versao: versaoDada,
+  salvar,
+  inputMode,
 }: {
   pessoa: PessoaPerfil;
-  campo: CampoA;
+  /** Campo do PATCH de pessoa (ou do vínculo, com `salvar`). */
+  campo: CampoPessoa | CampoFicha | CampoVinculo;
   rotulo: string;
   podeEditar: boolean;
-  tipo?: "texto" | "data" | "telefone" | "email";
+  /** `lista`: seletor próprio (com busca quando há muitas opções); `simnao`: Sim, Não ou Não informado. */
+  tipo?: "texto" | "data" | "telefone" | "email" | "lista" | "simnao";
   vazio?: string;
   formatar?: (v: string) => ReactNode;
+  /** Valor em texto quando o campo não está no topo do perfil (ficha, vínculo). */
+  valor?: string | null;
+  opcoes?: readonly OpcaoSeletor<string>[];
+  /** Versão lida e gravação próprias (campos do vínculo); sem elas, o PATCH de pessoa com `pessoa.versao`. */
+  versao?: number;
+  salvar?: (valor: string | null, versao: number) => Promise<{ versao: number }>;
+  inputMode?: "numeric" | "text";
 }) {
   const qc = useQueryClient();
   const avisar = useAvisar();
-  const valor = pessoa[campo] ?? null;
+  const noTopo = valorDado === undefined;
+  const valor = noTopo ? ((pessoa as unknown as Record<string, string | null | undefined>)[campo] ?? null) : valorDado;
+  const versaoLida = versaoDada ?? pessoa.versao;
+  const gravarNoServidor =
+    salvar ??
+    ((v: string | null, versao: number) =>
+      noTopo ? alterarCampo(pessoa.id, campo as CampoPessoa, v, versao) : alterarCampoFicha(pessoa.id, campo as CampoFicha, valorDoTexto(tipo, v), versao));
+  const formatar =
+    formatarDado ??
+    ((v: string): ReactNode =>
+      tipo === "simnao" ? (v === "true" ? "Sim" : "Não") : tipo === "lista" ? (opcoes?.find((o) => o.valor === v)?.rotulo ?? v) : v);
   const [editando, setEditando] = useState(false);
   const [texto, setTexto] = useState(valor ?? "");
   const [salvando, setSalvando] = useState(false);
@@ -81,7 +111,10 @@ export function CampoSimples({
   const botao = useRef<HTMLButtonElement>(null);
   const chave = chavesPessoas.perfil(pessoa.id);
 
-  const aplicar = (v: string | null, versao: number) => qc.setQueryData<PessoaPerfil>(chave, (a) => (a ? { ...a, [campo]: v, versao } : a));
+  // No topo do perfil, aplica já no cache; nos demais (ficha, vínculo), relê o perfil.
+  const aplicar = (v: string | null, versao: number) => {
+    if (noTopo) qc.setQueryData<PessoaPerfil>(chave, (a) => (a ? { ...a, [campo]: v, versao } : a));
+  };
 
   const atualizarTudo = () => {
     void qc.invalidateQueries({ queryKey: chave });
@@ -94,7 +127,7 @@ export function CampoSimples({
     setSalvando(true);
     setErro(null);
     try {
-      const r = await alterarCampo(pessoa.id, campo, novo, versao);
+      const r = await gravarNoServidor(novo, versao);
       aplicar(novo, r.versao);
       atualizarTudo();
       setEditando(false);
@@ -104,8 +137,8 @@ export function CampoSimples({
         acao: {
           rotulo: "Desfazer",
           aoClicar: () => {
-            const v = qc.getQueryData<PessoaPerfil>(chave)?.versao ?? r.versao;
-            alterarCampo(pessoa.id, campo, anterior, v)
+            const v = salvar ? r.versao : (qc.getQueryData<PessoaPerfil>(chave)?.versao ?? r.versao);
+            gravarNoServidor(anterior, v)
               .then((d) => {
                 aplicar(anterior, d.versao);
                 atualizarTudo();
@@ -134,7 +167,7 @@ export function CampoSimples({
       setEditando(false);
       return;
     }
-    void gravar(novo, pessoa.versao, valor);
+    void gravar(novo, versaoLida, valor);
   }
 
   function teclas(e: KeyboardEvent) {
@@ -155,18 +188,83 @@ export function CampoSimples({
     );
   }
 
+  const avisoConflito = conflito && (
+    <div role="alert" className="anima-subir mt-2 flex flex-col gap-2 rounded-xl bg-aviso-fundo p-3">
+      <p className="flex gap-2 text-sm">
+        <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-aviso" />
+        <span>
+          Este campo foi alterado por <strong className="font-semibold">{conflito.alterado_por ?? "outra pessoa"}</strong>
+          {conflito.alterado_em ? ` ${quando(conflito.alterado_em)}` : ""} (agora:{" "}
+          <strong className="font-semibold">{conflito.valor_atual ?? "vazio"}</strong>
+          ).
+        </span>
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Botao
+          variante="secundaria"
+          tamanho="pequeno"
+          onClick={() => {
+            // O valor do conflito vem pronto para ler (data formatada, mascarado): relê o perfil em vez de usá-lo.
+            atualizarTudo();
+            setConflito(null);
+            setEditando(false);
+          }}
+        >
+          Usar o valor atual
+        </Botao>
+        <Botao tamanho="pequeno" carregando={salvando} onClick={() => void gravar(conflito.meu, conflito.versao, conflito.valor_atual ?? null)}>
+          Gravar o meu
+        </Botao>
+      </div>
+    </div>
+  );
+
+  // Lista e sim/não gravam na escolha, sem modo de edição.
+  if (tipo === "lista" || tipo === "simnao") {
+    return (
+      <Linha rotulo={rotulo}>
+        {tipo === "lista" ? (
+          <Seletor
+            rotulo={rotulo}
+            opcoes={[{ valor: "", rotulo: "Não informado" }, ...(opcoes ?? [])]}
+            valor={valor ?? ""}
+            aoMudar={(v) => void gravar(v || null, versaoLida, valor)}
+            className={cn("-ml-2 h-9 max-w-80 bg-transparent px-2 hover:bg-texto/6", !valor && "text-texto-fraco")}
+          />
+        ) : (
+          <Segmentos
+            rotulo={rotulo}
+            opcoes={[
+              { valor: "true", rotulo: "Sim" },
+              { valor: "false", rotulo: "Não" },
+              { valor: "", rotulo: "Não informado" },
+            ]}
+            valor={valor ?? ""}
+            aoMudar={(v) => void gravar(v || null, versaoLida, valor)}
+          />
+        )}
+        {erro && (
+          <p role="alert" className="mt-1 text-sm text-perigo">
+            {erro}
+          </p>
+        )}
+        {avisoConflito}
+      </Linha>
+    );
+  }
+
   return (
     <Linha rotulo={rotulo}>
       {editando ? (
         <div onKeyDown={teclas} className="flex flex-col gap-1.5">
           {tipo === "data" ? (
-            <CampoData rotulo={rotulo} ocultarRotulo autoFoco valor={valor} aoMudar={(d) => void gravar(d, pessoa.versao, valor)} />
+            <CampoData rotulo={rotulo} ocultarRotulo autoFoco valor={valor} aoMudar={(d) => void gravar(d, versaoLida, valor)} />
           ) : (
             <input
               autoFocus
               aria-label={rotulo}
               type={tipo === "email" ? "email" : "text"}
-              inputMode={tipo === "telefone" ? "tel" : tipo === "email" ? "email" : undefined}
+              inputMode={tipo === "telefone" ? "tel" : tipo === "email" ? "email" : inputMode}
               value={texto}
               disabled={salvando}
               onChange={(e) => setTexto(e.target.value)}
@@ -203,36 +301,7 @@ export function CampoSimples({
           {erro}
         </p>
       )}
-      {conflito && (
-        <div role="alert" className="anima-subir mt-2 flex flex-col gap-2 rounded-xl bg-aviso-fundo p-3">
-          <p className="flex gap-2 text-sm">
-            <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-aviso" />
-            <span>
-              Este campo foi alterado por <strong className="font-semibold">{conflito.alterado_por ?? "outra pessoa"}</strong>
-              {conflito.alterado_em ? ` ${quando(conflito.alterado_em)}` : ""} (agora:{" "}
-              <strong className="font-semibold">{conflito.valor_atual ?? "vazio"}</strong>
-              ).
-            </span>
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <Botao
-              variante="secundaria"
-              tamanho="pequeno"
-              onClick={() => {
-                // O valor do conflito vem pronto para ler (data formatada, mascarado): relê o perfil em vez de usá-lo.
-                atualizarTudo();
-                setConflito(null);
-                setEditando(false);
-              }}
-            >
-              Usar o valor atual
-            </Botao>
-            <Botao tamanho="pequeno" carregando={salvando} onClick={() => void gravar(conflito.meu, conflito.versao, conflito.valor_atual ?? null)}>
-              Gravar o meu
-            </Botao>
-          </div>
-        </div>
-      )}
+      {avisoConflito}
     </Linha>
   );
 }
@@ -282,7 +351,7 @@ export function CampoVigencia({
   rotulo: string;
   /** "Novo cargo", "Nova equipe". */
   rotuloNovo?: string;
-  campo: SerieVigencia;
+  campo: SerieVigencia | "departamento";
   /** `versoes[campo]` do vínculo lido; o servidor recusa (409) se a série mudou desde então. */
   versao: string;
   vinculoId: string;
@@ -391,7 +460,7 @@ function PainelVigencia({
   rotulo: string;
   rotuloNovo: string;
   versao: string;
-  campo: SerieVigencia;
+  campo: SerieVigencia | "departamento";
   vinculoId: string;
   pessoaId: string;
   atual: { valor: string; rotulo: ReactNode; texto?: string } | null;
@@ -441,17 +510,19 @@ function PainelVigencia({
     setSalvando(true);
     try {
       const perfil =
-        campo === "cargo"
-          ? await mudarVigencia(vinculoId, "cargo", { ...comum, valor: v })
-          : campo === "escala"
-            ? await mudarVigencia(vinculoId, "escala", {
-                ...comum,
-                valor: escalaDeOpcao(v),
-              })
-            : await mudarVigencia(vinculoId, "salario", {
-                ...comum,
-                valor: centavos,
-              });
+        campo === "departamento"
+          ? await mudarDepartamento(vinculoId, { ...comum, valor: v })
+          : campo === "cargo"
+            ? await mudarVigencia(vinculoId, "cargo", { ...comum, valor: v })
+            : campo === "escala"
+              ? await mudarVigencia(vinculoId, "escala", {
+                  ...comum,
+                  valor: escalaDeOpcao(v),
+                })
+              : await mudarVigencia(vinculoId, "salario", {
+                  ...comum,
+                  valor: centavos,
+                });
       qc.setQueryData(chavesPessoas.perfil(pessoaId), perfil);
       void qc.invalidateQueries({ queryKey: ["pessoas", "lista"] });
       aoFechar();

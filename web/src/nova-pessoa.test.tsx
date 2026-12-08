@@ -109,22 +109,33 @@ describe("nova pessoa", () => {
     });
   });
 
-  it("matrícula: vazia fica a próxima livre; número já usado volta com o motivo; número antigo da casa é mantido", async () => {
+  it("matrícula: vem com a próxima livre; sem tocar, o servidor escolhe; número já usado volta à sugestão", async () => {
     const user = userEvent.setup();
     const { envios } = abrir();
     const dlg = await janela();
     await user.type(within(dlg).getByRole("textbox", { name: "Nome" }), "Teo Fictício");
     await escolher(user, dlg, "Cargo", /Cozinheiro/);
-    const campo = within(dlg).getByRole("textbox", { name: "Matrícula (opcional)" });
+    const campo = within(dlg).getByRole("textbox", { name: "Matrícula" });
+    await waitFor(() => expect(campo).toHaveValue("30"));
+    await user.clear(campo);
     await user.type(campo, "#7");
     expect(campo).toHaveValue("7");
     await user.click(within(dlg).getByRole("button", { name: "Cadastrar" }));
-    expect(await within(dlg).findByText("A matrícula #7 já foi usada. Deixe vazio para usar a próxima livre.")).toBeInTheDocument();
+    expect(await within(dlg).findByText("A matrícula #7 já foi usada. Sugerimos a próxima livre.")).toBeInTheDocument();
+    expect(campo).toHaveValue("30");
     await user.clear(campo);
     await user.type(campo, "998");
     await user.click(within(dlg).getByRole("button", { name: "Cadastrar" }));
-    expect(await screen.findByText("#998")).toBeInTheDocument();
+    expect((await screen.findAllByText("#998")).length).toBeGreaterThan(0);
     expect(envios.filter((e) => e.chave === "POST /api/v1/pessoas").map((e) => (e.corpo as { matricula: number }).matricula)).toEqual([7, 998]);
+  });
+
+  it("externo: sem número, a não ser que se informe um", async () => {
+    const user = userEvent.setup();
+    abrir();
+    const dlg = await janela();
+    await user.click(within(dlg).getByRole("radio", { name: "Externo" }));
+    expect(within(dlg).getByRole("textbox", { name: "Matrícula" })).toHaveValue("");
   });
 
   it("valida antes de enviar: nome, CPF, cargo na CLT e especialidade do contrato", async () => {
@@ -195,10 +206,13 @@ describe("readmissão", () => {
     await user.click(within(dlg).getByRole("button", { name: "Readmitir" }));
     expect(within(dlg).getByText("Readmissão de Joaquim Modelo")).toBeInTheDocument();
     expect(within(dlg).getByRole("button", { name: /^Cargo: Cuidador\(a\) de idosos/ })).toBeInTheDocument();
+    // A readmissão ganha matrícula nova (D29); a antiga continua com o vínculo de antes.
+    expect(within(dlg).getByRole("textbox", { name: "Matrícula" })).toHaveValue("30");
     await user.click(within(dlg).getByRole("button", { name: "Readmitir" }));
     await waitFor(() => expect(app.router.state.location.pathname).toBe("/pessoas/p-10"));
     expect(envios.find((e) => e.chave === "POST /api/v1/pessoas/p-10/readmitir")?.corpo).toEqual({
       tipo: "clt",
+      matricula: null,
       inicio: HOJE,
       cargo_id: "c-cuidador",
       tipo_escala: "plantao_12x36",
@@ -206,8 +220,9 @@ describe("readmissão", () => {
       turno: null,
       especialidade: null,
     });
-    expect(banco.pessoas.find((p) => p.id === "p-10")!.vinculos).toHaveLength(2);
+    expect(banco.pessoas.find((p) => p.id === "p-10")!.vinculos.map((v) => v.matricula)).toEqual([12, 30]);
     expect(await screen.findByText("Readmissão registrada.")).toBeInTheDocument();
+    expect(screen.getByText(/^antes/).closest("p")).toHaveTextContent("antes #12 · 2021–2026");
   });
 
   it("É outra pessoa: some o achado e segue o cadastro novo", async () => {

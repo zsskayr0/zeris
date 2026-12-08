@@ -9,6 +9,7 @@ import {
   chavesPessoas,
   consultaCargos,
   consultaEquipes,
+  consultaMatriculaSugerida,
   criarPessoa,
   type NovaPessoa as CorpoNovaPessoa,
   readmitir as registrarReadmissao,
@@ -75,7 +76,9 @@ function Formulario({ aoFechar }: { aoFechar: () => void }) {
   const [chave] = useState(() => crypto.randomUUID());
   const [nome, setNome] = useState("");
   const [cpf, setCpf] = useState("");
-  const [matricula, setMatricula] = useState("");
+  // null = ainda não tocada: mostra a sugestão do servidor e, se ficar assim, deixa o servidor escolher (sem corrida).
+  const [matricula, setMatricula] = useState<string | null>(null);
+  const sugerida = useQuery(consultaMatriculaSugerida).data?.matricula;
   const [telefone, setTelefone] = useState("");
   const [pix, setPix] = useState("");
   const [vinculo, setVinculo] = useState<Vinculo>({
@@ -126,7 +129,7 @@ function Formulario({ aoFechar }: { aoFechar: () => void }) {
     const e: typeof erros = {};
     if (!readmitindo && !nome.trim()) e.nome = "Informe o nome.";
     if (!readmitindo && digitos && !cpfValido(digitos)) e.cpf = "CPF inválido. Confira os dígitos.";
-    if (!readmitindo && matricula && !/^[1-9]\d{0,6}$/.test(matricula)) e.matricula = "Use um número de 1 a 9999999.";
+    if (matricula && !/^[1-9]\d{0,6}$/.test(matricula)) e.matricula = "Use um número de 1 a 9999999.";
     if ((vinculo.tipo === "clt" || vinculo.tipo === "informal") && !vinculo.cargo) e.cargo = "Escolha o cargo.";
     if (vinculo.tipo === "contrato" && !vinculo.especialidade.trim()) e.especialidade = "Informe a especialidade.";
     // O externo é pago por PIX e chamado por telefone (o servidor exige os dois).
@@ -141,10 +144,12 @@ function Formulario({ aoFechar }: { aoFechar: () => void }) {
     setSalvando(true);
     const escala = escalaDeOpcao(vinculo.escala);
     // O externo não tem cargo, escala nem salário; a admissão é opcional para ele.
+    const numero = matricula ? Number(matricula) : null;
     const novo = externo
-      ? { tipo: vinculo.tipo, inicio: null }
+      ? { tipo: vinculo.tipo, inicio: null, matricula: numero }
       : {
           tipo: vinculo.tipo,
+          matricula: numero,
           inicio: vinculo.inicio,
           cargo_id: vinculo.cargo || null,
           tipo_escala: escala.tipo,
@@ -156,7 +161,6 @@ function Formulario({ aoFechar }: { aoFechar: () => void }) {
       ...novo,
       nome: nome.trim(),
       cpf: digitos || null,
-      matricula: matricula ? Number(matricula) : null,
       telefone: telefone.trim() || null,
       ...(externo ? { pix_chave: pix.trim() } : {}),
     };
@@ -168,8 +172,12 @@ function Formulario({ aoFechar }: { aoFechar: () => void }) {
       avisar(readmitindo ? "Readmissão registrada." : "Pessoa cadastrada.");
     } catch (e) {
       if (eErroApi(e, 409, "cpf_em_uso")) setErros({ cpf: "Já existe uma pessoa com este CPF." });
-      else if (eErroApi(e, 409, "matricula_em_uso"))
-        setErros({ matricula: `A matrícula #${matricula} já foi usada. Deixe vazio para usar a próxima livre.` });
+      else if (eErroApi(e, 409, "matricula_em_uso") || eErroApi(e, 409, "matricula_ja_usada")) {
+        // Números não voltam a ser usados: devolve o campo à sugestão nova, para o usuário só confirmar.
+        setErros({ matricula: `A matrícula #${matricula ?? sugerida} já foi usada. Sugerimos a próxima livre.` });
+        setMatricula(null);
+        void qc.invalidateQueries({ queryKey: consultaMatriculaSugerida.queryKey });
+      }
       else setErros({ geral: mensagemDeErro(e) ?? undefined });
     } finally {
       setSalvando(false);
@@ -232,15 +240,6 @@ function Formulario({ aoFechar }: { aoFechar: () => void }) {
                 }))
               }
             />
-            <Campo
-              rotulo="Matrícula (opcional)"
-              inputMode="numeric"
-              autoComplete="off"
-              value={matricula}
-              erro={erros.matricula}
-              dica="Vazio: o próximo número livre. Números antigos da casa podem ser mantidos."
-              onChange={(e) => setMatricula(e.target.value.replace(/\D/g, ""))}
-            />
           </div>
           <div aria-live="polite" className="flex flex-col gap-2">
             {busca.isFetching && achados.length === 0 && (
@@ -280,6 +279,22 @@ function Formulario({ aoFechar }: { aoFechar: () => void }) {
             aoMudar={(inicio) => setVinculo((v) => ({ ...v, inicio }))}
           />
         )}
+        <Campo
+          rotulo="Matrícula"
+          inputMode="numeric"
+          autoComplete="off"
+          value={matricula ?? (sugerida && !externo ? String(sugerida) : "")}
+          placeholder={externo ? "Sem matrícula" : "Próxima livre"}
+          erro={erros.matricula}
+          dica={
+            externo
+              ? "Externo fica sem número, se você não informar um."
+              : readmitindo
+                ? "Número novo; os antigos ficam no perfil."
+                : "O próximo livre. Pode trocar só agora."
+          }
+          onChange={(e) => setMatricula(e.target.value.replace(/\D/g, ""))}
+        />
         {!externo && <CargoEquipe vinculo={vinculo} aoMudar={setVinculo} erroCargo={erros.cargo} />}
       </div>
       {!readmitindo && (

@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { ArrowLeft, ChevronDown, Copy, Ellipsis, Eye, UserRoundMinus } from "lucide-react";
+import { ArrowLeft, ChevronDown, Copy, Ellipsis, TriangleAlert, UserRoundMinus } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useId, useRef, useState } from "react";
 import { consultaEu } from "@/api/consultas";
 import {
@@ -12,8 +12,6 @@ import {
   type Escala,
   type EventoHistorico,
   type PessoaPerfil,
-  type Revelado,
-  revelar,
   ROTULO_ESCALA,
   ROTULO_TURNO,
   ROTULO_VINCULO,
@@ -22,7 +20,6 @@ import {
 import { Avatar } from "@/componentes/Avatar";
 import {
   type Agendamento,
-  type CampoA,
   Calculado,
   CampoSimples,
   CampoVigencia,
@@ -39,17 +36,28 @@ import { CampoData } from "@/componentes/ui/data";
 import { Dialogo } from "@/componentes/ui/dialogo";
 import { Interruptor } from "@/componentes/ui/interruptor";
 import { ItemMenu, Menu } from "@/componentes/ui/menu";
-import { mascararCpf } from "@/lib/cpf";
-import { formatarData, formatarDataCurta, hoje, idade, tempoEntre } from "@/lib/datas";
+import { formatarData, formatarDataCurta, hoje, tempoEntre } from "@/lib/datas";
 import { mensagemDeErro } from "@/lib/erros";
 import { formatarDataHora } from "@/lib/formato";
 import { cn } from "@/lib/utils";
+import type { PerfilCompleto } from "@/api/ficha";
+import { Bloco } from "./perfil/comum";
+import { CamposContrato, ExperienciaDoVinculo } from "./perfil/Contrato";
+import { Documentos } from "./perfil/Documentos";
+import { Beneficios, Dependentes, FeriasAfastamentos } from "./perfil/Listas";
+import { Pessoais } from "./perfil/Pessoais";
+import { Trabalho } from "./perfil/Trabalho";
 
-type Aba = "geral" | "dados" | "vinculo" | "historico";
+type Aba = "geral" | "pessoais" | "trabalho" | "vinculo" | "dependentes" | "beneficios" | "ferias" | "documentos" | "historico";
 const ABAS: Array<{ id: Aba; rotulo: string }> = [
   { id: "geral", rotulo: "Visão geral" },
-  { id: "dados", rotulo: "Dados" },
+  { id: "pessoais", rotulo: "Dados pessoais" },
+  { id: "trabalho", rotulo: "Documentos de trabalho e bancário" },
   { id: "vinculo", rotulo: "Vínculo e contrato" },
+  { id: "dependentes", rotulo: "Dependentes" },
+  { id: "beneficios", rotulo: "Benefícios" },
+  { id: "ferias", rotulo: "Férias e afastamentos" },
+  { id: "documentos", rotulo: "Documentos" },
   { id: "historico", rotulo: "Histórico" },
 ];
 
@@ -137,15 +145,20 @@ export function TelaPessoa() {
         }
       >
         {aba === "geral" && <VisaoGeral p={p} podeEditar={podeEditar} />}
-        {aba === "dados" && <Dados p={p} podeEditar={podeEditar} />}
+        {aba === "pessoais" && <Pessoais p={p} podeEditar={podeEditar} />}
+        {aba === "trabalho" && <Trabalho p={p} podeEditar={podeEditar} />}
         {aba === "vinculo" && <Vinculos p={p} podeEditar={podeEditar} />}
+        {aba === "dependentes" && <Dependentes p={p} podeEditar={podeEditar} />}
+        {aba === "beneficios" && <Beneficios p={p} podeEditar={podeEditar} />}
+        {aba === "ferias" && <FeriasAfastamentos p={p} podeEditar={podeEditar} />}
+        {aba === "documentos" && <Documentos p={p} podeEditar={podeEditar} />}
         {aba === "historico" && <Historico p={p} />}
       </Abas>
     </div>
   );
 }
 
-function Cabecalho({ p, podeEditar }: { p: PessoaPerfil; podeEditar: boolean }) {
+function Cabecalho({ p, podeEditar }: { p: PerfilCompleto; podeEditar: boolean }) {
   const avisar = useAvisar();
   const [desligando, setDesligando] = useState(false);
   const hj = hoje();
@@ -159,7 +172,9 @@ function Cabecalho({ p, podeEditar }: { p: PessoaPerfil; podeEditar: boolean }) 
       <Avatar nome={p.nome} login={p.id} matiz={null} simbolo={null} className="size-12 shrink-0 text-base sm:size-16 sm:text-xl" />
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-          <Matricula n={p.matricula} className="rounded-lg bg-texto/6 px-2 py-0.5 text-lg font-semibold text-texto-suave" />
+          {p.matricula != null && (
+            <Matricula n={p.matricula} className="rounded-lg bg-texto/6 px-2 py-0.5 text-lg font-semibold text-texto-suave" />
+          )}
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
             {p.nome}
             {p.apelido && <span className="ml-2 text-xl font-medium text-texto-suave">({p.apelido})</span>}
@@ -190,6 +205,7 @@ function Cabecalho({ p, podeEditar }: { p: PessoaPerfil; podeEditar: boolean }) 
             </>
           )}
         </p>
+        <OutrasMatriculas p={p} />
       </div>
       <div className="flex shrink-0 items-center gap-2 max-sm:w-full">
         {p.telefone && (
@@ -348,17 +364,8 @@ function Abas({ atual, aoMudar, children }: { atual: Aba; aoMudar: (a: Aba) => v
   );
 }
 
-function Bloco({ titulo, children, className }: { titulo: string; children: ReactNode; className?: string }) {
-  return (
-    <section className={cn("anima-item rounded-3xl bg-superficie px-5 py-4 shadow-suave", className)}>
-      <h2 className="mb-1 text-xs font-semibold tracking-wide text-texto-fraco uppercase">{titulo}</h2>
-      <dl className="flex flex-col">{children}</dl>
-    </section>
-  );
-}
-
 /** Cargo, equipe e salário do vínculo (classe B), com as mudanças agendadas. */
-function CamposDoVinculo({ p, v, podeEditar }: { p: PessoaPerfil; v: Vinculo; podeEditar: boolean }) {
+function CamposDoVinculo({ p, v, podeEditar }: { p: PerfilCompleto; v: Vinculo; podeEditar: boolean }) {
   const { data: cargos } = useQuery(consultaCargos);
   const { data: equipes } = useQuery(consultaEquipes);
   const hj = hoje();
@@ -486,19 +493,40 @@ function CamposDoVinculo({ p, v, podeEditar }: { p: PessoaPerfil; v: Vinculo; po
   );
 }
 
-function VisaoGeral({ p, podeEditar }: { p: PessoaPerfil; podeEditar: boolean }) {
+function VisaoGeral({ p, podeEditar }: { p: PerfilCompleto; podeEditar: boolean }) {
   const v = vinculoAtual(p);
   const hj = hoje();
   const recentes = p.historico.filter((h) => h.acao !== "correcao" && h.data <= hj).slice(0, 4);
+  const vc = v && p.vinculos.find((x) => x.id === v.id);
+  const dep = vc && vigenteEm(vc.departamento, vc.encerramento ?? hj);
   return (
     <div className="grid gap-4 lg:grid-cols-5">
+      {p.pendencias.length > 0 && (
+        <section aria-label="Pendências" className="anima-item flex flex-col gap-2 rounded-3xl bg-aviso-fundo px-5 py-4 lg:col-span-5">
+          {p.pendencias.map((x) => (
+            <p key={`${x.tipo}-${x.alvo_id}`} className="flex items-center gap-2">
+              <TriangleAlert aria-hidden className="size-4 shrink-0 text-aviso" />
+              <span className="font-medium">{x.texto}</span>
+              <span className="text-texto-suave tabular-nums">· {formatarData(x.data)}</span>
+            </p>
+          ))}
+        </section>
+      )}
       <Bloco titulo="Situação atual" className="lg:col-span-3">
         <Calculado
           rotulo="Situação"
           valor={<SeloSituacao situacao={p.situacao} />}
           explicacao="Derivada dos vínculos: ativa enquanto houver um vínculo sem encerramento na data de hoje."
         />
+        <Linha rotulo="Matrícula">
+          <Matricula n={p.matricula} className="font-semibold" />
+        </Linha>
         {v && <CamposDoVinculo p={p} v={v} podeEditar={podeEditar} />}
+        {v && v.tipo !== "externo_extra" && (
+          <Linha rotulo="Departamento">
+            <span className={dep ? "font-medium" : "text-texto-fraco"}>{dep?.valor.nome ?? "—"}</span>
+          </Linha>
+        )}
         {v?.inicio && emAberto(v) && (
           <Calculado
             rotulo="Tempo de casa"
@@ -529,138 +557,34 @@ function VisaoGeral({ p, podeEditar }: { p: PessoaPerfil; podeEditar: boolean })
   );
 }
 
-function Dados({ p, podeEditar }: { p: PessoaPerfil; podeEditar: boolean }) {
-  const hj = hoje();
-  const [cpf, setCpf] = useState<string | null>(null);
-  const [erroCpf, setErroCpf] = useState<string | null>(null);
-  const [banco, setBanco] = useState<Revelado["bancario"]>(null);
-  const [erroBanco, setErroBanco] = useState<string | null>(null);
-  const a = (campo: CampoA, rotulo: string, extra: Partial<Parameters<typeof CampoSimples>[0]> = {}) =>
-    !p.visivel.pessoal && PESSOAIS.has(campo) ? (
-      <SemAcesso key={campo} rotulo={rotulo} />
-    ) : (
-      <CampoSimples pessoa={p} campo={campo} rotulo={rotulo} podeEditar={podeEditar} {...extra} />
-    );
-  const b = banco ?? p.bancario;
+/** Período de uma matrícula em anos: "2019–2021", "2019" (mesmo ano), "2019–?" (fim desconhecido) ou "desde 2024" (em aberto). */
+function periodoMatricula(m: PerfilCompleto["matriculas"][number]) {
+  const ini = m.inicio?.slice(0, 4) ?? "?";
+  if (m.encerramento_desconhecido) return `${ini}–?`;
+  if (!m.encerramento) return `desde ${ini}`;
+  const fim = m.encerramento.slice(0, 4);
+  return fim === ini ? ini : `${ini}–${fim}`;
+}
+
+/** As matrículas que não são a atual, discretas, cada uma com o período do seu vínculo: "antes #12 · 2019–2021". */
+function OutrasMatriculas({ p }: { p: PerfilCompleto }) {
+  const outras = p.matriculas.filter((m) => !m.atual).sort((a, b) => b.numero - a.numero);
+  if (outras.length === 0) return null;
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      <Bloco titulo="Pessoais">
-        {a("nome", "Nome")}
-        {a("nome_social", "Nome social")}
-        {a("apelido", "Apelido")}
-        {a("nascimento", "Nascimento", {
-          tipo: "data",
-          formatar: (d) => formatarData(d),
-        })}
-        {p.nascimento && (
-          <Calculado
-            rotulo="Idade"
-            valor={`${idade(p.nascimento, hj)} anos`}
-            explicacao={`Calculada pela data de nascimento (${formatarData(p.nascimento)}).`}
-          />
-        )}
-      </Bloco>
-      <Bloco titulo="Contato">
-        {a("telefone", "Telefone", { tipo: "telefone" })}
-        {a("email", "E-mail", { tipo: "email" })}
-        {a("endereco", "Endereço")}
-      </Bloco>
-      <Bloco titulo="Identificação">
-        {!p.visivel.pessoal ? (
-          <SemAcesso rotulo="CPF" />
-        ) : (
-          <Linha rotulo="CPF">
-            {cpf ? (
-              <span className="font-mono tabular-nums">{cpf}</span>
-            ) : p.cpf_mascarado ? (
-              <span className="flex items-center gap-2">
-                <span className="font-mono text-texto-suave tabular-nums">{p.cpf_mascarado}</span>
-                <Botao
-                  variante="fantasma"
-                  tamanho="pequeno"
-                  onClick={() => {
-                    setErroCpf(null);
-                    revelar(p.id, "cpf")
-                      .then((r) => setCpf(r.cpf ? mascararCpf(r.cpf) : "—"))
-                      .catch((e: unknown) => setErroCpf(mensagemDeErro(e)));
-                  }}
-                >
-                  <Eye aria-hidden className="size-4" />
-                  Revelar
-                </Botao>
-              </span>
-            ) : (
-              <span className="text-texto-fraco">—</span>
-            )}
-            {erroCpf && (
-              <p role="alert" className="text-sm text-perigo">
-                {erroCpf}
-              </p>
-            )}
-          </Linha>
-        )}
-        {a("rg", "RG")}
-      </Bloco>
-      <Bloco titulo="Bancário">
-        {!p.visivel.bancario ? (
-          <p className="py-2 text-sm text-texto-suave">Seu acesso não inclui os dados bancários.</p>
-        ) : (
-          <>
-            <Linha rotulo="Banco">{b?.banco ?? <span className="text-texto-fraco">—</span>}</Linha>
-            <Linha rotulo="Agência">
-              <span className="font-mono tabular-nums">{b?.agencia ?? "—"}</span>
-            </Linha>
-            <Linha rotulo="Conta">
-              <span className="font-mono tabular-nums">{b?.conta ?? "—"}</span>
-              {b?.conta_situacao && <span className="ml-2 text-sm text-texto-suave">{b.conta_situacao}</span>}
-            </Linha>
-            <Linha rotulo="PIX">
-              <span className="font-mono">{b?.pix_chave ?? "—"}</span>
-            </Linha>
-            {p.bancario && !banco && (
-              <div className="py-2">
-                <Botao
-                  variante="fantasma"
-                  tamanho="pequeno"
-                  onClick={() => {
-                    setErroBanco(null);
-                    revelar(p.id, "bancario")
-                      .then((r) => setBanco(r.bancario ?? null))
-                      .catch((e: unknown) => setErroBanco(mensagemDeErro(e)));
-                  }}
-                >
-                  <Eye aria-hidden className="size-4" />
-                  Revelar dados bancários
-                </Botao>
-                {erroBanco && (
-                  <p role="alert" className="text-sm text-perigo">
-                    {erroBanco}
-                  </p>
-                )}
-              </div>
-            )}
-          </>
-        )}
-      </Bloco>
-      <Bloco titulo="Observação" className="lg:col-span-2">
-        {a("observacao", "Observação", { vazio: "Adicionar uma observação" })}
-      </Bloco>
-    </div>
+    <p className="text-sm text-texto-fraco">
+      {outras.map((m, i) => (
+        <span key={m.vinculo_id}>
+          {i > 0 && "; "}
+          {!m.encerramento && !m.encerramento_desconhecido ? "também " : "antes "}
+          <Matricula n={m.matricula} />
+          {` · ${periodoMatricula(m)}`}
+        </span>
+      ))}
+    </p>
   );
 }
 
-/** Campos da classe "pessoal" (ADR 0013): quem não os vê recebe `null`, e a tela diz que é falta de acesso. */
-const PESSOAIS = new Set<CampoA>(["nascimento", "rg", "email", "endereco", "observacao"]);
-
-function SemAcesso({ rotulo }: { rotulo: string }) {
-  return (
-    <Linha rotulo={rotulo}>
-      <span className="text-sm text-texto-fraco">Sem acesso</span>
-    </Linha>
-  );
-}
-
-function Vinculos({ p, podeEditar }: { p: PessoaPerfil; podeEditar: boolean }) {
+function Vinculos({ p, podeEditar }: { p: PerfilCompleto; podeEditar: boolean }) {
   const atual = vinculoAtual(p);
   const [abertos, setAbertos] = useState<string[]>(atual ? [atual.id] : []);
   return (
@@ -679,6 +603,7 @@ function Vinculos({ p, podeEditar }: { p: PessoaPerfil; podeEditar: boolean }) {
                 className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-5 py-4 text-left transition-colors hover:bg-texto/4"
               >
                 <span className="text-lg font-semibold">{ordinal(v.numero)} vínculo</span>
+                {v.matricula != null && <Matricula n={v.matricula} className="rounded-md bg-texto/6 px-1.5 py-0.5 text-sm font-semibold text-texto-suave" />}
                 <EtiquetaVinculo tipo={v.tipo} />
                 <span className="text-sm text-texto-suave tabular-nums">
                   {v.inicio ? formatarData(v.inicio) : "sem data de início"} –{" "}
@@ -693,8 +618,11 @@ function Vinculos({ p, podeEditar }: { p: PessoaPerfil; podeEditar: boolean }) {
             {aberto && (
               <div id={idCorpo} className="anima-painel grid gap-x-8 px-5 pb-5 lg:grid-cols-2">
                 <dl className="flex flex-col">
+                  <Linha rotulo="Matrícula">
+                    <Matricula n={v.matricula} className="font-semibold" />
+                  </Linha>
                   <Linha rotulo="Tipo">{ROTULO_VINCULO[v.tipo]}</Linha>
-                  <Linha rotulo="Início">
+                  <Linha rotulo="Admissão">
                     <span className="tabular-nums">{formatarData(v.inicio)}</span>
                   </Linha>
                   <Linha rotulo="Encerramento">
@@ -708,8 +636,8 @@ function Vinculos({ p, podeEditar }: { p: PessoaPerfil; podeEditar: boolean }) {
                   </Linha>
                   {v.motivo_encerramento && <Linha rotulo="Motivo">{v.motivo_encerramento}</Linha>}
                   {v.especialidade && <Linha rotulo="Especialidade">{v.especialidade}</Linha>}
-                  <Linha rotulo="Código na contabilidade">{v.codigo_contabilidade ?? <span className="text-texto-fraco">—</span>}</Linha>
                   <CamposDoVinculo p={p} v={v} podeEditar={podeEditar} />
+                  <CamposContrato p={p} v={v} podeEditar={podeEditar} />
                 </dl>
                 <div className="flex flex-col gap-4 pt-2">
                   <Trilha
@@ -744,6 +672,14 @@ function Vinculos({ p, podeEditar }: { p: PessoaPerfil; podeEditar: boolean }) {
                       }))}
                     />
                   )}
+                  {v.departamento.length > 1 && (
+                    <Trilha
+                      titulo="Departamento"
+                      fimVinculo={v.encerramento}
+                      itens={v.departamento.map((x) => ({ id: x.id, inicio: x.inicio, fim: x.fim, texto: x.valor.nome }))}
+                    />
+                  )}
+                  <ExperienciaDoVinculo p={p} v={v} podeEditar={podeEditar} />
                 </div>
               </div>
             )}

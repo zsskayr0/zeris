@@ -49,6 +49,12 @@ export function ProvedorAvisos({ children }: { children: ReactNode }) {
     return () => document.removeEventListener("close", aoFechar, true);
   }, []);
 
+  // Diálogo desmontado sem fechar (renderização condicional) não dispara `close`: sem isto, o aviso dado junto
+  // com o fechamento ("Documento anexado.") sairia do DOM com ele.
+  useEffect(() => {
+    if (destino && !destino.isConnected) setDestino(camadaDeCima());
+  });
+
   const remover = useCallback((id: number) => {
     setAvisos((l) => l.map((a) => (a.id === id ? { ...a, saindo: true } : a)));
     setTimeout(() => setAvisos((l) => l.filter((a) => a.id !== id)), 200);

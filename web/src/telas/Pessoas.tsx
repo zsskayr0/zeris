@@ -70,7 +70,7 @@ const COLUNAS: Coluna[] = [
     id: "matricula",
     titulo: "Matrícula",
     padrao: true,
-    ordenar: (l) => String(l.matricula),
+    ordenar: (l) => String(l.matricula ?? ""),
     celula: (l) => <Matricula n={l.matricula} className="text-texto-suave" />,
   },
   {
@@ -149,10 +149,12 @@ export function TelaPessoas() {
   const visao = busca.visao ?? "equipe_atual";
   const hj = hoje();
   const em = busca.em && busca.em !== hj ? busca.em : undefined;
-  const filtros: FiltrosPessoas = { visao, em, vinculo: busca.vinculo, equipe: busca.equipe, situacao: busca.situacao };
+  const [termo, setTermo] = useState(busca.busca ?? "");
+  // A tabela só traz a matrícula atual; uma matrícula antiga (com ou sem "#") é procurada no servidor, que conhece todas.
+  const termoMatricula = /^#?\s*\d{1,7}$/.test(termo.trim()) ? termo.trim() : undefined;
+  const filtros: FiltrosPessoas = { visao, em, busca: termoMatricula, vinculo: busca.vinculo, equipe: busca.equipe, situacao: busca.situacao };
   const pessoas = useQuery(consultaPessoas(filtros));
   const colunas = COLUNAS.filter((c) => (busca.colunas ? busca.colunas.includes(c.id) : c.padrao));
-  const [termo, setTermo] = useState(busca.busca ?? "");
   const [cpfs, setCpfs] = useState<Record<string, string>>({});
   const [erroCpf, setErroCpf] = useState<string | null>(null);
 
@@ -163,13 +165,14 @@ export function TelaPessoas() {
   const [campoOrdem, direcao] = (busca.ordem ?? "nome:asc").split(":") as [string, "asc" | "desc"];
   const linhas = useMemo(() => {
     const t = normalizarBusca(termo.trim());
+    const doServidor = !!termoMatricula && !pessoas.isPlaceholderData;
     const filtradas = (pessoas.data ?? []).filter(
-      (l) => !t || normalizarBusca(`#${l.matricula} ${l.nome} ${l.apelido ?? ""} ${l.cargo?.nome ?? ""} ${l.equipe?.codigo ?? ""}`).includes(t),
+      (l) => !t || doServidor || normalizarBusca(`#${l.matricula ?? ""} ${l.nome} ${l.apelido ?? ""} ${l.cargo?.nome ?? ""} ${l.equipe?.codigo ?? ""}`).includes(t),
     );
     const col = COLUNAS.find((c) => c.id === campoOrdem);
     const chave = col?.ordenar ?? ((l: PessoaLinha) => l.nome);
     return [...filtradas].sort((a, b) => chave(a).localeCompare(chave(b), "pt-BR", { numeric: true }) * (direcao === "desc" ? -1 : 1));
-  }, [pessoas.data, termo, campoOrdem, direcao]);
+  }, [pessoas.data, pessoas.isPlaceholderData, termo, termoMatricula, campoOrdem, direcao]);
 
   async function revelar(l: PessoaLinha) {
     setErroCpf(null);
@@ -718,7 +721,7 @@ function Cartoes({ linhas, carregando, em }: { linhas: PessoaLinha[]; carregando
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span className="flex items-center gap-2">
                 <span className="truncate font-medium">{l.nome}</span>
-                <Matricula n={l.matricula} className="shrink-0 text-sm text-texto-fraco" />
+                {l.matricula != null && <Matricula n={l.matricula} className="shrink-0 text-sm text-texto-fraco" />}
                 {l.vinculo && <EtiquetaVinculo tipo={l.vinculo.tipo} className="h-5 px-1.5 text-2xs" />}
               </span>
               <span className="truncate text-sm text-texto-suave">

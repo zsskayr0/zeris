@@ -1,5 +1,5 @@
 import { ImageUp } from "lucide-react";
-import { type DragEvent, type ReactNode, useRef, useState } from "react";
+import { type ComponentType, type DragEvent, type ReactNode, useRef, useState } from "react";
 import { Botao } from "@/componentes/ui/botao";
 import { cn } from "@/lib/utils";
 
@@ -16,6 +16,9 @@ export function AreaArquivo({
   aoEscolher,
   desativado,
   children,
+  textoArraste = "Arraste uma foto para cá ou",
+  textoSoltar = "Solte para usar esta foto.",
+  icone: Icone = ImageUp,
 }: {
   /** Tipos MIME aceitos, separados por vírgula. Arquivos de outro tipo soltos na área são ignorados com aviso. */
   accept: string;
@@ -27,6 +30,10 @@ export function AreaArquivo({
   aoEscolher: (arquivo: File) => void;
   desativado?: boolean;
   children?: ReactNode;
+  /** Convite e texto durante o arrasto (padrão: foto). */
+  textoArraste?: string;
+  textoSoltar?: string;
+  icone?: ComponentType<{ className?: string; strokeWidth?: number }>;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [sobre, setSobre] = useState(false);
@@ -69,10 +76,10 @@ export function AreaArquivo({
           sobre && "-translate-y-0.5 scale-110 bg-primaria text-sobre-primaria",
         )}
       >
-        <ImageUp className="size-5" strokeWidth={1.75} />
+        <Icone className="size-5" strokeWidth={1.75} />
       </span>
       {children}
-      <p className="text-sm text-texto-suave">{sobre ? "Solte para usar esta foto." : "Arraste uma foto para cá ou"}</p>
+      <p className="text-sm text-texto-suave">{sobre ? textoSoltar : textoArraste}</p>
       <Botao tamanho="pequeno" variante="secundaria" disabled={desativado} onClick={() => input.current?.click()}>
         {rotuloBotao}
       </Botao>

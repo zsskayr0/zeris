@@ -107,6 +107,13 @@ export function buscarReadmissao(busca: string) {
   return chamar(api.POST("/api/v1/pessoas/readmissao/busca", { body: { busca } }));
 }
 
+/** Próxima matrícula livre, sugerida no cadastro e na readmissão. Sempre fresca: outra pessoa pode ter sido cadastrada. */
+export const consultaMatriculaSugerida = queryOptions({
+  queryKey: ["pessoas", "matricula-sugerida"] as const,
+  queryFn: () => chamar(api.GET("/api/v1/matriculas/sugestao")),
+  staleTime: 0,
+});
+
 export function criarPessoa(p: NovaPessoa, chaveIdempotencia: string) {
   return chamar(
     api.POST("/api/v1/pessoas", {

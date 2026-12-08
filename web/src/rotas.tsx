@@ -119,7 +119,7 @@ const rotaPessoa = createRoute({
   getParentRoute: () => rotaApp,
   path: "/pessoas/$id",
   validateSearch: z.object({
-    aba: z.enum(["geral", "dados", "vinculo", "historico"]).optional().catch(undefined),
+    aba: z.enum(["geral", "pessoais", "trabalho", "vinculo", "dependentes", "beneficios", "ferias", "documentos", "historico"]).optional().catch(undefined),
     em: data.optional().catch(undefined),
   }),
   component: TelaPessoa,

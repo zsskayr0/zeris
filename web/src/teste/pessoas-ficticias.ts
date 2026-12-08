@@ -1,7 +1,7 @@
 // Pessoas FICTÍCIAS e um servidor falso das rotas de pessoas e cadastros (F1, fatia 1), para os testes e as prévias.
 // Imita o contrato gerado (schema.d.ts): mesmas formas, mesmos códigos de erro. Nomes claramente inventados; CPF e
 // telefone são gerados na execução (nada com formato de CPF/telefone no código).
-// Só importa tipos: roda também direto no Node (prévias com Playwright), sem o alias `@/`.
+// Sem o alias `@/`: as prévias com Playwright empacotam este arquivo com o esbuild e o rodam no Node.
 import type {
   Agendada,
   Candidato,
@@ -9,7 +9,6 @@ import type {
   Equipe,
   Escala,
   EventoHistorico,
-  LinhaCargo,
   LinhaEscala,
   LinhaSalario,
   NovaPessoa,
@@ -21,12 +20,34 @@ import type {
   ValorEscala,
   Vinculo,
 } from "../api/pessoas";
+import {
+  afastadoEm,
+  alvoFicha,
+  cadastrosFicha,
+  type CamposFichaPessoa,
+  type CamposFichaVinculo,
+  completarPerfil,
+  type FichaInterna,
+  type FichaVinculoInterna,
+  fichaVazia,
+  fichaVinculoVazia,
+  type LinhaCargoInterna,
+  lerValorFicha,
+  type PerfilBase,
+  preencherFichas,
+  rotasFicha,
+} from "./ficha-ficticia";
 
 export type Resposta = { status: number; corpo?: unknown };
 export type Manipulador = (req: Request, p: Record<string, string>) => Resposta | Promise<Resposta>;
 type Papel = "direcao" | "administrativo" | "consulta";
 
-type VinculoInterno = Omit<Vinculo, "salario_efetivo" | "situacao" | "versoes"> & { versoes: { cargo: number; escala: number; salario: number } };
+type VinculoInterno = Omit<Vinculo, "salario_efetivo" | "situacao" | "versoes" | "cargo" | CamposFichaVinculo> & {
+  cargo: LinhaCargoInterna[];
+  versoes: { cargo: number; escala: number; salario: number };
+  /** Campos da fatia 1b (ficha-ficticia.ts). */
+  ficha?: FichaVinculoInterna;
+};
 type Bancario = {
   banco: string | null;
   agencia: string | null;
@@ -34,7 +55,10 @@ type Bancario = {
   pix_chave: string | null;
   conta_situacao: string | null;
 };
-type PessoaInterna = Omit<PessoaPerfil, "cpf_mascarado" | "situacao" | "vinculos" | "bancario" | "visivel" | "historico"> & {
+type PessoaInterna = Omit<
+  PessoaPerfil,
+  "cpf_mascarado" | "situacao" | "vinculos" | "bancario" | "visivel" | "historico" | "matricula" | "matriculas" | CamposFichaPessoa
+> & {
   cpf: string | null;
   bancario: Bancario | null;
   vinculos: VinculoInterno[];
@@ -42,6 +66,8 @@ type PessoaInterna = Omit<PessoaPerfil, "cpf_mascarado" | "situacao" | "vinculos
   ultimas: Record<string, { versao: number; por: string; em: string }>;
   /** Eventos que não saem das vigências: cadastro, correções e alterações de campos simples. */
   extras: EventoHistorico[];
+  /** Ficha completa da fatia 1b (ficha-ficticia.ts). */
+  ficha?: FichaInterna;
 };
 type CargoInterno = Omit<Cargo, "em_uso" | "salario_centavos" | "versao_salarios"> & { versao: number };
 type EquipeInterna = Omit<Equipe, "em_uso" | "ancora" | "versao_ancoras"> & {
@@ -53,7 +79,9 @@ export type Banco = {
   cargos: CargoInterno[];
   equipes: EquipeInterna[];
   seq: number;
-};
+  /** Matrículas que já existiram (D29): um número corrigido não volta a ser usado. */
+  matriculasUsadas: number[];
+} & ReturnType<typeof cadastrosFicha>;
 
 const NOMES = [
   "Alice Fictícia",
@@ -206,7 +234,7 @@ export function criarBanco(hoje = "2026-12-07"): Banco {
   const r = aleatorio(20261207);
   const cargos = cargosIniciais();
   const equipes = equipesIniciais();
-  const banco: Banco = { hoje, pessoas: [], cargos, equipes, seq: 100 };
+  const banco: Banco = { hoje, pessoas: [], cargos, equipes, seq: 100, matriculasUsadas: [], ...cadastrosFicha() };
   const refCargo = (id: string) => ({
     id,
     nome: cargos.find((c) => c.id === id)!.nome,
@@ -226,6 +254,7 @@ export function criarBanco(hoje = "2026-12-07"): Banco {
       id: `v-${id}-1`,
       tipo,
       numero: 1,
+      matricula: null,
       inicio,
       encerramento: null,
       encerramento_desconhecido: false,
@@ -260,7 +289,6 @@ export function criarBanco(hoje = "2026-12-07"): Banco {
     const p: PessoaInterna = {
       id,
       versao: 1,
-      matricula: i + 1,
       nome,
       nome_social: null,
       apelido: APELIDOS[i] ?? null,
@@ -356,7 +384,19 @@ export function criarBanco(hoje = "2026-12-07"): Banco {
       },
     ],
   });
+  // Matrícula por vínculo (D29), numerada pela admissão, como a migração faz; um externo fica sem número.
+  const todos = banco.pessoas.flatMap((x, i) => x.vinculos.map((v) => ({ v, i })));
+  todos.sort((a, c) => (a.v.inicio ?? "9999").localeCompare(c.v.inicio ?? "9999") || a.i - c.i);
+  let n = 0;
+  for (const { v, i } of todos) if (!(v.tipo === "externo_extra" && i % 2 === 1)) v.matricula = ++n;
+  banco.matriculasUsadas = todos.flatMap(({ v }) => (v.matricula == null ? [] : [v.matricula]));
+  preencherFichas(banco);
   return banco;
+}
+
+/** Próximo número nunca usado (GET /matriculas/sugestao). */
+export function proximaMatricula(b: Banco): number {
+  return Math.max(0, ...b.matriculasUsadas) + 1;
 }
 
 function escalaDe(b: Banco, v: ValorEscala): Escala {
@@ -407,9 +447,10 @@ const aberto = (v: VinculoInterno) => v.encerramento == null && !v.encerramento_
 /** Igual ao domínio: antes do início, nada; encerrado depois do último dia; desconhecido depois da última informação. */
 function situacaoDoVinculo(v: VinculoInterno, d: string): Situacao | null {
   if (v.inicio && d < v.inicio) return null;
-  if (v.encerramento) return d > v.encerramento ? "desligado" : "ativo";
-  if (v.encerramento_desconhecido) return v.ultima_informacao && d <= v.ultima_informacao ? "ativo" : "desconhecida";
-  return "ativo";
+  const ativo = afastadoEm(v, d) ? "afastado" : "ativo";
+  if (v.encerramento) return d > v.encerramento ? "desligado" : ativo;
+  if (v.encerramento_desconhecido) return v.ultima_informacao && d <= v.ultima_informacao ? ativo : "desconhecida";
+  return ativo;
 }
 
 const PRIORIDADE: Record<TipoVinculo, number> = {
@@ -477,7 +518,7 @@ export function linha(p: PessoaInterna, d: string, papel: Papel = "administrativ
   const escala = v && vigenteEm(v.escala, ref);
   return {
     id: p.id,
-    matricula: p.matricula,
+    matricula: v?.matricula ?? null,
     nome: p.nome,
     apelido: p.apelido ?? null,
     situacao: pr?.s ?? null,
@@ -509,10 +550,28 @@ export function perfil(b: Banco, p: PessoaInterna, papel: Papel = "administrativ
   const vis = visibilidade(papel);
   const pessoal = <T>(x: T) => (vis.pessoal ? x : null);
   const ordem = [...p.vinculos].sort((a, b2) => b2.numero - a.numero);
+  return completarPerfil(b, p, base(), papel);
+  function base(): PerfilBase {
   return {
     id: p.id,
     versao: p.versao,
-    matricula: p.matricula,
+    matricula: principal(p, b.hoje)?.v.matricula ?? null,
+    matriculas: ordem.flatMap((v) =>
+      v.matricula == null
+        ? []
+        : [
+            {
+              vinculo_id: v.id,
+              matricula: v.matricula,
+              numero: v.numero,
+              tipo: v.tipo,
+              inicio: v.inicio ?? null,
+              encerramento: v.encerramento ?? null,
+              encerramento_desconhecido: v.encerramento_desconhecido,
+              atual: v.id === principal(p, b.hoje)?.v.id,
+            },
+          ],
+    ),
     nome: p.nome,
     nome_social: p.nome_social ?? null,
     apelido: p.apelido ?? null,
@@ -533,7 +592,6 @@ export function perfil(b: Banco, p: PessoaInterna, papel: Papel = "administrativ
           }
         : null,
     situacao: principal(p, b.hoje)?.s ?? null,
-    visivel: vis,
     vinculos: ordem.map((v) => {
       const ref = dataRef(v, b.hoje);
       const exc = vigenteEm(v.salario_excecao, ref);
@@ -563,6 +621,7 @@ export function perfil(b: Banco, p: PessoaInterna, papel: Papel = "administrativ
     }),
     historico: historicoDe(p, b.hoje, vis.remuneracao),
   };
+  }
 }
 
 /** Linha do tempo derivada das vigências, mais os eventos avulsos; valores já prontos para ler, como no servidor. */
@@ -621,10 +680,18 @@ function historicoDe(p: PessoaInterna, hoje: string, remuneracao: boolean): Even
   return eventos.sort((a, b) => b.data.localeCompare(a.data) || b.registrado_em.localeCompare(a.registrado_em));
 }
 
-/** "#12" ou "12" acha a matrícula (D29). */
+/** "#12" ou "12" acha qualquer matrícula da pessoa, atual ou antiga (D29). */
 function porMatricula(p: PessoaInterna, busca: string) {
   const m = /^#?(\d+)$/.exec(busca);
-  return !!m && Number(m[1]) === p.matricula;
+  return !!m && p.vinculos.some((v) => v.matricula === Number(m[1]));
+}
+
+/** Valor guardado como texto (sim/não e listas da ficha), para comparar e para o histórico. */
+function texto(v: unknown): string | null {
+  if (v == null) return null;
+  if (typeof v === "boolean") return v ? "Sim" : "Não";
+  if (Array.isArray(v)) return v.length ? v.join(", ") : null;
+  return String(v);
 }
 
 function normalizar(t: string) {
@@ -687,6 +754,9 @@ export function rotasPessoas(
   });
 
   function novoVinculo(p: PessoaInterna, n: NovaPessoa | Readmissao, numero: number): VinculoInterno | Resposta {
+    if (n.matricula != null && b.matriculasUsadas.includes(n.matricula))
+      return conflito("matricula_em_uso", `a matrícula #${n.matricula} já foi usada; sugestão: #${proximaMatricula(b)}`);
+    if (n.matricula != null && !(n.matricula >= 1 && n.matricula <= 9_999_999)) return invalido("a matrícula vai de 1 a 9999999");
     if (n.tipo !== "externo_extra" && !n.inicio) return invalido("informe a data de início (admissão)");
     if (n.tipo === "contrato" && !n.especialidade?.trim()) return invalido("o contrato exige a especialidade");
     if (n.tipo === "externo_extra" && (n.cargo_id || n.tipo_escala)) return invalido("o vínculo externo não tem cargo, escala nem salário");
@@ -704,10 +774,13 @@ export function rotasPessoas(
     if (n.cargo_id && !cargo?.ativo) return invalido("cargo inexistente");
     const inicio = n.inicio ?? null;
     const id = `v-${p.id}-${numero}`;
+    const matricula = n.matricula ?? (n.tipo === "externo_extra" ? null : proximaMatricula(b));
+    if (matricula != null) b.matriculasUsadas.push(matricula);
     return {
       id,
       tipo: n.tipo,
       numero,
+      matricula,
       inicio,
       encerramento: null,
       encerramento_desconhecido: false,
@@ -754,6 +827,7 @@ export function rotasPessoas(
             ]
           : [],
       versoes: { cargo: 1, escala: 1, salario: 1 },
+      ficha: fichaVinculoVazia(inicio),
     };
   }
 
@@ -774,7 +848,8 @@ export function rotasPessoas(
     return null;
   }
 
-  return {
+  const ficha = rotasFicha(b, { papel, usuario, perfilDe: (id) => perfil(b, achar(id)!, papel) });
+  const base: Record<string, Manipulador> = {
     "GET /api/v1/pessoas": (req) => {
       const u = new URL(req.url);
       const em = u.searchParams.get("em") ?? b.hoje;
@@ -851,11 +926,12 @@ export function rotasPessoas(
       if (!p) return naoEncontrado();
       const { campo, valor, versao } = (await req.json()) as {
         campo: string;
-        valor: string | null;
+        valor: string | number | boolean | string[] | null;
         versao: number;
       };
       if (versao > p.versao || versao < 1) return invalido("versão inválida");
-      const registro = p as unknown as Record<string, string | null>;
+      const alvo = alvoFicha(p, campo);
+      const registro = (alvo?.obj ?? p) as Record<string, unknown>;
       const ultima = p.ultimas[campo];
       // Alguém gravou depois da versão lida: conflito só se foi este mesmo campo.
       if (versao < p.versao && ultima && ultima.versao > versao) {
@@ -863,17 +939,20 @@ export function rotasPessoas(
           erro: "conflito_campo",
           mensagem: `este campo foi alterado por ${ultima.por} enquanto você editava`,
           campo,
-          valor_atual: registro[campo] ?? null,
+          valor_atual: texto(registro[campo]),
           alterado_por: ultima.por,
           alterado_em: ultima.em,
           versao: p.versao,
         });
       }
-      const novo = valor?.trim() ? valor.trim() : null;
+      // Texto vazio apaga; sim/não e listas vão como vieram (ValorCampo).
+      const novo = typeof valor === "string" ? valor.trim() || null : (valor ?? null);
       if (campo === "nome" && !novo) return invalido("informe o nome");
-      const antes = registro[campo] ?? null;
-      if (antes === novo) return json(200, { versao: p.versao });
-      registro[campo] = novo;
+      if (!alvo && novo != null && typeof novo !== "string") return invalido("este campo é texto");
+      const antes = texto(registro[campo]);
+      const guardado = alvo ? lerValorFicha(campo, novo) : novo;
+      if (antes === texto(guardado)) return json(200, { versao: p.versao });
+      registro[campo] = guardado;
       p.versao++;
       p.ultimas[campo] = {
         versao: p.versao,
@@ -884,7 +963,7 @@ export function rotasPessoas(
         acao: "mudanca",
         campo,
         antes: campo === "nascimento" && antes ? br(antes) : antes,
-        depois: campo === "nascimento" && novo ? br(novo) : novo,
+        depois: campo === "nascimento" && typeof novo === "string" ? br(novo) : texto(guardado),
         data: b.hoje,
         motivo: null,
       });
@@ -937,7 +1016,7 @@ export function rotasPessoas(
         depois = c.nome;
         const valor = { id: c.id, nome: c.nome };
         if (m.tipo === "correcao" && atual) atual.valor = valor;
-        else mudarLinha<LinhaCargo>(v.cargo, m.a_partir_de, { valor });
+        else mudarLinha<LinhaCargoInterna>(v.cargo, m.a_partir_de, { valor, cargo_confianca: !!(m as { confianca?: boolean }).confianca });
       } else if (campo === "escala") {
         const valor = escalaDe(b, m.valor as ValorEscala);
         if (valor.tipo === "plantao_12x36" && !valor.equipe) return invalido("o plantão 12x36 exige a equipe");
@@ -992,14 +1071,10 @@ export function rotasPessoas(
       if (!n.nome?.trim()) return invalido("informe o nome");
       if (n.cpf && b.pessoas.some((p) => p.cpf === n.cpf))
         return conflito("cpf_em_uso", "já existe uma pessoa com este CPF; use a busca de readmissão");
-      const proxima = Math.max(0, ...b.pessoas.map((x) => x.matricula)) + 1;
-      if (n.matricula != null && b.pessoas.some((x) => x.matricula === n.matricula))
-        return conflito("matricula_em_uso", `a matrícula #${n.matricula} já foi usada; sugestão: a próxima livre`);
       const id = `p-${++b.seq}`;
       const p: PessoaInterna = {
         id,
         versao: 1,
-        matricula: n.matricula ?? proxima,
         nome: n.nome.trim(),
         nome_social: n.nome_social ?? null,
         apelido: n.apelido ?? null,
@@ -1022,6 +1097,7 @@ export function rotasPessoas(
         vinculos: [],
         ultimas: {},
         extras: [],
+        ficha: fichaVazia(),
       };
       const v = novoVinculo(p, n, 1);
       if ("status" in v) return v;
@@ -1044,6 +1120,26 @@ export function rotasPessoas(
       if ("status" in v) return v;
       p.vinculos.push(v);
       return json(201, { id: p.id, vinculo_id: v.id });
+    },
+
+    "GET /api/v1/matriculas/sugestao": () => json(200, { matricula: proximaMatricula(b) }),
+    "PATCH /api/v1/vinculos/:id/matricula": async (req, { id }) => {
+      if (papel !== "direcao") return proibido();
+      const p = b.pessoas.find((x) => x.vinculos.some((v) => v.id === id));
+      const v = p?.vinculos.find((x) => x.id === id);
+      if (!p || !v) return naoEncontrado();
+      const c = (await req.json()) as { matricula: number; motivo: string; versao: number };
+      if (!c.motivo?.trim()) return invalido("a correção da matrícula exige o motivo");
+      const versao = v.ficha?.versao_campos ?? 1;
+      if (c.versao !== versao) return conflito("conflito_campo", "o vínculo foi alterado enquanto você editava");
+      if (b.pessoas.some((x) => x.vinculos.some((y) => y.matricula === c.matricula))) return conflito("matricula_em_uso", "esta matrícula é de outro vínculo");
+      if (b.matriculasUsadas.includes(c.matricula)) return conflito("matricula_ja_usada", "este número já foi usado e não volta");
+      const antes = v.matricula;
+      v.matricula = c.matricula;
+      b.matriculasUsadas.push(c.matricula);
+      if (v.ficha) v.ficha.versao_campos++;
+      extra(p, { acao: "correcao", campo: "matricula", antes: antes == null ? null : `#${antes}`, depois: `#${c.matricula}`, data: b.hoje, motivo: c.motivo.trim() });
+      return json(200, { versao: v.ficha?.versao_campos ?? versao + 1 });
     },
 
     // Cadastros (Direção).
@@ -1204,6 +1300,15 @@ export function rotasPessoas(
       return json(200, equipeVista(e));
     },
   };
+  // A ficha (fatia 1b) acrescenta rotas; o "revelar" atende os dois conjuntos de campos.
+  return {
+    ...base,
+    ...ficha,
+    "POST /api/v1/pessoas/:id/revelar": async (req, params) => {
+      const { campo } = (await req.clone().json()) as { campo: string };
+      return (campo === "cpf" || campo === "bancario" ? base : ficha)["POST /api/v1/pessoas/:id/revelar"]!(req, params);
+    },
+  };
 }
 
 /** Resolve "MÉTODO /caminho" contra as chaves com `:param`. */
@@ -1211,6 +1316,8 @@ export function casarRota(rotas: Record<string, Manipulador>, metodo: string, ca
   const exata = rotas[`${metodo} ${caminho}`];
   if (exata) return { manipulador: exata, params: {} };
   const partes = caminho.split("/");
+  // Entre os padrões que casam, o mais específico (menos segmentos variáveis): "/vinculos/:id/ocorrencias" ganha de "/vinculos/:id/:campo".
+  let melhor: { manipulador: Manipulador; params: Record<string, string>; variaveis: number } | undefined;
   for (const [chave, manipulador] of Object.entries(rotas)) {
     const [m, padrao] = chave.split(" ") as [string, string];
     if (m !== metodo) continue;
@@ -1218,8 +1325,9 @@ export function casarRota(rotas: Record<string, Manipulador>, metodo: string, ca
     if (ps.length !== partes.length) continue;
     const params: Record<string, string> = {};
     if (ps.every((s, i) => (s.startsWith(":") ? ((params[s.slice(1)] = decodeURIComponent(partes[i]!)), true) : s === partes[i]))) {
-      return { manipulador, params };
+      const variaveis = ps.filter((s) => s.startsWith(":")).length;
+      if (!melhor || variaveis < melhor.variaveis) melhor = { manipulador, params, variaveis };
     }
   }
-  return undefined;
+  return melhor && { manipulador: melhor.manipulador, params: melhor.params };
 }

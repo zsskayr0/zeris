@@ -53,7 +53,9 @@ export function SeloSituacao({ situacao, className }: { situacao: Situacao | nul
 }
 
 /** Matrícula `#N` (D29), em fonte mono. */
-export function Matricula({ n, className }: { n: number; className?: string }) {
+export function Matricula({ n, className }: { n: number | null | undefined; className?: string }) {
+  // Sem matrícula (vínculo sem número, ou pessoa sem vínculo): um traço, sem o "#".
+  if (n == null) return <span className={cn("text-texto-fraco", className)}>—</span>;
   return <span className={cn("font-mono tabular-nums", className)}>#{n}</span>;
 }
 
