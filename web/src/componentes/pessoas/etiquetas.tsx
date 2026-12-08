@@ -1,4 +1,4 @@
-import { CalendarClock, CircleCheck, CircleHelp, CircleMinus, Clock3 } from "lucide-react";
+import { CalendarClock, CircleCheck, CircleHelp, CircleMinus, CirclePause, Clock3 } from "lucide-react";
 import { type Agendada, ROTULO_SITUACAO, ROTULO_VINCULO, type Situacao, type TipoVinculo } from "@/api/pessoas";
 import { formatarDataCurta } from "@/lib/datas";
 import { cn } from "@/lib/utils";
@@ -20,12 +20,14 @@ export function EtiquetaVinculo({ tipo, className }: { tipo: TipoVinculo; classN
 
 const ICONE = {
   ativo: CircleCheck,
+  afastado: CirclePause,
   desligado: CircleMinus,
   desconhecida: CircleHelp,
   antes: CalendarClock,
 } as const;
 const COR = {
   ativo: "text-sucesso",
+  afastado: "text-info",
   desligado: "text-texto-fraco",
   desconhecida: "text-aviso",
   antes: "text-info",
@@ -48,6 +50,11 @@ export function SeloSituacao({ situacao, className }: { situacao: Situacao | nul
       <span className={chave === "desligado" || chave === "antes" ? "text-texto-suave" : undefined}>{rotuloSituacao(situacao)}</span>
     </span>
   );
+}
+
+/** Matrícula `#N` (D29), em fonte mono. */
+export function Matricula({ n, className }: { n: number; className?: string }) {
+  return <span className={cn("font-mono tabular-nums", className)}>#{n}</span>;
 }
 
 /** Mudança agendada como chip na célula: "→ Téc. de enfermagem em 01/01/27". */

@@ -231,7 +231,7 @@ export function criarBanco(hoje = "2026-12-07"): Banco {
       encerramento_desconhecido: false,
       ultima_informacao: null,
       motivo_encerramento: null,
-      matricula: externo ? null : String(1000 + i),
+      codigo_contabilidade: externo ? null : String(1000 + i),
       especialidade: tipo === "contrato" ? "Fisioterapia" : null,
       cargo: externo
         ? []
@@ -260,6 +260,7 @@ export function criarBanco(hoje = "2026-12-07"): Banco {
     const p: PessoaInterna = {
       id,
       versao: 1,
+      matricula: i + 1,
       nome,
       nome_social: null,
       apelido: APELIDOS[i] ?? null,
@@ -476,6 +477,7 @@ export function linha(p: PessoaInterna, d: string, papel: Papel = "administrativ
   const escala = v && vigenteEm(v.escala, ref);
   return {
     id: p.id,
+    matricula: p.matricula,
     nome: p.nome,
     apelido: p.apelido ?? null,
     situacao: pr?.s ?? null,
@@ -510,6 +512,7 @@ export function perfil(b: Banco, p: PessoaInterna, papel: Papel = "administrativ
   return {
     id: p.id,
     versao: p.versao,
+    matricula: p.matricula,
     nome: p.nome,
     nome_social: p.nome_social ?? null,
     apelido: p.apelido ?? null,
@@ -618,13 +621,19 @@ function historicoDe(p: PessoaInterna, hoje: string, remuneracao: boolean): Even
   return eventos.sort((a, b) => b.data.localeCompare(a.data) || b.registrado_em.localeCompare(a.registrado_em));
 }
 
+/** "#12" ou "12" acha a matrícula (D29). */
+function porMatricula(p: PessoaInterna, busca: string) {
+  const m = /^#?(\d+)$/.exec(busca);
+  return !!m && Number(m[1]) === p.matricula;
+}
+
 function normalizar(t: string) {
   return t.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("pt-BR").trim();
 }
 
 const VISOES: Record<string, (l: PessoaLinha) => boolean> = {
-  equipe_atual: (l) => l.situacao === "ativo" && l.vinculo?.tipo !== "externo_extra",
-  externos: (l) => l.situacao === "ativo" && l.vinculo?.tipo === "externo_extra",
+  equipe_atual: (l) => (l.situacao === "ativo" || l.situacao === "afastado") && l.vinculo?.tipo !== "externo_extra",
+  externos: (l) => (l.situacao === "ativo" || l.situacao === "afastado") && l.vinculo?.tipo === "externo_extra",
   desligados: (l) => l.situacao === "desligado" || l.situacao === "desconhecida",
   todos: () => true,
 };
@@ -704,7 +713,7 @@ export function rotasPessoas(
       encerramento_desconhecido: false,
       ultima_informacao: null,
       motivo_encerramento: null,
-      matricula: n.matricula ?? null,
+      codigo_contabilidade: n.codigo_contabilidade ?? null,
       especialidade: n.especialidade?.trim() || null,
       cargo:
         inicio && cargo
@@ -776,7 +785,7 @@ export function rotasPessoas(
       const equipes = u.searchParams.getAll("equipe");
       const situacoes = u.searchParams.getAll("situacao");
       const linhas = b.pessoas
-        .filter((p) => !busca || normalizar(`${p.nome} ${p.nome_social ?? ""} ${p.apelido ?? ""}`).includes(busca))
+        .filter((p) => !busca || normalizar(`${p.nome} ${p.nome_social ?? ""} ${p.apelido ?? ""}`).includes(busca) || porMatricula(p, busca))
         .map((p) => linha(p, em, papel))
         .filter(visao)
         .filter((l) => vinculos.length === 0 || (l.vinculo && vinculos.includes(l.vinculo.tipo)))
@@ -983,10 +992,14 @@ export function rotasPessoas(
       if (!n.nome?.trim()) return invalido("informe o nome");
       if (n.cpf && b.pessoas.some((p) => p.cpf === n.cpf))
         return conflito("cpf_em_uso", "já existe uma pessoa com este CPF; use a busca de readmissão");
+      const proxima = Math.max(0, ...b.pessoas.map((x) => x.matricula)) + 1;
+      if (n.matricula != null && b.pessoas.some((x) => x.matricula === n.matricula))
+        return conflito("matricula_em_uso", `a matrícula #${n.matricula} já foi usada; sugestão: a próxima livre`);
       const id = `p-${++b.seq}`;
       const p: PessoaInterna = {
         id,
         versao: 1,
+        matricula: n.matricula ?? proxima,
         nome: n.nome.trim(),
         nome_social: n.nome_social ?? null,
         apelido: n.apelido ?? null,

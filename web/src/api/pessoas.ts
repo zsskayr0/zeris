@@ -221,6 +221,7 @@ export const ROTULO_VINCULO: Record<TipoVinculo, string> = {
 
 export const ROTULO_SITUACAO: Record<Situacao, string> = {
   ativo: "Ativo",
+  afastado: "Afastado",
   desligado: "Desligado",
   desconhecida: "Desconhecida",
 };

@@ -30,7 +30,7 @@ import {
   Linha,
   opcaoDeEscala,
 } from "@/componentes/pessoas/edicao";
-import { EtiquetaVinculo, SeloSituacao } from "@/componentes/pessoas/etiquetas";
+import { EtiquetaVinculo, Matricula, SeloSituacao } from "@/componentes/pessoas/etiquetas";
 import { Aviso } from "@/componentes/ui/aviso";
 import { useAvisar } from "@/componentes/ui/avisos";
 import { Botao } from "@/componentes/ui/botao";
@@ -159,6 +159,7 @@ function Cabecalho({ p, podeEditar }: { p: PessoaPerfil; podeEditar: boolean }) 
       <Avatar nome={p.nome} login={p.id} matiz={null} simbolo={null} className="size-12 shrink-0 text-base sm:size-16 sm:text-xl" />
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <Matricula n={p.matricula} className="rounded-lg bg-texto/6 px-2 py-0.5 text-lg font-semibold text-texto-suave" />
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
             {p.nome}
             {p.apelido && <span className="ml-2 text-xl font-medium text-texto-suave">({p.apelido})</span>}
@@ -707,7 +708,7 @@ function Vinculos({ p, podeEditar }: { p: PessoaPerfil; podeEditar: boolean }) {
                   </Linha>
                   {v.motivo_encerramento && <Linha rotulo="Motivo">{v.motivo_encerramento}</Linha>}
                   {v.especialidade && <Linha rotulo="Especialidade">{v.especialidade}</Linha>}
-                  <Linha rotulo="Matrícula">{v.matricula ?? <span className="text-texto-fraco">—</span>}</Linha>
+                  <Linha rotulo="Código na contabilidade">{v.codigo_contabilidade ?? <span className="text-texto-fraco">—</span>}</Linha>
                   <CamposDoVinculo p={p} v={v} podeEditar={podeEditar} />
                 </dl>
                 <div className="flex flex-col gap-4 pt-2">

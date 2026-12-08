@@ -30,7 +30,7 @@ import {
   type Visao,
 } from "@/api/pessoas";
 import { Avatar } from "@/componentes/Avatar";
-import { ChipAgendada, EtiquetaVinculo, rotuloSituacao, SeloSituacao } from "@/componentes/pessoas/etiquetas";
+import { ChipAgendada, EtiquetaVinculo, Matricula, rotuloSituacao, SeloSituacao } from "@/componentes/pessoas/etiquetas";
 import { Aviso } from "@/componentes/ui/aviso";
 import { Balao } from "@/componentes/ui/balao";
 import { Botao } from "@/componentes/ui/botao";
@@ -66,6 +66,13 @@ type Coluna = {
 };
 
 const COLUNAS: Coluna[] = [
+  {
+    id: "matricula",
+    titulo: "Matrícula",
+    padrao: true,
+    ordenar: (l) => String(l.matricula),
+    celula: (l) => <Matricula n={l.matricula} className="text-texto-suave" />,
+  },
   {
     id: "vinculo",
     titulo: "Vínculo",
@@ -157,11 +164,11 @@ export function TelaPessoas() {
   const linhas = useMemo(() => {
     const t = normalizarBusca(termo.trim());
     const filtradas = (pessoas.data ?? []).filter(
-      (l) => !t || normalizarBusca(`${l.nome} ${l.apelido ?? ""} ${l.cargo?.nome ?? ""} ${l.equipe?.codigo ?? ""}`).includes(t),
+      (l) => !t || normalizarBusca(`#${l.matricula} ${l.nome} ${l.apelido ?? ""} ${l.cargo?.nome ?? ""} ${l.equipe?.codigo ?? ""}`).includes(t),
     );
     const col = COLUNAS.find((c) => c.id === campoOrdem);
     const chave = col?.ordenar ?? ((l: PessoaLinha) => l.nome);
-    return [...filtradas].sort((a, b) => chave(a).localeCompare(chave(b), "pt-BR") * (direcao === "desc" ? -1 : 1));
+    return [...filtradas].sort((a, b) => chave(a).localeCompare(chave(b), "pt-BR", { numeric: true }) * (direcao === "desc" ? -1 : 1));
   }, [pessoas.data, termo, campoOrdem, direcao]);
 
   async function revelar(l: PessoaLinha) {
@@ -711,6 +718,7 @@ function Cartoes({ linhas, carregando, em }: { linhas: PessoaLinha[]; carregando
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span className="flex items-center gap-2">
                 <span className="truncate font-medium">{l.nome}</span>
+                <Matricula n={l.matricula} className="shrink-0 text-sm text-texto-fraco" />
                 {l.vinculo && <EtiquetaVinculo tipo={l.vinculo.tipo} className="h-5 px-1.5 text-2xs" />}
               </span>
               <span className="truncate text-sm text-texto-suave">

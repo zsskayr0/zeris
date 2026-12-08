@@ -151,6 +151,16 @@ describe("tabela de Pessoas", () => {
     expect(chamadas).toContain("POST /api/v1/pessoas/p-01/revelar");
   });
 
+  it("a matrícula #N aparece na tabela e a busca por #N acha a pessoa", async () => {
+    const user = userEvent.setup();
+    abrir("/pessoas");
+    const t = await tabela();
+    expect(within(t).getByRole("columnheader", { name: /Matrícula/ })).toBeInTheDocument();
+    expect(within(t).getByRole("row", { name: /Davi Amostra/ })).toHaveTextContent("#4");
+    await user.type(screen.getByRole("textbox", { name: "Buscar pessoa" }), "#4");
+    await waitFor(() => expect(nomes(screen.getByRole("table"))).toEqual(["Davi Amostra"]));
+  });
+
   it("ordenar por coluna marca o cabeçalho com aria-sort", async () => {
     const user = userEvent.setup();
     abrir("/pessoas");

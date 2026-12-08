@@ -95,6 +95,7 @@ describe("nova pessoa", () => {
       corpo: {
         nome: "Renata Inventada",
         cpf,
+        matricula: null,
         telefone: null,
         tipo: "clt",
         inicio: HOJE,
@@ -106,6 +107,24 @@ describe("nova pessoa", () => {
       },
       idempotencia: expect.stringMatching(/^[0-9a-f-]{36}$/),
     });
+  });
+
+  it("matrícula: vazia fica a próxima livre; número já usado volta com o motivo; número antigo da casa é mantido", async () => {
+    const user = userEvent.setup();
+    const { envios } = abrir();
+    const dlg = await janela();
+    await user.type(within(dlg).getByRole("textbox", { name: "Nome" }), "Teo Fictício");
+    await escolher(user, dlg, "Cargo", /Cozinheiro/);
+    const campo = within(dlg).getByRole("textbox", { name: "Matrícula (opcional)" });
+    await user.type(campo, "#7");
+    expect(campo).toHaveValue("7");
+    await user.click(within(dlg).getByRole("button", { name: "Cadastrar" }));
+    expect(await within(dlg).findByText("A matrícula #7 já foi usada. Deixe vazio para usar a próxima livre.")).toBeInTheDocument();
+    await user.clear(campo);
+    await user.type(campo, "998");
+    await user.click(within(dlg).getByRole("button", { name: "Cadastrar" }));
+    expect(await screen.findByText("#998")).toBeInTheDocument();
+    expect(envios.filter((e) => e.chave === "POST /api/v1/pessoas").map((e) => (e.corpo as { matricula: number }).matricula)).toEqual([7, 998]);
   });
 
   it("valida antes de enviar: nome, CPF, cargo na CLT e especialidade do contrato", async () => {
@@ -144,6 +163,7 @@ describe("nova pessoa", () => {
       inicio: null,
       nome: "Plantonista Inventado",
       cpf: null,
+      matricula: null,
       telefone: "contato-ficticio",
       pix_chave: "pix-ficticio@exemplo.invalid",
     });

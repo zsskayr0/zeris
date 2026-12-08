@@ -53,7 +53,7 @@ type Vinculo = {
   cargo: string;
   escala: string;
 };
-type CampoComErro = "nome" | "cpf" | "cargo" | "especialidade" | "telefone" | "pix" | "geral";
+type CampoComErro = "nome" | "cpf" | "matricula" | "cargo" | "especialidade" | "telefone" | "pix" | "geral";
 
 /**
  * Novo cadastro e readmissão (ZERIS-FRONTEND §3.3). O nome (ou o CPF) busca enquanto se digita; se a pessoa já
@@ -75,6 +75,7 @@ function Formulario({ aoFechar }: { aoFechar: () => void }) {
   const [chave] = useState(() => crypto.randomUUID());
   const [nome, setNome] = useState("");
   const [cpf, setCpf] = useState("");
+  const [matricula, setMatricula] = useState("");
   const [telefone, setTelefone] = useState("");
   const [pix, setPix] = useState("");
   const [vinculo, setVinculo] = useState<Vinculo>({
@@ -125,6 +126,7 @@ function Formulario({ aoFechar }: { aoFechar: () => void }) {
     const e: typeof erros = {};
     if (!readmitindo && !nome.trim()) e.nome = "Informe o nome.";
     if (!readmitindo && digitos && !cpfValido(digitos)) e.cpf = "CPF inválido. Confira os dígitos.";
+    if (!readmitindo && matricula && !/^[1-9]\d{0,6}$/.test(matricula)) e.matricula = "Use um número de 1 a 9999999.";
     if ((vinculo.tipo === "clt" || vinculo.tipo === "informal") && !vinculo.cargo) e.cargo = "Escolha o cargo.";
     if (vinculo.tipo === "contrato" && !vinculo.especialidade.trim()) e.especialidade = "Informe a especialidade.";
     // O externo é pago por PIX e chamado por telefone (o servidor exige os dois).
@@ -154,6 +156,7 @@ function Formulario({ aoFechar }: { aoFechar: () => void }) {
       ...novo,
       nome: nome.trim(),
       cpf: digitos || null,
+      matricula: matricula ? Number(matricula) : null,
       telefone: telefone.trim() || null,
       ...(externo ? { pix_chave: pix.trim() } : {}),
     };
@@ -165,6 +168,8 @@ function Formulario({ aoFechar }: { aoFechar: () => void }) {
       avisar(readmitindo ? "Readmissão registrada." : "Pessoa cadastrada.");
     } catch (e) {
       if (eErroApi(e, 409, "cpf_em_uso")) setErros({ cpf: "Já existe uma pessoa com este CPF." });
+      else if (eErroApi(e, 409, "matricula_em_uso"))
+        setErros({ matricula: `A matrícula #${matricula} já foi usada. Deixe vazio para usar a próxima livre.` });
       else setErros({ geral: mensagemDeErro(e) ?? undefined });
     } finally {
       setSalvando(false);
@@ -212,20 +217,31 @@ function Formulario({ aoFechar }: { aoFechar: () => void }) {
             dica="Ao digitar, procuramos quem já passou pela casa."
             onChange={(e) => setNome(e.target.value)}
           />
-          <Campo
-            rotulo="CPF (opcional)"
-            inputMode="numeric"
-            autoComplete="off"
-            value={cpf}
-            erro={erros.cpf}
-            onChange={(e) => setCpf(mascararCpf(e.target.value))}
-            onBlur={() =>
-              setErros((x) => ({
-                ...x,
-                cpf: digitos && !cpfValido(digitos) ? "CPF inválido. Confira os dígitos." : undefined,
-              }))
-            }
-          />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Campo
+              rotulo="CPF (opcional)"
+              inputMode="numeric"
+              autoComplete="off"
+              value={cpf}
+              erro={erros.cpf}
+              onChange={(e) => setCpf(mascararCpf(e.target.value))}
+              onBlur={() =>
+                setErros((x) => ({
+                  ...x,
+                  cpf: digitos && !cpfValido(digitos) ? "CPF inválido. Confira os dígitos." : undefined,
+                }))
+              }
+            />
+            <Campo
+              rotulo="Matrícula (opcional)"
+              inputMode="numeric"
+              autoComplete="off"
+              value={matricula}
+              erro={erros.matricula}
+              dica="Vazio: o próximo número livre. Números antigos da casa podem ser mantidos."
+              onChange={(e) => setMatricula(e.target.value.replace(/\D/g, ""))}
+            />
+          </div>
           <div aria-live="polite" className="flex flex-col gap-2">
             {busca.isFetching && achados.length === 0 && (
               <p className="flex items-center gap-2 text-sm text-texto-fraco">
