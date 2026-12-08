@@ -42,8 +42,9 @@ import { formatarData, formatarDataCurta, hoje, tempoEntre } from "@/lib/datas";
 import { mensagemDeErro } from "@/lib/erros";
 import { formatarDataHora } from "@/lib/formato";
 import { cn } from "@/lib/utils";
-import type { PerfilCompleto } from "@/api/ficha";
+import { type PerfilCompleto, ROTULO_ADICIONAL } from "@/api/ficha";
 import { Bloco } from "./perfil/comum";
+import { AdicionaisDoVinculo, textoAdicional } from "./perfil/Adicionais";
 import { CamposContrato, ExperienciaDoVinculo } from "./perfil/Contrato";
 import { Documentos } from "./perfil/Documentos";
 import { Beneficios, Dependentes, FeriasAfastamentos } from "./perfil/Listas";
@@ -734,6 +735,7 @@ function Vinculos({ p, podeEditar, podeCorrigirMatricula }: { p: PerfilCompleto;
                   {v.especialidade && <Linha rotulo="Especialidade">{v.especialidade}</Linha>}
                   <CamposDoVinculo p={p} v={v} podeEditar={podeEditar} />
                   <CamposContrato p={p} v={v} podeEditar={podeEditar} />
+                  {p.visivel.remuneracao && v.tipo !== "externo_extra" && <AdicionaisDoVinculo pessoaId={p.id} v={v} podeEditar={podeEditar && emAberto(v)} />}
                 </dl>
                 <div className="flex flex-col gap-4 pt-2">
                   <Trilha
@@ -773,6 +775,13 @@ function Vinculos({ p, podeEditar, podeCorrigirMatricula }: { p: PerfilCompleto;
                       titulo="Departamento"
                       fimVinculo={v.encerramento}
                       itens={v.departamento.map((x) => ({ id: x.id, inicio: x.inicio, fim: x.fim, texto: x.valor.nome }))}
+                    />
+                  )}
+                  {v.adicionais.length > 0 && (
+                    <Trilha
+                      titulo="Adicionais"
+                      fimVinculo={v.encerramento}
+                      itens={v.adicionais.map((x) => ({ id: x.id, inicio: x.inicio, fim: x.fim, texto: `${ROTULO_ADICIONAL[x.tipo]}: ${textoAdicional(x)}` }))}
                     />
                   )}
                   <ExperienciaDoVinculo p={p} v={v} podeEditar={podeEditar} />
