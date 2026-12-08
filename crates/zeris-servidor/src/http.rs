@@ -89,7 +89,7 @@ pub fn rotas(estado: Estado) -> Router {
         .route("/api/v1/pessoas/{id}", get(pessoas::perfil).patch(pessoas::alterar_campo))
         .route("/api/v1/pessoas/{id}/revelar", post(pessoas::revelar))
         .route("/api/v1/pessoas/{id}/readmitir", post(pessoas::readmitir))
-        .route("/api/v1/pessoas/{id}/matricula", patch(ficha::corrigir_matricula))
+        .route("/api/v1/vinculos/{id}/matricula", patch(ficha::corrigir_matricula))
         .route("/api/v1/pessoas/{id}/contatos-emergencia", post(ficha::criar_contato))
         .route(
             "/api/v1/contatos-emergencia/{id}",

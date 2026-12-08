@@ -219,8 +219,8 @@ mod testes {
         assert_eq!(conn.last_insert_rowid(), 3, "o seq continua de onde parou");
     }
 
-    /// Banco parado na 0006 com pessoas fictícias: a 0007 numera as matrículas na ordem de
-    /// criação, renomeia a matrícula do vínculo para `codigo_contabilidade` e recria
+    /// Banco parado na 0006 com pessoas fictícias: a 0007 renomeia a matrícula de texto do
+    /// vínculo para `codigo_contabilidade`, numera os vínculos pela admissão e recria
     /// `acesso_sensivel` sem perder linhas nem os triggers.
     #[test]
     fn migra_da_0006_numerando_matriculas() {
@@ -241,8 +241,11 @@ mod testes {
              INSERT INTO pessoa (id, nome, nome_busca, criado_em, atualizado_em) VALUES
                 ('0002', 'Bruna Exemplo', 'bruna exemplo', 't', 't'),
                 ('0001', 'Ana Exemplo', 'ana exemplo', 't', 't');
-             INSERT INTO vinculo (id, pessoa_id, tipo, inicio, matricula, criado_em, atualizado_em)
-                VALUES ('v1', '0001', 'informal', '2026-01-01', 'ONV-7', 't', 't');
+             INSERT INTO vinculo (id, pessoa_id, tipo, inicio, encerramento, motivo_encerramento, matricula,
+                                  criado_em, atualizado_em) VALUES
+                ('v2', '0001', 'informal', '2026-01-01', NULL, NULL, 'ONV-7', 't', 't'),
+                ('v1', '0001', 'informal', '2025-01-01', '2025-05-31', 'fim do contrato', NULL, 't', 't'),
+                ('v3', '0002', 'externo_extra', NULL, NULL, NULL, NULL, 't', 't');
              INSERT INTO acesso_sensivel (ocorrido_em, usuario_id, classe, tipo, alvo)
                 VALUES ('t', 'u1', 'pessoal', 'campo', '{}');",
         )
@@ -251,24 +254,29 @@ mod testes {
         let r = migrar(&mut conn, &dir.path().join("snap")).unwrap();
         assert_eq!(r.aplicadas, vec![7]);
         let numeros: Vec<(String, i64)> = conn
-            .prepare("SELECT id, matricula FROM pessoa ORDER BY id")
+            .prepare("SELECT id, matricula FROM vinculo ORDER BY matricula")
             .unwrap()
             .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
             .unwrap()
             .map(Result::unwrap)
             .collect();
-        assert_eq!(numeros, [("0001".to_string(), 1), ("0002".to_string(), 2)]);
+        assert_eq!(numeros, [("v1".to_string(), 1), ("v2".to_string(), 2), ("v3".to_string(), 3)]);
         let usadas: i64 = conn.query_row("SELECT count(*) FROM matricula_usada", [], |r| r.get(0)).unwrap();
-        assert_eq!(usadas, 2);
-        let codigo: String =
-            conn.query_row("SELECT codigo_contabilidade FROM vinculo", [], |r| r.get(0)).unwrap();
+        assert_eq!(usadas, 3);
+        let codigo: String = conn
+            .query_row("SELECT codigo_contabilidade FROM vinculo WHERE id = 'v2'", [], |r| r.get(0))
+            .unwrap();
         assert_eq!(codigo, "ONV-7");
-        assert!(
-            conn.execute("INSERT INTO pessoa (id, nome, nome_busca, criado_em, atualizado_em) VALUES ('x', 'X', 'x', 't', 't')", [])
-                .is_err(),
-            "pessoa sem matrícula"
-        );
-        assert!(conn.execute("UPDATE pessoa SET matricula = 1 WHERE id = '0002'", []).is_err(), "única");
+        let sem_matricula = |tipo: &str| {
+            conn.execute(
+                "INSERT INTO vinculo (id, pessoa_id, tipo, criado_em, atualizado_em) VALUES (?1, '0001', ?2, 't', 't')",
+                (format!("n-{tipo}"), tipo),
+            )
+        };
+        assert!(sem_matricula("clt").is_err(), "CLT exige matrícula");
+        sem_matricula("externo_extra").expect("externo/extra não exige");
+        assert!(conn.execute("UPDATE vinculo SET matricula = 1 WHERE id = 'v3'", []).is_err(), "única");
+        assert!(conn.execute("UPDATE vinculo SET matricula = NULL WHERE id = 'v2'", []).is_err());
         assert!(conn.execute("DELETE FROM matricula_usada", []).is_err());
         conn.execute(
             "INSERT INTO acesso_sensivel (ocorrido_em, usuario_id, classe, tipo, alvo) VALUES ('t', 'u1', 'sensivel', 'campo', '{}')",

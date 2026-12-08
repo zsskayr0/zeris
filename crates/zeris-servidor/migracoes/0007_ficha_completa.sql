@@ -32,31 +32,6 @@ BEGIN
     SELECT RAISE(ABORT, 'acesso_sensivel é append-only');
 END;
 
--- ---------- matrícula #N (D29) ----------
--- Número que o usuário vê, separado da chave. Sequencial, único e nunca reaproveitado.
--- `ALTER TABLE` não aceita `NOT NULL UNIQUE` sem reconstruir `pessoa` (referenciada por
--- `vinculo`): a obrigatoriedade fica nos triggers e a unicidade no índice.
-ALTER TABLE pessoa ADD COLUMN matricula INTEGER CHECK (matricula IS NULL OR matricula >= 1);
--- Pessoas já existentes (só fictícias, ADR 0016): numeradas na ordem de criação (UUIDv7).
-UPDATE pessoa SET matricula = (SELECT count(*) FROM pessoa p2 WHERE p2.id <= pessoa.id);
-CREATE UNIQUE INDEX pessoa_por_matricula ON pessoa (matricula);
-CREATE TRIGGER pessoa_matricula_obrigatoria_ins BEFORE INSERT ON pessoa WHEN NEW.matricula IS NULL
-BEGIN SELECT RAISE(ABORT, 'pessoa sem matrícula'); END;
-CREATE TRIGGER pessoa_matricula_obrigatoria_upd BEFORE UPDATE OF matricula ON pessoa WHEN NEW.matricula IS NULL
-BEGIN SELECT RAISE(ABORT, 'pessoa sem matrícula'); END;
-
--- Todo número já usado, mesmo de pessoa desligada, mesclada ou corrigida: nunca volta.
-CREATE TABLE matricula_usada (
-    numero    INTEGER PRIMARY KEY CHECK (numero >= 1),
-    pessoa_id TEXT NOT NULL REFERENCES pessoa (id),
-    usada_em  TEXT NOT NULL
-) STRICT;
-INSERT INTO matricula_usada (numero, pessoa_id, usada_em) SELECT matricula, id, criado_em FROM pessoa;
-CREATE TRIGGER matricula_usada_sem_update BEFORE UPDATE ON matricula_usada
-BEGIN SELECT RAISE(ABORT, 'matricula_usada é append-only'); END;
-CREATE TRIGGER matricula_usada_sem_delete BEFORE DELETE ON matricula_usada
-BEGIN SELECT RAISE(ABORT, 'matricula_usada é append-only'); END;
-
 -- ---------- pessoa: campos novos (sem vigência; mudanças só na auditoria) ----------
 -- Identificação
 ALTER TABLE pessoa ADD COLUMN rg_orgao TEXT;
@@ -132,6 +107,41 @@ ALTER TABLE cargo ADD COLUMN cbo TEXT CHECK (cbo IS NULL OR (length(cbo) = 6 AND
 -- ---------- vínculo: campos novos ----------
 -- Código do empregado no sistema da contabilidade (Onvio), útil no pacote da F3.
 ALTER TABLE vinculo RENAME COLUMN matricula TO codigo_contabilidade;
+
+-- ---------- matrícula #N do vínculo (D29, revista) ----------
+-- Número que o usuário vê, separado da chave: um por vínculo (a pessoa readmitida tem dois, e
+-- o antigo continua associado a ela). Sequencial, único e nunca reaproveitado.
+-- Forma escolhida: `RENAME COLUMN` (acima) + `ADD COLUMN`, sem reconstruir `vinculo`, que é
+-- referenciada por várias tabelas e tem triggers; o rename reescreve sozinho índices e triggers
+-- que citem a coluna (a 0006 não tem nenhum). `ADD COLUMN` não aceita `UNIQUE` nem um `NOT NULL`
+-- que dependa do tipo: a unicidade fica no índice e a obrigatoriedade nos triggers.
+ALTER TABLE vinculo ADD COLUMN matricula INTEGER CHECK (matricula IS NULL OR matricula >= 1);
+-- Vínculos já existentes (só fictícios, ADR 0016): numerados pela admissão (sem data por último)
+-- e, no empate, pela ordem de criação (UUIDv7).
+UPDATE vinculo SET matricula = (
+    SELECT count(*) FROM vinculo v2
+    WHERE (coalesce(v2.inicio, '9999-12-31'), v2.id) <= (coalesce(vinculo.inicio, '9999-12-31'), vinculo.id));
+CREATE UNIQUE INDEX vinculo_por_matricula ON vinculo (matricula);
+-- Obrigatória para CLT, informal e contrato; opcional para o externo/extra.
+CREATE TRIGGER vinculo_matricula_obrigatoria_ins BEFORE INSERT ON vinculo
+WHEN NEW.matricula IS NULL AND NEW.tipo <> 'externo_extra'
+BEGIN SELECT RAISE(ABORT, 'vínculo sem matrícula'); END;
+CREATE TRIGGER vinculo_matricula_obrigatoria_upd BEFORE UPDATE OF matricula, tipo ON vinculo
+WHEN NEW.matricula IS NULL AND NEW.tipo <> 'externo_extra'
+BEGIN SELECT RAISE(ABORT, 'vínculo sem matrícula'); END;
+
+-- Todo número já usado, mesmo de vínculo encerrado ou corrigido: nunca volta.
+CREATE TABLE matricula_usada (
+    numero     INTEGER PRIMARY KEY CHECK (numero >= 1),
+    vinculo_id TEXT NOT NULL REFERENCES vinculo (id),
+    usada_em   TEXT NOT NULL
+) STRICT;
+INSERT INTO matricula_usada (numero, vinculo_id, usada_em)
+    SELECT matricula, id, criado_em FROM vinculo WHERE matricula IS NOT NULL;
+CREATE TRIGGER matricula_usada_sem_update BEFORE UPDATE ON matricula_usada
+BEGIN SELECT RAISE(ABORT, 'matricula_usada é append-only'); END;
+CREATE TRIGGER matricula_usada_sem_delete BEFORE DELETE ON matricula_usada
+BEGIN SELECT RAISE(ABORT, 'matricula_usada é append-only'); END;
 -- Início das atividades (pode diferir da admissão, que é o `inicio`).
 ALTER TABLE vinculo ADD COLUMN inicio_atividades TEXT CHECK (inicio_atividades IS NULL OR date(inicio_atividades) = inicio_atividades);
 ALTER TABLE vinculo ADD COLUMN primeiro_emprego INTEGER CHECK (primeiro_emprego IS NULL OR primeiro_emprego IN (0, 1));

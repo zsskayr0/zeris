@@ -39,9 +39,7 @@ use crate::idempotencia;
 use crate::ocorrencias::{
     self, AlteracaoOcorrenciaTipo, DadosOcorrencia, NovoOcorrenciaTipo, OcorrenciaTipoVista,
 };
-use crate::pessoas::{
-    self, AlteracaoCampoVinculo, CorrecaoMatricula, NovaVersao, PessoaPerfil, Visibilidade,
-};
+use crate::pessoas::{self, AlteracaoCampoVinculo, CorrecaoMatricula, PessoaPerfil, Visibilidade};
 use crate::relogio;
 use crate::rotas_pessoas::{chave_idempotencia, corpo_json, de_json, exigir_direcao, exigir_edicao};
 
@@ -143,7 +141,7 @@ pub struct SugestaoMatricula {
 #[utoipa::path(get, path = "/api/v1/matriculas/sugestao", tag = "ficha",
     security(("sessao" = [])),
     responses(
-        (status = 200, description = "Matrícula sugerida para o cadastro", body = SugestaoMatricula),
+        (status = 200, description = "Matrícula sugerida para o vínculo novo (cadastro ou readmissão)", body = SugestaoMatricula),
         (status = 401, description = "Sem sessão válida", body = CorpoErro),
     ))]
 pub async fn sugerir_matricula(
@@ -154,15 +152,15 @@ pub async fn sugerir_matricula(
     Ok(Json(SugestaoMatricula { matricula }))
 }
 
-#[utoipa::path(patch, path = "/api/v1/pessoas/{id}/matricula", tag = "ficha",
+#[utoipa::path(patch, path = "/api/v1/vinculos/{id}/matricula", tag = "vínculos",
     security(("sessao" = [])),
-    params(("id" = String, Path, description = "Id da pessoa")),
+    params(("id" = String, Path, description = "Id do vínculo")),
     request_body = CorrecaoMatricula,
     responses(
-        (status = 200, description = "Corrigida; devolve a versão nova da pessoa", body = NovaVersao),
+        (status = 200, description = "Corrigida; devolve o perfil atualizado", body = PessoaPerfil),
         (status = 401, description = "Sem sessão válida", body = CorpoErro),
         (status = 403, description = "Só Direção", body = CorpoErro),
-        (status = 404, description = "Pessoa inexistente", body = CorpoErro),
+        (status = 404, description = "Vínculo inexistente", body = CorpoErro),
         (status = 409, description = "`conflito_campo`, `matricula_em_uso` ou `matricula_ja_usada`", body = ConflitoCampo),
         (status = 422, description = "Sem motivo ou número fora da faixa", body = CorpoErro),
     ))]
@@ -171,9 +169,9 @@ pub async fn corrigir_matricula(
     Autenticado(usuario): Autenticado,
     Path(id): Path<String>,
     Json(c): Json<CorrecaoMatricula>,
-) -> Result<Json<NovaVersao>, Erro> {
+) -> Result<Json<PessoaPerfil>, Erro> {
     exigir_direcao(&usuario)?;
-    Ok(Json(estado.banco.escrever(move |tx| pessoas::corrigir_matricula(tx, &usuario.id, &id, &c)).await?))
+    escrever_ficha(estado, usuario, move |tx, u| pessoas::corrigir_matricula(tx, &u.id, &id, &c)).await
 }
 
 #[utoipa::path(patch, path = "/api/v1/vinculos/{id}", tag = "vínculos",

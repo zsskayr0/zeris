@@ -692,22 +692,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/pessoas/{id}/matricula": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch: operations["corrigir_matricula"];
-        trace?: never;
-    };
     "/api/v1/pessoas/{id}/readmitir": {
         parameters: {
             query?: never;
@@ -1074,6 +1058,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vinculos/{id}/matricula": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["corrigir_matricula"];
         trace?: never;
     };
     "/api/v1/vinculos/{id}/ocorrencias": {
@@ -1464,14 +1464,17 @@ export interface components {
             /** @description Texto para mostrar ao usuário. */
             mensagem: string;
         };
-        /** @description Correção da matrícula pela Direção, com motivo (D29). O número antigo não volta a ser usado. */
+        /**
+         * @description Correção da matrícula do vínculo pela Direção, com motivo (D29). O número antigo não volta
+         *     a ser usado.
+         */
         CorrecaoMatricula: {
             /** Format: int64 */
             matricula: number;
             motivo: string;
             /**
              * Format: int64
-             * @description Versão da pessoa que o cliente leu.
+             * @description Versão do vínculo que o cliente leu.
              */
             versao: number;
         };
@@ -1893,6 +1896,24 @@ export interface components {
             tipo_conta: components["schemas"]["ItemLista"][];
             uf: components["schemas"]["ItemLista"][];
         };
+        /** @description Uma matrícula da pessoa e o período do vínculo a que pertence. */
+        MatriculaVinculo: {
+            /** @description É a matrícula mostrada como atual (a do vínculo principal). */
+            atual: boolean;
+            /** @description Último dia do vínculo (inclusive); `null` = aberto ou data desconhecida. */
+            encerramento?: string | null;
+            encerramento_desconhecido: boolean;
+            inicio?: string | null;
+            /** Format: int64 */
+            matricula: number;
+            /**
+             * Format: int32
+             * @description Número do vínculo na pessoa (1 = primeiro, 2 = readmissão…).
+             */
+            numero: number;
+            tipo: components["schemas"]["TipoVinculo"];
+            vinculo_id: string;
+        };
         /** @enum {string} */
         Movimento: "sistema" | "completo" | "reduzido";
         NovaCategoria: {
@@ -1924,12 +1945,6 @@ export interface components {
             /** @description Com ou sem pontuação; dígito verificador conferido. */
             cpf?: string | null;
             email?: string | null;
-            /**
-             * Format: int64
-             * @description Matrícula `#N`. Sem ela, vale a sugerida (o próximo número nunca usado). Só na criação:
-             *     depois, só a Direção corrige, com motivo.
-             */
-            matricula?: number | null;
             nascimento?: string | null;
             nome: string;
             nome_social?: string | null;
@@ -2001,7 +2016,7 @@ export interface components {
             cargo_confianca?: boolean;
             /** @description Obrigatório em CLT e Informal; opcional no Contrato; não se aplica ao externo. */
             cargo_id?: string | null;
-            /** @description Código do empregado na contabilidade (Onvio). Aceita o nome antigo `matricula`. */
+            /** @description Código do empregado na contabilidade (Onvio). Era o texto `matricula` na fatia 1. */
             codigo_contabilidade?: string | null;
             /** @description Departamento desde a admissão (opcional). */
             departamento_id?: string | null;
@@ -2013,6 +2028,12 @@ export interface components {
             inicio?: string | null;
             /** @description Início das atividades, se diferente da admissão. */
             inicio_atividades?: string | null;
+            /**
+             * Format: int64
+             * @description Matrícula `#N` do vínculo (D29). Sem ela, vale a sugerida (o próximo número nunca usado),
+             *     exceto no externo, em que é opcional. Só na criação; depois, só a Direção corrige.
+             */
+            matricula?: number | null;
             primeiro_emprego?: boolean | null;
             /**
              * Format: int64
@@ -2132,9 +2153,10 @@ export interface components {
             id: string;
             /**
              * Format: int64
-             * @description Matrícula `#N` (D29): número da pessoa, mantido na readmissão.
+             * @description Matrícula `#N` (D29) do vínculo principal na data: o atual; sem vínculo aberto, o último.
+             *     `null` se esse vínculo é um externo sem matrícula.
              */
-            matricula: number;
+            matricula?: number | null;
             /** @description `null` para quem não vê a classe `pessoal`. */
             nascimento?: string | null;
             nome: string;
@@ -2163,9 +2185,14 @@ export interface components {
             identificacao: components["schemas"]["Identificacao"];
             /**
              * Format: int64
-             * @description Matrícula `#N` (D29).
+             * @description Matrícula `#N` (D29) do vínculo principal: o atual; sem vínculo aberto, o último.
              */
-            matricula: number;
+            matricula?: number | null;
+            /**
+             * @description Todas as matrículas da pessoa, uma por vínculo que tenha número, da mais recente para a
+             *     mais antiga, com o período de cada uma (a readmitida tem duas).
+             */
+            matriculas: components["schemas"]["MatriculaVinculo"][];
             nascimento?: string | null;
             nome: string;
             nome_social?: string | null;
@@ -2469,6 +2496,11 @@ export interface components {
             id: string;
             inicio?: string | null;
             /**
+             * Format: int64
+             * @description Matrícula `#N` deste vínculo (D29). `null` só no externo sem matrícula.
+             */
+            matricula?: number | null;
+            /**
              * Format: int32
              * @description 1 = primeiro vínculo da pessoa, 2 = readmissão…
              */
@@ -2496,6 +2528,12 @@ export interface components {
             inicio?: string | null;
             /** @description Início das atividades (pode diferir da admissão). */
             inicio_atividades?: string | null;
+            /**
+             * Format: int64
+             * @description Matrícula `#N` deste vínculo (D29). `null` só no externo sem matrícula. Corrigir:
+             *     `PATCH /vinculos/{id}/matricula` (Direção, com motivo).
+             */
+            matricula?: number | null;
             motivo_encerramento?: string | null;
             /** Format: int32 */
             numero: number;
@@ -4973,7 +5011,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Matrícula sugerida para o cadastro */
+            /** @description Matrícula sugerida para o vínculo novo (cadastro ou readmissão) */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -5804,78 +5842,6 @@ export interface operations {
                 };
             };
             /** @description Categoria, título, validade exigida ou classe inválidos */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CorpoErro"];
-                };
-            };
-        };
-    };
-    corrigir_matricula: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Id da pessoa */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CorrecaoMatricula"];
-            };
-        };
-        responses: {
-            /** @description Corrigida; devolve a versão nova da pessoa */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NovaVersao"];
-                };
-            };
-            /** @description Sem sessão válida */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CorpoErro"];
-                };
-            };
-            /** @description Só Direção */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CorpoErro"];
-                };
-            };
-            /** @description Pessoa inexistente */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CorpoErro"];
-                };
-            };
-            /** @description `conflito_campo`, `matricula_em_uso` ou `matricula_ja_usada` */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ConflitoCampo"];
-                };
-            };
-            /** @description Sem motivo ou número fora da faixa */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -7382,6 +7348,78 @@ export interface operations {
                 };
             };
             /** @description Novo término não passa do término atual */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    corrigir_matricula: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id do vínculo */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrecaoMatricula"];
+            };
+        };
+        responses: {
+            /** @description Corrigida; devolve o perfil atualizado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PessoaPerfil"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Vínculo inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `conflito_campo`, `matricula_em_uso` ou `matricula_ja_usada` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConflitoCampo"];
+                };
+            };
+            /** @description Sem motivo ou número fora da faixa */
             422: {
                 headers: {
                     [name: string]: unknown;

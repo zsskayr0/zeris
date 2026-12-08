@@ -3130,7 +3130,7 @@
         "operationId": "sugerir_matricula",
         "responses": {
           "200": {
-            "description": "Matrícula sugerida para o cadastro",
+            "description": "Matrícula sugerida para o vínculo novo (cadastro ou readmissão)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4297,102 +4297,6 @@
           },
           "422": {
             "description": "Categoria, título, validade exigida ou classe inválidos",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CorpoErro"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "sessao": []
-          }
-        ]
-      }
-    },
-    "/api/v1/pessoas/{id}/matricula": {
-      "patch": {
-        "tags": [
-          "ficha"
-        ],
-        "operationId": "corrigir_matricula",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Id da pessoa",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CorrecaoMatricula"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Corrigida; devolve a versão nova da pessoa",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NovaVersao"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Sem sessão válida",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CorpoErro"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Só Direção",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CorpoErro"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Pessoa inexistente",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CorpoErro"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "`conflito_campo`, `matricula_em_uso` ou `matricula_ja_usada`",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ConflitoCampo"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Sem motivo ou número fora da faixa",
             "content": {
               "application/json": {
                 "schema": {
@@ -6398,6 +6302,102 @@
         ]
       }
     },
+    "/api/v1/vinculos/{id}/matricula": {
+      "patch": {
+        "tags": [
+          "vínculos"
+        ],
+        "operationId": "corrigir_matricula",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id do vínculo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrecaoMatricula"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Corrigida; devolve o perfil atualizado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PessoaPerfil"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vínculo inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`conflito_campo`, `matricula_em_uso` ou `matricula_ja_usada`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflitoCampo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Sem motivo ou número fora da faixa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
     "/api/v1/vinculos/{id}/ocorrencias": {
       "post": {
         "tags": [
@@ -7837,7 +7837,7 @@
       },
       "CorrecaoMatricula": {
         "type": "object",
-        "description": "Correção da matrícula pela Direção, com motivo (D29). O número antigo não volta a ser usado.",
+        "description": "Correção da matrícula do vínculo pela Direção, com motivo (D29). O número antigo não volta\na ser usado.",
         "required": [
           "matricula",
           "motivo",
@@ -7854,7 +7854,7 @@
           "versao": {
             "type": "integer",
             "format": "int64",
-            "description": "Versão da pessoa que o cliente leu."
+            "description": "Versão do vínculo que o cliente leu."
           }
         }
       },
@@ -9450,6 +9450,56 @@
           }
         }
       },
+      "MatriculaVinculo": {
+        "type": "object",
+        "description": "Uma matrícula da pessoa e o período do vínculo a que pertence.",
+        "required": [
+          "matricula",
+          "vinculo_id",
+          "numero",
+          "tipo",
+          "encerramento_desconhecido",
+          "atual"
+        ],
+        "properties": {
+          "atual": {
+            "type": "boolean",
+            "description": "É a matrícula mostrada como atual (a do vínculo principal)."
+          },
+          "encerramento": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Último dia do vínculo (inclusive); `null` = aberto ou data desconhecida."
+          },
+          "encerramento_desconhecido": {
+            "type": "boolean"
+          },
+          "inicio": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "matricula": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "numero": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Número do vínculo na pessoa (1 = primeiro, 2 = readmissão…).",
+            "minimum": 0
+          },
+          "tipo": {
+            "$ref": "#/components/schemas/TipoVinculo"
+          },
+          "vinculo_id": {
+            "type": "string"
+          }
+        }
+      },
       "Movimento": {
         "type": "string",
         "enum": [
@@ -9574,14 +9624,6 @@
                   "string",
                   "null"
                 ]
-              },
-              "matricula": {
-                "type": [
-                  "integer",
-                  "null"
-                ],
-                "format": "int64",
-                "description": "Matrícula `#N`. Sem ela, vale a sugerida (o próximo número nunca usado). Só na criação:\ndepois, só a Direção corrige, com motivo."
               },
               "nascimento": {
                 "type": [
@@ -9852,7 +9894,7 @@
               "string",
               "null"
             ],
-            "description": "Código do empregado na contabilidade (Onvio). Aceita o nome antigo `matricula`."
+            "description": "Código do empregado na contabilidade (Onvio). Era o texto `matricula` na fatia 1."
           },
           "departamento_id": {
             "type": [
@@ -9888,6 +9930,14 @@
               "null"
             ],
             "description": "Início das atividades, se diferente da admissão."
+          },
+          "matricula": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Matrícula `#N` do vínculo (D29). Sem ela, vale a sugerida (o próximo número nunca usado),\nexceto no externo, em que é opcional. Só na criação; depois, só a Direção corrige."
           },
           "primeiro_emprego": {
             "type": [
@@ -10259,7 +10309,6 @@
         "description": "Uma linha da lista de Pessoas (uma por pessoa).",
         "required": [
           "id",
-          "matricula",
           "nome",
           "agendadas"
         ],
@@ -10317,9 +10366,12 @@
             "type": "string"
           },
           "matricula": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int64",
-            "description": "Matrícula `#N` (D29): número da pessoa, mantido na readmissão."
+            "description": "Matrícula `#N` (D29) do vínculo principal na data: o atual; sem vínculo aberto, o último.\n`null` se esse vínculo é um externo sem matrícula."
           },
           "nascimento": {
             "type": [
@@ -10365,7 +10417,7 @@
         "type": "object",
         "required": [
           "id",
-          "matricula",
+          "matriculas",
           "versao",
           "nome",
           "identificacao",
@@ -10457,9 +10509,19 @@
             "$ref": "#/components/schemas/Identificacao"
           },
           "matricula": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int64",
-            "description": "Matrícula `#N` (D29)."
+            "description": "Matrícula `#N` (D29) do vínculo principal: o atual; sem vínculo aberto, o último."
+          },
+          "matriculas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MatriculaVinculo"
+            },
+            "description": "Todas as matrículas da pessoa, uma por vínculo que tenha número, da mais recente para a\nmais antiga, com o período de cada uma (a readmitida tem duas)."
           },
           "nascimento": {
             "type": [
@@ -11440,6 +11502,14 @@
               "null"
             ]
           },
+          "matricula": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Matrícula `#N` deste vínculo (D29). `null` só no externo sem matrícula."
+          },
           "numero": {
             "type": "integer",
             "format": "int32",
@@ -11560,6 +11630,14 @@
               "null"
             ],
             "description": "Início das atividades (pode diferir da admissão)."
+          },
+          "matricula": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Matrícula `#N` deste vínculo (D29). `null` só no externo sem matrícula. Corrigir:\n`PATCH /vinculos/{id}/matricula` (Direção, com motivo)."
           },
           "motivo_encerramento": {
             "type": [

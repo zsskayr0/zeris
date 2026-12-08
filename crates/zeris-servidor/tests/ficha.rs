@@ -165,13 +165,16 @@ fn pdf(n: u32) -> Vec<u8> {
 }
 
 #[tokio::test]
-async fn matricula_sugerida_unica_e_nunca_reaproveitada() {
+async fn matricula_do_vinculo_sugerida_unica_e_nunca_reaproveitada() {
     let a = ambiente();
-    let s = a.ok("consulta", "GET", "/api/v1/matriculas/sugestao", None).await;
-    assert_eq!(s["matricula"], 1);
-    let (p1, _) = a.pessoa("Pessoa Um").await;
-    assert_eq!(a.perfil("direcao", &p1).await["matricula"], 1);
-    assert_eq!(a.ok("consulta", "GET", "/api/v1/matriculas/sugestao", None).await["matricula"], 2);
+    let sugestao =
+        || async { a.ok("consulta", "GET", "/api/v1/matriculas/sugestao", None).await["matricula"].clone() };
+    assert_eq!(sugestao().await, 1);
+    let (p1, v1) = a.pessoa("Pessoa Um").await;
+    let perfil = a.perfil("direcao", &p1).await;
+    assert_eq!(perfil["matricula"], 1);
+    assert_eq!(perfil["vinculos"][0]["matricula"], 1);
+    assert_eq!(sugestao().await, 2);
 
     // Número escolhido no cadastro; repetir o número dá 409.
     let corpo = json!({ "nome": "Pessoa Dez", "tipo": "informal", "inicio": "2026-01-05", "matricula": 10, "cargo_id": a.cargo });
@@ -180,21 +183,80 @@ async fn matricula_sugerida_unica_e_nunca_reaproveitada() {
     repetida["nome"] = json!("Pessoa Outra");
     let (s, v) = a.pedir("administrativo", "POST", "/api/v1/pessoas", Some(repetida)).await;
     assert_eq!((s, v["erro"].as_str()), (StatusCode::CONFLICT, Some("matricula_em_uso")), "{v}");
-    assert_eq!(a.ok("consulta", "GET", "/api/v1/matriculas/sugestao", None).await["matricula"], 11);
+    assert_eq!(sugestao().await, 11);
 
-    // Correção: só Direção, com motivo; o número antigo não volta.
-    let versao = a.perfil("direcao", &p1).await["versao"].clone();
-    let corr = json!({ "matricula": 20, "motivo": "digitado errado", "versao": versao });
-    let (s, _) = a
-        .pedir("administrativo", "PATCH", &format!("/api/v1/pessoas/{p1}/matricula"), Some(corr.clone()))
+    // Externo: a matrícula é opcional e, sem ela, nenhum número é gasto.
+    let ext = a
+        .ok(
+            "administrativo",
+            "POST",
+            "/api/v1/pessoas",
+            Some(json!({ "nome": "Pessoa Externa", "tipo": "externo_extra", "telefone": "(00) 0000-0000", "pix_chave": "externa@exemplo.invalid" })),
+        )
         .await;
+    let pe = a.perfil("direcao", ext["id"].as_str().unwrap()).await;
+    assert!(pe["matricula"].is_null() && pe["matriculas"] == json!([]), "{pe}");
+    assert_eq!(sugestao().await, 11);
+
+    // Readmissão: número novo; o antigo continua associado, com o período.
+    let readm = json!({
+        "tipo": "informal", "inicio": "2026-04-01", "cargo_id": a.cargo,
+        "encerrar_anterior": { "vinculo_id": v1, "data": "2026-03-31", "motivo": "pedido de demissão" },
+    });
+    let r = a.ok("administrativo", "POST", &format!("/api/v1/pessoas/{p1}/readmitir"), Some(readm)).await;
+    let v2 = r["vinculo_id"].as_str().unwrap().to_string();
+    let perfil = a.perfil("consulta", &p1).await;
+    assert_eq!(perfil["matricula"], 11);
+    let ms: Vec<(i64, bool, Value)> = perfil["matriculas"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| (m["matricula"].as_i64().unwrap(), m["atual"].as_bool().unwrap(), m["encerramento"].clone()))
+        .collect();
+    assert_eq!(ms, [(11, true, Value::Null), (1, false, json!("2026-03-31"))]);
+
+    // A busca acha a pessoa por qualquer matrícula, atual ou antiga, com ou sem `#`.
+    for termo in ["%231", "1", "11", "%23%2011"] {
+        let l = a.ok("consulta", "GET", &format!("/api/v1/pessoas?visao=todos&busca={termo}"), None).await;
+        let achadas: Vec<(&str, i64)> = l
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| (p["nome"].as_str().unwrap(), p["matricula"].as_i64().unwrap()))
+            .collect();
+        assert_eq!(achadas, [("Pessoa Um", 11)], "busca {termo}");
+    }
+
+    // Correção: só Direção, com motivo e a versão do vínculo; o número antigo não volta.
+    let versao =
+        perfil["vinculos"].as_array().unwrap().iter().find(|v| v["id"] == json!(v1)).unwrap()["versao"]
+            .clone();
+    let corr = json!({ "matricula": 20, "motivo": "digitado errado", "versao": versao });
+    let rota = format!("/api/v1/vinculos/{v1}/matricula");
+    let (s, _) = a.pedir("administrativo", "PATCH", &rota, Some(corr.clone())).await;
     assert_eq!(s, StatusCode::FORBIDDEN);
-    a.ok("direcao", "PATCH", &format!("/api/v1/pessoas/{p1}/matricula"), Some(corr)).await;
-    let perfil = a.perfil("direcao", &p1).await;
-    assert_eq!(perfil["matricula"], 20);
-    let volta = json!({ "matricula": 1, "motivo": "voltar", "versao": perfil["versao"] });
-    let (s, v) = a.pedir("direcao", "PATCH", &format!("/api/v1/pessoas/{p1}/matricula"), Some(volta)).await;
-    assert_eq!((s, v["erro"].as_str()), (StatusCode::CONFLICT, Some("matricula_ja_usada")), "{v}");
+    let perfil = a.ok("direcao", "PATCH", &rota, Some(corr)).await;
+    assert_eq!(perfil["matriculas"][1]["matricula"], 20);
+    assert!(
+        perfil["historico"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["acao"] == "correcao" && e["depois"] == "#20"),
+        "a correção aparece no histórico"
+    );
+    let versao =
+        perfil["vinculos"].as_array().unwrap().iter().find(|v| v["id"] == json!(v1)).unwrap()["versao"]
+            .clone();
+    for (numero, erro) in [(1, "matricula_ja_usada"), (10, "matricula_em_uso")] {
+        let corpo = json!({ "matricula": numero, "motivo": "voltar", "versao": versao });
+        let (s, v) = a.pedir("direcao", "PATCH", &rota, Some(corpo)).await;
+        assert_eq!((s, v["erro"].as_str()), (StatusCode::CONFLICT, Some(erro)), "{v}");
+    }
+    let sem_motivo = json!({ "matricula": 30, "motivo": " ", "versao": versao });
+    let (s, _) =
+        a.pedir("direcao", "PATCH", &format!("/api/v1/vinculos/{v2}/matricula"), Some(sem_motivo)).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
 }
 
 #[tokio::test]

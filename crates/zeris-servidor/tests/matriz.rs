@@ -96,7 +96,7 @@ const MATRIZ: &[(&str, &str, Acesso, u16)] = &[
     // F1, fatia 1b: ficha completa.
     ("get", "/api/v1/listas", Acesso::Autenticado, 200),
     ("get", "/api/v1/matriculas/sugestao", Acesso::Autenticado, 200),
-    ("patch", "/api/v1/pessoas/{id}/matricula", Acesso::Direcao, 200),
+    ("patch", "/api/v1/vinculos/{id}/matricula", Acesso::Direcao, 200),
     ("patch", "/api/v1/vinculos/{id}", Acesso::Edicao, 200),
     ("post", "/api/v1/vinculos/{id}/departamento", Acesso::Edicao, 200),
     ("get", "/api/v1/departamentos", Acesso::Autenticado, 200),
@@ -571,11 +571,11 @@ fn preparar(a: &Ambiente, metodo: &str, caminho: &str, sessao_id: &str, n: usize
             Some(json!({ "valor": "2026-01-02", "a_partir_de": "2026-03-01", "tipo": "mudanca" })),
         ),
         // ---------- F1, fatia 1b ----------
-        ("patch", "/api/v1/pessoas/{id}/matricula") => {
-            let (pessoa, _) = vinculo_novo(a, n);
-            let versao = versao_de(a, "pessoa", &pessoa);
+        ("patch", "/api/v1/vinculos/{id}/matricula") => {
+            let (_, vinculo) = vinculo_novo(a, n);
+            let versao = versao_de(a, "vinculo", &vinculo);
             (
-                format!("/api/v1/pessoas/{pessoa}/matricula"),
+                format!("/api/v1/vinculos/{vinculo}/matricula"),
                 Some(
                     json!({ "matricula": 500_000 + n, "motivo": "número digitado errado", "versao": versao }),
                 ),

@@ -192,6 +192,8 @@ pub struct VinculoResumo {
     pub encerramento_desconhecido: bool,
     /// 1 = primeiro vínculo da pessoa, 2 = readmissão…
     pub numero: u32,
+    /// Matrícula `#N` deste vínculo (D29). `null` só no externo sem matrícula.
+    pub matricula: Option<i64>,
 }
 
 /// Mudança agendada (data futura), mostrada como chip na célula.
@@ -208,8 +210,9 @@ pub struct Agendada {
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct PessoaLinha {
     pub id: String,
-    /// Matrícula `#N` (D29): número da pessoa, mantido na readmissão.
-    pub matricula: i64,
+    /// Matrícula `#N` (D29) do vínculo principal na data: o atual; sem vínculo aberto, o último.
+    /// `null` se esse vínculo é um externo sem matrícula.
+    pub matricula: Option<i64>,
     pub nome: String,
     pub apelido: Option<String>,
     /// Situação na data consultada. `null` = ainda não tinha vínculo começado nessa data.
@@ -305,6 +308,9 @@ pub struct VinculoVista {
     pub versao: i64,
     pub tipo: TipoVinculo,
     pub numero: u32,
+    /// Matrícula `#N` deste vínculo (D29). `null` só no externo sem matrícula. Corrigir:
+    /// `PATCH /vinculos/{id}/matricula` (Direção, com motivo).
+    pub matricula: Option<i64>,
     /// Admissão.
     pub inicio: Option<String>,
     /// Início das atividades (pode diferir da admissão).
@@ -463,11 +469,30 @@ pub struct EventoHistorico {
     pub motivo: Option<String>,
 }
 
+/// Uma matrícula da pessoa e o período do vínculo a que pertence.
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct MatriculaVinculo {
+    pub matricula: i64,
+    pub vinculo_id: String,
+    /// Número do vínculo na pessoa (1 = primeiro, 2 = readmissão…).
+    pub numero: u32,
+    pub tipo: TipoVinculo,
+    pub inicio: Option<String>,
+    /// Último dia do vínculo (inclusive); `null` = aberto ou data desconhecida.
+    pub encerramento: Option<String>,
+    pub encerramento_desconhecido: bool,
+    /// É a matrícula mostrada como atual (a do vínculo principal).
+    pub atual: bool,
+}
+
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct PessoaPerfil {
     pub id: String,
-    /// Matrícula `#N` (D29).
-    pub matricula: i64,
+    /// Matrícula `#N` (D29) do vínculo principal: o atual; sem vínculo aberto, o último.
+    pub matricula: Option<i64>,
+    /// Todas as matrículas da pessoa, uma por vínculo que tenha número, da mais recente para a
+    /// mais antiga, com o período de cada uma (a readmitida tem duas).
+    pub matriculas: Vec<MatriculaVinculo>,
     /// Mandar de volta no PATCH de campo.
     pub versao: i64,
     pub nome: String,
@@ -578,19 +603,19 @@ pub fn matricula_sugerida(conn: &Connection) -> Result<i64, Erro> {
     Ok(conn.query_row("SELECT coalesce(max(numero), 0) + 1 FROM matricula_usada", [], |r| r.get(0))?)
 }
 
-/// Recusa número inválido ou já usado (por outra pessoa, ou antes, pela mesma).
+/// Recusa número inválido ou já usado (por outro vínculo, ou antes, pelo mesmo).
 fn conferir_matricula_livre(conn: &Connection, numero: i64, dono: Option<&str>) -> Result<(), Erro> {
     if !(1..=9_999_999).contains(&numero) {
         return Err(Erro::Invalido("a matrícula precisa ser um número de 1 a 9999999".into()));
     }
     let usada: Option<String> = conn
-        .query_row("SELECT pessoa_id FROM matricula_usada WHERE numero = ?1", [numero], |r| r.get(0))
+        .query_row("SELECT vinculo_id FROM matricula_usada WHERE numero = ?1", [numero], |r| r.get(0))
         .optional()?;
     match usada {
         None => Ok(()),
         Some(p) if dono == Some(p.as_str()) => Err(Erro::ConflitoCodigo {
             codigo: "matricula_ja_usada",
-            mensagem: format!("a matrícula #{numero} já foi desta pessoa; números não voltam a ser usados"),
+            mensagem: format!("a matrícula #{numero} já foi deste vínculo; números não voltam a ser usados"),
         }),
         Some(_) => Err(Erro::ConflitoCodigo {
             codigo: "matricula_em_uso",
@@ -611,7 +636,6 @@ pub(crate) fn mascarar_texto(s: &str) -> String {
 
 struct PessoaBd {
     id: String,
-    matricula: i64,
     nome: String,
     nome_social: Option<String>,
     apelido: Option<String>,
@@ -667,7 +691,7 @@ impl PessoaBd {
 static COLUNAS_PESSOA: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
     let mut s = String::from(
         "id, nome, nome_social, apelido, data_nascimento, cpf, rg, telefone, email, endereco, banco, agencia, \
-         conta, pix_chave, conta_situacao, observacao, versao, nome_busca, matricula",
+         conta, pix_chave, conta_situacao, observacao, versao, nome_busca",
     );
     for c in CampoPessoa::TODOS {
         s.push_str(", ");
@@ -675,7 +699,7 @@ static COLUNAS_PESSOA: std::sync::LazyLock<String> = std::sync::LazyLock::new(||
     }
     s
 });
-const FIXAS_PESSOA: usize = 19;
+const FIXAS_PESSOA: usize = 18;
 
 fn pessoa_de(r: &Row<'_>) -> rusqlite::Result<PessoaBd> {
     Ok(PessoaBd {
@@ -697,7 +721,6 @@ fn pessoa_de(r: &Row<'_>) -> rusqlite::Result<PessoaBd> {
         observacao: r.get(15)?,
         versao: r.get(16)?,
         nome_busca: r.get(17)?,
-        matricula: r.get(18)?,
         valores: CampoPessoa::TODOS
             .iter()
             .enumerate()
@@ -730,6 +753,7 @@ struct VinculoBd {
     aso_data: Option<String>,
     sindicato_id: Option<String>,
     contribuicao: (String, Option<i64>, Option<i64>, Option<String>),
+    matricula: Option<i64>,
     criado_em: String,
     cargo: Vec<LinhaSerie>,
     escala: Vec<LinhaSerie>,
@@ -798,7 +822,7 @@ fn carregar_vinculos(conn: &Connection, pessoa_id: Option<&str>) -> Result<Vec<V
     let sql = "SELECT id, pessoa_id, tipo, inicio, encerramento, encerramento_desconhecido, ultima_informacao, \
                motivo_encerramento, codigo_contabilidade, especialidade, criado_em, versao, inicio_atividades, \
                primeiro_emprego, aso_data, sindicato_id, contribuicao_situacao, contribuicao_valor_centavos, \
-               contribuicao_percentual, contribuicao_observacao FROM vinculo \
+               contribuicao_percentual, contribuicao_observacao, matricula FROM vinculo \
                WHERE ?1 IS NULL OR pessoa_id = ?1";
     let mut stmt = conn.prepare_cached(sql)?;
     let mut saida = Vec::new();
@@ -831,6 +855,7 @@ fn carregar_vinculos(conn: &Connection, pessoa_id: Option<&str>) -> Result<Vec<V
             aso_data: r.get(14)?,
             sindicato_id: r.get(15)?,
             contribuicao: (r.get(16)?, r.get(17)?, r.get(18)?, r.get(19)?),
+            matricula: r.get(20)?,
             cargo: Vec::new(),
             escala: Vec::new(),
             salario: Vec::new(),
@@ -1023,6 +1048,7 @@ fn resumo(v: &VinculoBd, numero: u32) -> VinculoResumo {
         encerramento: v.datas.encerramento.map(formatar_data),
         encerramento_desconhecido: v.datas.encerramento_desconhecido,
         numero,
+        matricula: v.matricula,
     }
 }
 
@@ -1119,6 +1145,14 @@ impl FiltroLista {
     }
 }
 
+/// Termo de busca que é uma matrícula: só dígitos, com ou sem `#` na frente (`#12`, `12`).
+/// Qualquer matrícula da pessoa, atual ou antiga, encontra.
+fn matricula_da_busca(b: &str) -> Option<i64> {
+    let t = b.trim();
+    let t = t.strip_prefix('#').unwrap_or(t).trim();
+    (!t.is_empty() && t.len() <= 7 && t.chars().all(|c| c.is_ascii_digit())).then(|| t.parse().ok()).flatten()
+}
+
 pub fn listar(conn: &Connection, papel: Papel, f: &FiltroLista) -> Result<Vec<PessoaLinha>, Erro> {
     let vis = Visibilidade::de(papel);
     let em = f.em.unwrap_or_else(relogio::hoje);
@@ -1139,13 +1173,17 @@ pub fn listar(conn: &Connection, papel: Papel, f: &FiltroLista) -> Result<Vec<Pe
         .as_deref()
         .map(|b| b.chars().filter(char::is_ascii_digit).collect::<String>())
         .filter(|d| d.len() == 11 && vis.pessoal);
+    let busca_matricula = f.busca.as_deref().and_then(matricula_da_busca);
 
     let mut saida = Vec::new();
     for p in &pessoas {
         if let Some(b) = &busca {
             let por_nome = p.nome_busca.contains(b.as_str());
             let por_cpf = busca_cpf.as_deref().is_some_and(|c| p.cpf.as_deref() == Some(c));
-            if !por_nome && !por_cpf {
+            let por_matricula = busca_matricula.is_some_and(|m| {
+                por_pessoa.get(p.id.as_str()).is_some_and(|vs| vs.iter().any(|v| v.matricula == Some(m)))
+            });
+            if !por_nome && !por_cpf && !por_matricula {
                 continue;
             }
         }
@@ -1195,7 +1233,7 @@ pub fn listar(conn: &Connection, papel: Papel, f: &FiltroLista) -> Result<Vec<Pe
         }
         saida.push(PessoaLinha {
             id: p.id.clone(),
-            matricula: p.matricula,
+            matricula: princ.and_then(|(v, _)| v.matricula),
             nome: p.nome.clone(),
             apelido: p.apelido.clone(),
             situacao,
@@ -1293,6 +1331,7 @@ fn vista_vinculo(
         versao: v.versao,
         tipo: v.tipo,
         numero,
+        matricula: v.matricula,
         inicio: v.datas.inicio.map(formatar_data),
         inicio_atividades: v.inicio_atividades.clone(),
         primeiro_emprego: v.primeiro_emprego,
@@ -1480,6 +1519,7 @@ fn historico(
                 if !vis.ve(classe_do_campo(&campo)) {
                     continue;
                 }
+                ev.acao = if acao == "correcao" { AcaoHistorico::Correcao } else { AcaoHistorico::Mudanca };
                 ev.antes = if campo == "sindicato_id" {
                     antes["valor"].as_str().and_then(|id| cat.sindicatos.get(id).cloned())
                 } else {
@@ -1632,7 +1672,25 @@ pub fn perfil(conn: &Connection, papel: Papel, pessoa_id: &str) -> Result<Pessoa
     let vinculos = carregar_vinculos(conn, Some(pessoa_id))?;
     let refs: Vec<&VinculoBd> = vinculos.iter().collect();
     let nums = numeros(&refs);
-    let situacao = principal(&refs, hoje).and_then(|(_, s)| s);
+    let princ = principal(&refs, hoje);
+    let situacao = princ.and_then(|(_, s)| s);
+    let matricula = princ.and_then(|(v, _)| v.matricula);
+    let mut matriculas: Vec<MatriculaVinculo> = vinculos
+        .iter()
+        .filter_map(|v| {
+            Some(MatriculaVinculo {
+                matricula: v.matricula?,
+                vinculo_id: v.id.clone(),
+                numero: nums.get(&v.id).copied().unwrap_or(1),
+                tipo: v.tipo,
+                inicio: v.datas.inicio.map(formatar_data),
+                encerramento: v.datas.encerramento.map(formatar_data),
+                encerramento_desconhecido: v.datas.encerramento_desconhecido,
+                atual: princ.is_some_and(|(p, _)| p.id == v.id),
+            })
+        })
+        .collect();
+    matriculas.sort_by_key(|m| std::cmp::Reverse(m.numero));
     let mut vistas: Vec<VinculoVista> = vinculos
         .iter()
         .map(|v| vista_vinculo(conn, v, nums.get(&v.id).copied().unwrap_or(1), &cat, vis, hoje))
@@ -1713,7 +1771,8 @@ pub fn perfil(conn: &Connection, papel: Papel, pessoa_id: &str) -> Result<Pessoa
         historico: historico(conn, pessoa_id, &cat, vis, hoje)?,
         pendencias: pendencias(conn, pessoa_id, &vistas, vis, hoje)?,
         id: p.id.clone(),
-        matricula: p.matricula,
+        matricula,
+        matriculas,
         versao: p.versao,
         nome: p.nome.clone(),
         nome_social: p.nome_social.clone(),
@@ -1779,9 +1838,13 @@ pub struct NovoVinculo {
     /// Fora do plantão (no plantão vale o turno da equipe).
     #[serde(default)]
     pub turno: Option<Turno>,
-    /// Código do empregado na contabilidade (Onvio). Aceita o nome antigo `matricula`.
-    #[serde(default, alias = "matricula")]
+    /// Código do empregado na contabilidade (Onvio). Era o texto `matricula` na fatia 1.
+    #[serde(default)]
     pub codigo_contabilidade: Option<String>,
+    /// Matrícula `#N` do vínculo (D29). Sem ela, vale a sugerida (o próximo número nunca usado),
+    /// exceto no externo, em que é opcional. Só na criação; depois, só a Direção corrige.
+    #[serde(default)]
+    pub matricula: Option<i64>,
     /// Obrigatória no Contrato.
     #[serde(default)]
     pub especialidade: Option<String>,
@@ -1793,10 +1856,6 @@ pub struct NovoVinculo {
 /// Pessoa nova com o primeiro vínculo.
 #[derive(Debug, Clone, Deserialize, Serialize, utoipa::ToSchema)]
 pub struct NovaPessoa {
-    /// Matrícula `#N`. Sem ela, vale a sugerida (o próximo número nunca usado). Só na criação:
-    /// depois, só a Direção corrige, com motivo.
-    #[serde(default)]
-    pub matricula: Option<i64>,
     pub nome: String,
     #[serde(default)]
     pub nome_social: Option<String>,
@@ -1932,6 +1991,14 @@ fn criar_vinculo(
         return Err(Erro::Invalido("o contrato exige a especialidade".into()));
     }
     let codigo_contabilidade = opcional(n.codigo_contabilidade.as_deref(), 40, "o código da contabilidade")?;
+    let matricula = match n.matricula {
+        Some(m) => {
+            conferir_matricula_livre(tx, m, None)?;
+            Some(m)
+        }
+        None if tipo == TipoVinculo::ExternoExtra => None,
+        None => Some(matricula_sugerida(tx)?),
+    };
     let cargo_id = n.cargo_id.as_deref().map(str::trim).filter(|c| !c.is_empty());
     if !tipo.aceita_cargo_e_escala()
         && (cargo_id.is_some() || n.tipo_escala.is_some() || n.salario_individual_centavos.is_some())
@@ -2002,8 +2069,8 @@ fn criar_vinculo(
     let agora = relogio::agora();
     tx.execute(
         "INSERT INTO vinculo (id, pessoa_id, tipo, inicio, codigo_contabilidade, especialidade, criado_em, atualizado_em,
-                              inicio_atividades, primeiro_emprego, aso_data, sindicato_id)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7, ?8, ?9, ?10, ?11)",
+                              inicio_atividades, primeiro_emprego, aso_data, sindicato_id, matricula)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7, ?8, ?9, ?10, ?11, ?12)",
         params![
             id,
             pessoa_id,
@@ -2015,9 +2082,16 @@ fn criar_vinculo(
             inicio_atividades.map(formatar_data),
             n.primeiro_emprego,
             aso_data.map(formatar_data),
-            sindicato_id
+            sindicato_id,
+            matricula
         ],
     )?;
+    if let Some(m) = matricula {
+        tx.execute(
+            "INSERT INTO matricula_usada (numero, vinculo_id, usada_em) VALUES (?1, ?2, ?3)",
+            params![m, id, agora],
+        )?;
+    }
     if let Some(i) = inicio {
         if let Some(v) = valor_cargo_v {
             vigencias::abrir(tx, Serie::VinculoCargo, &id, i, v)?;
@@ -2043,6 +2117,7 @@ fn criar_vinculo(
                 "evento": evento,
                 "pessoa_id": pessoa_id,
                 "tipo": tipo.como_str(),
+                "matricula": matricula,
                 "inicio": inicio.map(formatar_data),
                 "cargo_id": cargo_id,
                 "cargo_confianca": n.cargo_confianca,
@@ -2079,19 +2154,12 @@ pub fn criar(tx: &Transaction<'_>, usuario_id: &str, n: &NovaPessoa, origem: &st
     if let Some(c) = &cpf {
         conferir_cpf_livre(tx, c, None)?;
     }
-    let matricula = match n.matricula {
-        Some(m) => {
-            conferir_matricula_livre(tx, m, None)?;
-            m
-        }
-        None => matricula_sugerida(tx)?,
-    };
     let id = relogio::novo_id();
     let agora = relogio::agora();
     tx.execute(
         "INSERT INTO pessoa (id, nome, nome_busca, nome_social, apelido, data_nascimento, cpf, telefone, email,
-                             pix_chave, criado_em, atualizado_em, matricula)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11, ?12)",
+                             pix_chave, criado_em, atualizado_em)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11)",
         params![
             id,
             nome,
@@ -2103,13 +2171,8 @@ pub fn criar(tx: &Transaction<'_>, usuario_id: &str, n: &NovaPessoa, origem: &st
             telefone,
             email,
             pix,
-            agora,
-            matricula
+            agora
         ],
-    )?;
-    tx.execute(
-        "INSERT INTO matricula_usada (numero, pessoa_id, usada_em) VALUES (?1, ?2, ?3)",
-        params![matricula, id, agora],
     )?;
     auditoria::registrar(
         tx,
@@ -2121,7 +2184,7 @@ pub fn criar(tx: &Transaction<'_>, usuario_id: &str, n: &NovaPessoa, origem: &st
             depois: Some(json!({
                 "nome": nome, "nome_social": nome_social, "apelido": apelido, "telefone": telefone,
                 "email": email, "nascimento": nascimento.map(formatar_data), "cpf": cpf.as_ref().map(Cpf::digitos),
-                "pix_chave": pix, "versao": 1, "matricula": matricula,
+                "pix_chave": pix, "versao": 1,
             })),
             origem,
             ..Default::default()
@@ -2774,54 +2837,58 @@ pub fn alterar_campo(
     Ok(NovaVersao { versao })
 }
 
-/// Correção da matrícula pela Direção, com motivo (D29). O número antigo não volta a ser usado.
+/// Correção da matrícula do vínculo pela Direção, com motivo (D29). O número antigo não volta
+/// a ser usado.
 #[derive(Debug, Clone, Deserialize, Serialize, utoipa::ToSchema)]
 pub struct CorrecaoMatricula {
     pub matricula: i64,
     pub motivo: String,
-    /// Versão da pessoa que o cliente leu.
+    /// Versão do vínculo que o cliente leu.
     pub versao: i64,
 }
 
+/// Devolve o id da pessoa.
 pub fn corrigir_matricula(
     tx: &Transaction<'_>,
     usuario_id: &str,
-    pessoa_id: &str,
+    vinculo_id: &str,
     c: &CorrecaoMatricula,
-) -> Result<NovaVersao, Erro> {
-    let p = carregar_pessoa(tx, pessoa_id)?;
+) -> Result<String, Erro> {
+    let v = carregar_vinculo(tx, vinculo_id)?;
     let motivo = opcional(Some(&c.motivo), 500, "o motivo")?
         .ok_or_else(|| Erro::Invalido("a correção da matrícula exige motivo".into()))?;
-    conferir_conflito(tx, "pessoa", pessoa_id, "matricula", c.versao, p.versao, &json!(p.matricula))?;
-    if c.matricula == p.matricula {
-        return Ok(NovaVersao { versao: p.versao });
+    conferir_conflito(tx, "vinculo", vinculo_id, "matricula", c.versao, v.versao, &json!(v.matricula))?;
+    if Some(c.matricula) == v.matricula {
+        return Ok(v.pessoa_id);
     }
-    conferir_matricula_livre(tx, c.matricula, Some(pessoa_id))?;
+    conferir_matricula_livre(tx, c.matricula, Some(vinculo_id))?;
     let agora = relogio::agora();
     tx.execute(
-        "INSERT INTO matricula_usada (numero, pessoa_id, usada_em) VALUES (?1, ?2, ?3)",
-        params![c.matricula, pessoa_id, agora],
+        "INSERT INTO matricula_usada (numero, vinculo_id, usada_em) VALUES (?1, ?2, ?3)",
+        params![c.matricula, vinculo_id, agora],
     )?;
-    let versao = p.versao + 1;
+    let versao = v.versao + 1;
     tx.execute(
-        "UPDATE pessoa SET matricula = ?2, versao = ?3, atualizado_em = ?4 WHERE id = ?1",
-        params![pessoa_id, c.matricula, versao, agora],
+        "UPDATE vinculo SET matricula = ?2, versao = ?3, atualizado_em = ?4 WHERE id = ?1",
+        params![vinculo_id, c.matricula, versao, agora],
     )?;
     auditoria::registrar(
         tx,
         Registro {
             acao: "correcao",
-            entidade: "pessoa",
-            entidade_id: pessoa_id,
+            entidade: "vinculo",
+            entidade_id: vinculo_id,
             usuario_id: Some(usuario_id),
-            antes: Some(json!({ "campo": "matricula", "valor": p.matricula })),
-            depois: Some(json!({ "campo": "matricula", "valor": c.matricula, "versao": versao })),
+            antes: Some(json!({ "campo": "matricula", "valor": v.matricula })),
+            depois: Some(
+                json!({ "evento": "campo", "campo": "matricula", "valor": c.matricula, "versao": versao }),
+            ),
             motivo: Some(&motivo),
             origem: "ui",
             ..Default::default()
         },
     )?;
-    Ok(NovaVersao { versao })
+    Ok(v.pessoa_id)
 }
 
 // =============================================================================================

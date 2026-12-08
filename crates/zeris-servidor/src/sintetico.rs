@@ -340,6 +340,8 @@ fn vinculo(tipo: TipoVinculo, inicio: Option<Date>) -> NovoVinculo {
         equipe_id: None,
         turno: None,
         codigo_contabilidade: None,
+        // Sem número: vale o sugerido (o externo fica sem matrícula).
+        matricula: None,
         especialidade: None,
         salario_individual_centavos: None,
     }
@@ -435,7 +437,6 @@ fn popular_pessoas(
         }
         let externo = r == Roteiro::Externo;
         let nova = NovaPessoa {
-            matricula: None,
             nome: nome.clone(),
             nome_social: None,
             apelido: (i % 7 == 3).then(|| prenome.to_string()),
