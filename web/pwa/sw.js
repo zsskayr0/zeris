@@ -6,11 +6,17 @@
  * - Navegação: rede primeiro. Sem rede, ou com o servidor fora do ar (o `tailscale serve` responde 502), abre a
  *   casca guardada, e a própria casca mostra o estado da conexão.
  *
+ * - Compartilhar → ZERIS (Web Share Target, F1 fatia 3): o `POST /compartilhar` traz os arquivos. Eles ficam num
+ *   cache à parte só até a tela de captura pegá-los; ela apaga depois do envio ou do descarte, e o que passar de 24 h
+ *   é varrido aqui. São arquivos do próprio aparelho, nunca dados da API.
+ *
  * O build (vite.config.ts, plugin `casca`) troca __VERSAO__ e __ARQUIVOS__ pela lista do que foi gerado.
  */
 const VERSAO = "__VERSAO__";
 const ARQUIVOS = __ARQUIVOS__;
 const CACHE = `zeris-casca-${VERSAO}`;
+const COMPARTILHADO = "zeris-compartilhado";
+const VALIDADE_COMPARTILHADO = 24 * 60 * 60 * 1000;
 
 /** O que nunca é guardado nem servido do cache. */
 function foraDaCasca(url) {
@@ -31,9 +37,49 @@ self.addEventListener("activate", (evento) => {
     caches
       .keys()
       .then((nomes) => Promise.all(nomes.filter((n) => n.startsWith("zeris-casca-") && n !== CACHE).map((n) => caches.delete(n))))
+      .then(() => caches.open(COMPARTILHADO))
+      .then(varrerCompartilhados)
       .then(() => self.clients.claim()),
   );
 });
+
+/** Apaga o que foi compartilhado há mais de 24 h e nunca foi enviado nem descartado. */
+async function varrerCompartilhados(cache) {
+  const agora = Date.now();
+  for (const pedido of await cache.keys()) {
+    const r = await cache.match(pedido);
+    const quando = Number(r?.headers.get("x-zeris-quando") ?? 0);
+    if (!(agora - quando < VALIDADE_COMPARTILHADO)) await cache.delete(pedido);
+  }
+}
+
+/** Web Share Target: guarda os arquivos e leva à tela de captura, que os pega pelo id. */
+async function receberCompartilhado(pedido) {
+  const destino = (q) => Response.redirect(new URL(`/capturar?compartilhado=${q}`, self.location.origin).href, 303);
+  let arquivos = [];
+  try {
+    const dados = await pedido.formData();
+    arquivos = dados.getAll("arquivos").filter((f) => typeof f !== "string" && f.size > 0);
+  } catch {
+    /* corpo ilegível: a tela diz que nada chegou */
+  }
+  if (arquivos.length === 0) return destino("vazio");
+  const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  const cache = await caches.open(COMPARTILHADO);
+  await varrerCompartilhados(cache);
+  const quando = String(Date.now());
+  await Promise.all(
+    arquivos.map((f, i) =>
+      cache.put(
+        new URL(`/compartilhado/${id}/${i}`, self.location.origin).href,
+        new Response(f, {
+          headers: { "content-type": f.type || "application/octet-stream", "x-zeris-nome": encodeURIComponent(f.name || `arquivo-${i + 1}`), "x-zeris-quando": quando },
+        }),
+      ),
+    ),
+  );
+  return destino(id);
+}
 
 async function navegar(pedido) {
   try {
@@ -54,8 +100,12 @@ async function daCasca(pedido) {
 
 self.addEventListener("fetch", (evento) => {
   const pedido = evento.request;
-  if (pedido.method !== "GET") return;
   const url = new URL(pedido.url);
+  if (pedido.method === "POST" && url.origin === self.location.origin && url.pathname === "/compartilhar") {
+    evento.respondWith(receberCompartilhado(pedido));
+    return;
+  }
+  if (pedido.method !== "GET") return;
   if (foraDaCasca(url)) return;
   if (pedido.mode === "navigate") {
     evento.respondWith(navegar(pedido));

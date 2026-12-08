@@ -3,6 +3,7 @@ import { createRootRouteWithContext, createRoute, type ParsedLocation, redirect 
 import { z } from "zod";
 import { consultaEu, consultaInstalacao } from "@/api/consultas";
 import { TelaAgora } from "@/telas/Agora";
+import { TelaCapturar } from "@/telas/Capturar";
 import { Casca, Raiz } from "@/telas/Casca";
 import type { Secao } from "@/telas/Configuracoes";
 import { TelaConvite } from "@/telas/Convite";
@@ -123,6 +124,20 @@ const rotaAgora = createRoute({
   },
   component: TelaAgora,
 });
+/** Captura (F1, fatia 3): o Compartilhar → ZERIS e o atalho "Atestado" do ícone chegam aqui. */
+const rotaCapturar = createRoute({
+  getParentRoute: () => rotaApp,
+  path: "/capturar",
+  validateSearch: z.object({
+    compartilhado: z.string().max(40).optional().catch(undefined),
+    modo: z.enum(["atestado"]).optional().catch(undefined),
+  }),
+  beforeLoad: ({ context }) => {
+    jaAbriram.add(context.queryClient);
+  },
+  component: TelaCapturar,
+});
+
 const lista = <T extends z.ZodType>(t: T) => z.array(t).optional().catch(undefined);
 
 /** Pessoas: o estado da tabela (visão, data, filtros, colunas, ordem) fica na URL, para voltar e compartilhar. */
@@ -176,5 +191,5 @@ export const arvore = raiz.addChildren([
   rotaInstalacao,
   rotaConvite,
   rotaTrocarSenha,
-  rotaApp.addChildren([rotaInicio, rotaAgora, rotaPessoas, rotaPessoa, ...atalhos]),
+  rotaApp.addChildren([rotaInicio, rotaAgora, rotaCapturar, rotaPessoas, rotaPessoa, ...atalhos]),
 ]);

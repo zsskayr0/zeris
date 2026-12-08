@@ -19,6 +19,10 @@ export function AreaArquivo({
   textoArraste = "Arraste uma foto para cá ou",
   textoSoltar = "Solte para usar esta foto.",
   icone: Icone = ImageUp,
+  captura,
+  multiplo = false,
+  compacto = false,
+  variante = "secundaria",
 }: {
   /** Tipos MIME aceitos, separados por vírgula. Arquivos de outro tipo soltos na área são ignorados com aviso. */
   accept: string;
@@ -34,24 +38,63 @@ export function AreaArquivo({
   textoArraste?: string;
   textoSoltar?: string;
   icone?: ComponentType<{ className?: string; strokeWidth?: number }>;
+  /** Abre direto a câmera do aparelho (celular), em vez da galeria. */
+  captura?: "environment" | "user";
+  /** Aceita vários arquivos de uma vez (`aoEscolher` é chamado para cada um). */
+  multiplo?: boolean;
+  /** Só o botão, sem a área de arrastar (ex.: "+ página"). */
+  compacto?: boolean;
+  variante?: "primaria" | "secundaria";
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [sobre, setSobre] = useState(false);
   const [recusado, setRecusado] = useState(false);
   const tipos = accept.split(",").map((t) => t.trim());
 
-  function receber(arquivo: File | undefined) {
-    if (!arquivo) return;
-    const aceito = tipos.includes(arquivo.type);
-    setRecusado(!aceito);
-    if (aceito) aoEscolher(arquivo);
+  function receber(arquivos: FileList | File[] | null | undefined) {
+    const lista = [...(arquivos ?? [])].slice(0, multiplo ? undefined : 1);
+    if (lista.length === 0) return;
+    const aceitos = lista.filter((a) => tipos.includes(a.type));
+    setRecusado(aceitos.length < lista.length);
+    for (const a of aceitos) aoEscolher(a);
   }
 
   function aoSoltar(e: DragEvent) {
     e.preventDefault();
     setSobre(false);
-    if (!desativado) receber(e.dataTransfer.files[0]);
+    if (!desativado) receber(e.dataTransfer.files);
   }
+
+  const entrada = (
+    <input
+      ref={input}
+      type="file"
+      accept={accept}
+      multiple={multiplo}
+      capture={captura}
+      hidden
+      tabIndex={-1}
+      data-testid="entrada-arquivo"
+      onChange={(e) => {
+        receber(e.target.files);
+        e.target.value = ""; // escolher o mesmo arquivo de novo também dispara
+      }}
+    />
+  );
+
+  if (compacto)
+    return (
+      <span className="inline-flex flex-col items-start gap-1">
+        <Botao tamanho="pequeno" variante={variante} disabled={desativado} onClick={() => input.current?.click()}>
+          <Icone aria-hidden className="size-4" />
+          {rotuloBotao}
+        </Botao>
+        <span aria-live="polite" className="text-sm text-perigo empty:hidden">
+          {recusado ? recusa : ""}
+        </span>
+        {entrada}
+      </span>
+    );
 
   return (
     <div
@@ -80,25 +123,14 @@ export function AreaArquivo({
       </span>
       {children}
       <p className="text-sm text-texto-suave">{sobre ? textoSoltar : textoArraste}</p>
-      <Botao tamanho="pequeno" variante="secundaria" disabled={desativado} onClick={() => input.current?.click()}>
+      <Botao tamanho="pequeno" variante={variante} disabled={desativado} onClick={() => input.current?.click()}>
         {rotuloBotao}
       </Botao>
       {dica && <p className="text-xs text-texto-fraco">{dica}</p>}
       <p aria-live="polite" className="text-sm text-perigo empty:hidden">
         {recusado ? recusa : ""}
       </p>
-      <input
-        ref={input}
-        type="file"
-        accept={accept}
-        hidden
-        tabIndex={-1}
-        data-testid="entrada-arquivo"
-        onChange={(e) => {
-          receber(e.target.files?.[0]);
-          e.target.value = ""; // escolher o mesmo arquivo de novo também dispara
-        }}
-      />
+      {entrada}
     </div>
   );
 }

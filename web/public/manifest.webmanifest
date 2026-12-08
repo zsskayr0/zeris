@@ -17,7 +17,45 @@
     { "src": "/icones/icone-mascaravel-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
     { "src": "/icones/icone.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
   ],
+  "share_target": {
+    "action": "/compartilhar",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "title": "titulo",
+      "text": "texto",
+      "files": [
+        {
+          "name": "arquivos",
+          "accept": [
+            "image/jpeg",
+            "image/png",
+            "image/webp",
+            "image/heic",
+            "image/heif",
+            "application/pdf",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            ".jpg",
+            ".jpeg",
+            ".png",
+            ".webp",
+            ".heic",
+            ".heif",
+            ".pdf",
+            ".docx"
+          ]
+        }
+      ]
+    }
+  },
   "shortcuts": [
+    {
+      "name": "Atestado",
+      "short_name": "Atestado",
+      "description": "Fotografar um atestado e lançar para a pessoa.",
+      "url": "/capturar?modo=atestado",
+      "icons": [{ "src": "/icones/atalho-atestado-96.png", "sizes": "96x96", "type": "image/png" }]
+    },
     {
       "name": "Agora",
       "short_name": "Agora",
