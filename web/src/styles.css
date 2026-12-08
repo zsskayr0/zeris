@@ -131,6 +131,17 @@ html[data-tamanho="maior"] { font-size: 125%; }
 html[data-densidade="compacta"] { --spacing: 0.2rem; }
 
 @layer base {
+  /* Flutuante que subiu para a camada de cima (portal.ts, subirCamada): sem a caixa padrão do popover. Na camada
+     base, para as classes e o estilo em linha de cada flutuante valerem por cima. */
+  [data-flutuante][popover] {
+    inset: auto;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    overflow: visible;
+  }
   html {
     -webkit-text-size-adjust: 100%;
     color-scheme: dark;

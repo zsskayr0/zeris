@@ -15,7 +15,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { type Lado, TRANSLADO, usePosicao } from "@/componentes/ui/flutuante";
-import { destinoPortal } from "@/componentes/ui/portal";
+import { destinoPortal, subirCamada } from "@/componentes/ui/portal";
 import { cn } from "@/lib/utils";
 
 const Fechar = createContext<() => void>(() => {});
@@ -99,7 +99,7 @@ export function Menu({
       {aberto &&
         pos &&
         createPortal(
-          <div className="fixed z-50" style={{ top: pos.top, left: pos.left, transform: TRANSLADO[lado] }}>
+          <div ref={subirCamada} data-flutuante className="fixed z-50" style={{ top: pos.top, left: pos.left, transform: TRANSLADO[lado] }}>
             <div
               ref={painel}
               id={id}

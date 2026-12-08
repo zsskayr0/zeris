@@ -1,7 +1,7 @@
 import { type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { type Lado, TRANSLADO, usePosicao } from "@/componentes/ui/flutuante";
-import { destinoPortal } from "@/componentes/ui/portal";
+import { destinoPortal, subirCamada } from "@/componentes/ui/portal";
 import { cn } from "@/lib/utils";
 
 /**
@@ -115,11 +115,12 @@ export function Balao({
 
   return createPortal(
     celular ? (
-      <div data-flutuante className="fixed inset-x-0 bottom-0 z-50 flex">
+      <div ref={subirCamada} data-flutuante className="fixed inset-x-0 bottom-0 z-50 flex">
         {conteudo}
       </div>
     ) : (
       <div
+        ref={subirCamada}
         data-flutuante
         className="fixed z-50"
         style={{

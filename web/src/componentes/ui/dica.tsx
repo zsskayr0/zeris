@@ -1,7 +1,7 @@
 import { type CSSProperties, cloneElement, type FocusEvent, type MouseEvent, type ReactElement, type Ref, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { type Lado, TRANSLADO, usePosicao } from "@/componentes/ui/flutuante";
-import { destinoPortal } from "@/componentes/ui/portal";
+import { destinoPortal, subirCamada } from "@/componentes/ui/portal";
 import { cn } from "@/lib/utils";
 
 type Gatilho = ReactElement<{
@@ -62,7 +62,7 @@ export function Dica({
       {visivel &&
         pos &&
         createPortal(
-          <div className="pointer-events-none fixed z-50" style={{ top: pos.top, left: pos.left, transform: TRANSLADO[lado] }}>
+          <div ref={subirCamada} data-flutuante className="pointer-events-none fixed z-50" style={{ top: pos.top, left: pos.left, transform: TRANSLADO[lado] }}>
             <div
               id={id}
               role="tooltip"

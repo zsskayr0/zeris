@@ -3,7 +3,7 @@ import { type CSSProperties, type KeyboardEvent, type ReactNode, useEffect, useI
 import { createPortal } from "react-dom";
 import { usePosicao } from "@/componentes/ui/flutuante";
 import { cn } from "@/lib/utils";
-import { destinoPortal } from "@/componentes/ui/portal";
+import { destinoPortal, subirCamada } from "@/componentes/ui/portal";
 
 export type OpcaoSeletor<V extends string> = {
   valor: V;
@@ -156,7 +156,7 @@ export function Seletor<V extends string>({
       {aberto &&
         pos &&
         createPortal(
-          <div data-flutuante className="fixed z-50" style={{ ...colocacao(botao.current, pos), minWidth: botao.current?.offsetWidth }}>
+          <div ref={subirCamada} data-flutuante className="fixed z-50" style={{ ...colocacao(botao.current, pos), minWidth: botao.current?.offsetWidth }}>
             <div
               className="vidro-elevado anima-painel flex flex-col overflow-hidden rounded-2xl shadow-elevada"
               style={{ "--origem": abreAcima(botao.current) ? "bottom left" : "top left", maxHeight: alturaMaxima(botao.current) } as CSSProperties}
