@@ -1,0 +1,47 @@
+/* Prévia de documentos (previa.html, dentro do iframe sandbox). O fundo é transparente: aparece o da tela de fora.
+   A folha é papel: branca, com sombra discreta, nos dois temas. */
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: transparent;
+  /* Igual ao do elemento iframe (scheme-normal): esquemas diferentes fazem o navegador pintar um fundo opaco. */
+  color-scheme: normal;
+}
+
+#previa {
+  box-sizing: border-box;
+  min-height: 100%;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.folha {
+  display: block;
+  background: #fff;
+  border-radius: 4px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.18), 0 8px 24px rgb(0 0 0 / 0.16);
+}
+
+/* DOCX: as seções viram folhas; o zoom escala o conjunto. */
+#previa[data-tipo="docx"] {
+  display: block;
+}
+
+.docx-corpo {
+  zoom: var(--zoom, 1);
+}
+
+.docx-corpo .docx-wrapper {
+  background: transparent;
+  padding: 0;
+  gap: 16px;
+}
+
+.docx-corpo .docx-wrapper > section.docx {
+  margin: 0 auto 16px;
+  border-radius: 4px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.18), 0 8px 24px rgb(0 0 0 / 0.16);
+}

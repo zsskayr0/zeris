@@ -1,7 +1,7 @@
 // Aba "Documentos" (F1, fatia 1b, spec §4 e §5.8): anexos com categoria, data de referência e validade; arrastar e soltar.
-// Prévia de PDF e imagem, "A classificar" e captura no celular ficam para a fatia 3.
+// Prévia (fatia 3): PDF, imagem e DOCX numa janela grande, isolada num iframe com sandbox.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarX2, ExternalLink, FileText, FileUp, Image as IconeImagem } from "lucide-react";
+import { CalendarX2, Eye, FileText, FileUp, Image as IconeImagem } from "lucide-react";
 import { useMemo, useState } from "react";
 import {
   chavesFicha,
@@ -12,9 +12,9 @@ import {
   documentoParaLixeira,
   enviarArquivo,
   type PerfilCompleto,
-  urlDocumento,
 } from "@/api/ficha";
 import { chavesPessoas } from "@/api/pessoas";
+import { Previa } from "@/componentes/documentos/Previa";
 import { Aviso } from "@/componentes/ui/aviso";
 import { useAvisar } from "@/componentes/ui/avisos";
 import { AreaArquivo } from "@/componentes/ui/arquivo";
@@ -105,6 +105,7 @@ function Validade({ validade, hj }: { validade: string; hj: string }) {
 }
 
 function ItemDocumento({ d, p, hj, podeEditar }: { d: Documento; p: PerfilCompleto; hj: string; podeEditar: boolean }) {
+  const [vendo, setVendo] = useState(false);
   const atual = d.versoes.at(-1);
   const Icone = atual?.mime.startsWith("image/") ? IconeImagem : FileText;
   return (
@@ -129,15 +130,21 @@ function ItemDocumento({ d, p, hj, podeEditar }: { d: Documento; p: PerfilComple
         </span>
         {d.observacao && <span className="text-sm text-texto-suave">{d.observacao}</span>}
       </span>
-      <a
-        href={urlDocumento(d.id)}
-        target="_blank"
-        rel="noreferrer"
-        aria-label={`Abrir ${d.titulo}`}
+      <button
+        type="button"
+        onClick={() => setVendo(true)}
+        aria-label={`Ver ${d.titulo}`}
         className="grid size-9 shrink-0 place-items-center rounded-lg text-texto-suave transition-colors hover:bg-texto/6 hover:text-texto"
       >
-        <ExternalLink aria-hidden className="size-4" />
-      </a>
+        <Eye aria-hidden className="size-4" />
+      </button>
+      <Dialogo aberto={vendo} aoFechar={() => setVendo(false)} titulo={d.titulo} descricao={d.categoria_nome} className="md:w-4xl md:max-w-4xl">
+        {vendo && atual && (
+          <div className="px-6 pb-6">
+            <Previa documentoId={d.id} versao={atual.n} mime={atual.mime} nome={d.titulo} className="h-120 sm:h-160" />
+          </div>
+        )}
+      </Dialogo>
       {podeEditar && (
         <Excluir
           rotulo={`Excluir ${d.titulo}`}
