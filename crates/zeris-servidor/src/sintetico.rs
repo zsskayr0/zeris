@@ -25,7 +25,7 @@ use crate::pessoas::{
     self, AlteracaoCampo, CampoPessoa, ComoAlterar, Desligamento, NovaPessoa, NovoVinculo, Readmissao,
     TipoAlteracao, TipoEscala, ValorCampo, ValorVinculo,
 };
-use crate::{cadastros, documentos, ficha, ocorrencias};
+use crate::{cadastros, documentos, escala, ficha, ocorrencias};
 use crate::{preferencias, relogio};
 
 pub const NOME_INSTITUICAO: &str = "Instituição Fictícia de Exemplo";
@@ -214,6 +214,7 @@ pub fn popular(tx: &Transaction<'_>, o: &Opcoes) -> Result<Resumo, Erro> {
     let mut anexos = Anexos { blobs: o.blobs.as_ref(), criados: 0 };
     let pessoas =
         popular_pessoas(tx, &direcao, &mut sorteio, o.pessoas, &cargos, &equipes, &extras, &mut anexos)?;
+    popular_escala(tx, &direcao, &equipes)?;
 
     Ok(Resumo {
         usuarios: criados,
@@ -375,6 +376,47 @@ fn mudar(
 
 /// Pessoas com histórico variado: mudanças, correções, mudança agendada, salário individual,
 /// desligadas, legado sem data, readmitida, externos e contratos.
+/// Feriados fictícios, marcados como exemplo: `(dias a partir de hoje, nome, abrangência)`.
+/// Os nacionais reais não são pré-carregados: a Direção os confirma pelas sugestões, que citam a lei.
+const FERIADOS_EXEMPLO: &[(i64, &str, &str)] = &[
+    (-30, "Padroeira local (exemplo)", "municipal"),
+    (10, "Aniversário da cidade (exemplo)", "municipal"),
+    (45, "Data estadual (exemplo)", "estadual"),
+];
+
+/// Líderes com vigência e feriados de exemplo. As três primeiras equipes têm líder (na primeira,
+/// a liderança mudou há pouco); a última fica sem líder, um estado válido que a tela mostra.
+fn popular_escala(tx: &Transaction<'_>, autor: &str, equipes: &[String]) -> Result<(), Erro> {
+    let hoje = relogio::hoje();
+    let hoje_txt = formatar_data(hoje);
+    let recente = dia(hoje, -20);
+    let mut stmt = tx.prepare(
+        "SELECT v.pessoa_id FROM vinculo_escala e JOIN vinculo v ON v.id = e.vinculo_id
+         WHERE e.equipe_id = ?1 AND e.inicio <= ?2 AND (e.fim IS NULL OR e.fim > ?2)
+           AND v.encerramento IS NULL AND v.encerramento_desconhecido = 0
+         ORDER BY v.matricula LIMIT 2",
+    )?;
+    for (n, equipe) in equipes.iter().take(equipes.len().saturating_sub(1)).enumerate() {
+        let membros: Vec<String> =
+            stmt.query_map([equipe, &hoje_txt], |r| r.get(0))?.collect::<Result<_, _>>()?;
+        let mut lideres = vec![("2025-01-01", membros.first())];
+        if n == 0 {
+            lideres.push((recente.as_str(), membros.get(1)));
+        }
+        for (a_partir_de, pessoa) in lideres {
+            let Some(pessoa) = pessoa else { continue };
+            let como =
+                ComoAlterar { a_partir_de, tipo: TipoAlteracao::Mudanca, motivo: None, versao_vista: None };
+            cadastros::alterar_lider(tx, autor, equipe, Some(pessoa), como)?;
+        }
+    }
+    for (dias, nome, abrangencia) in FERIADOS_EXEMPLO {
+        let f = de_json(json!({ "data": dia(hoje, *dias), "nome": nome, "abrangencia": abrangencia }))?;
+        escala::criar_feriado(tx, autor, &f)?;
+    }
+    Ok(())
+}
+
 #[allow(clippy::too_many_arguments)]
 fn popular_pessoas(
     tx: &Transaction<'_>,
@@ -854,6 +896,33 @@ fn completar_ficha(
                 json!({ "tipo": "va", "descricao": "Cartão fictício", "inicio": formatar_data(p.admissao) }),
             )?;
             ficha::criar_beneficio(tx, autor, p.vinculo_id, &va)?;
+        }
+        // Adicionais: só registro; o cálculo fica para a F3. Parâmetros em texto livre.
+        let admissao = formatar_data(p.admissao);
+        if i.is_multiple_of(3) {
+            let d = de_json(json!({
+                "tipo": "insalubridade", "parametros": "Grau informado pela casa (exemplo)", "inicio": admissao,
+            }))?;
+            ficha::criar_adicional(tx, autor, p.vinculo_id, &d)?;
+            // Mudança do registro em 2026: a linha aberta fecha sozinha na data da nova.
+            let mudanca = Date::from_calendar_date(2026, Month::January, 1).expect("data fixa");
+            if i.is_multiple_of(6) && p.admissao < mudanca {
+                let d = de_json(json!({
+                    "tipo": "insalubridade", "parametros": "Grau revisto (exemplo)", "inicio": "2026-01-01",
+                    "observacao": "Laudo fictício",
+                }))?;
+                ficha::criar_adicional(tx, autor, p.vinculo_id, &d)?;
+            }
+        }
+        if i % 4 == 1 {
+            let d = de_json(json!({
+                "tipo": "salario_familia", "observacao": "Dependentes conforme a ficha (exemplo)", "inicio": admissao,
+            }))?;
+            ficha::criar_adicional(tx, autor, p.vinculo_id, &d)?;
+        }
+        if i % 5 == 2 {
+            let d = de_json(json!({ "tipo": "adiantamento", "inicio": admissao }))?;
+            ficha::criar_adicional(tx, autor, p.vinculo_id, &d)?;
         }
         // Férias de 30 dias já gozadas (sem período aquisitivo: o cálculo está pendente).
         let inicio_ferias = hoje - time::Duration::days(120 + 7 * i as i64);

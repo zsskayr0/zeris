@@ -220,6 +220,17 @@ async fn gera_a_ficha_completa_com_documentos() {
     assert!(contar("SELECT count(*) FROM vinculo_departamento") >= 20);
     assert!(contar("SELECT count(*) FROM vinculo_experiencia_prorrogacao") >= 2);
     assert!(contar("SELECT count(*) FROM vinculo_beneficio") > 0);
+
+    // Fatia 2: líderes (uma equipe sem), adicionais só como registro e feriados de exemplo.
+    assert_eq!(contar("SELECT count(DISTINCT equipe_id) FROM equipe_lider"), 3);
+    assert_eq!(contar("SELECT count(*) FROM equipe_lider WHERE fim IS NOT NULL"), 1, "uma mudança de líder");
+    assert!(
+        contar("SELECT count(*) FROM vinculo_adicional WHERE tipo = 'insalubridade' AND fim IS NOT NULL") > 0
+    );
+    assert!(contar("SELECT count(*) FROM vinculo_adicional WHERE tipo = 'salario_familia'") > 0);
+    assert!(contar("SELECT count(*) FROM vinculo_adicional WHERE tipo = 'adiantamento'") > 0);
+    assert_eq!(contar("SELECT count(*) FROM feriado WHERE nome LIKE '%(exemplo)'"), 3);
+    assert_eq!(contar("SELECT count(*) FROM feriado"), 3, "nada pré-carregado além dos exemplos");
     assert!(
         contar(
             "SELECT count(*) FROM ocorrencia o JOIN ocorrencia_tipo t ON t.id = o.tipo_id WHERE t.efeito = 'ferias'"
