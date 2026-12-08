@@ -21,7 +21,7 @@ use zeris_servidor::config::Config;
 use zeris_servidor::db::Banco;
 use zeris_servidor::erro::Erro;
 use zeris_servidor::http::{Estado, rotas};
-use zeris_servidor::{auth, cadastros, contas, foto, migracoes, pessoas};
+use zeris_servidor::{auth, cadastros, contas, documentos, ficha, foto, migracoes, ocorrencias, pessoas};
 
 const ORIGEM: &str = "http://127.0.0.1:8480";
 const SENHA: &str = "senha-sintetica-123";
@@ -93,7 +93,58 @@ const MATRIZ: &[(&str, &str, Acesso, u16)] = &[
     ("post", "/api/v1/equipes", Acesso::Direcao, 201),
     ("patch", "/api/v1/equipes/{id}", Acesso::Direcao, 200),
     ("post", "/api/v1/equipes/{id}/ancora", Acesso::Direcao, 200),
+    // F1, fatia 1b: ficha completa.
+    ("get", "/api/v1/listas", Acesso::Autenticado, 200),
+    ("get", "/api/v1/matriculas/sugestao", Acesso::Autenticado, 200),
+    ("patch", "/api/v1/pessoas/{id}/matricula", Acesso::Direcao, 200),
+    ("patch", "/api/v1/vinculos/{id}", Acesso::Edicao, 200),
+    ("post", "/api/v1/vinculos/{id}/departamento", Acesso::Edicao, 200),
+    ("get", "/api/v1/departamentos", Acesso::Autenticado, 200),
+    ("post", "/api/v1/departamentos", Acesso::Direcao, 201),
+    ("patch", "/api/v1/departamentos/{id}", Acesso::Direcao, 200),
+    ("get", "/api/v1/sindicatos", Acesso::Autenticado, 200),
+    ("post", "/api/v1/sindicatos", Acesso::Direcao, 201),
+    ("patch", "/api/v1/sindicatos/{id}", Acesso::Direcao, 200),
+    ("post", "/api/v1/pessoas/{id}/contatos-emergencia", Acesso::Edicao, 201),
+    ("patch", "/api/v1/contatos-emergencia/{id}", Acesso::Edicao, 200),
+    ("delete", "/api/v1/contatos-emergencia/{id}", Acesso::Edicao, 200),
+    ("post", "/api/v1/pessoas/{id}/dependentes", Acesso::Edicao, 201),
+    ("patch", "/api/v1/dependentes/{id}", Acesso::Edicao, 200),
+    ("delete", "/api/v1/dependentes/{id}", Acesso::Edicao, 200),
+    ("put", "/api/v1/vinculos/{id}/experiencia", Acesso::Edicao, 200),
+    ("delete", "/api/v1/vinculos/{id}/experiencia", Acesso::Edicao, 200),
+    ("post", "/api/v1/vinculos/{id}/experiencia/prorrogacoes", Acesso::Edicao, 201),
+    ("delete", "/api/v1/prorrogacoes/{id}", Acesso::Edicao, 200),
+    ("post", "/api/v1/vinculos/{id}/beneficios", Acesso::Edicao, 201),
+    ("patch", "/api/v1/beneficios/{id}", Acesso::Edicao, 200),
+    ("delete", "/api/v1/beneficios/{id}", Acesso::Edicao, 200),
+    ("get", "/api/v1/ocorrencia-tipos", Acesso::Autenticado, 200),
+    ("post", "/api/v1/ocorrencia-tipos", Acesso::Direcao, 201),
+    ("patch", "/api/v1/ocorrencia-tipos/{id}", Acesso::Direcao, 200),
+    ("post", "/api/v1/vinculos/{id}/ocorrencias", Acesso::Edicao, 201),
+    ("patch", "/api/v1/ocorrencias/{id}", Acesso::Edicao, 200),
+    ("delete", "/api/v1/ocorrencias/{id}", Acesso::Edicao, 200),
+    ("get", "/api/v1/documento-categorias", Acesso::Autenticado, 200),
+    ("post", "/api/v1/documento-categorias", Acesso::Direcao, 201),
+    ("patch", "/api/v1/documento-categorias/{id}", Acesso::Direcao, 200),
+    ("post", "/api/v1/arquivos", Acesso::Edicao, 201),
+    ("get", "/api/v1/pessoas/{id}/documentos", Acesso::Autenticado, 200),
+    ("post", "/api/v1/pessoas/{id}/documentos", Acesso::Edicao, 201),
+    // Documento de classe `geral` (categoria Certificado): Consulta também vê.
+    ("get", "/api/v1/documentos/{id}", Acesso::Autenticado, 200),
+    ("patch", "/api/v1/documentos/{id}", Acesso::Edicao, 200),
+    ("post", "/api/v1/documentos/{id}/versoes", Acesso::Edicao, 200),
+    ("post", "/api/v1/documentos/{id}/lixeira", Acesso::Edicao, 200),
+    ("post", "/api/v1/documentos/{id}/restaurar", Acesso::Edicao, 200),
+    ("post", "/api/v1/documentos/{id}/ligacoes", Acesso::Edicao, 201),
+    ("delete", "/api/v1/documento-ligacoes/{id}", Acesso::Edicao, 204),
+    ("get", "/api/v1/documentos/{id}/arquivo", Acesso::Autenticado, 200),
 ];
+
+/// Categoria `Certificado` (classe `geral`) da migração 0007.
+const CATEGORIA_GERAL: &str = "01a25104-d18d-700d-800d-00000000000d";
+/// Tipo `Férias` (classe `geral`) da migração 0007.
+const TIPO_FERIAS: &str = "01a25104-d180-7000-8000-000000000000";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Persona {
@@ -266,6 +317,76 @@ fn equipe_nova(a: &Ambiente, n: usize) -> String {
     })
 }
 
+/// PDF mínimo gerado na hora (só o cabeçalho conta para o tipo); `n` muda o conteúdo.
+fn pdf_sintetico(n: usize) -> Vec<u8> {
+    format!("%PDF-1.4\n% documento sintetico {n}\n%%EOF\n").into_bytes()
+}
+
+/// Grava um PDF e o reserva para todos os logins (a chamada pode vir de qualquer papel).
+fn arquivo_reservado(a: &Ambiente, n: usize) -> String {
+    let blob = a.estado.blobs.gravar(pdf_sintetico(n).as_slice()).unwrap();
+    let sha = blob.sha256.clone();
+    a.estado
+        .banco
+        .escrever_sync(move |tx| {
+            for login in ["direcao", "administrativo", "consulta", "pendente"] {
+                let id = contas::usuario_por_login(tx, login)?;
+                documentos::registrar_envio(tx, &id, &blob)?;
+            }
+            Ok(())
+        })
+        .unwrap();
+    sha
+}
+
+fn vis_total() -> pessoas::Visibilidade {
+    pessoas::Visibilidade::de(Papel::Direcao)
+}
+
+/// Documento `geral` novo na pessoa da matriz, ligado (ou não) ao vínculo dela:
+/// `(documento, ligação)`.
+fn documento_novo(a: &Ambiente, n: usize, ligado: bool) -> (String, Option<String>) {
+    let sha = arquivo_reservado(a, n);
+    let pessoa = a.pessoa_id.clone();
+    como_direcao(a, |tx, d| {
+        let vinculo: String =
+            tx.query_row("SELECT id FROM vinculo WHERE pessoa_id = ?1", [&pessoa], |r| r.get(0))?;
+        let ligacoes =
+            if ligado { json!([{ "alvo_tipo": "vinculo", "alvo_id": vinculo }]) } else { json!([]) };
+        let novo: documentos::NovoDocumento = serde_json::from_value(json!({
+            "categoria_id": CATEGORIA_GERAL, "titulo": format!("Documento {n}"), "arquivo_sha256": sha,
+            "ligacoes": ligacoes,
+        }))
+        .unwrap();
+        let id = documentos::criar(tx, d, vis_total(), &pessoa, &novo)?.id;
+        let lig: Option<String> = tx
+            .query_row("SELECT id FROM documento_ligacao WHERE documento_id = ?1", [&id], |r| r.get(0))
+            .ok();
+        Ok((id, lig))
+    })
+}
+
+fn versao_de(a: &Ambiente, tabela: &'static str, id: &str) -> i64 {
+    let id = id.to_string();
+    a.estado
+        .banco
+        .ler_sync(move |c| {
+            Ok(c.query_row(&format!("SELECT versao FROM {tabela} WHERE id = ?1"), [&id], |r| r.get(0))?)
+        })
+        .unwrap()
+}
+
+/// Vínculo novo com experiência de 45 dias desde a admissão.
+fn vinculo_com_experiencia(a: &Ambiente, n: usize) -> String {
+    let (_, vinculo) = vinculo_novo(a, n);
+    como_direcao(a, |tx, d| {
+        let e: ficha::DadosExperiencia =
+            serde_json::from_value(json!({ "inicio": "2026-01-01", "duracao_dias": 45 })).unwrap();
+        ficha::definir_experiencia(tx, d, &vinculo, &e)
+    });
+    vinculo
+}
+
 /// PNG gerado na hora: um quadrado de uma cor só.
 fn png_sintetico() -> Vec<u8> {
     let mut saida = std::io::Cursor::new(Vec::new());
@@ -416,7 +537,7 @@ fn preparar(a: &Ambiente, metodo: &str, caminho: &str, sessao_id: &str, n: usize
                     tx,
                     d,
                     &vinculo,
-                    pessoas::ValorVinculo::Cargo(Some(outro)),
+                    pessoas::ValorVinculo::Cargo(Some((outro, false))),
                     como,
                 )?;
                 Ok(tx.query_row(
@@ -449,6 +570,242 @@ fn preparar(a: &Ambiente, metodo: &str, caminho: &str, sessao_id: &str, n: usize
             format!("/api/v1/equipes/{}/ancora", equipe_nova(a, n)),
             Some(json!({ "valor": "2026-01-02", "a_partir_de": "2026-03-01", "tipo": "mudanca" })),
         ),
+        // ---------- F1, fatia 1b ----------
+        ("patch", "/api/v1/pessoas/{id}/matricula") => {
+            let (pessoa, _) = vinculo_novo(a, n);
+            let versao = versao_de(a, "pessoa", &pessoa);
+            (
+                format!("/api/v1/pessoas/{pessoa}/matricula"),
+                Some(
+                    json!({ "matricula": 500_000 + n, "motivo": "número digitado errado", "versao": versao }),
+                ),
+            )
+        }
+        ("patch", "/api/v1/vinculos/{id}") => {
+            let (_, vinculo) = vinculo_novo(a, n);
+            let versao = versao_de(a, "vinculo", &vinculo);
+            (
+                format!("/api/v1/vinculos/{vinculo}"),
+                Some(json!({ "campo": "codigo_contabilidade", "valor": format!("C{n}"), "versao": versao })),
+            )
+        }
+        ("post", "/api/v1/vinculos/{id}/departamento") => {
+            let (_, vinculo) = vinculo_novo(a, n);
+            let dep = como_direcao(a, |tx, d| {
+                cadastros::criar_departamento(
+                    tx,
+                    d,
+                    &serde_json::from_value(json!({ "nome": format!("Departamento {n}") })).unwrap(),
+                )
+            });
+            (
+                format!("/api/v1/vinculos/{vinculo}/departamento"),
+                Some(json!({ "valor": dep, "a_partir_de": "2026-03-01", "tipo": "mudanca" })),
+            )
+        }
+        ("post", "/api/v1/departamentos") => {
+            (caminho.into(), Some(json!({ "nome": format!("Departamento Criado {n}") })))
+        }
+        ("patch", "/api/v1/departamentos/{id}") => {
+            let dep = como_direcao(a, |tx, d| {
+                cadastros::criar_departamento(
+                    tx,
+                    d,
+                    &serde_json::from_value(json!({ "nome": format!("Departamento Velho {n}") })).unwrap(),
+                )
+            });
+            (
+                format!("/api/v1/departamentos/{dep}"),
+                Some(json!({ "nome": format!("Departamento Novo {n}") })),
+            )
+        }
+        ("post", "/api/v1/sindicatos") => {
+            (caminho.into(), Some(json!({ "nome": format!("Sindicato Criado {n}") })))
+        }
+        ("patch", "/api/v1/sindicatos/{id}") => {
+            let s = como_direcao(a, |tx, d| {
+                cadastros::criar_sindicato(
+                    tx,
+                    d,
+                    &serde_json::from_value(json!({ "nome": format!("Sindicato Velho {n}") })).unwrap(),
+                )
+            });
+            (format!("/api/v1/sindicatos/{s}"), Some(json!({ "nome": format!("Sindicato Novo {n}") })))
+        }
+        ("post", "/api/v1/pessoas/{id}/contatos-emergencia") => (
+            format!("/api/v1/pessoas/{}/contatos-emergencia", a.pessoa_id),
+            Some(json!({ "nome": "Contato Exemplo", "celular": "00 0000 0000" })),
+        ),
+        ("patch" | "delete", "/api/v1/contatos-emergencia/{id}") => {
+            let pessoa = a.pessoa_id.clone();
+            let id = como_direcao(a, |tx, d| {
+                let c: ficha::DadosContato =
+                    serde_json::from_value(json!({ "nome": "Contato Exemplo", "celular": "00 0000 0000" }))
+                        .unwrap();
+                Ok(ficha::criar_contato(tx, d, &pessoa, &c)?.id)
+            });
+            let corpo =
+                (metodo == "patch").then(|| json!({ "nome": "Contato Alterado", "celular": "00 0000 0001" }));
+            (format!("/api/v1/contatos-emergencia/{id}"), corpo)
+        }
+        ("post", "/api/v1/pessoas/{id}/dependentes") => (
+            format!("/api/v1/pessoas/{}/dependentes", a.pessoa_id),
+            Some(
+                json!({ "nome": "Dependente Exemplo", "relacao": "filho", "data_nascimento": "2015-04-10" }),
+            ),
+        ),
+        ("patch" | "delete", "/api/v1/dependentes/{id}") => {
+            let pessoa = a.pessoa_id.clone();
+            let id = como_direcao(a, |tx, d| {
+                let dep: ficha::DadosDependente =
+                    serde_json::from_value(json!({ "nome": "Dependente Exemplo", "relacao": "outro" }))
+                        .unwrap();
+                Ok(ficha::criar_dependente(tx, d, &pessoa, &dep)?.id)
+            });
+            let corpo =
+                (metodo == "patch").then(|| json!({ "nome": "Dependente Alterado", "relacao": "conjuge" }));
+            (format!("/api/v1/dependentes/{id}"), corpo)
+        }
+        ("put", "/api/v1/vinculos/{id}/experiencia") => (
+            format!("/api/v1/vinculos/{}/experiencia", vinculo_novo(a, n).1),
+            Some(json!({ "inicio": "2026-01-01", "duracao_dias": 45 })),
+        ),
+        ("delete", "/api/v1/vinculos/{id}/experiencia") => {
+            (format!("/api/v1/vinculos/{}/experiencia", vinculo_com_experiencia(a, n)), None)
+        }
+        ("post", "/api/v1/vinculos/{id}/experiencia/prorrogacoes") => (
+            format!("/api/v1/vinculos/{}/experiencia/prorrogacoes", vinculo_com_experiencia(a, n)),
+            Some(json!({ "data_prorrogacao": "2026-02-10", "novo_termino": "2026-03-31" })),
+        ),
+        ("delete", "/api/v1/prorrogacoes/{id}") => {
+            let vinculo = vinculo_com_experiencia(a, n);
+            let id = como_direcao(a, |tx, d| {
+                let p: ficha::NovaProrrogacao = serde_json::from_value(
+                    json!({ "data_prorrogacao": "2026-02-10", "novo_termino": "2026-03-31" }),
+                )
+                .unwrap();
+                Ok(ficha::prorrogar(tx, d, &vinculo, &p)?.id)
+            });
+            (format!("/api/v1/prorrogacoes/{id}"), None)
+        }
+        ("post", "/api/v1/vinculos/{id}/beneficios") => (
+            format!("/api/v1/vinculos/{}/beneficios", vinculo_novo(a, n).1),
+            Some(json!({ "tipo": "vt", "quantidade": 2, "inicio": "2026-01-01" })),
+        ),
+        ("patch" | "delete", "/api/v1/beneficios/{id}") => {
+            let (_, vinculo) = vinculo_novo(a, n);
+            let id = como_direcao(a, |tx, d| {
+                let b: ficha::DadosBeneficio =
+                    serde_json::from_value(json!({ "tipo": "va", "inicio": "2026-01-01" })).unwrap();
+                Ok(ficha::criar_beneficio(tx, d, &vinculo, &b)?.id)
+            });
+            let corpo =
+                (metodo == "patch").then(|| json!({ "tipo": "va", "inicio": "2026-02-01", "versao": 1 }));
+            (format!("/api/v1/beneficios/{id}"), corpo)
+        }
+        ("post", "/api/v1/ocorrencia-tipos") => (
+            caminho.into(),
+            Some(
+                json!({ "nome": format!("Tipo Criado {n}"), "efeito": "afastamento", "classe_sensibilidade": "geral" }),
+            ),
+        ),
+        ("patch", "/api/v1/ocorrencia-tipos/{id}") => {
+            let id = como_direcao(a, |tx, d| {
+                let t: ocorrencias::NovoOcorrenciaTipo = serde_json::from_value(
+                    json!({ "nome": format!("Tipo Velho {n}"), "efeito": "afastamento", "classe_sensibilidade": "geral" }),
+                )
+                .unwrap();
+                ocorrencias::criar_tipo(tx, d, &t)
+            });
+            (format!("/api/v1/ocorrencia-tipos/{id}"), Some(json!({ "nome": format!("Tipo Novo {n}") })))
+        }
+        ("post", "/api/v1/vinculos/{id}/ocorrencias") => (
+            format!("/api/v1/vinculos/{}/ocorrencias", vinculo_novo(a, n).1),
+            Some(json!({ "tipo_id": TIPO_FERIAS, "inicio": "2026-03-02", "fim": "2026-03-31" })),
+        ),
+        ("patch" | "delete", "/api/v1/ocorrencias/{id}") => {
+            let (_, vinculo) = vinculo_novo(a, n);
+            let id = como_direcao(a, |tx, d| {
+                let o: ocorrencias::DadosOcorrencia = serde_json::from_value(
+                    json!({ "tipo_id": TIPO_FERIAS, "inicio": "2026-03-02", "fim": "2026-03-31" }),
+                )
+                .unwrap();
+                Ok(ocorrencias::criar(tx, d, vis_total(), &vinculo, &o)?.id)
+            });
+            let corpo = (metodo == "patch")
+                .then(|| json!({ "tipo_id": TIPO_FERIAS, "inicio": "2026-03-02", "fim": "2026-03-21", "versao": 1 }));
+            (format!("/api/v1/ocorrencias/{id}"), corpo)
+        }
+        ("post", "/api/v1/documento-categorias") => (
+            caminho.into(),
+            Some(json!({ "nome": format!("Categoria Criada {n}"), "classe_sensibilidade": "pessoal" })),
+        ),
+        ("patch", "/api/v1/documento-categorias/{id}") => {
+            let id = como_direcao(a, |tx, d| {
+                let c: documentos::NovaCategoria = serde_json::from_value(
+                    json!({ "nome": format!("Categoria Velha {n}"), "classe_sensibilidade": "geral" }),
+                )
+                .unwrap();
+                documentos::criar_categoria(tx, d, &c)
+            });
+            (format!("/api/v1/documento-categorias/{id}"), Some(json!({ "ordem": 5 })))
+        }
+        ("get", "/api/v1/pessoas/{id}/documentos") => {
+            (format!("/api/v1/pessoas/{}/documentos", a.pessoa_id), None)
+        }
+        ("post", "/api/v1/pessoas/{id}/documentos") => {
+            let sha = arquivo_reservado(a, n);
+            (
+                format!("/api/v1/pessoas/{}/documentos", a.pessoa_id),
+                Some(
+                    json!({ "categoria_id": CATEGORIA_GERAL, "titulo": format!("Documento {n}"), "arquivo_sha256": sha }),
+                ),
+            )
+        }
+        ("get", "/api/v1/documentos/{id}") => {
+            (format!("/api/v1/documentos/{}", documento_novo(a, n, false).0), None)
+        }
+        ("get", "/api/v1/documentos/{id}/arquivo") => {
+            (format!("/api/v1/documentos/{}/arquivo", documento_novo(a, n, false).0), None)
+        }
+        ("patch", "/api/v1/documentos/{id}") => (
+            format!("/api/v1/documentos/{}", documento_novo(a, n, false).0),
+            Some(json!({ "titulo": format!("Documento Renomeado {n}"), "versao": 1 })),
+        ),
+        ("post", "/api/v1/documentos/{id}/versoes") => {
+            let (doc, _) = documento_novo(a, n, false);
+            let sha = arquivo_reservado(a, n + 1_000_000);
+            (format!("/api/v1/documentos/{doc}/versoes"), Some(json!({ "arquivo_sha256": sha, "versao": 1 })))
+        }
+        ("post", "/api/v1/documentos/{id}/lixeira") => (
+            format!("/api/v1/documentos/{}/lixeira", documento_novo(a, n, false).0),
+            Some(json!({ "versao": 1 })),
+        ),
+        ("post", "/api/v1/documentos/{id}/restaurar") => {
+            let (doc, _) = documento_novo(a, n, false);
+            let d2 = doc.clone();
+            como_direcao(a, |tx, d| documentos::mover_lixeira(tx, d, vis_total(), &d2, 1, true));
+            (format!("/api/v1/documentos/{doc}/restaurar"), Some(json!({ "versao": 2 })))
+        }
+        ("post", "/api/v1/documentos/{id}/ligacoes") => {
+            let (doc, _) = documento_novo(a, n, false);
+            let pessoa = a.pessoa_id.clone();
+            let vinculo: String = a
+                .estado
+                .banco
+                .ler_sync(move |c| {
+                    Ok(c.query_row("SELECT id FROM vinculo WHERE pessoa_id = ?1", [&pessoa], |r| r.get(0))?)
+                })
+                .unwrap();
+            (
+                format!("/api/v1/documentos/{doc}/ligacoes"),
+                Some(json!({ "alvo_tipo": "vinculo", "alvo_id": vinculo })),
+            )
+        }
+        ("delete", "/api/v1/documento-ligacoes/{id}") => {
+            let (_, lig) = documento_novo(a, n, true);
+            (format!("/api/v1/documento-ligacoes/{}", lig.unwrap()), None)
+        }
         (_, c) if !c.contains('{') => (c.into(), None),
         _ => panic!("a matriz não sabe montar {metodo} {caminho}; acrescente em `preparar`"),
     }
@@ -473,10 +830,12 @@ async fn cada_papel_recebe_o_status_esperado_em_cada_rota() {
             if let Some((cookie, _)) = &sessao {
                 req = req.header(header::COOKIE, cookie);
             }
-            // A única rota com corpo que não é JSON.
+            // As rotas com corpo que não é JSON.
             let imagem = (metodo, caminho) == ("put", "/api/v1/eu/foto");
+            let arquivo = (metodo, caminho) == ("post", "/api/v1/arquivos");
             let req = match corpo {
                 None if imagem => req.body(Body::from(png_sintetico())),
+                None if arquivo => req.body(Body::from(pdf_sintetico(n))),
                 Some(v) => {
                     req.header(header::CONTENT_TYPE, "application/json").body(Body::from(v.to_string()))
                 }

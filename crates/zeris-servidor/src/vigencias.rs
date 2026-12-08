@@ -26,6 +26,7 @@ pub enum Serie {
     VinculoCargo,
     VinculoEscala,
     VinculoSalarioExcecao,
+    VinculoDepartamento,
     CargoSalario,
     EquipeAncora,
 }
@@ -34,10 +35,11 @@ pub type Valor = Vec<Sql>;
 pub type LinhaSerie = Linha<String, Valor>;
 
 impl Serie {
-    pub const TODAS: [Serie; 5] = [
+    pub const TODAS: [Serie; 6] = [
         Serie::VinculoCargo,
         Serie::VinculoEscala,
         Serie::VinculoSalarioExcecao,
+        Serie::VinculoDepartamento,
         Serie::CargoSalario,
         Serie::EquipeAncora,
     ];
@@ -48,6 +50,7 @@ impl Serie {
             Serie::VinculoCargo => "vinculo_cargo",
             Serie::VinculoEscala => "vinculo_escala",
             Serie::VinculoSalarioExcecao => "vinculo_salario_excecao",
+            Serie::VinculoDepartamento => "vinculo_departamento",
             Serie::CargoSalario => "cargo_salario",
             Serie::EquipeAncora => "equipe_ancora",
         }
@@ -56,7 +59,10 @@ impl Serie {
     /// Coluna do dono da série.
     pub fn dono(self) -> &'static str {
         match self {
-            Serie::VinculoCargo | Serie::VinculoEscala | Serie::VinculoSalarioExcecao => "vinculo_id",
+            Serie::VinculoCargo
+            | Serie::VinculoEscala
+            | Serie::VinculoSalarioExcecao
+            | Serie::VinculoDepartamento => "vinculo_id",
             Serie::CargoSalario => "cargo_id",
             Serie::EquipeAncora => "equipe_id",
         }
@@ -65,7 +71,10 @@ impl Serie {
     /// Entidade auditada (o dono): `vinculo`, `cargo` ou `equipe`.
     pub fn entidade(self) -> &'static str {
         match self {
-            Serie::VinculoCargo | Serie::VinculoEscala | Serie::VinculoSalarioExcecao => "vinculo",
+            Serie::VinculoCargo
+            | Serie::VinculoEscala
+            | Serie::VinculoSalarioExcecao
+            | Serie::VinculoDepartamento => "vinculo",
             Serie::CargoSalario => "cargo",
             Serie::EquipeAncora => "equipe",
         }
@@ -77,6 +86,7 @@ impl Serie {
             Serie::VinculoCargo => "cargo",
             Serie::VinculoEscala => "escala",
             Serie::VinculoSalarioExcecao => "salario_individual",
+            Serie::VinculoDepartamento => "departamento",
             Serie::CargoSalario => "salario_do_cargo",
             Serie::EquipeAncora => "ancora",
         }
@@ -85,7 +95,8 @@ impl Serie {
     /// Colunas de valor (comparadas para juntar linhas iguais).
     pub fn colunas(self) -> &'static [&'static str] {
         match self {
-            Serie::VinculoCargo => &["cargo_id"],
+            Serie::VinculoCargo => &["cargo_id", "cargo_confianca"],
+            Serie::VinculoDepartamento => &["departamento_id"],
             Serie::VinculoEscala => &["tipo_escala", "equipe_id", "turno"],
             Serie::VinculoSalarioExcecao | Serie::CargoSalario => &["valor_centavos"],
             Serie::EquipeAncora => &["data_ancora"],

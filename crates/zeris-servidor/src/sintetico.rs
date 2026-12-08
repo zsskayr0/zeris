@@ -21,7 +21,7 @@ use crate::contas::{self, LinkGerado};
 use crate::erro::Erro;
 use crate::pessoas::{
     self, AlteracaoCampo, CampoPessoa, ComoAlterar, Desligamento, NovaPessoa, NovoVinculo, Readmissao,
-    TipoAlteracao, TipoEscala, ValorVinculo,
+    TipoAlteracao, TipoEscala, ValorCampo, ValorVinculo,
 };
 use crate::{preferencias, relogio};
 
@@ -330,6 +330,12 @@ fn vinculo(tipo: TipoVinculo, inicio: Option<Date>) -> NovoVinculo {
         tipo,
         inicio: inicio.map(formatar_data),
         cargo_id: None,
+        cargo_confianca: false,
+        departamento_id: None,
+        inicio_atividades: None,
+        primeiro_emprego: None,
+        aso_data: None,
+        sindicato_id: None,
         tipo_escala: None,
         equipe_id: None,
         turno: None,
@@ -452,7 +458,7 @@ fn popular_pessoas(
                 (CampoPessoa::Agencia, format!("{:04}", sorteio.ate(10_000))),
                 (CampoPessoa::Conta, format!("{:05}-{}", sorteio.ate(100_000), sorteio.ate(10))),
             ] {
-                let a = AlteracaoCampo { campo, valor: Some(valor), versao };
+                let a = AlteracaoCampo { campo, valor: Some(ValorCampo::Texto(valor)), versao };
                 versao = pessoas::alterar_campo(tx, autor, &criado.id, &a)?.versao;
             }
         }
@@ -484,7 +490,7 @@ fn popular_pessoas(
                     tx,
                     autor,
                     &vid,
-                    ValorVinculo::Cargo(Some(cargos[1].clone())),
+                    ValorVinculo::Cargo(Some((cargos[1].clone(), false))),
                     mudanca,
                     TipoAlteracao::Mudanca,
                     None,
@@ -510,7 +516,7 @@ fn popular_pessoas(
                         tx,
                         autor,
                         &vid,
-                        ValorVinculo::Cargo(Some(cargos[1].clone())),
+                        ValorVinculo::Cargo(Some((cargos[1].clone(), false))),
                         promocao,
                         TipoAlteracao::Mudanca,
                         None,

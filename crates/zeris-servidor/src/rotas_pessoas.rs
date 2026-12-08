@@ -24,26 +24,26 @@ use crate::pessoas::{
 use crate::pessoas::{Ajuste, ComoAlterar};
 use crate::vigencias::Serie;
 
-fn exigir_edicao(u: &UsuarioSessao) -> Result<(), Erro> {
+pub(crate) fn exigir_edicao(u: &UsuarioSessao) -> Result<(), Erro> {
     if u.papel.edita_dados() { Ok(()) } else { Err(Erro::Proibido) }
 }
 
-fn exigir_direcao(u: &UsuarioSessao) -> Result<(), Erro> {
+pub(crate) fn exigir_direcao(u: &UsuarioSessao) -> Result<(), Erro> {
     if u.papel.administra_plataforma() { Ok(()) } else { Err(Erro::Proibido) }
 }
 
-fn chave_idempotencia(h: &HeaderMap) -> Result<String, Erro> {
+pub(crate) fn chave_idempotencia(h: &HeaderMap) -> Result<String, Erro> {
     h.get(idempotencia::CABECALHO)
         .and_then(|v| v.to_str().ok())
         .map(str::to_string)
         .ok_or_else(|| Erro::Invalido("envie o cabeçalho Idempotency-Key".into()))
 }
 
-fn corpo_json<T: Serialize>(t: &T) -> Result<serde_json::Value, Erro> {
+pub(crate) fn corpo_json<T: Serialize>(t: &T) -> Result<serde_json::Value, Erro> {
     serde_json::to_value(t).map_err(|e| Erro::interno(format!("serializar pedido: {e}")))
 }
 
-fn de_json<T: for<'de> Deserialize<'de>>(v: serde_json::Value) -> Result<T, Erro> {
+pub(crate) fn de_json<T: for<'de> Deserialize<'de>>(v: serde_json::Value) -> Result<T, Erro> {
     serde_json::from_value(v).map_err(|e| Erro::interno(format!("resposta guardada ilegível: {e}")))
 }
 
@@ -180,10 +180,7 @@ pub async fn revelar(
     Json(p): Json<PedidoRevelar>,
 ) -> Result<Json<Revelado>, Erro> {
     Ok(Json(
-        estado
-            .banco
-            .escrever(move |tx| pessoas::revelar(tx, &usuario.id, usuario.papel, &id, p.campo))
-            .await?,
+        estado.banco.escrever(move |tx| pessoas::revelar(tx, &usuario.id, usuario.papel, &id, &p)).await?,
     ))
 }
 
@@ -266,6 +263,9 @@ pub async fn desligar(
 pub struct AlteracaoCargoVinculo {
     /// Id do cargo.
     pub valor: String,
+    /// Cargo de confiança (vale para a linha nova, junto com o cargo).
+    #[serde(default)]
+    pub confianca: bool,
     pub a_partir_de: String,
     pub tipo: TipoAlteracao,
     #[serde(default)]
@@ -369,7 +369,42 @@ pub async fn alterar_cargo_vinculo(
     Json(a): Json<AlteracaoCargoVinculo>,
 ) -> Result<Json<PessoaPerfil>, Erro> {
     let comum = Comum { a_partir_de: a.a_partir_de, tipo: a.tipo, motivo: a.motivo, versao: a.versao };
-    alterar_serie(estado, usuario, id, ValorVinculo::Cargo(Some(a.valor)), comum).await
+    alterar_serie(estado, usuario, id, ValorVinculo::Cargo(Some((a.valor, a.confianca))), comum).await
+}
+
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+pub struct AlteracaoDepartamentoVinculo {
+    /// Id do departamento; `null` = sem departamento a partir da data.
+    pub valor: Option<String>,
+    pub a_partir_de: String,
+    pub tipo: TipoAlteracao,
+    #[serde(default)]
+    pub motivo: Option<String>,
+    /// `versoes.departamento` lida no perfil.
+    #[serde(default)]
+    pub versao: Option<String>,
+}
+
+#[utoipa::path(post, path = "/api/v1/vinculos/{id}/departamento", tag = "vínculos",
+    security(("sessao" = [])),
+    params(("id" = String, Path, description = "Id do vínculo")),
+    request_body = AlteracaoDepartamentoVinculo,
+    responses(
+        (status = 200, description = "Gravado; devolve o perfil atualizado", body = PessoaPerfil),
+        (status = 401, description = "Sem sessão válida", body = CorpoErro),
+        (status = 403, description = "Só Direção e Administrativo", body = CorpoErro),
+        (status = 404, description = "Vínculo inexistente", body = CorpoErro),
+        (status = 409, description = "`vigencia_alterada`", body = CorpoErro),
+        (status = 422, description = "Departamento inexistente ou regra de vigência", body = CorpoErro),
+    ))]
+pub async fn alterar_departamento_vinculo(
+    State(estado): State<Estado>,
+    Autenticado(usuario): Autenticado,
+    Path(id): Path<String>,
+    Json(a): Json<AlteracaoDepartamentoVinculo>,
+) -> Result<Json<PessoaPerfil>, Erro> {
+    let comum = Comum { a_partir_de: a.a_partir_de, tipo: a.tipo, motivo: a.motivo, versao: a.versao };
+    alterar_serie(estado, usuario, id, ValorVinculo::Departamento(a.valor), comum).await
 }
 
 #[utoipa::path(post, path = "/api/v1/vinculos/{id}/escala", tag = "vínculos",
@@ -435,7 +470,7 @@ pub struct AjusteLinha {
 #[utoipa::path(patch, path = "/api/v1/vigencias/{tabela}/{id}", tag = "vínculos",
     security(("sessao" = [])),
     params(
-        ("tabela" = String, Path, description = "`vinculo_cargo`, `vinculo_escala`, `vinculo_salario_excecao`, `cargo_salario` ou `equipe_ancora`"),
+        ("tabela" = String, Path, description = "`vinculo_cargo`, `vinculo_escala`, `vinculo_salario_excecao`, `vinculo_departamento`, `cargo_salario` ou `equipe_ancora`"),
         ("id" = String, Path, description = "Id da linha"),
     ),
     request_body = AjusteLinha,

@@ -25,6 +25,8 @@ pub struct LinhaSalarioCargo {
 pub struct CargoVista {
     pub id: String,
     pub nome: String,
+    /// Código CBO (6 dígitos), opcional.
+    pub cbo: Option<String>,
     pub ativo: bool,
     /// Salário vigente hoje. `null` sem tabela ou para quem não vê remuneração.
     pub salario_centavos: Option<i64>,
@@ -97,14 +99,16 @@ pub fn listar_cargos(conn: &Connection, papel: Papel) -> Result<Vec<CargoVista>,
     let vis = Visibilidade::de(papel);
     let hoje = relogio::hoje();
     let mut stmt = conn.prepare_cached(
-        "SELECT c.id, c.nome, c.ativo, (SELECT count(DISTINCT vinculo_id) FROM vinculo_cargo WHERE cargo_id = c.id)
+        "SELECT c.id, c.nome, c.ativo, (SELECT count(DISTINCT vinculo_id) FROM vinculo_cargo WHERE cargo_id = c.id),
+                c.cbo
          FROM cargo c ORDER BY c.nome COLLATE NOCASE",
     )?;
-    let brutos: Vec<(String, String, bool, i64)> = stmt
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+    type Bruto = (String, String, bool, i64, Option<String>);
+    let brutos: Vec<Bruto> = stmt
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?
         .collect::<Result<_, _>>()?;
     let mut saida = Vec::with_capacity(brutos.len());
-    for (id, nome, ativo, em_uso) in brutos {
+    for (id, nome, ativo, em_uso, cbo) in brutos {
         let linhas = vigencias::carregar(conn, Serie::CargoSalario, &id)?;
         let (salario_centavos, salarios) = if vis.remuneracao {
             (
@@ -126,6 +130,7 @@ pub fn listar_cargos(conn: &Connection, papel: Papel) -> Result<Vec<CargoVista>,
             versao_salarios: vigencias::versao(&linhas),
             id,
             nome,
+            cbo,
             ativo,
             salario_centavos,
             salarios,
@@ -142,6 +147,9 @@ pub fn cargo(conn: &Connection, papel: Papel, id: &str) -> Result<CargoVista, Er
 #[derive(Debug, Clone, Deserialize, Serialize, utoipa::ToSchema)]
 pub struct NovoCargo {
     pub nome: String,
+    /// Código CBO (6 dígitos), opcional.
+    #[serde(default)]
+    pub cbo: Option<String>,
     /// Salário inicial do cargo (opcional).
     #[serde(default)]
     pub salario_centavos: Option<i64>,
@@ -166,11 +174,12 @@ fn conferir_nome_cargo_livre(conn: &Connection, nome: &str, exceto: Option<&str>
 pub fn criar_cargo(tx: &Transaction<'_>, usuario_id: &str, n: &NovoCargo) -> Result<String, Erro> {
     let nome = nome_cargo(&n.nome)?;
     conferir_nome_cargo_livre(tx, &nome, None)?;
+    let cbo = n.cbo.as_deref().map(validar_cbo).transpose()?.flatten();
     let id = relogio::novo_id();
     let agora = relogio::agora();
     tx.execute(
-        "INSERT INTO cargo (id, nome, criado_em, atualizado_em) VALUES (?1, ?2, ?3, ?3)",
-        params![id, nome, agora],
+        "INSERT INTO cargo (id, nome, cbo, criado_em, atualizado_em) VALUES (?1, ?2, ?3, ?4, ?4)",
+        params![id, nome, cbo, agora],
     )?;
     let inicio = match (n.salario_centavos, n.a_partir_de.as_deref()) {
         (Some(v), Some(d)) => {
@@ -192,7 +201,7 @@ pub fn criar_cargo(tx: &Transaction<'_>, usuario_id: &str, n: &NovoCargo) -> Res
             entidade_id: &id,
             usuario_id: Some(usuario_id),
             depois: Some(
-                json!({ "nome": nome, "salario_centavos": n.salario_centavos, "a_partir_de": inicio }),
+                json!({ "nome": nome, "cbo": cbo, "salario_centavos": n.salario_centavos, "a_partir_de": inicio }),
             ),
             origem: "ui",
             ..Default::default()
@@ -208,6 +217,21 @@ pub struct AlteracaoCargo {
     /// `false` esconde o cargo das escolhas novas; quem já o tem continua com ele.
     #[serde(default)]
     pub ativo: Option<bool>,
+    /// Texto vazio apaga.
+    #[serde(default)]
+    pub cbo: Option<String>,
+}
+
+/// CBO: 6 dígitos (pontuação e traço ignorados). Vazio = sem CBO.
+fn validar_cbo(t: &str) -> Result<Option<String>, Erro> {
+    let d: String = t.chars().filter(|c| !matches!(c, '-' | '.' | ' ')).collect();
+    if d.is_empty() {
+        return Ok(None);
+    }
+    if d.len() != 6 || !d.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(Erro::Invalido("CBO inválido (6 dígitos)".into()));
+    }
+    Ok(Some(d))
 }
 
 pub fn alterar_cargo(
@@ -216,21 +240,27 @@ pub fn alterar_cargo(
     id: &str,
     a: &AlteracaoCargo,
 ) -> Result<(), Erro> {
-    let (nome_antes, ativo_antes): (String, bool) = tx
-        .query_row("SELECT nome, ativo FROM cargo WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?)))
+    let (nome_antes, ativo_antes, cbo_antes): (String, bool, Option<String>) = tx
+        .query_row("SELECT nome, ativo, cbo FROM cargo WHERE id = ?1", [id], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+        })
         .optional()?
         .ok_or(Erro::NaoEncontrado)?;
+    let cbo = match a.cbo.as_deref() {
+        Some(t) => validar_cbo(t)?,
+        None => cbo_antes.clone(),
+    };
     let nome = a.nome.as_deref().map(nome_cargo).transpose()?.unwrap_or_else(|| nome_antes.clone());
     if nome != nome_antes {
         conferir_nome_cargo_livre(tx, &nome, Some(id))?;
     }
     let ativo = a.ativo.unwrap_or(ativo_antes);
-    if nome == nome_antes && ativo == ativo_antes {
+    if nome == nome_antes && ativo == ativo_antes && cbo == cbo_antes {
         return Ok(());
     }
     tx.execute(
-        "UPDATE cargo SET nome = ?2, ativo = ?3, atualizado_em = ?4 WHERE id = ?1",
-        params![id, nome, ativo, relogio::agora()],
+        "UPDATE cargo SET nome = ?2, ativo = ?3, cbo = ?4, atualizado_em = ?5 WHERE id = ?1",
+        params![id, nome, ativo, cbo, relogio::agora()],
     )?;
     auditoria::registrar(
         tx,
@@ -239,8 +269,8 @@ pub fn alterar_cargo(
             entidade: "cargo",
             entidade_id: id,
             usuario_id: Some(usuario_id),
-            antes: Some(json!({ "nome": nome_antes, "ativo": ativo_antes })),
-            depois: Some(json!({ "nome": nome, "ativo": ativo })),
+            antes: Some(json!({ "nome": nome_antes, "ativo": ativo_antes, "cbo": cbo_antes })),
+            depois: Some(json!({ "nome": nome, "ativo": ativo, "cbo": cbo })),
             origem: "ui",
             ..Default::default()
         },
@@ -492,6 +522,281 @@ pub fn alterar_ancora(
             versao_vista: como.versao_vista,
             usuario_id,
             origem: "ui",
+        },
+    )?;
+    Ok(())
+}
+
+// ---------- departamentos e sindicatos ----------
+
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct DepartamentoVista {
+    pub id: String,
+    pub nome: String,
+    pub ativo: bool,
+    /// Vínculos com este departamento (em qualquer data).
+    pub em_uso: i64,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, utoipa::ToSchema)]
+pub struct NovoDepartamento {
+    pub nome: String,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize, utoipa::ToSchema)]
+pub struct AlteracaoDepartamento {
+    #[serde(default)]
+    pub nome: Option<String>,
+    /// `false` esconde das escolhas novas; quem já está nele continua.
+    #[serde(default)]
+    pub ativo: Option<bool>,
+}
+
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct SindicatoVista {
+    pub id: String,
+    pub nome: String,
+    /// 14 dígitos.
+    pub cnpj: Option<String>,
+    pub ativo: bool,
+    /// Vínculos ligados a este sindicato.
+    pub em_uso: i64,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, utoipa::ToSchema)]
+pub struct NovoSindicato {
+    pub nome: String,
+    #[serde(default)]
+    pub cnpj: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize, utoipa::ToSchema)]
+pub struct AlteracaoSindicato {
+    #[serde(default)]
+    pub nome: Option<String>,
+    /// Texto vazio apaga.
+    #[serde(default)]
+    pub cnpj: Option<String>,
+    #[serde(default)]
+    pub ativo: Option<bool>,
+}
+
+fn nome_cadastro(nome: &str, o_que: &str) -> Result<String, Erro> {
+    let n = nome.trim();
+    if n.is_empty() || n.chars().count() > 120 {
+        return Err(Erro::Invalido(format!("o nome do {o_que} precisa ter de 1 a 120 caracteres")));
+    }
+    Ok(n.to_string())
+}
+
+/// 14 dígitos (pontuação ignorada). [HIPÓTESE] Sem conferir o dígito verificador e sem o
+/// CNPJ alfanumérico: pendente.
+fn validar_cnpj(t: &str) -> Result<Option<String>, Erro> {
+    let d: String = t.chars().filter(|c| !matches!(c, '-' | '.' | '/' | ' ')).collect();
+    if d.is_empty() {
+        return Ok(None);
+    }
+    if d.len() != 14 || !d.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(Erro::Invalido("CNPJ inválido (14 dígitos)".into()));
+    }
+    Ok(Some(d))
+}
+
+fn nome_livre(
+    conn: &Connection,
+    tabela: &str,
+    nome: &str,
+    exceto: Option<&str>,
+    codigo: &'static str,
+) -> Result<(), Erro> {
+    let dono: Option<String> = conn
+        .query_row(&format!("SELECT id FROM {tabela} WHERE nome = ?1 COLLATE NOCASE"), [nome], |r| r.get(0))
+        .optional()?;
+    match dono {
+        Some(d) if Some(d.as_str()) != exceto => {
+            Err(Erro::ConflitoCodigo { codigo, mensagem: "já existe um cadastro com este nome".into() })
+        }
+        _ => Ok(()),
+    }
+}
+
+pub fn listar_departamentos(conn: &Connection) -> Result<Vec<DepartamentoVista>, Erro> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT d.id, d.nome, d.ativo,
+                (SELECT count(DISTINCT vinculo_id) FROM vinculo_departamento WHERE departamento_id = d.id)
+         FROM departamento d ORDER BY d.nome COLLATE NOCASE",
+    )?;
+    Ok(stmt
+        .query_map([], |r| {
+            Ok(DepartamentoVista { id: r.get(0)?, nome: r.get(1)?, ativo: r.get(2)?, em_uso: r.get(3)? })
+        })?
+        .collect::<Result<_, _>>()?)
+}
+
+pub fn departamento(conn: &Connection, id: &str) -> Result<DepartamentoVista, Erro> {
+    listar_departamentos(conn)?.into_iter().find(|d| d.id == id).ok_or(Erro::NaoEncontrado)
+}
+
+pub fn criar_departamento(
+    tx: &Transaction<'_>,
+    usuario_id: &str,
+    n: &NovoDepartamento,
+) -> Result<String, Erro> {
+    let nome = nome_cadastro(&n.nome, "departamento")?;
+    nome_livre(tx, "departamento", &nome, None, "departamento_existente")?;
+    let id = relogio::novo_id();
+    tx.execute(
+        "INSERT INTO departamento (id, nome, criado_em, atualizado_em) VALUES (?1, ?2, ?3, ?3)",
+        params![id, nome, relogio::agora()],
+    )?;
+    auditoria::registrar(
+        tx,
+        Registro {
+            acao: "criacao",
+            entidade: "departamento",
+            entidade_id: &id,
+            usuario_id: Some(usuario_id),
+            depois: Some(json!({ "nome": nome })),
+            origem: "ui",
+            ..Default::default()
+        },
+    )?;
+    Ok(id)
+}
+
+pub fn alterar_departamento(
+    tx: &Transaction<'_>,
+    usuario_id: &str,
+    id: &str,
+    a: &AlteracaoDepartamento,
+) -> Result<(), Erro> {
+    let (nome_antes, ativo_antes): (String, bool) = tx
+        .query_row("SELECT nome, ativo FROM departamento WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?)))
+        .optional()?
+        .ok_or(Erro::NaoEncontrado)?;
+    let nome = a
+        .nome
+        .as_deref()
+        .map(|n| nome_cadastro(n, "departamento"))
+        .transpose()?
+        .unwrap_or_else(|| nome_antes.clone());
+    if nome != nome_antes {
+        nome_livre(tx, "departamento", &nome, Some(id), "departamento_existente")?;
+    }
+    let ativo = a.ativo.unwrap_or(ativo_antes);
+    if nome == nome_antes && ativo == ativo_antes {
+        return Ok(());
+    }
+    tx.execute(
+        "UPDATE departamento SET nome = ?2, ativo = ?3, atualizado_em = ?4 WHERE id = ?1",
+        params![id, nome, ativo, relogio::agora()],
+    )?;
+    auditoria::registrar(
+        tx,
+        Registro {
+            acao: "mudanca",
+            entidade: "departamento",
+            entidade_id: id,
+            usuario_id: Some(usuario_id),
+            antes: Some(json!({ "nome": nome_antes, "ativo": ativo_antes })),
+            depois: Some(json!({ "nome": nome, "ativo": ativo })),
+            origem: "ui",
+            ..Default::default()
+        },
+    )?;
+    Ok(())
+}
+
+pub fn listar_sindicatos(conn: &Connection) -> Result<Vec<SindicatoVista>, Erro> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT s.id, s.nome, s.cnpj, s.ativo, (SELECT count(*) FROM vinculo WHERE sindicato_id = s.id)
+         FROM sindicato s ORDER BY s.nome COLLATE NOCASE",
+    )?;
+    Ok(stmt
+        .query_map([], |r| {
+            Ok(SindicatoVista {
+                id: r.get(0)?,
+                nome: r.get(1)?,
+                cnpj: r.get(2)?,
+                ativo: r.get(3)?,
+                em_uso: r.get(4)?,
+            })
+        })?
+        .collect::<Result<_, _>>()?)
+}
+
+pub fn sindicato(conn: &Connection, id: &str) -> Result<SindicatoVista, Erro> {
+    listar_sindicatos(conn)?.into_iter().find(|d| d.id == id).ok_or(Erro::NaoEncontrado)
+}
+
+pub fn criar_sindicato(tx: &Transaction<'_>, usuario_id: &str, n: &NovoSindicato) -> Result<String, Erro> {
+    let nome = nome_cadastro(&n.nome, "sindicato")?;
+    nome_livre(tx, "sindicato", &nome, None, "sindicato_existente")?;
+    let cnpj = n.cnpj.as_deref().map(validar_cnpj).transpose()?.flatten();
+    let id = relogio::novo_id();
+    tx.execute(
+        "INSERT INTO sindicato (id, nome, cnpj, criado_em, atualizado_em) VALUES (?1, ?2, ?3, ?4, ?4)",
+        params![id, nome, cnpj, relogio::agora()],
+    )?;
+    auditoria::registrar(
+        tx,
+        Registro {
+            acao: "criacao",
+            entidade: "sindicato",
+            entidade_id: &id,
+            usuario_id: Some(usuario_id),
+            depois: Some(json!({ "nome": nome, "cnpj": cnpj })),
+            origem: "ui",
+            ..Default::default()
+        },
+    )?;
+    Ok(id)
+}
+
+pub fn alterar_sindicato(
+    tx: &Transaction<'_>,
+    usuario_id: &str,
+    id: &str,
+    a: &AlteracaoSindicato,
+) -> Result<(), Erro> {
+    let (nome_antes, cnpj_antes, ativo_antes): (String, Option<String>, bool) = tx
+        .query_row("SELECT nome, cnpj, ativo FROM sindicato WHERE id = ?1", [id], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+        })
+        .optional()?
+        .ok_or(Erro::NaoEncontrado)?;
+    let nome = a
+        .nome
+        .as_deref()
+        .map(|n| nome_cadastro(n, "sindicato"))
+        .transpose()?
+        .unwrap_or_else(|| nome_antes.clone());
+    if nome != nome_antes {
+        nome_livre(tx, "sindicato", &nome, Some(id), "sindicato_existente")?;
+    }
+    let cnpj = match a.cnpj.as_deref() {
+        Some(t) => validar_cnpj(t)?,
+        None => cnpj_antes.clone(),
+    };
+    let ativo = a.ativo.unwrap_or(ativo_antes);
+    if nome == nome_antes && cnpj == cnpj_antes && ativo == ativo_antes {
+        return Ok(());
+    }
+    tx.execute(
+        "UPDATE sindicato SET nome = ?2, cnpj = ?3, ativo = ?4, atualizado_em = ?5 WHERE id = ?1",
+        params![id, nome, cnpj, ativo, relogio::agora()],
+    )?;
+    auditoria::registrar(
+        tx,
+        Registro {
+            acao: "mudanca",
+            entidade: "sindicato",
+            entidade_id: id,
+            usuario_id: Some(usuario_id),
+            antes: Some(json!({ "nome": nome_antes, "cnpj": cnpj_antes, "ativo": ativo_antes })),
+            depois: Some(json!({ "nome": nome, "cnpj": cnpj, "ativo": ativo })),
+            origem: "ui",
+            ..Default::default()
         },
     )?;
     Ok(())

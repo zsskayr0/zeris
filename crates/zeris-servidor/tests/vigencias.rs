@@ -54,7 +54,13 @@ fn ambiente() -> Ambiente {
                      ('{CUIDADOR}', 'Cuidador de Teste', 'x', 'x'),
                      ('{TECNICO}', 'Técnico de Teste', 'x', 'x');"
             ))?;
-            vigencias::abrir(tx, Serie::VinculoCargo, VINCULO, JAN, vec![Sql::Text(CUIDADOR.into())])?;
+            vigencias::abrir(
+                tx,
+                Serie::VinculoCargo,
+                VINCULO,
+                JAN,
+                vec![Sql::Text(CUIDADOR.into()), Sql::Integer(0)],
+            )?;
             Ok(u)
         })
         .unwrap();
@@ -62,7 +68,7 @@ fn ambiente() -> Ambiente {
 }
 
 fn cargo(id: &str) -> Option<Vec<Sql>> {
-    Some(vec![Sql::Text(id.into())])
+    Some(vec![Sql::Text(id.into()), Sql::Integer(0)])
 }
 
 fn alterar(a: &Ambiente, alteracao: Alteracao<String, Vec<Sql>>) -> Result<(), Erro> {

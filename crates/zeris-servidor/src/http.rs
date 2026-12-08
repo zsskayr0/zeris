@@ -26,6 +26,7 @@ use crate::erro::{CorpoErro, Erro};
 use crate::foto;
 use crate::relogio;
 use crate::rotas_contas as contas;
+use crate::rotas_ficha as ficha;
 use crate::rotas_pessoas as pessoas;
 use crate::sistema::{self, EstadoSistema, Protecao};
 
@@ -88,6 +89,53 @@ pub fn rotas(estado: Estado) -> Router {
         .route("/api/v1/pessoas/{id}", get(pessoas::perfil).patch(pessoas::alterar_campo))
         .route("/api/v1/pessoas/{id}/revelar", post(pessoas::revelar))
         .route("/api/v1/pessoas/{id}/readmitir", post(pessoas::readmitir))
+        .route("/api/v1/pessoas/{id}/matricula", patch(ficha::corrigir_matricula))
+        .route("/api/v1/pessoas/{id}/contatos-emergencia", post(ficha::criar_contato))
+        .route(
+            "/api/v1/contatos-emergencia/{id}",
+            patch(ficha::alterar_contato).delete(ficha::excluir_contato),
+        )
+        .route("/api/v1/pessoas/{id}/dependentes", post(ficha::criar_dependente))
+        .route("/api/v1/dependentes/{id}", patch(ficha::alterar_dependente).delete(ficha::excluir_dependente))
+        .route("/api/v1/pessoas/{id}/documentos", get(ficha::listar_documentos).post(ficha::criar_documento))
+        .route("/api/v1/listas", get(ficha::listas))
+        .route("/api/v1/matriculas/sugestao", get(ficha::sugerir_matricula))
+        .route("/api/v1/vinculos/{id}", patch(ficha::alterar_campo_vinculo))
+        .route("/api/v1/vinculos/{id}/departamento", post(pessoas::alterar_departamento_vinculo))
+        .route(
+            "/api/v1/vinculos/{id}/experiencia",
+            put(ficha::definir_experiencia).delete(ficha::excluir_experiencia),
+        )
+        .route("/api/v1/vinculos/{id}/experiencia/prorrogacoes", post(ficha::prorrogar))
+        .route("/api/v1/prorrogacoes/{id}", delete(ficha::excluir_prorrogacao))
+        .route("/api/v1/vinculos/{id}/beneficios", post(ficha::criar_beneficio))
+        .route("/api/v1/beneficios/{id}", patch(ficha::alterar_beneficio).delete(ficha::excluir_beneficio))
+        .route("/api/v1/vinculos/{id}/ocorrencias", post(ficha::criar_ocorrencia))
+        .route("/api/v1/ocorrencias/{id}", patch(ficha::alterar_ocorrencia).delete(ficha::excluir_ocorrencia))
+        .route(
+            "/api/v1/ocorrencia-tipos",
+            get(ficha::listar_tipos_ocorrencia).post(ficha::criar_tipo_ocorrencia),
+        )
+        .route("/api/v1/ocorrencia-tipos/{id}", patch(ficha::alterar_tipo_ocorrencia))
+        .route("/api/v1/departamentos", get(ficha::listar_departamentos).post(ficha::criar_departamento))
+        .route("/api/v1/departamentos/{id}", patch(ficha::alterar_departamento))
+        .route("/api/v1/sindicatos", get(ficha::listar_sindicatos).post(ficha::criar_sindicato))
+        .route("/api/v1/sindicatos/{id}", patch(ficha::alterar_sindicato))
+        .route("/api/v1/documento-categorias", get(ficha::listar_categorias).post(ficha::criar_categoria))
+        .route("/api/v1/documento-categorias/{id}", patch(ficha::alterar_categoria))
+        .route(
+            "/api/v1/arquivos",
+            post(ficha::enviar_arquivo).layer(DefaultBodyLimit::max(
+                usize::try_from(estado.config.limite_upload_bytes).unwrap_or(usize::MAX),
+            )),
+        )
+        .route("/api/v1/documentos/{id}", get(ficha::ver_documento).patch(ficha::alterar_documento))
+        .route("/api/v1/documentos/{id}/versoes", post(ficha::nova_versao_documento))
+        .route("/api/v1/documentos/{id}/lixeira", post(ficha::documento_para_lixeira))
+        .route("/api/v1/documentos/{id}/restaurar", post(ficha::restaurar_documento))
+        .route("/api/v1/documentos/{id}/ligacoes", post(ficha::ligar_documento))
+        .route("/api/v1/documento-ligacoes/{id}", delete(ficha::desligar_documento))
+        .route("/api/v1/documentos/{id}/arquivo", get(ficha::abrir_arquivo))
         .route("/api/v1/vinculos/{id}/desligar", post(pessoas::desligar))
         .route("/api/v1/vinculos/{id}/cargo", post(pessoas::alterar_cargo_vinculo))
         .route("/api/v1/vinculos/{id}/escala", post(pessoas::alterar_escala_vinculo))
