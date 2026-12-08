@@ -2,12 +2,14 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { ArrowLeft, ChevronDown, Copy, Ellipsis, TriangleAlert, UserRoundMinus } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useId, useRef, useState } from "react";
+import { eErroApi } from "@/api/cliente";
 import { consultaEu } from "@/api/consultas";
 import {
   chavesPessoas,
   consultaCargos,
   consultaEquipes,
   consultaPessoa,
+  corrigirMatricula,
   desligar,
   type Escala,
   type EventoHistorico,
@@ -147,7 +149,7 @@ export function TelaPessoa() {
         {aba === "geral" && <VisaoGeral p={p} podeEditar={podeEditar} />}
         {aba === "pessoais" && <Pessoais p={p} podeEditar={podeEditar} />}
         {aba === "trabalho" && <Trabalho p={p} podeEditar={podeEditar} />}
-        {aba === "vinculo" && <Vinculos p={p} podeEditar={podeEditar} />}
+        {aba === "vinculo" && <Vinculos p={p} podeEditar={podeEditar} podeCorrigirMatricula={eu?.capacidades.administrar_plataforma === true} />}
         {aba === "dependentes" && <Dependentes p={p} podeEditar={podeEditar} />}
         {aba === "beneficios" && <Beneficios p={p} podeEditar={podeEditar} />}
         {aba === "ferias" && <FeriasAfastamentos p={p} podeEditar={podeEditar} />}
@@ -310,6 +312,97 @@ function Desligar({ aberto, aoFechar, pessoa, vinculo }: { aberto: boolean; aoFe
         </div>
       </form>
     </Dialogo>
+  );
+}
+
+/**
+ * Correção da matrícula (só Direção): quem cadastra escolhe o número só no cadastro; depois, só a Direção corrige, com
+ * motivo, e a correção fica no histórico. Números não voltam a ser usados.
+ */
+function CorrigirMatricula({ p, v }: { p: PessoaPerfil; v: PerfilCompleto["vinculos"][number] }) {
+  const qc = useQueryClient();
+  const avisar = useAvisar();
+  const [aberto, setAberto] = useState(false);
+  const [numero, setNumero] = useState("");
+  const [motivo, setMotivo] = useState("");
+  const [erros, setErros] = useState<{ numero?: string; motivo?: string; geral?: string }>({});
+  const [salvando, setSalvando] = useState(false);
+
+  function abrir() {
+    setNumero(v.matricula == null ? "" : String(v.matricula));
+    setMotivo("");
+    setErros({});
+    setAberto(true);
+  }
+
+  async function confirmar() {
+    const e: typeof erros = {};
+    if (!/^[1-9]\d{0,6}$/.test(numero)) e.numero = "Use um número de 1 a 9999999.";
+    else if (Number(numero) === v.matricula) e.numero = "É a matrícula atual. Informe o número certo.";
+    if (!motivo.trim()) e.motivo = "Informe o motivo da correção.";
+    setErros(e);
+    if (Object.keys(e).length) return;
+    setSalvando(true);
+    try {
+      const perfil = await corrigirMatricula(v.id, { matricula: Number(numero), motivo: motivo.trim(), versao: v.versao });
+      qc.setQueryData(chavesPessoas.perfil(p.id), perfil);
+      void qc.invalidateQueries({ queryKey: ["pessoas", "lista"] });
+      setAberto(false);
+      avisar(`Matrícula corrigida para #${numero}.`);
+    } catch (x) {
+      if (eErroApi(x, 409, "matricula_em_uso")) setErros({ numero: `A matrícula #${numero} já é de outro vínculo.` });
+      else if (eErroApi(x, 409, "matricula_ja_usada")) setErros({ numero: `#${numero} já foi usada e não volta a ser usada.` });
+      else if (eErroApi(x, 409, "conflito_campo")) {
+        setErros({ geral: "Outra pessoa alterou este vínculo enquanto você corrigia. Os dados foram relidos; confira e tente de novo." });
+        void qc.invalidateQueries({ queryKey: chavesPessoas.perfil(p.id) });
+      } else setErros({ geral: mensagemDeErro(x) ?? undefined });
+    } finally {
+      setSalvando(false);
+    }
+  }
+
+  return (
+    <>
+      <Botao variante="fantasma" tamanho="pequeno" onClick={abrir} aria-label={`Corrigir a matrícula do ${ordinal(v.numero)} vínculo`}>
+        Corrigir
+      </Botao>
+      <Dialogo
+        aberto={aberto}
+        aoFechar={() => setAberto(false)}
+        titulo="Corrigir matrícula"
+        descricao={`${ordinal(v.numero)} vínculo de ${p.nome}. A correção fica no histórico, com o motivo.`}
+        className="md:w-md"
+      >
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            void confirmar();
+          }}
+          className="flex flex-col gap-4"
+        >
+          <Campo
+            rotulo="Matrícula certa"
+            inputMode="numeric"
+            autoComplete="off"
+            data-autofocus
+            value={numero}
+            erro={erros.numero}
+            onChange={(e) => setNumero(e.target.value.replace(/\D/g, ""))}
+          />
+          <Campo rotulo="Motivo" autoComplete="off" value={motivo} erro={erros.motivo} onChange={(e) => setMotivo(e.target.value)} />
+          {erros.geral && <Aviso tom="perigo">{erros.geral}</Aviso>}
+          <div className="flex justify-end gap-2">
+            <Botao variante="fantasma" onClick={() => setAberto(false)}>
+              Cancelar
+            </Botao>
+            <Botao type="submit" carregando={salvando}>
+              Corrigir
+            </Botao>
+          </div>
+        </form>
+      </Dialogo>
+    </>
   );
 }
 
@@ -584,7 +677,7 @@ function OutrasMatriculas({ p }: { p: PerfilCompleto }) {
   );
 }
 
-function Vinculos({ p, podeEditar }: { p: PerfilCompleto; podeEditar: boolean }) {
+function Vinculos({ p, podeEditar, podeCorrigirMatricula }: { p: PerfilCompleto; podeEditar: boolean; podeCorrigirMatricula: boolean }) {
   const atual = vinculoAtual(p);
   const [abertos, setAbertos] = useState<string[]>(atual ? [atual.id] : []);
   return (
@@ -619,7 +712,10 @@ function Vinculos({ p, podeEditar }: { p: PerfilCompleto; podeEditar: boolean })
               <div id={idCorpo} className="anima-painel grid gap-x-8 px-5 pb-5 lg:grid-cols-2">
                 <dl className="flex flex-col">
                   <Linha rotulo="Matrícula">
-                    <Matricula n={v.matricula} className="font-semibold" />
+                    <span className="flex flex-wrap items-center gap-2">
+                      <Matricula n={v.matricula} className="font-semibold" />
+                      {podeCorrigirMatricula && <CorrigirMatricula p={p} v={v} />}
+                    </span>
                   </Linha>
                   <Linha rotulo="Tipo">{ROTULO_VINCULO[v.tipo]}</Linha>
                   <Linha rotulo="Admissão">

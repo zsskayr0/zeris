@@ -1139,7 +1139,8 @@ export function rotasPessoas(
       b.matriculasUsadas.push(c.matricula);
       if (v.ficha) v.ficha.versao_campos++;
       extra(p, { acao: "correcao", campo: "matricula", antes: antes == null ? null : `#${antes}`, depois: `#${c.matricula}`, data: b.hoje, motivo: c.motivo.trim() });
-      return json(200, { versao: v.ficha?.versao_campos ?? versao + 1 });
+      // Como o servidor: devolve o perfil inteiro.
+      return json(200, perfil(b, p, papel));
     },
 
     // Cadastros (Direção).

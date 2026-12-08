@@ -170,6 +170,11 @@ export function mudarVigencia<C extends CampoVigencia>(vinculoId: string, campo:
   );
 }
 
+/** Correção da matrícula de um vínculo (só Direção, com motivo; fica no histórico). Devolve o perfil. */
+export function corrigirMatricula(vinculoId: string, c: Esquemas["CorrecaoMatricula"]) {
+  return chamar(api.PATCH("/api/v1/vinculos/{id}/matricula", { params: { path: { id: vinculoId } }, body: c }));
+}
+
 export function desligar(vinculoId: string, d: Desligamento) {
   return chamar(
     api.POST("/api/v1/vinculos/{id}/desligar", {

@@ -70,6 +70,41 @@ describe("perfil", () => {
     expect(await screen.findByText(/2º vínculo \(readmissão em 03\/2026\)/)).toBeInTheDocument();
   });
 
+  it("Direção corrige a matrícula de um vínculo, com motivo; a correção vai para o histórico", async () => {
+    const user = userEvent.setup();
+    const { banco, corpos } = abrir("/pessoas/p-06?aba=vinculo", "direcao");
+    await user.click(await screen.findByRole("button", { name: "Corrigir a matrícula do 2º vínculo" }));
+    const dlg = await screen.findByRole("dialog", { name: "Corrigir matrícula" });
+    const campo = within(dlg).getByRole("textbox", { name: "Matrícula certa" });
+    expect(campo).toHaveValue("27");
+    await user.click(within(dlg).getByRole("button", { name: "Corrigir" }));
+    expect(within(dlg).getByText("É a matrícula atual. Informe o número certo.")).toBeInTheDocument();
+    await user.clear(campo);
+    await user.type(campo, "2");
+    await user.click(within(dlg).getByRole("button", { name: "Corrigir" }));
+    expect(within(dlg).getByText("Informe o motivo da correção.")).toBeInTheDocument();
+    await user.type(within(dlg).getByRole("textbox", { name: "Motivo" }), "Número digitado errado na readmissão");
+    await user.click(within(dlg).getByRole("button", { name: "Corrigir" }));
+    // #2 é do 1º vínculo: o servidor recusa e o campo explica.
+    expect(await within(dlg).findByText("A matrícula #2 já é de outro vínculo.")).toBeInTheDocument();
+    await user.clear(campo);
+    await user.type(campo, "40");
+    await user.click(within(dlg).getByRole("button", { name: "Corrigir" }));
+    expect(await screen.findByText("Matrícula corrigida para #40.")).toBeInTheDocument();
+    expect(corpos.at(-1)).toEqual({
+      chave: "PATCH /api/v1/vinculos/v-p-06-2/matricula",
+      corpo: { matricula: 40, motivo: "Número digitado errado na readmissão", versao: expect.any(Number) },
+    });
+    expect(pessoa(banco, "p-06").vinculos.map((v) => v.matricula)).toContain(40);
+    expect(screen.getByRole("button", { name: /^2º vínculo/ })).toHaveTextContent("#40");
+  });
+
+  it("só a Direção vê o Corrigir da matrícula", async () => {
+    abrir("/pessoas/p-06?aba=vinculo", "administrativo");
+    await screen.findByRole("button", { name: /^2º vínculo/ });
+    expect(screen.queryByRole("button", { name: /Corrigir a matrícula/ })).not.toBeInTheDocument();
+  });
+
   it("matrícula por vínculo: a atual em destaque, a antiga discreta com o período, e cada cartão com a sua", async () => {
     abrir("/pessoas/p-06?aba=vinculo");
     const cab = (await screen.findByRole("heading", { level: 1, name: /Fábio/ })).closest("header")!;
