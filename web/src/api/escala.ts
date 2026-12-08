@@ -1,5 +1,6 @@
 // Escala-base, "Agora", líder da equipe e feriados (F1, fatia 2), sobre o contrato gerado (schema.d.ts).
 import { keepPreviousData, queryOptions } from "@tanstack/react-query";
+import { FUSO } from "@/lib/formato";
 import { api, chamar, type Esquemas } from "./cliente";
 
 export type Agora = Esquemas["Agora"];
@@ -21,14 +22,11 @@ export const ROTULO_ABRANGENCIA = { nacional: "Nacional", estadual: "Estadual", 
   string
 >;
 
-/** Fuso da casa (arquitetura §5): a escala é sempre lida nele, onde quer que o aparelho esteja. */
-export const FUSO_DA_CASA = "America/Sao_Paulo";
-
-/** Instante local `YYYY-MM-DDTHH:MM` no fuso da casa, a partir do relógio do aparelho. */
+/** Instante local `YYYY-MM-DDTHH:MM` no fuso da casa (arquitetura §5), a partir do relógio do aparelho. */
 export function instanteLocal(d: Date = new Date()): string {
   const partes = Object.fromEntries(
     new Intl.DateTimeFormat("en-CA", {
-      timeZone: FUSO_DA_CASA,
+      timeZone: FUSO,
       year: "numeric",
       month: "2-digit",
       day: "2-digit",

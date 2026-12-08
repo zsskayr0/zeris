@@ -1,6 +1,6 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
-import { ChevronDown, House, LogOut, UsersRound, PanelLeftClose, PanelLeftOpen, Settings, UserRound } from "lucide-react";
+import { ChevronDown, Clock3, House, LogOut, UsersRound, PanelLeftClose, PanelLeftOpen, Settings, UserRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { api, chamar, eErroApi } from "@/api/cliente";
 import { chaves, consultaEu, consultaInstalacao } from "@/api/consultas";
@@ -32,7 +32,7 @@ export function Raiz() {
   );
 }
 
-type Destino = "/" | "/pessoas";
+type Destino = "/" | "/agora" | "/pessoas";
 
 /**
  * Item de navegação. No computador: linha com ícone e nome (recolhido, só o ícone, com o nome num balão).
@@ -118,6 +118,9 @@ export function Casca() {
         >
           <ItemNav to="/" icone={icone(House)} recolhido={recolhido}>
             Início
+          </ItemNav>
+          <ItemNav to="/agora" icone={icone(Clock3)} recolhido={recolhido}>
+            Agora
           </ItemNav>
           <ItemNav to="/pessoas" icone={icone(UsersRound)} recolhido={recolhido}>
             Pessoas

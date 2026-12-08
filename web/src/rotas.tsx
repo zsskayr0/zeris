@@ -2,6 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { createRootRouteWithContext, createRoute, type ParsedLocation, redirect } from "@tanstack/react-router";
 import { z } from "zod";
 import { consultaEu, consultaInstalacao } from "@/api/consultas";
+import { TelaAgora } from "@/telas/Agora";
 import { Casca, Raiz } from "@/telas/Casca";
 import type { Secao } from "@/telas/Configuracoes";
 import { TelaConvite } from "@/telas/Convite";
@@ -92,9 +93,36 @@ const rotaApp = createRoute({
   component: Casca,
 });
 
-const rotaInicio = createRoute({ getParentRoute: () => rotaApp, path: "/", component: TelaInicio });
+/** Aplicativos que já abriram nesta página (a primeira entrada é a abertura do app, não um clique no menu). */
+const jaAbriram = new WeakSet<QueryClient>();
+
+/** Celular: a mesma quebra da casca (barra inferior abaixo de 48rem). */
+const ehCelular = () => globalThis.matchMedia?.("(max-width: 47.99rem)").matches === true;
+
+const rotaInicio = createRoute({
+  getParentRoute: () => rotaApp,
+  path: "/",
+  beforeLoad: ({ context, search }) => {
+    const abertura = !jaAbriram.has(context.queryClient);
+    jaAbriram.add(context.queryClient);
+    // No celular, a Direção abre o app no "Agora" (F1, fatia 2). O "Início" continua a um toque na barra.
+    if (abertura && !search.config && context.eu.capacidades.administrar_plataforma && ehCelular()) throw redirect({ to: "/agora", replace: true });
+  },
+  component: TelaInicio,
+});
 
 const data = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+/** Quem está de plantão (ZERIS-FRONTEND §5.2). Sem `dia`, o instante do aparelho; com `dia`, a escala daquele dia. */
+const rotaAgora = createRoute({
+  getParentRoute: () => rotaApp,
+  path: "/agora",
+  validateSearch: z.object({ dia: data.optional().catch(undefined) }),
+  beforeLoad: ({ context }) => {
+    jaAbriram.add(context.queryClient);
+  },
+  component: TelaAgora,
+});
 const lista = <T extends z.ZodType>(t: T) => z.array(t).optional().catch(undefined);
 
 /** Pessoas: o estado da tabela (visão, data, filtros, colunas, ordem) fica na URL, para voltar e compartilhar. */
@@ -148,5 +176,5 @@ export const arvore = raiz.addChildren([
   rotaInstalacao,
   rotaConvite,
   rotaTrocarSenha,
-  rotaApp.addChildren([rotaInicio, rotaPessoas, rotaPessoa, ...atalhos]),
+  rotaApp.addChildren([rotaInicio, rotaAgora, rotaPessoas, rotaPessoa, ...atalhos]),
 ]);

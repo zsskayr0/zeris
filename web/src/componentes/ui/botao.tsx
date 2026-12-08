@@ -22,6 +22,9 @@ const estilos = cva(
   },
 );
 
+/** As mesmas classes, para um link com cara de botão (ex.: `tel:` no "Agora"). */
+export const classeBotao = estilos;
+
 type Props = ButtonHTMLAttributes<HTMLButtonElement> & VariantProps<typeof estilos> & { carregando?: boolean };
 
 /** Botão primitivo único: todo botão da interface passa por aqui. */
