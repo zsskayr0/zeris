@@ -15,6 +15,7 @@ use crate::relogio;
 use crate::rotas_pessoas::exigir_direcao;
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct ConsultaAgora {
     /// Hora local `YYYY-MM-DDTHH:MM` (fuso America/Sao_Paulo). Sem ela, agora.
     #[serde(default)]
@@ -63,6 +64,7 @@ pub async fn escala_do_dia(
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct ConsultaFeriados {
     /// Só os feriados deste ano.
     #[serde(default)]
@@ -85,6 +87,7 @@ pub async fn listar_feriados(
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct ConsultaSugestoes {
     pub ano: i32,
 }

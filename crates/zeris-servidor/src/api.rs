@@ -146,6 +146,25 @@ pub fn json() -> String {
 mod testes {
     use std::path::PathBuf;
 
+    /// Parâmetro de caminho precisa estar no caminho: um `IntoParams` sem
+    /// `#[into_params(parameter_in = Query)]` vira `path` e o cliente não consegue mandar `?x=`.
+    #[test]
+    fn parametros_de_caminho_aparecem_no_caminho() {
+        let c: serde_json::Value = serde_json::from_str(&super::json()).unwrap();
+        let mut errados = Vec::new();
+        for (caminho, operacoes) in c["paths"].as_object().unwrap() {
+            for (metodo, op) in operacoes.as_object().unwrap() {
+                for p in op["parameters"].as_array().into_iter().flatten() {
+                    let nome = p["name"].as_str().unwrap();
+                    if p["in"] == "path" && !caminho.contains(&format!("{{{nome}}}")) {
+                        errados.push(format!("{metodo} {caminho}: {nome}"));
+                    }
+                }
+            }
+        }
+        assert!(errados.is_empty(), "parâmetros de caminho fora do caminho: {errados:?}");
+    }
+
     /// Enums feitos por macro: o contrato precisa trazer o código do fio (o `serde(rename)`),
     /// não o nome da variante.
     #[test]

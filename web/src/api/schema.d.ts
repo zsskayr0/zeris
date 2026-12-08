@@ -3033,12 +3033,12 @@ export interface operations {
     };
     agora: {
         parameters: {
-            query?: never;
-            header?: never;
-            path: {
+            query?: {
                 /** @description Hora local `YYYY-MM-DDTHH:MM` (fuso America/Sao_Paulo). Sem ela, agora. */
-                em: string | null;
+                em?: string;
             };
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -5461,12 +5461,12 @@ export interface operations {
     };
     listar_feriados: {
         parameters: {
-            query?: never;
-            header?: never;
-            path: {
+            query?: {
                 /** @description Só os feriados deste ano. */
-                ano: number | null;
+                ano?: number;
             };
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -5553,11 +5553,11 @@ export interface operations {
     };
     sugestoes_feriados: {
         parameters: {
-            query?: never;
-            header?: never;
-            path: {
+            query: {
                 ano: number;
             };
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;

@@ -179,14 +179,11 @@
         "parameters": [
           {
             "name": "em",
-            "in": "path",
+            "in": "query",
             "description": "Hora local `YYYY-MM-DDTHH:MM` (fuso America/Sao_Paulo). Sem ela, agora.",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           }
         ],
@@ -3336,14 +3333,11 @@
         "parameters": [
           {
             "name": "ano",
-            "in": "path",
+            "in": "query",
             "description": "Só os feriados deste ano.",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "integer",
-                "null"
-              ],
+              "type": "integer",
               "format": "int32"
             }
           }
@@ -3462,7 +3456,7 @@
         "parameters": [
           {
             "name": "ano",
-            "in": "path",
+            "in": "query",
             "required": true,
             "schema": {
               "type": "integer",
