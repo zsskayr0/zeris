@@ -6710,7 +6710,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Movimento"
+                "$ref": "#/components/schemas/MovimentoQuadro"
               }
             }
           },
@@ -12787,6 +12787,14 @@
         ]
       },
       "Movimento": {
+        "type": "string",
+        "enum": [
+          "sistema",
+          "completo",
+          "reduzido"
+        ]
+      },
+      "MovimentoQuadro": {
         "oneOf": [
           {
             "type": "object",

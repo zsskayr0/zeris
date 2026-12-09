@@ -213,7 +213,7 @@ pub async fn quadro(
 /// sempre com "a partir de" e mudança × correção.
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(tag = "acao", rename_all = "snake_case")]
-pub enum Movimento {
+pub enum MovimentoQuadro {
     /// Edição. `valor` como em `POST /vinculos/{id}/escala`; `versao` = `versao_escala` lida.
     Escala {
         vinculo_id: String,
@@ -242,7 +242,7 @@ pub enum Movimento {
 #[utoipa::path(post, path = "/api/v1/quadro/movimentos", tag = "escala",
     security(("sessao" = [])),
     params(("Idempotency-Key" = String, Header, description = "Chave única por tentativa")),
-    request_body = Movimento,
+    request_body = MovimentoQuadro,
     responses(
         (status = 201, description = "Aplicado; devolve o quadro na data \"a partir de\"", body = crate::quadro::Quadro),
         (status = 401, description = "Sem sessão válida", body = CorpoErro),
@@ -255,12 +255,12 @@ pub async fn mover(
     State(estado): State<Estado>,
     Autenticado(usuario): Autenticado,
     cabecalhos: axum::http::HeaderMap,
-    Json(m): Json<Movimento>,
+    Json(m): Json<MovimentoQuadro>,
 ) -> Result<(axum::http::StatusCode, Json<crate::quadro::Quadro>), Erro> {
     use crate::rotas_pessoas::{chave_idempotencia, corpo_json, de_json, exigir_direcao, exigir_edicao};
     match &m {
-        Movimento::Escala { .. } => exigir_edicao(&usuario)?,
-        Movimento::Lider { .. } => exigir_direcao(&usuario)?,
+        MovimentoQuadro::Escala { .. } => exigir_edicao(&usuario)?,
+        MovimentoQuadro::Lider { .. } => exigir_direcao(&usuario)?,
     }
     let chave = chave_idempotencia(&cabecalhos)?;
     let corpo = corpo_json(&m)?;
@@ -275,7 +275,7 @@ pub async fn mover(
                 &corpo,
                 |tx| {
                     let data = match &m {
-                        Movimento::Escala { vinculo_id, valor, a_partir_de, tipo, motivo, versao } => {
+                        MovimentoQuadro::Escala { vinculo_id, valor, a_partir_de, tipo, motivo, versao } => {
                             let como = crate::pessoas::ComoAlterar {
                                 a_partir_de,
                                 tipo: *tipo,
@@ -290,7 +290,14 @@ pub async fn mover(
                             crate::pessoas::alterar_serie_vinculo(tx, &usuario.id, vinculo_id, v, como)?;
                             a_partir_de
                         }
-                        Movimento::Lider { equipe_id, pessoa_id, a_partir_de, tipo, motivo, versao } => {
+                        MovimentoQuadro::Lider {
+                            equipe_id,
+                            pessoa_id,
+                            a_partir_de,
+                            tipo,
+                            motivo,
+                            versao,
+                        } => {
                             let como = crate::pessoas::ComoAlterar {
                                 a_partir_de,
                                 tipo: *tipo,

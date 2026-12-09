@@ -2542,11 +2542,13 @@ export interface components {
         };
         /** @enum {string} */
         MotivoSugestaoPessoa: "nome_do_arquivo" | "pasta";
+        /** @enum {string} */
+        Movimento: "sistema" | "completo" | "reduzido";
         /**
          * @description Arrastar no quadro: mudar a escala (e a equipe) de um vínculo, ou a líder de uma equipe,
          *     sempre com "a partir de" e mudança × correção.
          */
-        Movimento: {
+        MovimentoQuadro: {
             a_partir_de: string;
             /** @enum {string} */
             acao: "escala";
@@ -8472,7 +8474,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Movimento"];
+                "application/json": components["schemas"]["MovimentoQuadro"];
             };
         };
         responses: {
