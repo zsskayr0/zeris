@@ -18,6 +18,7 @@ import {
   ROTULO_VINCULO,
   type TipoVinculo,
 } from "@/api/pessoas";
+import { chavesQuadro } from "@/api/quadro";
 import { escalaDeOpcao, opcaoDeEscala } from "@/componentes/pessoas/edicao";
 import { EtiquetaVinculo } from "@/componentes/pessoas/etiquetas";
 import { Aviso } from "@/componentes/ui/aviso";
@@ -60,15 +61,19 @@ type CampoComErro = "nome" | "cpf" | "matricula" | "cargo" | "especialidade" | "
  * Novo cadastro e readmissão (ZERIS-FRONTEND §3.3). O nome (ou o CPF) busca enquanto se digita; se a pessoa já
  * passou pela casa: "Encontramos… [Readmitir] [É outra pessoa]". A readmissão abre um vínculo novo, pré-preenchido.
  */
-export function NovaPessoa({ aberto, aoFechar }: { aberto: boolean; aoFechar: () => void }) {
+/**
+ * `rapido` (quadro de equipes): o título vira "Novo funcionário" e, ao salvar, fica onde está e o aviso oferece
+ * "Abrir ficha completa".
+ */
+export function NovaPessoa({ aberto, aoFechar, rapido = false }: { aberto: boolean; aoFechar: () => void; rapido?: boolean }) {
   return (
-    <Dialogo aberto={aberto} aoFechar={aoFechar} titulo="Nova pessoa" className="md:w-xl">
-      <Formulario aoFechar={aoFechar} />
+    <Dialogo aberto={aberto} aoFechar={aoFechar} titulo={rapido ? "Novo funcionário" : "Nova pessoa"} className="md:w-xl">
+      <Formulario aoFechar={aoFechar} rapido={rapido} />
     </Dialogo>
   );
 }
 
-function Formulario({ aoFechar }: { aoFechar: () => void }) {
+function Formulario({ aoFechar, rapido }: { aoFechar: () => void; rapido: boolean }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const avisar = useAvisar();
@@ -168,8 +173,15 @@ function Formulario({ aoFechar }: { aoFechar: () => void }) {
       const { id } = readmitindo ? await registrarReadmissao(readmitindo.id, novo, chave) : await criarPessoa(pessoa, chave);
       void qc.invalidateQueries({ queryKey: chavesPessoas.todas });
       // Primeiro sai do diálogo: o aviso nasce na camada de baixo, e não dentro da janela que está fechando.
+      const texto = readmitindo ? "Readmissão registrada." : "Pessoa cadastrada.";
+      if (rapido) {
+        void qc.invalidateQueries({ queryKey: chavesQuadro.todos });
+        aoFechar();
+        avisar(texto, "sucesso", { acao: { rotulo: "Abrir ficha completa", aoClicar: () => void navigate({ to: "/pessoas/$id", params: { id } }) } });
+        return;
+      }
       await navigate({ to: "/pessoas/$id", params: { id } });
-      avisar(readmitindo ? "Readmissão registrada." : "Pessoa cadastrada.");
+      avisar(texto);
     } catch (e) {
       if (eErroApi(e, 409, "cpf_em_uso")) setErros({ cpf: "Já existe uma pessoa com este CPF." });
       else if (eErroApi(e, 409, "matricula_em_uso") || eErroApi(e, 409, "matricula_ja_usada")) {

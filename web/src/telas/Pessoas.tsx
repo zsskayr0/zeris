@@ -1,20 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import {
-  ArrowDown,
-  ArrowUp,
-  CalendarClock,
-  Check,
-  ChevronRight,
-  Columns3,
-  Eye,
-  History,
-  ListFilter,
-  Phone,
-  Search,
-  UserRoundPlus,
-  X,
-} from "lucide-react";
+import { ArrowDown, ArrowUp, CalendarClock, Check, ChevronRight, Columns3, Eye, History, LayoutGrid, List, ListFilter, Phone, Search, UserRoundPlus, X } from "lucide-react";
 import { type CSSProperties, type KeyboardEvent, type ReactNode, useMemo, useRef, useState } from "react";
 import {
   consultaEquipes,
@@ -43,6 +29,7 @@ import { formatarData, formatarDataCurta, formatarDataExtenso, hoje } from "@/li
 import { mensagemDeErro } from "@/lib/erros";
 import { cn } from "@/lib/utils";
 import { NovaPessoa } from "@/telas/NovaPessoa";
+import { Quadro } from "@/telas/pessoas/Quadro";
 
 export type BuscaPessoas = {
   visao?: Visao | undefined;
@@ -54,6 +41,8 @@ export type BuscaPessoas = {
   colunas?: string[] | undefined;
   ordem?: string | undefined;
   novo?: boolean | undefined;
+  aba?: "quadro" | undefined;
+  quadro?: "organograma" | undefined;
 };
 
 type Coluna = {
@@ -223,6 +212,31 @@ export function TelaPessoas() {
         </Botao>
       </div>
 
+      <Segmentos
+        rotulo="Lista ou quadro"
+        opcoes={[
+          { valor: "lista", rotulo: "Lista", icone: <List aria-hidden className="size-4" /> },
+          { valor: "quadro", rotulo: "Quadro", icone: <LayoutGrid aria-hidden className="size-4" /> },
+        ]}
+        valor={busca.aba ?? "lista"}
+        aoMudar={(a) => mudar({ aba: a === "quadro" ? "quadro" : undefined })}
+        className="w-full sm:w-72"
+      />
+
+      {busca.aba === "quadro" ? (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <SituacaoEm em={em} aoMudar={(d) => mudar({ em: d === hj ? undefined : d })} rotulo="Quadro em" />
+          </div>
+          <Quadro
+            em={em ?? hj}
+            visao={busca.quadro ?? "colunas"}
+            aoMudarVisao={(v) => mudar({ quadro: v === "organograma" ? v : undefined })}
+            aoNovo={() => mudar({ novo: true }, false)}
+          />
+        </>
+      ) : (
+        <>
       <div className="flex flex-wrap items-center gap-2">
         <Segmentos
           rotulo="Visão"
@@ -314,13 +328,15 @@ export function TelaPessoas() {
           )}
         </>
       )}
-      <NovaPessoa aberto={!!busca.novo} aoFechar={() => mudar({ novo: undefined })} />
+        </>
+      )}
+      <NovaPessoa aberto={!!busca.novo} aoFechar={() => mudar({ novo: undefined })} rapido={busca.aba === "quadro"} />
     </div>
   );
 }
 
 /** "Situação em [data]": reconstrói a tabela numa data passada. */
-function SituacaoEm({ em, aoMudar }: { em: string | undefined; aoMudar: (d: string) => void }) {
+function SituacaoEm({ em, aoMudar, rotulo = "Situação em" }: { em: string | undefined; aoMudar: (d: string) => void; rotulo?: string }) {
   const [aberto, setAberto] = useState(false);
   const ancora = useRef<HTMLButtonElement>(null);
   return (
@@ -338,10 +354,10 @@ function SituacaoEm({ em, aoMudar }: { em: string | undefined; aoMudar: (d: stri
       >
         <CalendarClock aria-hidden className="size-4.5" strokeWidth={1.75} />
         <span>
-          Situação em: <span className="tabular-nums">{em ? formatarData(em) : "hoje"}</span>
+          {rotulo}: <span className="tabular-nums">{em ? formatarData(em) : "hoje"}</span>
         </span>
       </button>
-      <Balao ancora={ancora} aberto={aberto} aoFechar={() => setAberto(false)} rotulo="Situação em">
+      <Balao ancora={ancora} aberto={aberto} aoFechar={() => setAberto(false)} rotulo={rotulo}>
         <div className="flex flex-col gap-3">
           <Calendario
             valor={em ?? hoje()}

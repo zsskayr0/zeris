@@ -168,6 +168,8 @@ const rotaPessoas = createRoute({
     colunas: lista(z.string()),
     ordem: z.string().optional().catch(undefined),
     novo: z.boolean().optional().catch(undefined),
+    aba: z.enum(["quadro"]).optional().catch(undefined),
+    quadro: z.enum(["organograma"]).optional().catch(undefined),
   }),
   component: TelaPessoas,
 });

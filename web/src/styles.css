@@ -299,6 +299,12 @@ html[data-tema="claro"] .amostra { background-color: oklch(0.5 0.085 var(--amost
 }
 
 /* Avatar: iniciais ou símbolo sobre a cor do perfil (matiz próprio; contraste conferido por teste). */
+/* Superfície do organograma: pontos discretos na cor da borda, que andam com o arrastar. */
+.fundo-pontilhado {
+  background-image: radial-gradient(var(--color-borda) 1px, transparent 1.5px);
+  background-size: 22px 22px;
+}
+
 .avatar {
   background-color: oklch(0.5 0.085 var(--avatar-matiz, 184));
   color: #ffffff;

@@ -22,7 +22,7 @@ function cpfSintetico(base: string): string {
   return d.join("");
 }
 
-function abrir() {
+function abrir(caminho = "/pessoas?novo=true") {
   const banco: Banco = criarBanco(HOJE);
   const envios: Array<{ chave: string; corpo: unknown; idempotencia: string | null }> = [];
   const rotas = Object.fromEntries(
@@ -46,7 +46,7 @@ function abrir() {
     "GET /api/v1/sistema/protecao": () => ({ status: 200, corpo: { situacao: "em_dia", protegido_ate: null } }),
     ...rotas,
   });
-  const app = criarApp(createMemoryHistory({ initialEntries: ["/pessoas?novo=true"] }));
+  const app = criarApp(createMemoryHistory({ initialEntries: [caminho] }));
   render(<App app={app} />);
   return { app, banco, envios };
 }
@@ -78,6 +78,22 @@ describe("CPF", () => {
 });
 
 describe("nova pessoa", () => {
+  it("no quadro, o cadastro rápido fica onde está e oferece Abrir ficha completa", async () => {
+    const user = userEvent.setup();
+    const { app } = abrir("/pessoas?aba=quadro&novo=true");
+    const dlg = await screen.findByRole("dialog", { name: "Novo funcionário" });
+    await user.type(within(dlg).getByRole("textbox", { name: "Nome" }), "Renata Inventada");
+    await escolher(user, dlg, "Cargo", /Cuidador\(a\) de idosos/);
+    await escolher(user, dlg, "Equipe", /PL2D/);
+    await user.click(within(dlg).getByRole("button", { name: "Cadastrar" }));
+    await screen.findByText("Pessoa cadastrada.");
+    expect(app.router.state.location.pathname).toBe("/pessoas");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Novo funcionário" })).not.toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "Abrir ficha completa" }));
+    await waitFor(() => expect(app.router.state.location.pathname).toBe("/pessoas/p-101"));
+  });
+
+
   it("cadastra com chave de idempotência e abre o perfil", async () => {
     const user = userEvent.setup();
     const { app, envios } = abrir();
