@@ -6633,6 +6633,158 @@
         ]
       }
     },
+    "/api/v1/quadro": {
+      "get": {
+        "tags": [
+          "escala"
+        ],
+        "operationId": "quadro",
+        "parameters": [
+          {
+            "name": "em",
+            "in": "query",
+            "description": "`YYYY-MM-DD`; padrão hoje.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Vínculos ativos na data por equipe, com equipes vazias e \"sem equipe\"",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Quadro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Data inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/quadro/movimentos": {
+      "post": {
+        "tags": [
+          "escala"
+        ],
+        "operationId": "mover",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Chave única por tentativa",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Movimento"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Aplicado; devolve o quadro na data \"a partir de\"",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Quadro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Escala: Direção e Administrativo; líder: só Direção",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vínculo ou equipe inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`vigencia_alterada` ou `chave_reutilizada`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Equipe desativada, fora do vínculo ou regra de vigência",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
     "/api/v1/sessao": {
       "post": {
         "tags": [
@@ -11290,6 +11442,58 @@
           }
         }
       },
+      "EquipeQuadro": {
+        "type": "object",
+        "required": [
+          "equipe_id",
+          "codigo",
+          "turno",
+          "hora_inicio",
+          "hora_fim",
+          "versao_lideres",
+          "membros"
+        ],
+        "properties": {
+          "codigo": {
+            "type": "string"
+          },
+          "equipe_id": {
+            "type": "string"
+          },
+          "hora_fim": {
+            "type": "string"
+          },
+          "hora_inicio": {
+            "type": "string"
+          },
+          "lider_pessoa_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "membros": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MembroQuadro"
+            },
+            "description": "Em ordem de nome; vazio = equipe vazia."
+          },
+          "nome": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "turno": {
+            "$ref": "#/components/schemas/Turno"
+          },
+          "versao_lideres": {
+            "type": "string",
+            "description": "Versão da série de líderes, para mandar ao definir líder."
+          }
+        }
+      },
       "EquipeVista": {
         "type": "object",
         "required": [
@@ -12510,6 +12714,71 @@
           }
         }
       },
+      "MembroQuadro": {
+        "type": "object",
+        "required": [
+          "pessoa_id",
+          "vinculo_id",
+          "nome",
+          "iniciais",
+          "lider",
+          "versao_escala"
+        ],
+        "properties": {
+          "apelido": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cargo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "departamento": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "iniciais": {
+            "type": "string",
+            "description": "Até duas letras, para o avatar sem foto."
+          },
+          "lider": {
+            "type": "boolean"
+          },
+          "matricula": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "nome": {
+            "type": "string"
+          },
+          "pessoa_id": {
+            "type": "string"
+          },
+          "tipo_escala": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`expediente_5x2`, `plantao_12x36`, `jornada_programada` ou nulo (sem escala)."
+          },
+          "versao_escala": {
+            "type": "string",
+            "description": "Versão da série de escala (`versao_escala`), para mandar no movimento."
+          },
+          "vinculo_id": {
+            "type": "string"
+          }
+        }
+      },
       "MotivoSugestaoPessoa": {
         "type": "string",
         "enum": [
@@ -12518,12 +12787,97 @@
         ]
       },
       "Movimento": {
-        "type": "string",
-        "enum": [
-          "sistema",
-          "completo",
-          "reduzido"
-        ]
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Edição. `valor` como em `POST /vinculos/{id}/escala`; `versao` = `versao_escala` lida.",
+            "required": [
+              "vinculo_id",
+              "valor",
+              "a_partir_de",
+              "tipo",
+              "acao"
+            ],
+            "properties": {
+              "a_partir_de": {
+                "type": "string"
+              },
+              "acao": {
+                "type": "string",
+                "enum": [
+                  "escala"
+                ]
+              },
+              "motivo": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "tipo": {
+                "$ref": "#/components/schemas/TipoAlteracao"
+              },
+              "valor": {
+                "$ref": "#/components/schemas/ValorEscala"
+              },
+              "versao": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "vinculo_id": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Só Direção. `pessoa_id` nulo = sem líder; `versao` = `versao_lideres` lida.",
+            "required": [
+              "equipe_id",
+              "a_partir_de",
+              "tipo",
+              "acao"
+            ],
+            "properties": {
+              "a_partir_de": {
+                "type": "string"
+              },
+              "acao": {
+                "type": "string",
+                "enum": [
+                  "lider"
+                ]
+              },
+              "equipe_id": {
+                "type": "string"
+              },
+              "motivo": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "pessoa_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "tipo": {
+                "$ref": "#/components/schemas/TipoAlteracao"
+              },
+              "versao": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "Arrastar no quadro: mudar a escala (e a equipe) de um vínculo, ou a líder de uma equipe,\nsempre com \"a partir de\" e mudança × correção."
       },
       "NovaCategoria": {
         "type": "object",
@@ -14227,6 +14581,33 @@
           },
           "situacao": {
             "$ref": "#/components/schemas/SituacaoProtecao"
+          }
+        }
+      },
+      "Quadro": {
+        "type": "object",
+        "required": [
+          "data",
+          "equipes",
+          "sem_equipe"
+        ],
+        "properties": {
+          "data": {
+            "type": "string"
+          },
+          "equipes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EquipeQuadro"
+            },
+            "description": "Equipes ativas, pela hora de início e código."
+          },
+          "sem_equipe": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MembroQuadro"
+            },
+            "description": "Ativos sem plantão 12x36 na data (expediente, jornada ou sem escala)."
           }
         }
       },

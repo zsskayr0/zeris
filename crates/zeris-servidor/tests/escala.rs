@@ -618,3 +618,71 @@ async fn adicionais_do_vinculo_so_como_registro() {
     let c = a.ok("consulta", "GET", &perfil, None).await;
     assert!(c["historico"].as_array().unwrap().iter().all(|e| e["campo"] != "adicional"));
 }
+
+#[tokio::test]
+async fn quadro_por_equipe_e_movimentos_com_a_partir_de() {
+    let a = ambiente();
+    let pl1 = a.equipe("QA1", "D", "2026-11-02").await;
+    let pl2 = a.equipe("QA2", "D", "2026-11-03").await;
+    let vazia = a.equipe("QA3", "N", "2026-11-02").await;
+    let (ana, ana_v) = a.pessoa("Ana Quadro", "plantao_12x36", Some(&pl1), "(00) 0000-0011").await;
+    let (_, beto_v) = a.pessoa("Beto Quadro", "expediente_5x2", None, "(00) 0000-0012").await;
+
+    // Quadro: grupos por equipe, equipe vazia e "sem equipe".
+    let q = a.ok("consulta", "GET", "/api/v1/quadro?em=2026-11-20", None).await;
+    let eq = |q: &Value, id: &str| {
+        q["equipes"].as_array().unwrap().iter().find(|e| e["equipe_id"] == id).cloned().unwrap()
+    };
+    assert_eq!(eq(&q, &pl1)["membros"][0]["vinculo_id"], ana_v.as_str());
+    assert_eq!(eq(&q, &pl1)["membros"][0]["iniciais"], "AQ");
+    assert!(eq(&q, &pl1)["membros"][0]["matricula"].is_i64());
+    assert_eq!(eq(&q, &vazia)["membros"], json!([]));
+    assert_eq!(q["sem_equipe"][0]["vinculo_id"], beto_v.as_str());
+    let antes = a.ok("consulta", "GET", "/api/v1/quadro?em=2026-10-01", None).await;
+    assert_eq!(antes["sem_equipe"], json!([]), "antes da admissão ninguém aparece");
+
+    // Mover Ana para QA2 a partir de 25/11 (mudança): antes fica em QA1.
+    let versao = eq(&q, &pl1)["membros"][0]["versao_escala"].clone();
+    let mov = json!({ "acao": "escala", "vinculo_id": ana_v, "a_partir_de": "2026-11-25", "tipo": "mudanca",
+                      "valor": { "tipo": "plantao_12x36", "equipe_id": pl2 }, "versao": versao });
+    let (s, q) = a.pedir("administrativo", "POST", "/api/v1/quadro/movimentos", Some(mov.clone())).await;
+    assert_eq!(s, StatusCode::CREATED, "{q}");
+    assert_eq!(eq(&q, &pl2)["membros"][0]["vinculo_id"], ana_v.as_str());
+    let q = a.ok("consulta", "GET", "/api/v1/quadro?em=2026-11-24", None).await;
+    assert_eq!(eq(&q, &pl1)["membros"][0]["vinculo_id"], ana_v.as_str());
+
+    // Versão velha: conflito. Mudança no passado sobrepondo a nova vigência também.
+    let (s, _) = a.pedir("administrativo", "POST", "/api/v1/quadro/movimentos", Some(mov)).await;
+    assert_eq!(s, StatusCode::CONFLICT);
+
+    // Equipe inativa: recusada.
+    a.ok("direcao", "PATCH", &format!("/api/v1/equipes/{vazia}"), Some(json!({ "ativa": false }))).await;
+    let (s, v) = a
+        .pedir("administrativo", "POST", "/api/v1/quadro/movimentos", Some(json!({ "acao": "escala", "vinculo_id": beto_v,
+            "a_partir_de": "2026-11-26", "tipo": "mudanca", "valor": { "tipo": "plantao_12x36", "equipe_id": vazia } })))
+        .await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY, "{v}");
+
+    // Líder pela mesma via: só a Direção.
+    let lider = json!({ "acao": "lider", "equipe_id": pl2, "pessoa_id": ana, "a_partir_de": "2026-11-25", "tipo": "mudanca" });
+    let (s, _) = a.pedir("administrativo", "POST", "/api/v1/quadro/movimentos", Some(lider.clone())).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+    let q = a.ok("direcao", "POST", "/api/v1/quadro/movimentos", Some(lider)).await;
+    assert_eq!(eq(&q, &pl2)["membros"][0]["lider"], true);
+
+    // Pessoa desligada: some do quadro depois do desligamento e não pode ser movida depois dele.
+    a.ok(
+        "administrativo",
+        "POST",
+        &format!("/api/v1/vinculos/{beto_v}/desligar"),
+        Some(json!({ "data": "2026-11-27", "motivo": "Pedido de demissão (fictício)" })),
+    )
+    .await;
+    let q = a.ok("consulta", "GET", "/api/v1/quadro?em=2026-11-28", None).await;
+    assert_eq!(q["sem_equipe"], json!([]));
+    let (s, v) = a
+        .pedir("administrativo", "POST", "/api/v1/quadro/movimentos", Some(json!({ "acao": "escala", "vinculo_id": beto_v,
+            "a_partir_de": "2026-12-01", "tipo": "mudanca", "valor": { "tipo": "plantao_12x36", "equipe_id": pl1 } })))
+        .await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY, "{v}");
+}

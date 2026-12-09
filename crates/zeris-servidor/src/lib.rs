@@ -23,6 +23,7 @@ pub mod ocorrencias;
 pub mod paginas;
 pub mod pessoas;
 pub mod preferencias;
+pub mod quadro;
 pub mod relogio;
 pub mod rotas_contas;
 pub mod rotas_documentos;

@@ -1060,6 +1060,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/quadro": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["quadro"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/quadro/movimentos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["mover"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sessao": {
         parameters: {
             query?: never;
@@ -2157,6 +2189,19 @@ export interface components {
             logradouro?: string | null;
             uf?: components["schemas"]["Uf"] | null;
         };
+        EquipeQuadro: {
+            codigo: string;
+            equipe_id: string;
+            hora_fim: string;
+            hora_inicio: string;
+            lider_pessoa_id?: string | null;
+            /** @description Em ordem de nome; vazio = equipe vazia. */
+            membros: components["schemas"]["MembroQuadro"][];
+            nome?: string | null;
+            turno: components["schemas"]["Turno"];
+            /** @description Versão da série de líderes, para mandar ao definir líder. */
+            versao_lideres: string;
+        };
         EquipeVista: {
             /** @description Âncora vigente hoje. */
             ancora?: string | null;
@@ -2478,10 +2523,48 @@ export interface components {
             tipo: components["schemas"]["TipoVinculo"];
             vinculo_id: string;
         };
+        MembroQuadro: {
+            apelido?: string | null;
+            cargo?: string | null;
+            departamento?: string | null;
+            /** @description Até duas letras, para o avatar sem foto. */
+            iniciais: string;
+            lider: boolean;
+            /** Format: int64 */
+            matricula?: number | null;
+            nome: string;
+            pessoa_id: string;
+            /** @description `expediente_5x2`, `plantao_12x36`, `jornada_programada` ou nulo (sem escala). */
+            tipo_escala?: string | null;
+            /** @description Versão da série de escala (`versao_escala`), para mandar no movimento. */
+            versao_escala: string;
+            vinculo_id: string;
+        };
         /** @enum {string} */
         MotivoSugestaoPessoa: "nome_do_arquivo" | "pasta";
-        /** @enum {string} */
-        Movimento: "sistema" | "completo" | "reduzido";
+        /**
+         * @description Arrastar no quadro: mudar a escala (e a equipe) de um vínculo, ou a líder de uma equipe,
+         *     sempre com "a partir de" e mudança × correção.
+         */
+        Movimento: {
+            a_partir_de: string;
+            /** @enum {string} */
+            acao: "escala";
+            motivo?: string | null;
+            tipo: components["schemas"]["TipoAlteracao"];
+            valor: components["schemas"]["ValorEscala"];
+            versao?: string | null;
+            vinculo_id: string;
+        } | {
+            a_partir_de: string;
+            /** @enum {string} */
+            acao: "lider";
+            equipe_id: string;
+            motivo?: string | null;
+            pessoa_id?: string | null;
+            tipo: components["schemas"]["TipoAlteracao"];
+            versao?: string | null;
+        };
         NovaCategoria: {
             classe_sensibilidade: components["schemas"]["ClasseSensibilidade"];
             exige_validade?: boolean;
@@ -2993,6 +3076,13 @@ export interface components {
             /** @description Horário até o qual **todos** os destinos têm cópia (o menor dos últimos sucessos), em UTC. */
             protegido_ate?: string | null;
             situacao: components["schemas"]["SituacaoProtecao"];
+        };
+        Quadro: {
+            data: string;
+            /** @description Equipes ativas, pela hora de início e código. */
+            equipes: components["schemas"]["EquipeQuadro"][];
+            /** @description Ativos sem plantão 12x36 na data (expediente, jornada ou sem escala). */
+            sem_equipe: components["schemas"]["MembroQuadro"][];
         };
         Readmissao: components["schemas"]["NovoVinculo"] & {
             encerrar_anterior?: components["schemas"]["EncerrarAnterior"] | null;
@@ -8320,6 +8410,119 @@ export interface operations {
             };
             /** @description Prorrogação inexistente */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    quadro: {
+        parameters: {
+            query?: {
+                /** @description `YYYY-MM-DD`; padrão hoje. */
+                em?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Vínculos ativos na data por equipe, com equipes vazias e "sem equipe" */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Quadro"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Data inválida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    mover: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chave única por tentativa */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Movimento"];
+            };
+        };
+        responses: {
+            /** @description Aplicado; devolve o quadro na data "a partir de" */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Quadro"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Escala: Direção e Administrativo; líder: só Direção */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Vínculo ou equipe inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `vigencia_alterada` ou `chave_reutilizada` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Equipe desativada, fora do vínculo ou regra de vigência */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

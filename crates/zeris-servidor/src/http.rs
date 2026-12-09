@@ -151,6 +151,8 @@ pub fn rotas(estado: Estado) -> Router {
         .route("/api/v1/documentos/{id}/descartar-duplicata", post(docs::descartar_duplicata))
         .route("/api/v1/documentos/{id}/manter-duplicata", post(docs::manter_duplicata))
         .route("/api/v1/documentos/{id}/paginas/{n}/arquivo", get(docs::abrir_pagina))
+        .route("/api/v1/quadro", get(escala::quadro))
+        .route("/api/v1/quadro/movimentos", post(escala::mover))
         .route("/api/v1/atestados", post(docs::criar_atestado))
         .route("/api/v1/documento-palavras", get(docs::listar_palavras).post(docs::criar_palavra))
         .route("/api/v1/documento-palavras/{id}", patch(docs::alterar_palavra).delete(docs::excluir_palavra))

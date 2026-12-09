@@ -3,7 +3,7 @@
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use zeris_dominio::escala::ler_instante;
 use zeris_dominio::ler_data;
 
@@ -181,4 +181,138 @@ pub async fn excluir_feriado(
     exigir_direcao(&usuario)?;
     estado.banco.escrever(move |tx| escala::excluir_feriado(tx, &usuario.id, &id)).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+// ---------- quadro de equipes (F1, fatia 4a) ----------
+
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct PedidoQuadro {
+    /// `YYYY-MM-DD`; padrão hoje.
+    pub em: Option<String>,
+}
+
+#[utoipa::path(get, path = "/api/v1/quadro", tag = "escala",
+    security(("sessao" = [])),
+    params(PedidoQuadro),
+    responses(
+        (status = 200, description = "Vínculos ativos na data por equipe, com equipes vazias e \"sem equipe\"", body = crate::quadro::Quadro),
+        (status = 401, description = "Sem sessão válida", body = CorpoErro),
+        (status = 422, description = "Data inválida", body = CorpoErro),
+    ))]
+pub async fn quadro(
+    State(estado): State<Estado>,
+    _: Autenticado,
+    Query(p): Query<PedidoQuadro>,
+) -> Result<Json<crate::quadro::Quadro>, Erro> {
+    let dia = crate::pessoas::data_opcional(p.em.as_deref(), "data")?.unwrap_or_else(relogio::hoje);
+    Ok(Json(estado.banco.ler(move |c| crate::quadro::quadro(c, dia)).await?))
+}
+
+/// Arrastar no quadro: mudar a escala (e a equipe) de um vínculo, ou a líder de uma equipe,
+/// sempre com "a partir de" e mudança × correção.
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(tag = "acao", rename_all = "snake_case")]
+pub enum Movimento {
+    /// Edição. `valor` como em `POST /vinculos/{id}/escala`; `versao` = `versao_escala` lida.
+    Escala {
+        vinculo_id: String,
+        valor: crate::rotas_pessoas::ValorEscala,
+        a_partir_de: String,
+        tipo: crate::pessoas::TipoAlteracao,
+        #[serde(default)]
+        motivo: Option<String>,
+        #[serde(default)]
+        versao: Option<String>,
+    },
+    /// Só Direção. `pessoa_id` nulo = sem líder; `versao` = `versao_lideres` lida.
+    Lider {
+        equipe_id: String,
+        #[serde(default)]
+        pessoa_id: Option<String>,
+        a_partir_de: String,
+        tipo: crate::pessoas::TipoAlteracao,
+        #[serde(default)]
+        motivo: Option<String>,
+        #[serde(default)]
+        versao: Option<String>,
+    },
+}
+
+#[utoipa::path(post, path = "/api/v1/quadro/movimentos", tag = "escala",
+    security(("sessao" = [])),
+    params(("Idempotency-Key" = String, Header, description = "Chave única por tentativa")),
+    request_body = Movimento,
+    responses(
+        (status = 201, description = "Aplicado; devolve o quadro na data \"a partir de\"", body = crate::quadro::Quadro),
+        (status = 401, description = "Sem sessão válida", body = CorpoErro),
+        (status = 403, description = "Escala: Direção e Administrativo; líder: só Direção", body = CorpoErro),
+        (status = 404, description = "Vínculo ou equipe inexistente", body = CorpoErro),
+        (status = 409, description = "`vigencia_alterada` ou `chave_reutilizada`", body = CorpoErro),
+        (status = 422, description = "Equipe desativada, fora do vínculo ou regra de vigência", body = CorpoErro),
+    ))]
+pub async fn mover(
+    State(estado): State<Estado>,
+    Autenticado(usuario): Autenticado,
+    cabecalhos: axum::http::HeaderMap,
+    Json(m): Json<Movimento>,
+) -> Result<(axum::http::StatusCode, Json<crate::quadro::Quadro>), Erro> {
+    use crate::rotas_pessoas::{chave_idempotencia, corpo_json, de_json, exigir_direcao, exigir_edicao};
+    match &m {
+        Movimento::Escala { .. } => exigir_edicao(&usuario)?,
+        Movimento::Lider { .. } => exigir_direcao(&usuario)?,
+    }
+    let chave = chave_idempotencia(&cabecalhos)?;
+    let corpo = corpo_json(&m)?;
+    let v = estado
+        .banco
+        .escrever(move |tx| {
+            crate::idempotencia::uma_vez(
+                tx,
+                &usuario.id,
+                &chave,
+                "POST /api/v1/quadro/movimentos",
+                &corpo,
+                |tx| {
+                    let data = match &m {
+                        Movimento::Escala { vinculo_id, valor, a_partir_de, tipo, motivo, versao } => {
+                            let como = crate::pessoas::ComoAlterar {
+                                a_partir_de,
+                                tipo: *tipo,
+                                motivo: motivo.as_deref(),
+                                versao_vista: versao.as_deref(),
+                            };
+                            let v = crate::pessoas::ValorVinculo::Escala(Some((
+                                valor.tipo,
+                                valor.equipe_id.clone(),
+                                valor.turno,
+                            )));
+                            crate::pessoas::alterar_serie_vinculo(tx, &usuario.id, vinculo_id, v, como)?;
+                            a_partir_de
+                        }
+                        Movimento::Lider { equipe_id, pessoa_id, a_partir_de, tipo, motivo, versao } => {
+                            let como = crate::pessoas::ComoAlterar {
+                                a_partir_de,
+                                tipo: *tipo,
+                                motivo: motivo.as_deref(),
+                                versao_vista: versao.as_deref(),
+                            };
+                            crate::cadastros::alterar_lider(
+                                tx,
+                                &usuario.id,
+                                equipe_id,
+                                pessoa_id.as_deref(),
+                                como,
+                            )?;
+                            a_partir_de
+                        }
+                    };
+                    let dia = crate::pessoas::data_opcional(Some(data), "a partir de")?
+                        .unwrap_or_else(relogio::hoje);
+                    corpo_json(&crate::quadro::quadro(tx, dia)?)
+                },
+            )
+        })
+        .await?;
+    Ok((axum::http::StatusCode::CREATED, Json(de_json(v)?)))
 }

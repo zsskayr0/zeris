@@ -131,6 +131,8 @@ use crate::rotas_pessoas as pessoas;
         escala::criar_feriado,
         escala::alterar_feriado,
         escala::excluir_feriado,
+        escala::quadro,
+        escala::mover,
         http::protecao,
         http::estado_sistema,
     ),

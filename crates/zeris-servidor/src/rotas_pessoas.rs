@@ -275,7 +275,7 @@ pub struct AlteracaoCargoVinculo {
     pub versao: Option<String>,
 }
 
-#[derive(Debug, Deserialize, utoipa::ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct ValorEscala {
     pub tipo: TipoEscala,
     /// Só no plantão 12x36 (obrigatória nele).

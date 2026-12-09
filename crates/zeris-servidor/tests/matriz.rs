@@ -169,6 +169,9 @@ const MATRIZ: &[(&str, &str, Acesso, u16)] = &[
     ("post", "/api/v1/documento-palavras", Acesso::Direcao, 201),
     ("patch", "/api/v1/documento-palavras/{id}", Acesso::Direcao, 200),
     ("delete", "/api/v1/documento-palavras/{id}", Acesso::Direcao, 204),
+    // F1, fatia 4a: quadro de equipes (o movimento de líder é só da Direção; ver tests/escala.rs).
+    ("get", "/api/v1/quadro", Acesso::Autenticado, 200),
+    ("post", "/api/v1/quadro/movimentos", Acesso::Edicao, 201),
 ];
 
 /// Categoria `Certificado` (classe `geral`) da migração 0007.
@@ -648,6 +651,16 @@ fn preparar(a: &Ambiente, metodo: &str, caminho: &str, sessao_id: &str, n: usize
             format!("/api/v1/equipes/{}/lider", equipe_nova(a, n)),
             Some(json!({ "pessoa_id": a.pessoa_id, "a_partir_de": "2026-03-01", "tipo": "mudanca" })),
         ),
+        ("post", "/api/v1/quadro/movimentos") => {
+            let (_, vinculo) = vinculo_novo(a, n);
+            (
+                caminho.into(),
+                Some(
+                    json!({ "acao": "escala", "vinculo_id": vinculo, "a_partir_de": "2026-03-01", "tipo": "mudanca",
+                             "valor": { "tipo": "plantao_12x36", "equipe_id": equipe_nova(a, n) } }),
+                ),
+            )
+        }
         ("get", "/api/v1/agora") => ("/api/v1/agora?em=2026-12-08T02:00".into(), None),
         ("get", "/api/v1/escala/{dia}") => ("/api/v1/escala/2026-12-08".into(), None),
         ("get", "/api/v1/feriados/sugestoes") => ("/api/v1/feriados/sugestoes?ano=2026".into(), None),
