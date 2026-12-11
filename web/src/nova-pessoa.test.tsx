@@ -78,6 +78,21 @@ describe("CPF", () => {
 });
 
 describe("nova pessoa", () => {
+  it("o cargo preenche o tipo de vínculo e a escala, sem passar por cima do que foi escolhido à mão", async () => {
+    const user = userEvent.setup();
+    abrir();
+    const dlg = await janela();
+    await escolher(user, dlg, "Cargo", /Fisioterapeuta/);
+    expect(within(dlg).getByRole("radio", { name: "Contrato" })).toHaveAttribute("aria-checked", "true");
+    expect(within(dlg).getByRole("button", { name: /^Equipe:/ })).toHaveTextContent("Jornada programada");
+    expect(within(dlg).getByText("Tipo de vínculo e escala preenchidos pelo cargo. Pode trocar.")).toBeInTheDocument();
+
+    await user.click(within(dlg).getByRole("radio", { name: "Informal" }));
+    await escolher(user, dlg, "Cargo", /Cozinheiro/);
+    expect(within(dlg).getByRole("radio", { name: "Informal" })).toHaveAttribute("aria-checked", "true");
+    expect(within(dlg).getByRole("button", { name: /^Equipe:/ })).toHaveTextContent("Sem equipe");
+  });
+
   it("no quadro, o cadastro rápido fica onde está e oferece Abrir ficha completa", async () => {
     const user = userEvent.setup();
     const { app } = abrir("/pessoas?aba=quadro&novo=true");

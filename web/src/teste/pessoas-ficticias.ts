@@ -185,10 +185,11 @@ const br = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
 const reais = (c: number) => `R$ ${(c / 100).toFixed(2).replace(".", ",")}`;
 
 function cargosIniciais(): CargoInterno[] {
-  const c = (id: string, nome: string, salario: number | null, ativo = true): CargoInterno => ({
+  const c = (id: string, nome: string, salario: number | null, ativo = true, padroes: CargoInterno["padroes"] = {}): CargoInterno => ({
     id,
     nome,
     ativo,
+    padroes,
     salarios:
       salario === null
         ? []
@@ -203,13 +204,31 @@ function cargosIniciais(): CargoInterno[] {
     versao: 1,
   });
   return [
-    c("c-cuidador", "Cuidador(a) de idosos", 210_000),
-    c("c-tecnico", "Técnico(a) de enfermagem", 290_000),
+    c("c-cuidador", "Cuidador(a) de idosos", 210_000, true, {
+      codigo: "13",
+      ordem: 20,
+      vinculo_padrao: "clt",
+      regime: "plantao_12x36",
+      dias_trabalho: "Dias alternados",
+      hora_inicio: "07:00",
+      hora_fim: "19:00",
+      carga_horaria: { minutos: 180 * 60, unidade: "mensal" },
+    }),
+    c("c-tecnico", "Técnico(a) de enfermagem", 290_000, true, { codigo: "10", ordem: 10, vinculo_padrao: "clt", regime: "plantao_12x36" }),
     c("c-enfermeiro", "Enfermeiro(a)", 480_000),
-    c("c-cozinha", "Cozinheiro(a)", 200_000),
+    c("c-cozinha", "Cozinheiro(a)", 200_000, true, {
+      codigo: "21",
+      ordem: 30,
+      vinculo_padrao: "clt",
+      regime: "expediente_5x2",
+      dias_trabalho: "Segunda a Sexta",
+      hora_inicio: "06:00",
+      hora_fim: "15:48",
+      carga_horaria: { minutos: 44 * 60, unidade: "semanal" },
+    }),
     c("c-limpeza", "Auxiliar de limpeza", 180_000),
     c("c-lavanderia", "Auxiliar de lavanderia", 180_000),
-    c("c-fisio", "Fisioterapeuta", null),
+    c("c-fisio", "Fisioterapeuta", null, true, { vinculo_padrao: "contrato", regime: "jornada_programada", dias_trabalho: "Primeira quinta do mês" }),
     c("c-porteiro", "Porteiro(a)", 170_000, false),
   ];
 }
@@ -759,9 +778,13 @@ export function rotasPessoas(
   };
   const podeEditar = papel !== "consulta";
   const proibido = () => json(403, { erro: "proibido", mensagem: "sem permissão" });
+  const codigoEmUso = (codigo: string | null | undefined, exceto: string | null) =>
+    !!codigo?.trim() && b.cargos.some((x) => x.id !== exceto && x.padroes.codigo?.toLowerCase() === codigo.trim().toLowerCase());
   const cargoVista = (c: CargoInterno): Cargo => ({
     id: c.id,
     nome: c.nome,
+    cbo: c.cbo ?? null,
+    padroes: c.padroes,
     ativo: c.ativo,
     salario_centavos: papel === "consulta" ? null : salarioDoCargo(b, c.id, b.hoje),
     salarios: papel === "consulta" ? [] : c.salarios,
@@ -1169,21 +1192,33 @@ export function rotasPessoas(
     },
 
     // Cadastros (Direção).
-    "GET /api/v1/cargos": () => json(200, [...b.cargos].sort((x, y) => x.nome.localeCompare(y.nome, "pt-BR")).map(cargoVista)),
+    // Como o servidor: pela ordem da casa (sem ordem por último), depois pelo nome.
+    "GET /api/v1/cargos": () =>
+      json(
+        200,
+        [...b.cargos]
+          .sort((x, y) => (x.padroes.ordem ?? 1e9) - (y.padroes.ordem ?? 1e9) || x.nome.localeCompare(y.nome, "pt-BR"))
+          .map(cargoVista),
+      ),
     "POST /api/v1/cargos": async (req) => {
       if (papel !== "direcao") return proibido();
       const n = (await req.json()) as {
         nome: string;
+        cbo?: string | null;
         salario_centavos?: number | null;
         a_partir_de?: string | null;
+        padroes?: CargoInterno["padroes"];
       };
       const nome = n.nome?.trim() ?? "";
       if (!nome || nome.length > 80) return invalido("o nome do cargo precisa ter de 1 a 80 caracteres");
       if (b.cargos.some((c) => normalizar(c.nome) === normalizar(nome))) return conflito("cargo_existente", "já existe um cargo com este nome");
       if (n.salario_centavos != null && !n.a_partir_de) return invalido("informe a partir de quando vale o salário");
+      if (codigoEmUso(n.padroes?.codigo, null)) return conflito("codigo_existente", "já existe um cargo com este código");
       const c: CargoInterno = {
         id: `c-${++b.seq}`,
         nome,
+        cbo: n.cbo ?? null,
+        padroes: n.padroes ?? {},
         ativo: true,
         salarios:
           n.salario_centavos != null
@@ -1207,8 +1242,13 @@ export function rotasPessoas(
       if (!c) return naoEncontrado();
       const a = (await req.json()) as {
         nome?: string | null;
+        cbo?: string | null;
         ativo?: boolean | null;
+        padroes?: CargoInterno["padroes"] | null;
       };
+      if (a.padroes && codigoEmUso(a.padroes.codigo, c.id)) return conflito("codigo_existente", "já existe um cargo com este código");
+      if (a.padroes) c.padroes = a.padroes; // presente = substitui todos os padrões
+      if (a.cbo != null) c.cbo = a.cbo.trim() || null;
       if (a.nome != null) {
         const nome = a.nome.trim();
         if (!nome) return invalido("o nome do cargo precisa ter de 1 a 80 caracteres");
@@ -1293,7 +1333,14 @@ export function rotasPessoas(
         hora_inicio?: string | null;
         hora_fim?: string | null;
         ativa?: boolean | null;
+        turno?: "D" | "N" | null;
       };
+      // Como o servidor: noturno atravessa a meia-noite (início ≥ fim); diurno não.
+      const turno = a.turno ?? e.turno;
+      const ini = a.hora_inicio ?? e.hora_inicio;
+      const fim = a.hora_fim ?? e.hora_fim;
+      if ((turno === "N") !== ini >= fim) return invalido(`turno ${turno === "N" ? "noturno" : "diurno"} incoerente com ${ini}–${fim}`);
+      if (a.turno != null) e.turno = a.turno;
       if (a.codigo != null) {
         const codigo = a.codigo.trim().toUpperCase();
         if (!/^[A-Z0-9-]{1,16}$/.test(codigo)) return invalido("o código da equipe precisa ter de 1 a 16 letras, números ou hífen");

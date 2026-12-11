@@ -1,12 +1,13 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, RotateCcw, Search, UserRoundCheck } from "lucide-react";
-import { type ReactNode, useEffect, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { eErroApi } from "@/api/cliente";
 import {
   buscarReadmissao,
   type Candidato,
   chavesPessoas,
+  type Cargo,
   consultaCargos,
   consultaEquipes,
   consultaMatriculaSugerida,
@@ -93,6 +94,9 @@ function Formulario({ aoFechar, rapido }: { aoFechar: () => void; rapido: boolea
     cargo: "",
     escala: SEM_EQUIPE,
   });
+  // O que a pessoa escolheu à mão não é sobrescrito pelos padrões do cargo.
+  const tocado = useRef({ tipo: false, escala: false });
+  const [sugeridoPeloCargo, setSugeridoPeloCargo] = useState(false);
   const [descartados, setDescartados] = useState<string[]>([]);
   const [readmitindo, setReadmitindo] = useState<Candidato | null>(null);
   const [erros, setErros] = useState<Partial<Record<CampoComErro, string>>>({});
@@ -271,7 +275,10 @@ function Formulario({ aoFechar, rapido }: { aoFechar: () => void; rapido: boolea
         rotulo="Tipo de vínculo"
         opcoes={TIPOS.map((t) => ({ valor: t, rotulo: ROTULO_VINCULO[t] }))}
         valor={vinculo.tipo}
-        aoMudar={(tipo) => setVinculo((v) => ({ ...v, tipo }))}
+        aoMudar={(tipo) => {
+          tocado.current.tipo = true;
+          setVinculo((v) => ({ ...v, tipo }));
+        }}
         className="w-full"
       />
       {vinculo.tipo === "contrato" && (
@@ -307,7 +314,22 @@ function Formulario({ aoFechar, rapido }: { aoFechar: () => void; rapido: boolea
           }
           onChange={(e) => setMatricula(e.target.value.replace(/\D/g, ""))}
         />
-        {!externo && <CargoEquipe vinculo={vinculo} aoMudar={setVinculo} erroCargo={erros.cargo} />}
+        {!externo && (
+          <CargoEquipe
+            vinculo={vinculo}
+            aoMudar={(f) => {
+              tocado.current.escala = true;
+              setVinculo(f);
+            }}
+            aoEscolherCargo={(c) => {
+              const r = aplicarPadroes(vinculo, c, tocado.current);
+              setVinculo(r.vinculo);
+              setSugeridoPeloCargo(r.mudou);
+            }}
+            sugerido={sugeridoPeloCargo}
+            erroCargo={erros.cargo}
+          />
+        )}
       </div>
       {!readmitindo && (
         <div className="grid gap-4 sm:grid-cols-2">
@@ -353,13 +375,32 @@ function Rotulado({ rotulo, erro, children }: { rotulo: string; erro?: string | 
   );
 }
 
+/**
+ * Padrões do cargo na escolha: o vínculo padrão vira o tipo e o regime vira a escala (expediente ou jornada; o plantão
+ * pede a equipe, então a escolha fica com a pessoa). Não mexe no que já foi escolhido à mão.
+ */
+function aplicarPadroes(v: Vinculo, c: Cargo | undefined, tocado: { tipo: boolean; escala: boolean }) {
+  const n: Vinculo = { ...v, cargo: c?.id ?? "" };
+  const p = c?.padroes;
+  if (p?.vinculo_padrao && !tocado.tipo && TIPOS.includes(p.vinculo_padrao) && p.vinculo_padrao !== "externo_extra") n.tipo = p.vinculo_padrao;
+  if (p?.regime && !tocado.escala) {
+    if (p.regime === "expediente_5x2") n.escala = SEM_EQUIPE;
+    else if (p.regime === "jornada_programada") n.escala = "jornada_programada:";
+  }
+  return { vinculo: n, mudou: n.tipo !== v.tipo || n.escala !== v.escala };
+}
+
 function CargoEquipe({
   vinculo,
   aoMudar,
+  aoEscolherCargo,
+  sugerido,
   erroCargo,
 }: {
   vinculo: Vinculo;
   aoMudar: (f: (v: Vinculo) => Vinculo) => void;
+  aoEscolherCargo: (c: Cargo | undefined) => void;
+  sugerido: boolean;
   erroCargo?: string | undefined;
 }) {
   const { data: cargos } = useQuery(consultaCargos);
@@ -371,7 +412,7 @@ function CargoEquipe({
           rotulo="Cargo"
           opcoes={(cargos ?? []).filter((c) => c.ativo).map((c) => ({ valor: c.id, rotulo: c.nome }))}
           valor={vinculo.cargo}
-          aoMudar={(cargo) => aoMudar((v) => ({ ...v, cargo }))}
+          aoMudar={(id) => aoEscolherCargo(cargos?.find((c) => c.id === id))}
         />
       </Rotulado>
       <Rotulado rotulo="Equipe">
@@ -400,6 +441,7 @@ function CargoEquipe({
           aoMudar={(escala) => aoMudar((v) => ({ ...v, escala }))}
         />
       </Rotulado>
+      {sugerido && <p className="text-sm text-texto-fraco sm:col-span-2">Tipo de vínculo e escala preenchidos pelo cargo. Pode trocar.</p>}
     </>
   );
 }

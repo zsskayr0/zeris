@@ -39,23 +39,154 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("cargos", () => {
-  it("lista com salário vigente e uso; cria um cargo novo com salário a partir de uma data", async () => {
+  it("tabela na ordem da casa, com código, regime, jornada, carga e salário", async () => {
+    abrir("cargos");
+    const t = await screen.findByRole("table", { name: "Cargos" });
+    await waitFor(() => expect(within(t).getAllByRole("row").length).toBeGreaterThan(3));
+    const nomes = within(t)
+      .getAllByRole("button", { name: /^Editar / })
+      .map((b) => b.getAttribute("aria-label")!.replace("Editar ", ""));
+    // Com ordem primeiro (10, 20, 30); sem ordem, pelo nome. O desativado fica fora do filtro "Ativos".
+    expect(nomes.slice(0, 3)).toEqual(["Técnico(a) de enfermagem", "Cuidador(a) de idosos", "Cozinheiro(a)"]);
+    expect(nomes).not.toContain("Porteiro(a)");
+    const cuidador = within(t).getByRole("button", { name: "Editar Cuidador(a) de idosos" }).closest("tr")!;
+    expect(cuidador).toHaveTextContent("13");
+    expect(cuidador).toHaveTextContent("12x36");
+    expect(cuidador).toHaveTextContent("07:00–19:00");
+    expect(cuidador).toHaveTextContent("180 h/mês");
+    expect(cuidador).toHaveTextContent(/R\$\s2\.100,00/);
+  });
+
+  it("ordena por coluna e volta para a ordem da casa", async () => {
+    const user = userEvent.setup();
+    abrir("cargos");
+    const t = await screen.findByRole("table", { name: "Cargos" });
+    await user.click(within(t).getByRole("button", { name: "Salário" }));
+    await user.click(within(t).getByRole("button", { name: "Salário" }));
+    const primeiro = () => within(t).getAllByRole("button", { name: /^Editar / })[0]!.getAttribute("aria-label");
+    expect(primeiro()).toBe("Editar Enfermeiro(a)");
+    expect(within(t).getByRole("button", { name: "Reordenar Enfermeiro(a)" })).toHaveAttribute("aria-disabled", "true");
+    await user.click(within(t).getByRole("button", { name: "Ordem" }));
+    expect(primeiro()).toBe("Editar Técnico(a) de enfermagem");
+  });
+
+  it("reordena pelo teclado: um PATCH de padrões completos por cargo que mudou de lugar", async () => {
     const user = userEvent.setup();
     const { banco, corpos } = abrir("cargos");
-    const item = await screen.findByRole("button", { name: "Editar Cuidador(a) de idosos" });
-    expect(item).toHaveTextContent(/R\$\s2\.100,00/);
-    expect(item).toHaveTextContent(/\d+ vínculos/);
-    await user.click(screen.getByRole("button", { name: "Novo cargo" }));
+    const alca = await screen.findByRole("button", { name: "Reordenar Cozinheiro(a)" });
+    alca.focus();
+    await user.keyboard("{ArrowUp}");
+    await waitFor(() => expect(banco.cargos.find((c) => c.id === "c-cozinha")!.padroes.ordem).toBe(20));
+    expect(corpos[0]).toEqual({
+      chave: "PATCH /api/v1/cargos/c-cozinha",
+      corpo: {
+        padroes: {
+          codigo: "21",
+          ordem: 20,
+          vinculo_padrao: "clt",
+          regime: "expediente_5x2",
+          dias_trabalho: "Segunda a Sexta",
+          hora_inicio: "06:00",
+          hora_fim: "15:48",
+          carga_horaria: { minutos: 2640, unidade: "semanal" },
+        },
+      },
+    });
+    expect(corpos[1]).toMatchObject({ chave: "PATCH /api/v1/cargos/c-cuidador", corpo: { padroes: { ordem: 30, codigo: "13" } } });
+    expect(corpos.some((c) => c.chave === "PATCH /api/v1/cargos/c-tecnico")).toBe(false); // não mudou de lugar
+    expect(await screen.findByText("Cozinheiro(a) na posição 2 de 7.")).toBeInTheDocument();
+  });
+
+  it("cria o cargo completo: identificação, jornada e salário vigente desde", async () => {
+    const user = userEvent.setup();
+    const { banco, corpos } = abrir("cargos");
+    await user.click(await screen.findByRole("button", { name: "Novo cargo" }));
     const dlg = await screen.findByRole("dialog", { name: "Novo cargo" });
     await user.type(within(dlg).getByRole("textbox", { name: "Nome" }), "Nutricionista");
+    await user.type(within(dlg).getByRole("textbox", { name: "Código (opcional)" }), "30");
+    await user.type(within(dlg).getByRole("textbox", { name: "CBO (opcional)" }), "2237-10");
+    await user.click(within(dlg).getByRole("radio", { name: "Contrato" }));
+    expect(within(dlg).getByRole("radio", { name: "Expediente fixo" })).toHaveAttribute("aria-checked", "true");
+    expect(within(dlg).getByRole("textbox", { name: "Dias de trabalho" })).toHaveValue("Segunda a Sexta");
+    await user.click(within(dlg).getByRole("button", { name: "Segunda a Sábado" }));
+    await user.type(within(dlg).getByRole("textbox", { name: "Início" }), "800");
+    await user.type(within(dlg).getByRole("textbox", { name: "Fim" }), "12:00");
+    expect(within(dlg).getByRole("textbox", { name: "Início" })).toHaveValue("08:00");
+    await user.type(within(dlg).getByRole("textbox", { name: "Carga horária (horas)" }), "20");
+    await user.type(within(dlg).getByRole("textbox", { name: "Observação (opcional)" }), "Cardápio quinzenal");
     await user.type(within(dlg).getByRole("textbox", { name: "Salário (opcional)" }), "3.000,00");
     await user.click(within(dlg).getByRole("button", { name: "Criar cargo" }));
     expect(await screen.findByText("Cargo criado.")).toBeInTheDocument();
     expect(corpos.at(-1)).toEqual({
       chave: "POST /api/v1/cargos",
-      corpo: { nome: "Nutricionista", salario_centavos: 300_000, a_partir_de: "2026-12-01" },
+      corpo: {
+        nome: "Nutricionista",
+        cbo: "2237-10",
+        salario_centavos: 300_000,
+        a_partir_de: "2026-12-01",
+        padroes: {
+          codigo: "30",
+          ordem: 40,
+          vinculo_padrao: "contrato",
+          regime: "expediente_5x2",
+          dias_trabalho: "Segunda a Sábado",
+          hora_inicio: "08:00",
+          hora_fim: "12:00",
+          carga_horaria: { minutos: 1200, unidade: "semanal" },
+          observacao: "Cardápio quinzenal",
+        },
+      },
     });
     expect(banco.cargos.some((c) => c.nome === "Nutricionista")).toBe(true);
+  });
+
+  it("código repetido e horário pela metade aparecem no campo", async () => {
+    const user = userEvent.setup();
+    const { corpos } = abrir("cargos");
+    await user.click(await screen.findByRole("button", { name: "Novo cargo" }));
+    const dlg = await screen.findByRole("dialog", { name: "Novo cargo" });
+    await user.type(within(dlg).getByRole("textbox", { name: "Nome" }), "Recepcionista");
+    await user.type(within(dlg).getByRole("textbox", { name: "Início" }), "08:00");
+    await user.click(within(dlg).getByRole("button", { name: "Criar cargo" }));
+    expect(within(dlg).getByText("Informe início e fim.")).toBeInTheDocument();
+    expect(corpos).toEqual([]);
+    await user.type(within(dlg).getByRole("textbox", { name: "Fim" }), "17:00");
+    await user.type(within(dlg).getByRole("textbox", { name: "Código (opcional)" }), "13");
+    await user.click(within(dlg).getByRole("button", { name: "Criar cargo" }));
+    expect(await within(dlg).findByText("Já existe um cargo com este código.")).toBeInTheDocument();
+  });
+
+  it("editar manda nome, CBO e padrões completos, mantendo a ordem", async () => {
+    const user = userEvent.setup();
+    const { corpos } = abrir("cargos");
+    await user.click(await screen.findByRole("button", { name: "Editar Cozinheiro(a)" }));
+    const dlg = await screen.findByRole("dialog", { name: "Cozinheiro(a)" });
+    expect(within(dlg).queryByRole("button", { name: "Salvar" })).not.toBeInTheDocument(); // nada mudou ainda
+    const carga = within(dlg).getByRole("textbox", { name: "Carga horária (horas)" });
+    expect(carga).toHaveValue("44");
+    await user.clear(carga);
+    await user.type(carga, "40");
+    await user.click(within(dlg).getByRole("radio", { name: "Mês" }));
+    await user.click(within(dlg).getByRole("button", { name: "Salvar" }));
+    expect(await screen.findByText("Cargo salvo.")).toBeInTheDocument();
+    expect(corpos.at(-1)).toEqual({
+      chave: "PATCH /api/v1/cargos/c-cozinha",
+      corpo: {
+        nome: "Cozinheiro(a)",
+        cbo: "",
+        padroes: {
+          codigo: "21",
+          ordem: 30,
+          vinculo_padrao: "clt",
+          regime: "expediente_5x2",
+          dias_trabalho: "Segunda a Sexta",
+          hora_inicio: "06:00",
+          hora_fim: "15:48",
+          carga_horaria: { minutos: 2400, unidade: "mensal" },
+          observacao: null,
+        },
+      },
+    });
   });
 
   it("nome repetido aparece no campo", async () => {
@@ -82,7 +213,7 @@ describe("cargos", () => {
       chave: "POST /api/v1/cargos/c-tecnico/salario",
       corpo: { valor: 310_000, a_partir_de: "2027-01-01", tipo: "mudanca", motivo: null, versao: "cs1" },
     });
-    expect(within(dlg).getByText(/· agendada/)).toBeInTheDocument();
+    expect(within(dlg).getByText("a partir de 01/01/27 · agendada")).toBeInTheDocument();
   });
 
   it("desativar tira o cargo das escolhas novas", async () => {
@@ -121,6 +252,32 @@ describe("equipes", () => {
       chave: "POST /api/v1/equipes",
       corpo: { codigo: "PL3N", nome: null, turno: "N", hora_inicio: "19:00", hora_fim: "07:00", ancora: HOJE },
     });
+  });
+
+  it("turno e horário que não batem: avisa na hora e oferece o turno certo; a correção manda os dois juntos", async () => {
+    const user = userEvent.setup();
+    const { banco, corpos } = abrir("equipes");
+    await user.click(await screen.findByRole("button", { name: "Editar PL1D" }));
+    const dlg = await screen.findByRole("dialog", { name: "PL1D" });
+    const entrada = within(dlg).getByRole("textbox", { name: "Entrada" });
+    const saida = within(dlg).getByRole("textbox", { name: "Saída" });
+    await user.clear(entrada);
+    await user.type(entrada, "19:00");
+    await user.clear(saida);
+    await user.type(saida, "07:00");
+    expect(within(dlg).getByText(/19:00–07:00 atravessa a meia-noite: o turno é noturno, não diurno/)).toBeInTheDocument();
+    await user.click(within(dlg).getByRole("button", { name: "Salvar" }));
+    expect(within(dlg).getByText("O turno não bate com o horário. Veja o aviso acima.")).toBeInTheDocument();
+    expect(corpos).toEqual([]);
+    await user.click(within(dlg).getByRole("button", { name: "Usar noturno" }));
+    expect(within(dlg).getByRole("radio", { name: "Noturno" })).toHaveAttribute("aria-checked", "true");
+    await user.click(within(dlg).getByRole("button", { name: "Salvar" }));
+    expect(await screen.findByText("Equipe salva.")).toBeInTheDocument();
+    expect(corpos.at(-1)).toEqual({
+      chave: "PATCH /api/v1/equipes/e-pl1d",
+      corpo: { codigo: "PL1D", nome: null, turno: "N", hora_inicio: "19:00", hora_fim: "07:00" },
+    });
+    expect(banco.equipes.find((e) => e.codigo === "PL1D")!.turno).toBe("N");
   });
 
   it("horário inválido não sai do formulário", async () => {

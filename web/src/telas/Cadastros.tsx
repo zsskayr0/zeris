@@ -5,25 +5,19 @@ import { CalendarClock, ChevronRight, CircleCheck, CircleMinus, Plus, UserRoundX
 import { type ReactNode, useId, useState } from "react";
 import { eErroApi } from "@/api/cliente";
 import {
-  alterarCargo,
   alterarEquipe,
-  type Cargo,
   chavesPessoas,
-  consultaCargos,
   consultaEquipes,
   consultaPessoas,
-  criarCargo,
   criarEquipe,
   type Equipe,
   mudarAncora,
-  mudarSalarioCargo,
   ROTULO_TURNO,
   type TipoAlteracao,
   type Turno,
 } from "@/api/pessoas";
 import { definirLider } from "@/api/escala";
 import { Cabecalho } from "@/componentes/config/pecas";
-import { formatarReais, lerReais } from "@/componentes/pessoas/edicao";
 import { Aviso } from "@/componentes/ui/aviso";
 import { useAvisar } from "@/componentes/ui/avisos";
 import { Botao } from "@/componentes/ui/botao";
@@ -68,14 +62,14 @@ export function ErroLista({ erro }: { erro: unknown }) {
   return <Aviso tom="perigo">{mensagemDeErro(erro)}</Aviso>;
 }
 
-const atalhosData = (hj: string) => [
+export const atalhosData = (hj: string) => [
   { rotulo: "Hoje", data: hj },
   { rotulo: "1º do mês", data: primeiroDoMes(hj) },
   { rotulo: "1º do próximo mês", data: primeiroDoProximoMes(hj) },
 ];
 
 /** Trilha das vigências de um cadastro: da mais nova à mais antiga; `fim` é o 1º dia fora (mostra a véspera). */
-function Trilha({ itens }: { itens: Array<{ id: string; inicio: string; fim?: string | null; texto: string }> }) {
+export function Trilha({ itens }: { itens: Array<{ id: string; inicio: string; fim?: string | null; texto: string }> }) {
   const hj = hoje();
   if (itens.length === 0) return <p className="text-sm text-texto-fraco">Nenhum valor registrado.</p>;
   return (
@@ -91,8 +85,9 @@ function Trilha({ itens }: { itens: Array<{ id: string; inicio: string; fim?: st
             />
             <span className={vigente ? "font-medium tabular-nums" : "text-texto-suave tabular-nums"}>{x.texto}</span>
             <span className="text-xs text-texto-fraco tabular-nums">
-              {formatarDataCurta(x.inicio)} – {x.fim ? formatarDataCurta(somarDias(x.fim, -1)) : "hoje"}
-              {agendada && " · agendada"}
+              {agendada
+                ? `a partir de ${formatarDataCurta(x.inicio)}${x.fim ? ` até ${formatarDataCurta(somarDias(x.fim, -1))}` : ""} · agendada`
+                : `${formatarDataCurta(x.inicio)} – ${x.fim ? formatarDataCurta(somarDias(x.fim, -1)) : "hoje"}`}
             </span>
           </li>
         );
@@ -107,7 +102,7 @@ type CorpoVigencia<V> = { valor: V; a_partir_de: string; tipo: TipoAlteracao; mo
  * Mudança ou correção de um valor com vigência (salário do cargo, âncora da equipe): o mesmo balão do perfil, em linha.
  * `ler` converte o texto digitado (ou `null` = inválido).
  */
-function AlterarPorData<V>({
+export function AlterarPorData<V>({
   rotuloNovo,
   rotuloSalvar,
   tipoValor,
@@ -206,246 +201,6 @@ function AlterarPorData<V>({
 }
 
 // =============================================================================================
-// Cargos
-// =============================================================================================
-
-const FILTROS_CARGO: Filtro<Cargo>[] = [
-  { id: "ativos", rotulo: "Ativos", aceita: (c) => c.ativo },
-  { id: "desativados", rotulo: "Desativados", aceita: (c) => !c.ativo },
-];
-
-function proximoReajuste<L extends { inicio: string }>(linhas: L[]): L | undefined {
-  const hj = hoje();
-  return linhas.filter((l) => l.inicio > hj).sort((a, b) => a.inicio.localeCompare(b.inicio))[0];
-}
-
-/** Configurações › Cargos: nome, se aparece nas escolhas novas e a tabela de salário por vigência. */
-export function TelaCargos() {
-  const cargos = useQuery(consultaCargos);
-  const [novo, setNovo] = useState(false);
-  const [aberto, setAberto] = useState<string | null>(null);
-  const cargo = cargos.data?.find((c) => c.id === aberto) ?? null;
-
-  return (
-    <div className="flex flex-col gap-6">
-      <Cabecalho titulo="Cargos">
-        <Botao tamanho="pequeno" onClick={() => setNovo(true)}>
-          <Plus aria-hidden className="size-3.5" />
-          Novo cargo
-        </Botao>
-      </Cabecalho>
-      {cargos.isError ? (
-        <ErroLista erro={cargos.error} />
-      ) : (
-        <Grupo titulo="Cargos da instituição">
-          <Lista
-            rotulo="Cargos"
-            itens={cargos.data}
-            carregando={cargos.isPending}
-            chave={(c) => c.id}
-            textoBusca={(c) => c.nome}
-            filtros={FILTROS_CARGO}
-            vazio={<p>Nenhum cargo ainda. Comece por “Novo cargo”.</p>}
-          >
-            {(c) => {
-              const prox = proximoReajuste(c.salarios);
-              return (
-                <button
-                  type="button"
-                  onClick={() => setAberto(c.id)}
-                  aria-label={`Editar ${c.nome}`}
-                  className="w-full rounded-2xl text-left transition-transform duration-200 ease-mola active:scale-99"
-                >
-                  <ItemLista
-                    titulo={c.nome}
-                    detalhe={
-                      <>
-                        {c.salario_centavos != null ? formatarReais(c.salario_centavos) : "Sem salário na tabela"}
-                        {prox && ` · reajuste para ${formatarReais(prox.valor_centavos)} em ${formatarDataCurta(prox.inicio)}`}
-                        {" · "}
-                        {c.em_uso === 1 ? "1 vínculo" : `${c.em_uso} vínculos`}
-                      </>
-                    }
-                    fim={
-                      <>
-                        <span className="max-sm:hidden">
-                          <Situacao ativo={c.ativo} />
-                        </span>
-                        <ChevronRight aria-hidden className="size-5 shrink-0 text-texto-fraco" />
-                      </>
-                    }
-                  />
-                </button>
-              );
-            }}
-          </Lista>
-        </Grupo>
-      )}
-      <NovoCargo aberto={novo} aoFechar={() => setNovo(false)} />
-      <Dialogo aberto={cargo !== null} aoFechar={() => setAberto(null)} titulo={cargo?.nome ?? ""} descricao="Cargo" className="md:w-lg">
-        {cargo && <EditarCargo cargo={cargo} />}
-      </Dialogo>
-    </div>
-  );
-}
-
-function NovoCargo({ aberto, aoFechar }: { aberto: boolean; aoFechar: () => void }) {
-  return (
-    <Dialogo aberto={aberto} aoFechar={aoFechar} titulo="Novo cargo" className="md:w-lg">
-      {aberto && <FormNovoCargo aoFechar={aoFechar} />}
-    </Dialogo>
-  );
-}
-
-function FormNovoCargo({ aoFechar }: { aoFechar: () => void }) {
-  const qc = useQueryClient();
-  const avisar = useAvisar();
-  const [nome, setNome] = useState("");
-  const [salario, setSalario] = useState("");
-  const [desde, setDesde] = useState(primeiroDoMes(hoje()));
-  const [erros, setErros] = useState<{ nome?: string; salario?: string; geral?: string }>({});
-  const [salvando, setSalvando] = useState(false);
-
-  async function enviar() {
-    const e: typeof erros = {};
-    if (!nome.trim()) e.nome = "Informe o nome do cargo.";
-    const centavos = salario.trim() ? lerReais(salario) : null;
-    if (salario.trim() && centavos === null) e.salario = "Valor inválido. Use, por exemplo, 2.450,00.";
-    setErros(e);
-    if (Object.keys(e).length) return;
-    setSalvando(true);
-    try {
-      await criarCargo({ nome: nome.trim(), salario_centavos: centavos, a_partir_de: centavos === null ? null : desde });
-      void qc.invalidateQueries({ queryKey: chavesPessoas.cargos });
-      aoFechar();
-      avisar("Cargo criado.");
-    } catch (x) {
-      if (eErroApi(x, 409, "cargo_existente")) setErros({ nome: "Já existe um cargo com este nome." });
-      else setErros({ geral: mensagemDeErro(x) ?? undefined });
-    } finally {
-      setSalvando(false);
-    }
-  }
-
-  return (
-    <form
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        void enviar();
-      }}
-      className="flex flex-col gap-4"
-    >
-      <Campo rotulo="Nome" data-autofocus autoComplete="off" value={nome} erro={erros.nome} onChange={(e) => setNome(e.target.value)} />
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Campo
-          rotulo="Salário (opcional)"
-          inputMode="decimal"
-          autoComplete="off"
-          placeholder="0,00"
-          value={salario}
-          erro={erros.salario}
-          onChange={(e) => setSalario(e.target.value)}
-        />
-        {salario.trim() && <CampoData rotulo="Vale a partir de" valor={desde} aoMudar={setDesde} atalhos={atalhosData(hoje())} />}
-      </div>
-      {erros.geral && <Aviso tom="perigo">{erros.geral}</Aviso>}
-      <div className="flex justify-end gap-2">
-        <Botao variante="fantasma" onClick={aoFechar}>
-          Cancelar
-        </Botao>
-        <Botao type="submit" carregando={salvando}>
-          Criar cargo
-        </Botao>
-      </div>
-    </form>
-  );
-}
-
-function EditarCargo({ cargo }: { cargo: Cargo }) {
-  const qc = useQueryClient();
-  const avisar = useAvisar();
-  const [nome, setNome] = useState(cargo.nome);
-  const [erro, setErro] = useState<string | null>(null);
-  const [reajustando, setReajustando] = useState(false);
-  const atualizar = (c: Cargo) => {
-    qc.setQueryData<Cargo[]>(chavesPessoas.cargos, (l) => l?.map((x) => (x.id === c.id ? c : x)));
-    // O nome do cargo aparece nas pessoas.
-    void qc.invalidateQueries({ queryKey: chavesPessoas.todas });
-  };
-
-  async function gravar(a: { nome?: string; ativo?: boolean }) {
-    setErro(null);
-    try {
-      atualizar(await alterarCargo(cargo.id, a));
-      avisar(a.ativo === undefined ? "Nome salvo." : a.ativo ? "Cargo reativado." : "Cargo desativado.");
-    } catch (x) {
-      setErro(eErroApi(x, 409, "cargo_existente") ? "Já existe um cargo com este nome." : mensagemDeErro(x));
-    }
-  }
-
-  return (
-    <div className="flex flex-col gap-5">
-      <form
-        noValidate
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (nome.trim() && nome.trim() !== cargo.nome) void gravar({ nome: nome.trim() });
-        }}
-        className="flex items-end gap-2"
-      >
-        <div className="min-w-0 flex-1">
-          <Campo rotulo="Nome" autoComplete="off" value={nome} onChange={(e) => setNome(e.target.value)} />
-        </div>
-        <Botao type="submit" variante="secundaria" className="h-11" disabled={!nome.trim() || nome.trim() === cargo.nome}>
-          Salvar
-        </Botao>
-      </form>
-      <label className="flex items-center justify-between gap-3">
-        <span className="flex flex-col">
-          <span className="font-medium">Ativo</span>
-          <span className="text-sm text-texto-suave">Desativado, some das escolhas novas; quem já tem o cargo continua com ele.</span>
-        </span>
-        <Interruptor rotulo="Ativo" ligado={cargo.ativo} aoMudar={(ativo) => void gravar({ ativo })} />
-      </label>
-      {erro && <Aviso tom="perigo">{erro}</Aviso>}
-      <div className="flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="text-xs font-semibold tracking-wide text-texto-fraco uppercase">Salário por vigência</h3>
-          {!reajustando && (
-            <Botao variante="secundaria" tamanho="pequeno" onClick={() => setReajustando(true)}>
-              Reajustar
-            </Botao>
-          )}
-        </div>
-        <Trilha itens={cargo.salarios.map((l) => ({ ...l, texto: formatarReais(l.valor_centavos) }))} />
-        {reajustando && (
-          <AlterarPorData<number>
-            rotuloNovo="Novo salário (R$)"
-            rotuloSalvar="Salvar reajuste"
-            tipoValor="reais"
-            versao={cargo.versao_salarios}
-            ler={lerReais}
-            motivoNaCorrecao
-            salvar={(c) => mudarSalarioCargo(cargo.id, c).then(atualizar)}
-            aoConcluir={(c) => {
-              setReajustando(false);
-              avisar(
-                c.tipo === "correcao"
-                  ? "Salário corrigido."
-                  : c.a_partir_de > hoje()
-                    ? `Reajuste agendado para ${formatarData(c.a_partir_de)}.`
-                    : `Salário alterado a partir de ${formatarData(c.a_partir_de)}.`,
-              );
-            }}
-          />
-        )}
-      </div>
-    </div>
-  );
-}
-
-// =============================================================================================
 // Equipes
 // =============================================================================================
 
@@ -455,6 +210,31 @@ const FILTROS_EQUIPE: Filtro<Equipe>[] = [
 ];
 
 const HORAS_PADRAO: Record<Turno, [string, string]> = { D: ["07:00", "19:00"], N: ["19:00", "07:00"] };
+
+/** Turno que o horário pede: noturno atravessa a meia-noite (entrada ≥ saída); diurno não. A regra do servidor. */
+export function turnoDoHorario(inicio: string, fim: string): Turno | null {
+  if (!HORA.test(inicio) || !HORA.test(fim)) return null;
+  return inicio >= fim ? "N" : "D";
+}
+
+/** Avisa na hora quando turno e horário não batem, com o atalho para o turno certo. */
+function AvisoTurno({ turno, horas, aoUsar }: { turno: Turno; horas: [string, string]; aoUsar: (t: Turno) => void }) {
+  const certo = turnoDoHorario(horas[0], horas[1]);
+  if (!certo || certo === turno) return null;
+  return (
+    <Aviso tom="aviso">
+      <span className="flex flex-wrap items-center justify-between gap-2">
+        <span>
+          {horas[0]}–{horas[1]} {certo === "N" ? "atravessa a meia-noite" : "termina no mesmo dia"}: o turno é {ROTULO_TURNO[certo]}, não{" "}
+          {ROTULO_TURNO[turno]}.
+        </span>
+        <Botao variante="secundaria" tamanho="pequeno" onClick={() => aoUsar(certo)}>
+          Usar {ROTULO_TURNO[certo]}
+        </Botao>
+      </span>
+    </Aviso>
+  );
+}
 
 /** Configurações › Equipes: as equipes do plantão 12x36, com o horário e a âncora da alternância por vigência. */
 export function TelaEquipes() {
@@ -549,6 +329,7 @@ function FormNovaEquipe({ aoFechar }: { aoFechar: () => void }) {
     if (!/^[A-Za-z0-9-]{1,16}$/.test(codigo.trim())) e.codigo = "Use de 1 a 16 letras, números ou hífen (ex.: PL1D).";
     if (!HORA.test(horas[0])) e.inicio = "Use HH:MM.";
     if (!HORA.test(horas[1])) e.fim = "Use HH:MM.";
+    if (!e.inicio && !e.fim && turnoDoHorario(horas[0], horas[1]) !== turno) e.geral = "O turno não bate com o horário. Veja o aviso acima.";
     setErros(e);
     if (Object.keys(e).length) return;
     setSalvando(true);
@@ -612,6 +393,7 @@ function FormNovaEquipe({ aoFechar }: { aoFechar: () => void }) {
           onChange={(e) => setHoras([horas[0], e.target.value])}
         />
       </div>
+      <AvisoTurno turno={turno} horas={horas} aoUsar={setTurno} />
       <div className="flex flex-col gap-1.5">
         <CampoData rotulo="Âncora" valor={ancora} aoMudar={setAncora} atalhos={[{ rotulo: "Hoje", data: hoje() }]} />
         <p className="text-sm text-texto-suave">{DICA_ANCORA}</p>
@@ -635,10 +417,15 @@ function EditarEquipe({ equipe }: { equipe: Equipe }) {
   const [codigo, setCodigo] = useState(equipe.codigo);
   const [nome, setNome] = useState(equipe.nome ?? "");
   const [horas, setHoras] = useState<[string, string]>([equipe.hora_inicio, equipe.hora_fim]);
+  const [turno, setTurno] = useState<Turno>(equipe.turno);
   const [erro, setErro] = useState<string | null>(null);
   const [mudandoAncora, setMudandoAncora] = useState(false);
   const mudou =
-    codigo.trim().toUpperCase() !== equipe.codigo || (nome.trim() || null) !== (equipe.nome ?? null) || horas[0] !== equipe.hora_inicio || horas[1] !== equipe.hora_fim;
+    codigo.trim().toUpperCase() !== equipe.codigo ||
+    (nome.trim() || null) !== (equipe.nome ?? null) ||
+    horas[0] !== equipe.hora_inicio ||
+    horas[1] !== equipe.hora_fim ||
+    turno !== equipe.turno;
 
   const atualizar = (e: Equipe) => {
     qc.setQueryData<Equipe[]>(chavesPessoas.equipes, (l) => l?.map((x) => (x.id === e.id ? e : x)));
@@ -662,7 +449,12 @@ function EditarEquipe({ equipe }: { equipe: Equipe }) {
         onSubmit={(e) => {
           e.preventDefault();
           if (!HORA.test(horas[0]) || !HORA.test(horas[1])) return setErro("Horário inválido. Use HH:MM.");
-          void gravar({ codigo: codigo.trim().toUpperCase(), nome: nome.trim() || null, hora_inicio: horas[0], hora_fim: horas[1] }, "Equipe salva.");
+          if (turnoDoHorario(horas[0], horas[1]) !== turno) return setErro("O turno não bate com o horário. Veja o aviso acima.");
+          // Turno e horários vão juntos: o servidor confere a coerência entre eles.
+          void gravar(
+            { codigo: codigo.trim().toUpperCase(), nome: nome.trim() || null, turno, hora_inicio: horas[0], hora_fim: horas[1] },
+            "Equipe salva.",
+          );
         }}
         className="flex flex-col gap-4"
       >
@@ -674,13 +466,24 @@ function EditarEquipe({ equipe }: { equipe: Equipe }) {
             rotulo="Saída"
             inputMode="numeric"
             value={horas[1]}
-            dica={equipe.turno === "N" ? "No dia seguinte." : undefined}
+            dica={turno === "N" ? "No dia seguinte." : undefined}
             onChange={(e) => setHoras([horas[0], e.target.value])}
           />
         </div>
-        <p className="text-sm text-texto-suave">
-          Plantão {equipe.ciclo} · turno {ROTULO_TURNO[equipe.turno]}
-        </p>
+        <div className="flex flex-col gap-1.5">
+          <Segmentos
+            rotulo="Turno"
+            opcoes={[
+              { valor: "D", rotulo: "Diurno" },
+              { valor: "N", rotulo: "Noturno" },
+            ]}
+            valor={turno}
+            aoMudar={setTurno}
+            className="w-full"
+          />
+          <p className="text-sm text-texto-suave">Plantão {equipe.ciclo}. Corrigir o turno vale para todas as datas (o Agora e a escala leem o atual).</p>
+        </div>
+        <AvisoTurno turno={turno} horas={horas} aoUsar={setTurno} />
         <div className="flex justify-end">
           <Botao type="submit" variante="secundaria" disabled={!mudou}>
             Salvar
