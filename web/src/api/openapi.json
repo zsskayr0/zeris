@@ -9264,6 +9264,17 @@
               "string",
               "null"
             ]
+          },
+          "padroes": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PadroesCargo",
+                "description": "Presente = substitui todos os padrões (campo ausente dentro dele = vazio)."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -9461,7 +9472,7 @@
       },
       "AlteracaoEquipe": {
         "type": "object",
-        "description": "O turno não muda: uma equipe noturna que vira diurna é outra equipe.",
+        "description": "Correção do cadastro da equipe. Turno e horários precisam ser coerentes entre si; mudar o\nturno vale para todas as datas (o \"Agora\" e a escala leem a definição atual).",
         "properties": {
           "ativa": {
             "type": [
@@ -9491,6 +9502,16 @@
             "type": [
               "string",
               "null"
+            ]
+          },
+          "turno": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Turno"
+              },
+              {
+                "type": "null"
+              }
             ]
           }
         }
@@ -10103,11 +10124,30 @@
           }
         }
       },
+      "CargaHoraria": {
+        "type": "object",
+        "description": "Carga horária do cargo.",
+        "required": [
+          "minutos",
+          "unidade"
+        ],
+        "properties": {
+          "minutos": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Minutos (44 h = 2640)."
+          },
+          "unidade": {
+            "$ref": "#/components/schemas/UnidadeCarga"
+          }
+        }
+      },
       "CargoVista": {
         "type": "object",
         "required": [
           "id",
           "nome",
+          "padroes",
           "ativo",
           "salarios",
           "versao_salarios",
@@ -10134,6 +10174,10 @@
           },
           "nome": {
             "type": "string"
+          },
+          "padroes": {
+            "$ref": "#/components/schemas/PadroesCargo",
+            "description": "Padrões herdados pelo vínculo na criação (não mudam vínculos existentes)."
           },
           "salario_centavos": {
             "type": [
@@ -13275,6 +13319,9 @@
           "nome": {
             "type": "string"
           },
+          "padroes": {
+            "$ref": "#/components/schemas/PadroesCargo"
+          },
           "salario_centavos": {
             "type": [
               "integer",
@@ -13696,6 +13743,85 @@
           "arquivo",
           "envio"
         ]
+      },
+      "PadroesCargo": {
+        "type": "object",
+        "description": "Padrões do cargo (todos opcionais). Só registro: nada é calculado com eles.",
+        "properties": {
+          "carga_horaria": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CargaHoraria"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "codigo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Código curto da casa (\"00\", \"13\"), único."
+          },
+          "dias_trabalho": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Texto livre (\"Segunda a Sexta\", \"Primeira quinta do mês\")."
+          },
+          "hora_fim": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hora_inicio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`HH:MM`."
+          },
+          "observacao": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ordem": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Ordem na lista (menor antes; sem ordem vai por último, por nome)."
+          },
+          "regime": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TipoEscala",
+                "description": "Herdado como tipo de escala quando o vínculo é criado sem escala."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vinculo_padrao": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TipoVinculo",
+                "description": "Sugerido ao criar o vínculo (a tela preenche; o pedido sempre manda o tipo)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
       },
       "PaginaDocumento": {
         "type": "object",
@@ -15424,6 +15550,13 @@
             "$ref": "#/components/schemas/TipoVinculo"
           }
         }
+      },
+      "UnidadeCarga": {
+        "type": "string",
+        "enum": [
+          "semanal",
+          "mensal"
+        ]
       },
       "UsuarioResumo": {
         "type": "object",

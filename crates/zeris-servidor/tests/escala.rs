@@ -686,3 +686,99 @@ async fn quadro_por_equipe_e_movimentos_com_a_partir_de() {
         .await;
     assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY, "{v}");
 }
+
+#[tokio::test]
+async fn turno_da_equipe_coerente_com_o_horario_e_corrigivel() {
+    let a = ambiente();
+    // Noturno que termina no mesmo dia (e diurno que atravessa a meia-noite): recusados.
+    for (turno, inicio, fim) in [("N", "07:00", "19:00"), ("D", "19:00", "07:00")] {
+        let (s, v) = a
+            .pedir(
+                "direcao",
+                "POST",
+                "/api/v1/equipes",
+                Some(json!({ "codigo": "TX1", "turno": turno,
+                "hora_inicio": inicio, "hora_fim": fim, "ancora": "2026-11-02" })),
+            )
+            .await;
+        assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY, "{v}");
+        assert!(v.to_string().contains("meia-noite"), "{v}");
+    }
+    // Corrigir turno e horário juntos: aceito. Só o turno, incoerente: recusado.
+    let e = a.equipe("TX2", "D", "2026-11-02").await;
+    let (s, v) =
+        a.pedir("direcao", "PATCH", &format!("/api/v1/equipes/{e}"), Some(json!({ "turno": "N" }))).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY, "{v}");
+    let v = a
+        .ok(
+            "direcao",
+            "PATCH",
+            &format!("/api/v1/equipes/{e}"),
+            Some(json!({ "turno": "N", "hora_inicio": "19:00", "hora_fim": "07:00" })),
+        )
+        .await;
+    assert_eq!(v["turno"], "N");
+}
+
+#[tokio::test]
+async fn cargo_com_padroes_e_heranca_do_regime() {
+    let a = ambiente();
+    let padroes = json!({ "codigo": "13", "ordem": 2, "vinculo_padrao": "clt", "regime": "jornada_programada",
+        "dias_trabalho": "Primeira quinta do mês", "hora_inicio": "08:00", "hora_fim": "12:00",
+        "carga_horaria": { "minutos": 240, "unidade": "mensal" }, "observacao": "Fictício" });
+    let c = a
+        .ok(
+            "direcao",
+            "POST",
+            "/api/v1/cargos",
+            Some(json!({ "nome": "Cargo Padrão", "salario_centavos": 100000,
+            "a_partir_de": "2025-01-01", "padroes": padroes })),
+        )
+        .await;
+    assert_eq!(c["padroes"], padroes);
+    let cargo = c["id"].as_str().unwrap().to_string();
+    // Código único.
+    let (s, _) = a
+        .pedir(
+            "direcao",
+            "POST",
+            "/api/v1/cargos",
+            Some(json!({ "nome": "Outro", "padroes": { "codigo": "13" } })),
+        )
+        .await;
+    assert_eq!(s, StatusCode::CONFLICT);
+    // Hora inválida.
+    let (s, _) = a
+        .pedir(
+            "direcao",
+            "POST",
+            "/api/v1/cargos",
+            Some(json!({ "nome": "Outro", "padroes": { "hora_fim": "25:00" } })),
+        )
+        .await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    // O vínculo criado sem escala herda o regime; com escala, sobrescreve.
+    let p = a
+        .ok(
+            "administrativo",
+            "POST",
+            "/api/v1/pessoas",
+            Some(json!({ "nome": "Herda Regime", "tipo": "informal",
+            "inicio": "2026-11-02", "cargo_id": cargo, "telefone": "(00) 0000-0021" })),
+        )
+        .await;
+    let q = a.ok("consulta", "GET", "/api/v1/quadro?em=2026-11-10", None).await;
+    let m = q["sem_equipe"].as_array().unwrap().iter().find(|m| m["pessoa_id"] == p["id"]).cloned().unwrap();
+    assert_eq!(m["tipo_escala"], "jornada_programada");
+    // Alterar os padrões não mexe no vínculo existente.
+    a.ok(
+        "direcao",
+        "PATCH",
+        &format!("/api/v1/cargos/{cargo}"),
+        Some(json!({ "padroes": { "regime": "expediente_5x2" } })),
+    )
+    .await;
+    let q = a.ok("consulta", "GET", "/api/v1/quadro?em=2026-11-10", None).await;
+    let m = q["sem_equipe"].as_array().unwrap().iter().find(|m| m["pessoa_id"] == p["id"]).cloned().unwrap();
+    assert_eq!(m["tipo_escala"], "jornada_programada");
+}

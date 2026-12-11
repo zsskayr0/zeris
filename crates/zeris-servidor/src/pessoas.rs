@@ -2019,7 +2019,19 @@ fn criar_vinculo(
     if tipo.exige_cargo() && cargo_id.is_none() {
         return Err(Erro::Invalido("informe o cargo".into()));
     }
-    if tipo.exige_escala() && n.tipo_escala.is_none() {
+    // Padrão do cargo: sem escala informada, o vínculo herda o regime do cargo (só na criação).
+    let regime_cargo: Option<TipoEscala> = match cargo_id {
+        Some(c) if tipo.aceita_cargo_e_escala() => tx
+            .query_row("SELECT regime FROM cargo WHERE id = ?1", [c], |r| r.get::<_, Option<String>>(0))
+            .optional()?
+            .flatten()
+            .and_then(|s| serde_json::from_value(serde_json::Value::String(s)).ok())
+            // Plantão herdado sem equipe não trava o cadastro: fica sem escala, como antes.
+            .filter(|t| *t != TipoEscala::Plantao12x36 || n.equipe_id.is_some()),
+        _ => None,
+    };
+    let tipo_escala = n.tipo_escala.or(regime_cargo);
+    if tipo.exige_escala() && tipo_escala.is_none() {
         return Err(Erro::Invalido("informe a escala".into()));
     }
     if tipo == TipoVinculo::ExternoExtra {
@@ -2070,8 +2082,8 @@ fn criar_vinculo(
         CampoVinculo::SindicatoId.normalizar(tx, Some(&ValorCampo::Texto(s.to_string())))?;
     }
     let valor_escala_v =
-        n.tipo_escala.map(|t| valor_escala(tx, t, n.equipe_id.as_deref(), n.turno)).transpose()?;
-    if n.tipo_escala.is_none() && n.equipe_id.is_some() {
+        tipo_escala.map(|t| valor_escala(tx, t, n.equipe_id.as_deref(), n.turno)).transpose()?;
+    if tipo_escala.is_none() && n.equipe_id.is_some() {
         return Err(Erro::Invalido("informe o tipo de escala da equipe".into()));
     }
     let valor_salario_v = n.salario_individual_centavos.map(valor_salario).transpose()?;
@@ -2137,7 +2149,7 @@ fn criar_vinculo(
                 "primeiro_emprego": n.primeiro_emprego,
                 "aso_data": aso_data.map(formatar_data),
                 "sindicato_id": sindicato_id,
-                "tipo_escala": n.tipo_escala.map(TipoEscala::como_str),
+                "tipo_escala": tipo_escala.map(TipoEscala::como_str),
                 "equipe_id": n.equipe_id,
                 "codigo_contabilidade": codigo_contabilidade,
                 "especialidade": especialidade,

@@ -1597,6 +1597,7 @@ export interface components {
             /** @description Texto vazio apaga. */
             cbo?: string | null;
             nome?: string | null;
+            padroes?: components["schemas"]["PadroesCargo"] | null;
         };
         /** @description Campo classe B: o motivo é obrigatório na correção de valor financeiro (salário). */
         AlteracaoCargoVinculo: {
@@ -1645,13 +1646,17 @@ export interface components {
             /** Format: int64 */
             versao: number;
         };
-        /** @description O turno não muda: uma equipe noturna que vira diurna é outra equipe. */
+        /**
+         * @description Correção do cadastro da equipe. Turno e horários precisam ser coerentes entre si; mudar o
+         *     turno vale para todas as datas (o "Agora" e a escala leem a definição atual).
+         */
         AlteracaoEquipe: {
             ativa?: boolean | null;
             codigo?: string | null;
             hora_fim?: string | null;
             hora_inicio?: string | null;
             nome?: string | null;
+            turno?: components["schemas"]["Turno"] | null;
         };
         AlteracaoEscalaVinculo: {
             a_partir_de: string;
@@ -1795,6 +1800,15 @@ export interface components {
             /** @description Criar e alterar dados de funcionários (Direção e Administrativo). */
             editar_dados: boolean;
         };
+        /** @description Carga horária do cargo. */
+        CargaHoraria: {
+            /**
+             * Format: int64
+             * @description Minutos (44 h = 2640).
+             */
+            minutos: number;
+            unidade: components["schemas"]["UnidadeCarga"];
+        };
         CargoVista: {
             ativo: boolean;
             /** @description Código CBO (6 dígitos), opcional. */
@@ -1806,6 +1820,8 @@ export interface components {
             em_uso: number;
             id: string;
             nome: string;
+            /** @description Padrões herdados pelo vínculo na criação (não mudam vínculos existentes). */
+            padroes: components["schemas"]["PadroesCargo"];
             /**
              * Format: int64
              * @description Salário vigente hoje. `null` sem tabela ou para quem não vê remuneração.
@@ -2665,6 +2681,7 @@ export interface components {
             /** @description Código CBO (6 dígitos), opcional. */
             cbo?: string | null;
             nome: string;
+            padroes?: components["schemas"]["PadroesCargo"];
             /**
              * Format: int64
              * @description Salário inicial do cargo (opcional).
@@ -2790,6 +2807,25 @@ export interface components {
         OrigemSalario: "individual" | "cargo";
         /** @enum {string} */
         OrigemSugestaoData: "exif" | "arquivo" | "envio";
+        /** @description Padrões do cargo (todos opcionais). Só registro: nada é calculado com eles. */
+        PadroesCargo: {
+            carga_horaria?: components["schemas"]["CargaHoraria"] | null;
+            /** @description Código curto da casa ("00", "13"), único. */
+            codigo?: string | null;
+            /** @description Texto livre ("Segunda a Sexta", "Primeira quinta do mês"). */
+            dias_trabalho?: string | null;
+            hora_fim?: string | null;
+            /** @description `HH:MM`. */
+            hora_inicio?: string | null;
+            observacao?: string | null;
+            /**
+             * Format: int64
+             * @description Ordem na lista (menor antes; sem ordem vai por último, por nome).
+             */
+            ordem?: number | null;
+            regime?: components["schemas"]["TipoEscala"] | null;
+            vinculo_padrao?: components["schemas"]["TipoVinculo"] | null;
+        };
         /** @description Página (foto original) da versão mais nova. */
         PaginaDocumento: {
             mime: string;
@@ -3326,6 +3362,8 @@ export interface components {
             inicio?: string | null;
             tipo: components["schemas"]["TipoVinculo"];
         };
+        /** @enum {string} */
+        UnidadeCarga: "semanal" | "mensal";
         /** @description Linha da tela Ajustes › Usuários. */
         UsuarioResumo: {
             ativo: boolean;

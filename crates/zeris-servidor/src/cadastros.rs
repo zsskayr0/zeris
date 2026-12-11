@@ -25,6 +25,8 @@ pub struct LinhaSalarioCargo {
 pub struct CargoVista {
     pub id: String,
     pub nome: String,
+    /// Padrões herdados pelo vínculo na criação (não mudam vínculos existentes).
+    pub padroes: PadroesCargo,
     /// Código CBO (6 dígitos), opcional.
     pub cbo: Option<String>,
     pub ativo: bool,
@@ -88,6 +90,19 @@ pub struct EquipeVista {
     pub em_uso: i64,
 }
 
+/// Turno coerente com o horário: noturno atravessa a meia-noite (início ≥ fim); diurno não.
+fn conferir_turno(turno: Turno, inicio: &str, fim: &str) -> Result<(), Erro> {
+    match (turno, inicio >= fim) {
+        (Turno::N, false) => Err(Erro::Invalido(format!(
+            "turno noturno precisa atravessar a meia-noite ({inicio}–{fim} termina no mesmo dia): use diurno ou ajuste os horários"
+        ))),
+        (Turno::D, true) => Err(Erro::Invalido(format!(
+            "turno diurno não atravessa a meia-noite ({inicio}–{fim} termina no dia seguinte): use noturno ou ajuste os horários"
+        ))),
+        _ => Ok(()),
+    }
+}
+
 fn conferir_hora(h: &str) -> Result<String, Erro> {
     let h = h.trim();
     let ok = h.len() == 5
@@ -123,7 +138,7 @@ pub fn listar_cargos(conn: &Connection, papel: Papel) -> Result<Vec<CargoVista>,
     let mut stmt = conn.prepare_cached(
         "SELECT c.id, c.nome, c.ativo, (SELECT count(DISTINCT vinculo_id) FROM vinculo_cargo WHERE cargo_id = c.id),
                 c.cbo
-         FROM cargo c ORDER BY c.nome COLLATE NOCASE",
+         FROM cargo c ORDER BY c.ordem IS NULL, c.ordem, c.nome COLLATE NOCASE",
     )?;
     type Bruto = (String, String, bool, i64, Option<String>);
     let brutos: Vec<Bruto> = stmt
@@ -149,6 +164,7 @@ pub fn listar_cargos(conn: &Connection, papel: Papel) -> Result<Vec<CargoVista>,
             (None, Vec::new())
         };
         saida.push(CargoVista {
+            padroes: padroes_cargo(conn, &id)?,
             versao_salarios: vigencias::versao(&linhas),
             id,
             nome,
@@ -178,6 +194,179 @@ pub struct NovoCargo {
     /// Obrigatório com o salário.
     #[serde(default)]
     pub a_partir_de: Option<String>,
+    #[serde(default)]
+    pub padroes: PadroesCargo,
+}
+
+/// Carga horária do cargo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, utoipa::ToSchema)]
+pub struct CargaHoraria {
+    /// Minutos (44 h = 2640).
+    pub minutos: i64,
+    pub unidade: UnidadeCarga,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum UnidadeCarga {
+    Semanal,
+    Mensal,
+}
+
+/// Padrões do cargo (todos opcionais). Só registro: nada é calculado com eles.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize, utoipa::ToSchema)]
+pub struct PadroesCargo {
+    /// Código curto da casa ("00", "13"), único.
+    #[serde(default)]
+    pub codigo: Option<String>,
+    /// Ordem na lista (menor antes; sem ordem vai por último, por nome).
+    #[serde(default)]
+    pub ordem: Option<i64>,
+    /// Sugerido ao criar o vínculo (a tela preenche; o pedido sempre manda o tipo).
+    #[serde(default)]
+    pub vinculo_padrao: Option<zeris_dominio::TipoVinculo>,
+    /// Herdado como tipo de escala quando o vínculo é criado sem escala.
+    #[serde(default)]
+    pub regime: Option<crate::pessoas::TipoEscala>,
+    /// Texto livre ("Segunda a Sexta", "Primeira quinta do mês").
+    #[serde(default)]
+    pub dias_trabalho: Option<String>,
+    /// `HH:MM`.
+    #[serde(default)]
+    pub hora_inicio: Option<String>,
+    #[serde(default)]
+    pub hora_fim: Option<String>,
+    #[serde(default)]
+    pub carga_horaria: Option<CargaHoraria>,
+    #[serde(default)]
+    pub observacao: Option<String>,
+}
+
+fn hora_valida(h: Option<&str>, rotulo: &str) -> Result<Option<String>, Erro> {
+    let Some(h) = h.map(str::trim).filter(|h| !h.is_empty()) else { return Ok(None) };
+    conferir_hora(h).map(Some).map_err(|_| Erro::Invalido(format!("{rotulo}: use HH:MM")))
+}
+
+/// Normaliza e confere os padrões; `exceto` é o próprio cargo (código único).
+fn validar_padroes(conn: &Connection, p: &PadroesCargo, exceto: Option<&str>) -> Result<PadroesCargo, Erro> {
+    let texto = |t: Option<&str>, max: usize, rotulo: &str| -> Result<Option<String>, Erro> {
+        let t = t.map(str::trim).filter(|t| !t.is_empty());
+        match t {
+            Some(t) if t.chars().count() > max => {
+                Err(Erro::Invalido(format!("{rotulo}: no máximo {max} caracteres")))
+            }
+            t => Ok(t.map(str::to_string)),
+        }
+    };
+    let codigo = texto(p.codigo.as_deref(), 10, "código")?;
+    if let Some(c) = &codigo {
+        let dono: Option<String> = conn
+            .query_row("SELECT id FROM cargo WHERE codigo = ?1 COLLATE NOCASE", [c], |r| r.get(0))
+            .optional()?;
+        if dono.is_some_and(|d| Some(d.as_str()) != exceto) {
+            return Err(Erro::ConflitoCodigo {
+                codigo: "codigo_existente",
+                mensagem: "já existe um cargo com este código".into(),
+            });
+        }
+    }
+    if p.ordem.is_some_and(|o| !(0..=9999).contains(&o)) {
+        return Err(Erro::Invalido("ordem: de 0 a 9999".into()));
+    }
+    if let Some(c) = p.carga_horaria
+        && !(1..=44_640).contains(&c.minutos)
+    {
+        return Err(Erro::Invalido("carga horária inválida".into()));
+    }
+    Ok(PadroesCargo {
+        codigo,
+        ordem: p.ordem,
+        vinculo_padrao: p.vinculo_padrao,
+        regime: p.regime,
+        dias_trabalho: texto(p.dias_trabalho.as_deref(), 120, "dias de trabalho")?,
+        hora_inicio: hora_valida(p.hora_inicio.as_deref(), "hora de início")?,
+        hora_fim: hora_valida(p.hora_fim.as_deref(), "hora de fim")?,
+        carga_horaria: p.carga_horaria,
+        observacao: texto(p.observacao.as_deref(), 500, "observação")?,
+    })
+}
+
+fn gravar_padroes(tx: &Transaction<'_>, id: &str, p: &PadroesCargo) -> Result<(), Erro> {
+    tx.execute(
+        "UPDATE cargo SET codigo = ?2, ordem = ?3, vinculo_padrao = ?4, regime = ?5, dias_trabalho = ?6,
+                hora_inicio = ?7, hora_fim = ?8, carga_minutos = ?9, carga_unidade = ?10, observacao = ?11
+         WHERE id = ?1",
+        params![
+            id,
+            p.codigo,
+            p.ordem,
+            p.vinculo_padrao.map(|t| t.como_str()),
+            p.regime.map(crate::pessoas::TipoEscala::como_str),
+            p.dias_trabalho,
+            p.hora_inicio,
+            p.hora_fim,
+            p.carga_horaria.map(|c| c.minutos),
+            p.carga_horaria.map(|c| match c.unidade {
+                UnidadeCarga::Semanal => "semanal",
+                UnidadeCarga::Mensal => "mensal",
+            }),
+            p.observacao
+        ],
+    )?;
+    Ok(())
+}
+
+fn de_json<T: serde::de::DeserializeOwned>(s: Option<String>) -> Option<T> {
+    s.and_then(|s| serde_json::from_value(serde_json::Value::String(s)).ok())
+}
+
+pub fn padroes_cargo(conn: &Connection, id: &str) -> Result<PadroesCargo, Erro> {
+    type Bruto = (
+        Option<String>,
+        Option<i64>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<i64>,
+        Option<String>,
+        Option<String>,
+    );
+    let b: Bruto = conn.query_row(
+        "SELECT codigo, ordem, vinculo_padrao, regime, dias_trabalho, hora_inicio, hora_fim, carga_minutos,
+                carga_unidade, observacao FROM cargo WHERE id = ?1",
+        [id],
+        |r| {
+            Ok((
+                r.get(0)?,
+                r.get(1)?,
+                r.get(2)?,
+                r.get(3)?,
+                r.get(4)?,
+                r.get(5)?,
+                r.get(6)?,
+                r.get(7)?,
+                r.get(8)?,
+                r.get(9)?,
+            ))
+        },
+    )?;
+    Ok(PadroesCargo {
+        codigo: b.0,
+        ordem: b.1,
+        vinculo_padrao: de_json(b.2),
+        regime: de_json(b.3),
+        dias_trabalho: b.4,
+        hora_inicio: b.5,
+        hora_fim: b.6,
+        carga_horaria: match (b.7, b.8.as_deref()) {
+            (Some(minutos), Some("mensal")) => Some(CargaHoraria { minutos, unidade: UnidadeCarga::Mensal }),
+            (Some(minutos), Some(_)) => Some(CargaHoraria { minutos, unidade: UnidadeCarga::Semanal }),
+            _ => None,
+        },
+        observacao: b.9,
+    })
 }
 
 fn conferir_nome_cargo_livre(conn: &Connection, nome: &str, exceto: Option<&str>) -> Result<(), Erro> {
@@ -197,12 +386,14 @@ pub fn criar_cargo(tx: &Transaction<'_>, usuario_id: &str, n: &NovoCargo) -> Res
     let nome = nome_cargo(&n.nome)?;
     conferir_nome_cargo_livre(tx, &nome, None)?;
     let cbo = n.cbo.as_deref().map(validar_cbo).transpose()?.flatten();
+    let padroes = validar_padroes(tx, &n.padroes, None)?;
     let id = relogio::novo_id();
     let agora = relogio::agora();
     tx.execute(
         "INSERT INTO cargo (id, nome, cbo, criado_em, atualizado_em) VALUES (?1, ?2, ?3, ?4, ?4)",
         params![id, nome, cbo, agora],
     )?;
+    gravar_padroes(tx, &id, &padroes)?;
     let inicio = match (n.salario_centavos, n.a_partir_de.as_deref()) {
         (Some(v), Some(d)) => {
             if v < 0 {
@@ -223,7 +414,8 @@ pub fn criar_cargo(tx: &Transaction<'_>, usuario_id: &str, n: &NovoCargo) -> Res
             entidade_id: &id,
             usuario_id: Some(usuario_id),
             depois: Some(
-                json!({ "nome": nome, "cbo": cbo, "salario_centavos": n.salario_centavos, "a_partir_de": inicio }),
+                json!({ "nome": nome, "cbo": cbo, "salario_centavos": n.salario_centavos, "a_partir_de": inicio,
+                        "padroes": padroes }),
             ),
             origem: "ui",
             ..Default::default()
@@ -242,6 +434,9 @@ pub struct AlteracaoCargo {
     /// Texto vazio apaga.
     #[serde(default)]
     pub cbo: Option<String>,
+    /// Presente = substitui todos os padrões (campo ausente dentro dele = vazio).
+    #[serde(default)]
+    pub padroes: Option<PadroesCargo>,
 }
 
 /// CBO: 6 dígitos (pontuação e traço ignorados). Vazio = sem CBO.
@@ -277,9 +472,15 @@ pub fn alterar_cargo(
         conferir_nome_cargo_livre(tx, &nome, Some(id))?;
     }
     let ativo = a.ativo.unwrap_or(ativo_antes);
-    if nome == nome_antes && ativo == ativo_antes && cbo == cbo_antes {
+    let padroes_antes = padroes_cargo(tx, id)?;
+    let padroes = match &a.padroes {
+        Some(p) => validar_padroes(tx, p, Some(id))?,
+        None => padroes_antes.clone(),
+    };
+    if nome == nome_antes && ativo == ativo_antes && cbo == cbo_antes && padroes == padroes_antes {
         return Ok(());
     }
+    gravar_padroes(tx, id, &padroes)?;
     tx.execute(
         "UPDATE cargo SET nome = ?2, ativo = ?3, cbo = ?4, atualizado_em = ?5 WHERE id = ?1",
         params![id, nome, ativo, cbo, relogio::agora()],
@@ -291,8 +492,10 @@ pub fn alterar_cargo(
             entidade: "cargo",
             entidade_id: id,
             usuario_id: Some(usuario_id),
-            antes: Some(json!({ "nome": nome_antes, "ativo": ativo_antes, "cbo": cbo_antes })),
-            depois: Some(json!({ "nome": nome, "ativo": ativo, "cbo": cbo })),
+            antes: Some(
+                json!({ "nome": nome_antes, "ativo": ativo_antes, "cbo": cbo_antes, "padroes": padroes_antes }),
+            ),
+            depois: Some(json!({ "nome": nome, "ativo": ativo, "cbo": cbo, "padroes": padroes })),
             origem: "ui",
             ..Default::default()
         },
@@ -441,6 +644,7 @@ pub fn criar_equipe(tx: &Transaction<'_>, usuario_id: &str, n: &NovaEquipe) -> R
     let codigo = codigo_equipe(&n.codigo)?;
     conferir_codigo_livre(tx, &codigo, None)?;
     let (hora_inicio, hora_fim) = (conferir_hora(&n.hora_inicio)?, conferir_hora(&n.hora_fim)?);
+    conferir_turno(n.turno, &hora_inicio, &hora_fim)?;
     let ancora = ler_data(&n.ancora).map_err(|_| Erro::Invalido("âncora: data inválida".into()))?;
     let desde = match n.vigente_desde.as_deref() {
         Some(d) => ler_data(d).map_err(|_| Erro::Invalido("vigente desde: data inválida".into()))?,
@@ -473,11 +677,14 @@ pub fn criar_equipe(tx: &Transaction<'_>, usuario_id: &str, n: &NovaEquipe) -> R
     Ok(id)
 }
 
-/// O turno não muda: uma equipe noturna que vira diurna é outra equipe.
+/// Correção do cadastro da equipe. Turno e horários precisam ser coerentes entre si; mudar o
+/// turno vale para todas as datas (o "Agora" e a escala leem a definição atual).
 #[derive(Debug, Clone, Default, Deserialize, Serialize, utoipa::ToSchema)]
 pub struct AlteracaoEquipe {
     #[serde(default)]
     pub codigo: Option<String>,
+    #[serde(default)]
+    pub turno: Option<Turno>,
     #[serde(default)]
     pub nome: Option<String>,
     #[serde(default)]
@@ -494,11 +701,13 @@ pub fn alterar_equipe(
     id: &str,
     a: &AlteracaoEquipe,
 ) -> Result<(), Erro> {
-    type Linha = (String, Option<String>, String, String, bool);
+    type Linha = (String, Option<String>, String, String, bool, String);
     let antes: Linha = tx
-        .query_row("SELECT codigo, nome, hora_inicio, hora_fim, ativa FROM equipe WHERE id = ?1", [id], |r| {
-            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
-        })
+        .query_row(
+            "SELECT codigo, nome, hora_inicio, hora_fim, ativa, turno FROM equipe WHERE id = ?1",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)),
+        )
         .optional()?
         .ok_or(Erro::NaoEncontrado)?;
     let codigo = a.codigo.as_deref().map(codigo_equipe).transpose()?.unwrap_or_else(|| antes.0.clone());
@@ -513,17 +722,22 @@ pub fn alterar_equipe(
         a.hora_inicio.as_deref().map(conferir_hora).transpose()?.unwrap_or_else(|| antes.2.clone());
     let hora_fim = a.hora_fim.as_deref().map(conferir_hora).transpose()?.unwrap_or_else(|| antes.3.clone());
     let ativa = a.ativa.unwrap_or(antes.4);
-    let depois: Linha = (codigo, nome, hora_inicio, hora_fim, ativa);
+    let turno = a.turno.unwrap_or_else(|| turno_de(&antes.5));
+    let depois: Linha = (codigo, nome, hora_inicio, hora_fim, ativa, turno.como_str().to_string());
     if depois == antes {
         return Ok(());
     }
+    // Só confere quando turno ou horário mudam: um cadastro antigo incoerente ainda aceita outras edições.
+    if (&depois.2, &depois.3, &depois.5) != (&antes.2, &antes.3, &antes.5) {
+        conferir_turno(turno, &depois.2, &depois.3)?;
+    }
     tx.execute(
-        "UPDATE equipe SET codigo = ?2, nome = ?3, hora_inicio = ?4, hora_fim = ?5, ativa = ?6, atualizado_em = ?7
+        "UPDATE equipe SET codigo = ?2, nome = ?3, hora_inicio = ?4, hora_fim = ?5, ativa = ?6, turno = ?8,
+                atualizado_em = ?7
          WHERE id = ?1",
-        params![id, depois.0, depois.1, depois.2, depois.3, depois.4, relogio::agora()],
+        params![id, depois.0, depois.1, depois.2, depois.3, depois.4, relogio::agora(), depois.5],
     )?;
-    let js =
-        |l: &Linha| json!({ "codigo": l.0, "nome": l.1, "hora_inicio": l.2, "hora_fim": l.3, "ativa": l.4 });
+    let js = |l: &Linha| json!({ "codigo": l.0, "nome": l.1, "hora_inicio": l.2, "hora_fim": l.3, "ativa": l.4, "turno": l.5 });
     auditoria::registrar(
         tx,
         Registro {
