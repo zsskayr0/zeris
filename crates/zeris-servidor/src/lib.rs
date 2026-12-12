@@ -21,6 +21,7 @@ pub mod foto;
 pub mod grade;
 pub mod http;
 pub mod idempotencia;
+pub mod importacao_cargos;
 pub mod lote;
 pub mod mesclagem;
 pub mod migracoes;

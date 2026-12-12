@@ -56,6 +56,11 @@ enum Comando {
         #[arg(long)]
         nome: String,
     },
+    /// Cadastro de cargos em massa, sem a interface (auditado com origem `cli`).
+    Cargos {
+        #[command(subcommand)]
+        acao: AcaoCargos,
+    },
     /// Define uma senha nova para o usuário e revoga as sessões dele.
     RedefinirSenha {
         #[arg(long)]
@@ -130,6 +135,66 @@ fn iniciar_logs() {
     } else {
         base.init();
     }
+}
+
+#[derive(Subcommand)]
+enum AcaoCargos {
+    /// Cria cargos e reajusta salários a partir de um CSV (colunas: nome; cbo; salario;
+    /// a_partir_de). Tudo ou nada, numa transação; rodar de novo não muda nada. Não apaga cargo.
+    Importar {
+        arquivo: PathBuf,
+        /// Login do usuário Direção em nome de quem a importação fica na auditoria.
+        #[arg(long)]
+        usuario: String,
+        /// Só mostra o que faria, sem gravar.
+        #[arg(long)]
+        simular: bool,
+    },
+}
+
+fn importar_cargos(
+    config: &Config,
+    arquivo: &std::path::Path,
+    usuario: &str,
+    simular: bool,
+) -> anyhow::Result<()> {
+    use zeris_servidor::importacao_cargos::{self, Acao};
+    let texto = std::fs::read_to_string(arquivo).with_context(|| format!("lendo {}", arquivo.display()))?;
+    let (banco, _) = abrir(config)?;
+    let r = banco.com_conexao_escrita(|c| importacao_cargos::importar(c, &texto, usuario, simular))?;
+    let reais = |c: i64| format!("R$ {},{:02}", c / 100, c % 100);
+    for l in &r.linhas {
+        let o_que = match &l.acao {
+            Acao::Criar => "criar".to_string(),
+            Acao::Reajustar { de, para } => {
+                format!(
+                    "salário {} → {}",
+                    de.map(reais).unwrap_or_else(|| "sem salário".into()),
+                    reais(*para)
+                )
+            }
+            Acao::SemMudanca => "sem mudança".to_string(),
+            Acao::Erro(e) => format!("ERRO: {e}"),
+        };
+        println!("linha {:>4}  {:<40} {o_que}", l.numero, l.nome);
+    }
+    let n = |f: fn(&Acao) -> bool| r.linhas.iter().filter(|l| f(&l.acao)).count();
+    println!(
+        "{} a criar, {} a reajustar, {} sem mudança, {} com erro.",
+        n(|a| *a == Acao::Criar),
+        n(|a| matches!(a, Acao::Reajustar { .. })),
+        n(|a| *a == Acao::SemMudanca),
+        r.erros()
+    );
+    if r.erros() > 0 {
+        anyhow::bail!("nada foi gravado: corrija as linhas com erro e rode de novo");
+    }
+    if r.aplicado {
+        println!("Gravado (lote {}).", r.lote_id);
+    } else {
+        println!("Simulação: nada foi gravado.");
+    }
+    Ok(())
 }
 
 fn abrir(config: &Config) -> anyhow::Result<(Banco, ArmazemBlobs)> {
@@ -226,6 +291,9 @@ fn executar(cli: Cli) -> anyhow::Result<ExitCode> {
                 "Usuário {:?} criado (Direção). A troca de senha será exigida no primeiro acesso.",
                 auth::normalizar_login(&login)
             );
+        }
+        Comando::Cargos { acao: AcaoCargos::Importar { arquivo, usuario, simular } } => {
+            importar_cargos(&config, &arquivo, &usuario, simular)?;
         }
         Comando::RedefinirSenha { login } => {
             let (banco, _) = abrir(&config)?;

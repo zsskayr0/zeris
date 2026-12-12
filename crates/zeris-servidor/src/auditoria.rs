@@ -44,9 +44,32 @@ impl Drop for EmLote {
     }
 }
 
+thread_local! {
+    /// Origem forçada nesta thread de escrita (ex.: `cli` nos comandos do binário).
+    static ORIGEM: std::cell::Cell<Option<&'static str>> = const { std::cell::Cell::new(None) };
+}
+
+/// Enquanto existir, todo registro gravado nesta thread leva esta origem, mesmo quando a função
+/// de domínio escreve `ui` (comandos do binário reaproveitam as mesmas regras).
+pub struct ComOrigem(());
+
+impl ComOrigem {
+    pub fn iniciar(origem: &'static str) -> Self {
+        ORIGEM.with(|o| o.set(Some(origem)));
+        ComOrigem(())
+    }
+}
+
+impl Drop for ComOrigem {
+    fn drop(&mut self) {
+        ORIGEM.with(|o| o.set(None));
+    }
+}
+
 /// Grava o registro e devolve o `seq` (cursor de mudanças).
 pub fn registrar(tx: &Transaction<'_>, r: Registro<'_>) -> Result<i64, Erro> {
     let lote = LOTE.with(|l| l.borrow().clone());
+    let origem = ORIGEM.with(|o| o.get()).unwrap_or(r.origem);
     tx.execute(
         "INSERT INTO auditoria
             (ocorrido_em, usuario_id, acao, entidade, entidade_id, antes, depois, motivo, origem, lote_id, request_id)
@@ -60,7 +83,7 @@ pub fn registrar(tx: &Transaction<'_>, r: Registro<'_>) -> Result<i64, Erro> {
             r.antes.map(|v| v.to_string()),
             r.depois.map(|v| v.to_string()),
             r.motivo,
-            r.origem,
+            origem,
             r.lote_id.map(str::to_string).or(lote),
             r.request_id,
         ],
