@@ -223,6 +223,7 @@ async fn extra_cobrindo_atestado_de_tres_dias_e_atestado_na_folga() {
         .await;
     let p4 = plantao(&dia(&cal, "2026-11-04")["plantoes"], "D1");
     assert_eq!(membro(p4, "Ana Exemplo")["saida"]["motivo"], "atestado", "{p4}");
+    assert_eq!(membro(p4, "Ana Exemplo")["saida"]["ate"], "2026-11-06");
     assert_eq!(p4["entradas"][0]["motivo"], "extra");
     assert_eq!(p4["entradas"][0]["pessoa"]["nome"], "Caio Exemplo");
     assert_eq!(p4["entradas"][0]["no_lugar_de"]["nome"], "Ana Exemplo");

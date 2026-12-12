@@ -4468,6 +4468,8 @@ export interface components {
             sensivel?: components["schemas"]["DadosSensiveis"] | null;
         };
         SaidaPlantao: {
+            /** @description Último dia da ausência (inclusive); nulo no afastamento sem volta e na troca. */
+            ate?: string | null;
             motivo: components["schemas"]["MotivoSaida"];
             /** @description Ocorrência que tira a pessoa (nula para quem não vê a classe). */
             ocorrencia_id?: string | null;

@@ -20814,6 +20814,13 @@
           "rotulo"
         ],
         "properties": {
+          "ate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Último dia da ausência (inclusive); nulo no afastamento sem volta e na troca."
+          },
           "motivo": {
             "$ref": "#/components/schemas/MotivoSaida"
           },

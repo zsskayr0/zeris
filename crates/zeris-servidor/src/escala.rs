@@ -312,6 +312,8 @@ pub struct SaidaPlantao {
     pub rotulo: String,
     /// Ocorrência que tira a pessoa (nula para quem não vê a classe).
     pub ocorrencia_id: Option<String>,
+    /// Último dia da ausência (inclusive); nulo no afastamento sem volta e na troca.
+    pub ate: Option<String>,
 }
 
 /// Motivo de quem entra num plantão em que não estava escalado.
@@ -669,12 +671,18 @@ impl Carga {
             .find_map(|a| {
                 let motivo = motivo_saida(a.efeito)?;
                 Some(if vis.ve(a.classe) {
-                    SaidaPlantao { motivo, rotulo: a.nome.clone(), ocorrencia_id: Some(a.id.clone()) }
+                    SaidaPlantao {
+                        motivo,
+                        rotulo: a.nome.clone(),
+                        ocorrencia_id: Some(a.id.clone()),
+                        ate: a.fim.map(formatar_data),
+                    }
                 } else {
                     SaidaPlantao {
                         motivo: MotivoSaida::Ausencia,
                         rotulo: "Ausência".into(),
                         ocorrencia_id: None,
+                        ate: a.fim.map(formatar_data),
                     }
                 })
             });
@@ -725,6 +733,7 @@ impl Carga {
                     motivo: MotivoSaida::Troca,
                     rotulo: format!("Troca com {nome_sub}"),
                     ocorrencia_id: Some(t.id.clone()),
+                    ate: None,
                 };
                 p.ausencia = Some(s.rotulo.clone());
                 p.saida = Some(s);
