@@ -132,6 +132,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/cep/{cep}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["buscar_cep"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/contatos-emergencia/{id}": {
         parameters: {
             query?: never;
@@ -2954,6 +2970,19 @@ export interface components {
             motivo?: string | null;
             vinculo_id: string;
         };
+        /** @description Endereço devolvido à interface. */
+        EnderecoCep: {
+            bairro?: string | null;
+            /** @description 8 dígitos. */
+            cep: string;
+            /** @description Nome da cidade como o ViaCEP devolve. */
+            cidade?: string | null;
+            /** @description Código IBGE do município, só quando existe na tabela de municípios. */
+            codigo_ibge?: string | null;
+            complemento?: string | null;
+            logradouro?: string | null;
+            uf?: string | null;
+        };
         /** @description Endereço estruturado (classe `pessoal`). */
         EnderecoEstruturado: {
             bairro?: string | null;
@@ -5549,6 +5578,74 @@ export interface operations {
             };
             /** @description Correção sem motivo ou regra de vigência */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    buscar_cep: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description CEP, 8 dígitos (aceita hífen e ponto) */
+                cep: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Endereço do CEP (ViaCEP, consultado pelo servidor; só o CEP sai) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnderecoCep"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `cep_nao_encontrado` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `cep_invalido` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `muitas_tentativas` (30 consultas por minuto por usuário) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `cep_indisponivel`: o ViaCEP não respondeu; preencha à mão */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

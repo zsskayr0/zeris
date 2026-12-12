@@ -66,6 +66,12 @@ pub enum Erro {
     ConflitoCampo(Box<ConflitoCampo>),
     #[error("muitas tentativas; tente de novo mais tarde")]
     MuitasTentativas,
+    /// Não encontrado (404) com código próprio (ex.: `cep_nao_encontrado`).
+    #[error("não encontrado ({codigo}): {mensagem}")]
+    NaoEncontradoCodigo { codigo: &'static str, mensagem: String },
+    /// Serviço externo fora do ar (503), com código próprio; a mensagem vai para o usuário.
+    #[error("indisponível ({codigo}): {mensagem}")]
+    Indisponivel { codigo: &'static str, mensagem: String },
     #[error("banco de dados: {0}")]
     Sqlite(#[from] rusqlite::Error),
     #[error("arquivo: {0}")]
@@ -113,6 +119,8 @@ impl Erro {
                 (StatusCode::UNPROCESSABLE_ENTITY, codigo)
             }
             Erro::MuitasTentativas => (StatusCode::TOO_MANY_REQUESTS, "muitas_tentativas"),
+            Erro::NaoEncontradoCodigo { codigo, .. } => (StatusCode::NOT_FOUND, codigo),
+            Erro::Indisponivel { codigo, .. } => (StatusCode::SERVICE_UNAVAILABLE, codigo),
             Erro::Sqlite(_) | Erro::Io(_) | Erro::Interno(_) => {
                 (StatusCode::INTERNAL_SERVER_ERROR, "interno")
             }
@@ -147,7 +155,9 @@ impl Erro {
             | Erro::GrandeDemais(m)
             | Erro::ConflitoCodigo { mensagem: m, .. }
             | Erro::ImagemRecusada { mensagem: m, .. }
-            | Erro::InvalidoCodigo { mensagem: m, .. } => frase(m),
+            | Erro::InvalidoCodigo { mensagem: m, .. }
+            | Erro::NaoEncontradoCodigo { mensagem: m, .. }
+            | Erro::Indisponivel { mensagem: m, .. } => frase(m),
             Erro::ConflitoCampo(c) => frase(&c.mensagem),
             Erro::LinkIndisponivel(MotivoLink::Expirado) => {
                 "Este link expirou. Peça um novo link à Direção.".into()
@@ -175,7 +185,7 @@ impl IntoResponse for Erro {
         }
         let (status, codigo) = self.status_e_codigo();
         // Erros internos não expõem detalhes (podem conter caminhos ou dados); vão só para o log.
-        let mensagem = if status.is_server_error() {
+        let mensagem = if status.is_server_error() && !matches!(self, Erro::Indisponivel { .. }) {
             tracing::error!(erro = %self, "erro interno");
             "Erro interno. O incidente foi registrado.".to_string()
         } else {

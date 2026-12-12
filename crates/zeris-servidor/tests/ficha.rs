@@ -865,8 +865,9 @@ async fn admissao_corrigida_leva_as_primeiras_linhas_junto() {
     .await;
 
     let versao = a.versao_vinculo(&p).await;
-    let (s, _) =
-        a.pedir("administrativo", "POST", &adm, Some(json!({ "inicio": "2024-01-15", "versao": versao }))).await;
+    let (s, _) = a
+        .pedir("administrativo", "POST", &adm, Some(json!({ "inicio": "2024-01-15", "versao": versao })))
+        .await;
     assert_eq!(s, StatusCode::FORBIDDEN);
 
     // (b) Para antes: cargo e escala passam a começar na admissão nova.
@@ -1026,4 +1027,80 @@ async fn admissao_corrigida_respeita_o_vinculo_anterior_e_o_desligamento() {
         a.ok("direcao", "POST", &adm, Some(json!({ "inicio": "2025-07-01", "versao": versao }))).await;
     assert_eq!(perfil["matricula"], antes);
     assert_eq!(a.linhas("vinculo_cargo", &novo), [("2025-07-01".to_string(), None)]);
+}
+
+/// ViaCEP falso: nenhuma chamada de rede nos testes. CEPs fictícios.
+struct CepFalso {
+    chamadas: std::sync::atomic::AtomicUsize,
+}
+
+impl zeris_servidor::cep::ClienteCep for CepFalso {
+    fn consultar(
+        &self,
+        cep: &str,
+    ) -> Result<Option<zeris_servidor::cep::RespostaViaCep>, zeris_servidor::cep::Indisponivel> {
+        self.chamadas.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        match cep {
+            "00000001" => Ok(Some(zeris_servidor::cep::RespostaViaCep {
+                logradouro: "Rua Exemplo".into(),
+                bairro: "Bairro Fictício".into(),
+                localidade: "Vitória".into(),
+                uf: "es".into(),
+                ibge: "3205309".into(),
+                ..Default::default()
+            })),
+            "00000002" => Ok(Some(zeris_servidor::cep::RespostaViaCep {
+                localidade: "Cidade Fictícia".into(),
+                uf: "ES".into(),
+                ibge: "9999999".into(),
+                ..Default::default()
+            })),
+            "00000003" => Err(zeris_servidor::cep::Indisponivel("tempo esgotado".into())),
+            _ => Ok(None),
+        }
+    }
+}
+
+#[tokio::test]
+async fn endereco_pelo_cep_com_cache_erros_e_limite() {
+    let mut a = ambiente();
+    let falso = std::sync::Arc::new(CepFalso { chamadas: Default::default() });
+    a.estado.cep = std::sync::Arc::new(zeris_servidor::cep::ServicoCep::novo(falso.clone()));
+    let chamadas = || falso.chamadas.load(std::sync::atomic::Ordering::SeqCst);
+
+    let r = a.ok("consulta", "GET", "/api/v1/cep/00000-001", None).await;
+    assert_eq!(
+        r,
+        json!({ "cep": "00000001", "logradouro": "Rua Exemplo", "complemento": null, "bairro": "Bairro Fictício",
+                "cidade": "Vitória", "uf": "ES", "codigo_ibge": "3205309" })
+    );
+    // Segunda vez: do cache, sem nova consulta.
+    a.ok("administrativo", "GET", "/api/v1/cep/00000001", None).await;
+    assert_eq!(chamadas(), 1);
+    // Código IBGE fora da tabela de municípios: não vem.
+    let r = a.ok("consulta", "GET", "/api/v1/cep/00000002", None).await;
+    assert!(r["codigo_ibge"].is_null() && r["logradouro"].is_null(), "{r}");
+
+    for (cep, status, erro) in [
+        ("00000009", StatusCode::NOT_FOUND, "cep_nao_encontrado"),
+        ("00000003", StatusCode::SERVICE_UNAVAILABLE, "cep_indisponivel"),
+        ("123", StatusCode::UNPROCESSABLE_ENTITY, "cep_invalido"),
+    ] {
+        let (s, e) = a.pedir("consulta", "GET", &format!("/api/v1/cep/{cep}"), None).await;
+        assert_eq!((s, e["erro"].as_str()), (status, Some(erro)), "{cep}: {e}");
+        assert!(!e["mensagem"].as_str().unwrap().contains("interno"), "{e}");
+    }
+    // Indisponível não entra no cache: tenta de novo.
+    let antes = chamadas();
+    let _ = a.pedir("consulta", "GET", "/api/v1/cep/00000003", None).await;
+    assert_eq!(chamadas(), antes + 1);
+
+    // Limite por usuário: 30 por minuto (a Direção ainda não consultou).
+    for _ in 0..30 {
+        a.ok("direcao", "GET", "/api/v1/cep/00000001", None).await;
+    }
+    let (s, e) = a.pedir("direcao", "GET", "/api/v1/cep/00000001", None).await;
+    assert_eq!((s, e["erro"].as_str()), (StatusCode::TOO_MANY_REQUESTS, Some("muitas_tentativas")));
+    // Outro usuário segue consultando.
+    a.ok("administrativo", "GET", "/api/v1/cep/00000001", None).await;
 }

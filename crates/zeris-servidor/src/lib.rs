@@ -8,6 +8,7 @@ pub mod auth;
 pub mod backup;
 pub mod blobs;
 pub mod cadastros;
+pub mod cep;
 pub mod config;
 pub mod contas;
 pub mod db;

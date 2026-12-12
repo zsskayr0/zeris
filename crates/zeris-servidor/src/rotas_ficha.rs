@@ -26,6 +26,7 @@ use crate::cadastros::{
     self, AlteracaoDepartamento, AlteracaoSindicato, DepartamentoVista, NovoDepartamento, NovoSindicato,
     SindicatoVista,
 };
+use crate::cep::EnderecoCep;
 use crate::documentos::{
     self, AlteracaoCategoria, AlteracaoDocumento, ArquivoEnviado, CategoriaVista, DocumentoVista,
     NovaCategoria, NovaLigacao, NovaVersaoArquivo, NovoDocumento, VersaoLida,
@@ -1342,4 +1343,28 @@ pub async fn buscar_municipios(
     Query(q): Query<ConsultaMunicipios>,
 ) -> Result<Json<Vec<MunicipioVista>>, Erro> {
     Ok(Json(estado.banco.ler(move |c| municipios::buscar(c, &q.uf, q.q.as_deref())).await?))
+}
+
+#[utoipa::path(get, path = "/api/v1/cep/{cep}", tag = "cadastros",
+    security(("sessao" = [])),
+    params(("cep" = String, Path, description = "CEP, 8 dígitos (aceita hífen e ponto)")),
+    responses(
+        (status = 200, description = "Endereço do CEP (ViaCEP, consultado pelo servidor; só o CEP sai)", body = EnderecoCep),
+        (status = 401, description = "Sem sessão válida", body = CorpoErro),
+        (status = 404, description = "`cep_nao_encontrado`", body = CorpoErro),
+        (status = 422, description = "`cep_invalido`", body = CorpoErro),
+        (status = 429, description = "`muitas_tentativas` (30 consultas por minuto por usuário)", body = CorpoErro),
+        (status = 503, description = "`cep_indisponivel`: o ViaCEP não respondeu; preencha à mão", body = CorpoErro),
+    ))]
+pub async fn buscar_cep(
+    State(estado): State<Estado>,
+    Autenticado(usuario): Autenticado,
+    Path(cep): Path<String>,
+) -> Result<Json<EnderecoCep>, Erro> {
+    let servico = estado.cep.clone();
+    let consulta = cep.clone();
+    let r = tokio::task::spawn_blocking(move || servico.consultar(&usuario.id, &consulta))
+        .await
+        .map_err(|e| Erro::interno(e.to_string()))??;
+    Ok(Json(estado.banco.ler(move |c| crate::cep::endereco(c, &cep, &r)).await?))
 }

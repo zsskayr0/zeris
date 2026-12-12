@@ -73,6 +73,7 @@ use crate::rotas_pessoas as pessoas;
         ficha::alterar_departamento,
         ficha::listar_sindicatos,
         ficha::buscar_municipios,
+        ficha::buscar_cep,
         ficha::criar_sindicato,
         ficha::alterar_sindicato,
         ficha::criar_contato,

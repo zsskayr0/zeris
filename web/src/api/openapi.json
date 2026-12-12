@@ -836,6 +836,92 @@
         ]
       }
     },
+    "/api/v1/cep/{cep}": {
+      "get": {
+        "tags": [
+          "cadastros"
+        ],
+        "operationId": "buscar_cep",
+        "parameters": [
+          {
+            "name": "cep",
+            "in": "path",
+            "description": "CEP, 8 dígitos (aceita hífen e ponto)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Endereço do CEP (ViaCEP, consultado pelo servidor; só o CEP sai)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnderecoCep"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`cep_nao_encontrado`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`cep_invalido`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`muitas_tentativas` (30 consultas por minuto por usuário)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`cep_indisponivel`: o ViaCEP não respondeu; preencha à mão",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
     "/api/v1/contatos-emergencia/{id}": {
       "delete": {
         "tags": [
@@ -15277,6 +15363,57 @@
           },
           "vinculo_id": {
             "type": "string"
+          }
+        }
+      },
+      "EnderecoCep": {
+        "type": "object",
+        "description": "Endereço devolvido à interface.",
+        "required": [
+          "cep"
+        ],
+        "properties": {
+          "bairro": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cep": {
+            "type": "string",
+            "description": "8 dígitos."
+          },
+          "cidade": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nome da cidade como o ViaCEP devolve."
+          },
+          "codigo_ibge": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Código IBGE do município, só quando existe na tabela de municípios."
+          },
+          "complemento": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "logradouro": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "uf": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

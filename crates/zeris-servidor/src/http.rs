@@ -55,6 +55,8 @@ pub struct Estado {
     /// Uma imagem processada por vez, para vários envios juntos não esgotarem a memória.
     pub vez_da_imagem: Arc<Semaphore>,
     pub iniciado_em: Arc<str>,
+    /// Busca de endereço pelo CEP (ViaCEP); os testes trocam o cliente por um falso.
+    pub cep: Arc<crate::cep::ServicoCep>,
 }
 
 impl Estado {
@@ -67,6 +69,7 @@ impl Estado {
             limitador_links: Arc::new(Limitador::novo(5, Duration::from_secs(15 * 60))),
             vez_da_imagem: Arc::new(Semaphore::new(1)),
             iniciado_em: relogio::agora().into(),
+            cep: Arc::new(crate::cep::ServicoCep::default()),
         }
     }
 }
@@ -173,6 +176,7 @@ pub fn rotas(estado: Estado) -> Router {
         .route("/api/v1/departamentos", get(ficha::listar_departamentos).post(ficha::criar_departamento))
         .route("/api/v1/departamentos/{id}", patch(ficha::alterar_departamento))
         .route("/api/v1/municipios", get(ficha::buscar_municipios))
+        .route("/api/v1/cep/{cep}", get(ficha::buscar_cep))
         .route("/api/v1/sindicatos", get(ficha::listar_sindicatos).post(ficha::criar_sindicato))
         .route("/api/v1/sindicatos/{id}", patch(ficha::alterar_sindicato))
         .route("/api/v1/documento-categorias", get(ficha::listar_categorias).post(ficha::criar_categoria))

@@ -120,6 +120,7 @@ const MATRIZ: &[(&str, &str, Acesso, u16)] = &[
     ("patch", "/api/v1/departamentos/{id}", Acesso::Direcao, 200),
     ("get", "/api/v1/sindicatos", Acesso::Autenticado, 200),
     ("get", "/api/v1/municipios", Acesso::Autenticado, 200),
+    ("get", "/api/v1/cep/{cep}", Acesso::Autenticado, 200),
     ("post", "/api/v1/sindicatos", Acesso::Direcao, 201),
     ("patch", "/api/v1/sindicatos/{id}", Acesso::Direcao, 200),
     ("post", "/api/v1/pessoas/{id}/contatos-emergencia", Acesso::Edicao, 201),
@@ -342,7 +343,21 @@ fn ambiente() -> Ambiente {
             Ok((p.id, cargo))
         })
         .unwrap();
-    Ambiente { _dir: dir, estado: Estado::novo(banco, blobs, config), alvo_id, pessoa_id, cargo_id }
+    let mut estado = Estado::novo(banco, blobs, config);
+    // Nunca chama o ViaCEP de verdade.
+    estado.cep = std::sync::Arc::new(zeris_servidor::cep::ServicoCep::novo(std::sync::Arc::new(CepFalso)));
+    Ambiente { _dir: dir, estado, alvo_id, pessoa_id, cargo_id }
+}
+
+struct CepFalso;
+
+impl zeris_servidor::cep::ClienteCep for CepFalso {
+    fn consultar(
+        &self,
+        _cep: &str,
+    ) -> Result<Option<zeris_servidor::cep::RespostaViaCep>, zeris_servidor::cep::Indisponivel> {
+        Ok(Some(zeris_servidor::cep::RespostaViaCep { uf: "ES".into(), ..Default::default() }))
+    }
 }
 
 fn nova_pessoa(nome: &str, cargo: &str) -> pessoas::NovaPessoa {
@@ -855,6 +870,7 @@ fn preparar(a: &Ambiente, metodo: &str, caminho: &str, sessao_id: &str, n: usize
         ("get", "/api/v1/escala/{dia}") => ("/api/v1/escala/2026-12-08".into(), None),
         ("get", "/api/v1/feriados/sugestoes") => ("/api/v1/feriados/sugestoes?ano=2026".into(), None),
         ("get", "/api/v1/municipios") => ("/api/v1/municipios?uf=ES&q=vi".into(), None),
+        ("get", "/api/v1/cep/{cep}") => ("/api/v1/cep/00000-000".into(), None),
         ("post", "/api/v1/feriados") => (
             caminho.into(),
             Some(
