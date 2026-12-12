@@ -1486,6 +1486,16 @@ fn historico(
                 ev.campo = "cadastro".into();
                 ev.depois = depois["nome"].as_str().map(str::to_string);
             }
+            ("pessoa", "mesclagem") => {
+                // Na sobrevivente: o cadastro absorvido, pelo nome (a lápide guarda o nome).
+                ev.campo = "mescla".into();
+                ev.depois = match depois["absorveu"].as_str() {
+                    Some(id) => conn
+                        .query_row("SELECT nome FROM pessoa WHERE id = ?1", [id], |r| r.get::<_, String>(0))
+                        .ok(),
+                    None => None,
+                };
+            }
             ("pessoa", _) => {
                 let campo = depois["campo"].as_str().unwrap_or("").to_string();
                 if !vis.ve(classe_do_campo(&campo)) {

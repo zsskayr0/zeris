@@ -377,6 +377,9 @@ async fn mesclar_pessoas_com_previa_lapide_e_redirecionamento() {
     let p = a.ok("direcao", "GET", &format!("/api/v1/pessoas/{nova}"), None).await;
     assert_eq!(p["vinculos"].as_array().unwrap().len(), 2, "{p}");
     assert!(p.to_string().contains("(00) 0000-0061"), "telefone da duplicada");
+    // O histórico da sobrevivente mostra a mescla com o nome do cadastro absorvido.
+    let ev = p["historico"].as_array().unwrap().iter().find(|e| e["campo"] == "mescla").cloned().unwrap();
+    assert_eq!(ev["depois"], "Mescla Exemplo da Silva");
     let lista = a.ok("consulta", "GET", "/api/v1/pessoas?visao=todos", None).await;
     assert!(!lista.as_array().unwrap().iter().any(|l| l["id"] == antiga.as_str()));
 
