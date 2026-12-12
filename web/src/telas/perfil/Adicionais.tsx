@@ -41,7 +41,7 @@ export function AdicionaisDoVinculo({ pessoaId, v, podeEditar }: { pessoaId: str
       {TIPOS_ADICIONAL.map((tipo) => (
         <LinhaAdicional key={tipo} tipo={tipo} linhas={v.adicionais.filter((a) => a.tipo === tipo)} ref_={ref} pessoaId={pessoaId} vinculoId={v.id} podeEditar={podeEditar} />
       ))}
-      <p className="py-2 text-xs text-texto-fraco">Adicionais: só o registro. O cálculo entra no fechamento (F3).</p>
+      <p className="py-2 text-xs text-texto-fraco">Só registro: o cálculo fica para o fechamento.</p>
     </>
   );
 }

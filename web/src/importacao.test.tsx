@@ -95,7 +95,6 @@ describe("importação do Sentinela", () => {
     abrir();
     await enviar(user);
     expect(screen.getByText("Eventos - Interno")).toBeInTheDocument();
-    expect(screen.getByText(/A coluna Check servia só para filtrar/)).toBeInTheDocument();
     expect(screen.getByText(PENDENCIAS)).toBeInTheDocument();
     const tipos = screen.getByRole("region", { name: "Tipos da planilha" });
     expect(within(tipos).getByText("Atestado Plantão").closest("tr")).toHaveTextContent("Atestado");

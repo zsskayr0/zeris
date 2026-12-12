@@ -698,7 +698,6 @@ export function Quadro({ em, visao, aoMudarVisao, aoNovo }: { em: DataIso; visao
           Novo funcionário
         </Botao>
       </div>
-      <p className="text-sm text-texto-suave">Arraste um cartão para outra equipe, ou para o lugar da líder. No celular, toque e segure. Pelo teclado, use “Mover para…” no cartão.</p>
       {erro ? (
         <p role="alert" className="text-perigo">
           {mensagemDeErro(erro)}

@@ -611,7 +611,6 @@ function FormularioCargo({ cargo, proximaOrdem, aoFechar }: { cargo: Cargo | nul
               placeholder="13"
               value={f.codigo}
               erro={erros.codigo}
-              dica="O código da casa, como na planilha."
               onChange={(e) => mudar("codigo", e.target.value)}
               className="font-mono"
             />
@@ -712,7 +711,7 @@ function FormularioCargo({ cargo, proximaOrdem, aoFechar }: { cargo: Cargo | nul
           </div>
           <AreaTexto rotulo="Observação (opcional)" valor={f.observacao} aoMudar={(v) => mudar("observacao", v)} />
           <p className="text-sm text-texto-fraco">
-            Só registro: nada é calculado com a jornada. Quem for cadastrado neste cargo já vem com o vínculo e o regime preenchidos.
+            Só registro: nada é calculado com a jornada.
           </p>
         </Secao>
 

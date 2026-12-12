@@ -213,7 +213,7 @@ function FormTipo({ item, aoFechar }: { item?: TipoOcorrencia; aoFechar: () => v
           autoComplete="off"
           value={atalho}
           onChange={(e) => setAtalho(e.target.value.slice(0, 3))}
-          dica="Até 3 letras. Na grade, digitar o atalho no Tipo escolhe este tipo."
+          dica="Até 3 letras."
           className="font-mono uppercase"
         />
         <Rotulado rotulo="Efeito no fechamento">
@@ -399,8 +399,7 @@ export function TelaValoresExtra() {
     <div className="flex flex-col gap-6">
       <Cabecalho titulo="Valores de extra" />
       <p className="text-sm text-texto-suave">
-        Valor padrão de cada tipo de extra (D31), sugerido na grade. Lançar com outro valor pede o motivo. Um valor novo vale a partir de uma data; os
-        lançamentos antes dela ficam com o valor da época.
+        Outro valor na grade pede o motivo. Um valor novo não muda os lançamentos anteriores.
         {!podeAlterar && " Só a Direção altera estes valores."}
       </p>
       {consulta.isError ? (
@@ -519,7 +518,7 @@ function FormValor({ p, aoFechar }: { p: Parametro; aoFechar: () => void }) {
         dica={p.vigente ? `Hoje: ${formatarValor(p, p.vigente.valor)}.` : undefined}
       />
       <CampoData rotulo="A partir de" valor={aPartir} aoMudar={setAPartir} erro={erros.data ?? null} />
-      <Campo rotulo="Motivo (opcional)" autoComplete="off" value={motivo} onChange={(e) => setMotivo(e.target.value)} dica="Ex.: reajuste combinado com a equipe." />
+      <Campo rotulo="Motivo (opcional)" autoComplete="off" value={motivo} onChange={(e) => setMotivo(e.target.value)} />
       {erros.geral && <Aviso tom="perigo">{erros.geral}</Aviso>}
       <div className="flex justify-end gap-2">
         <Botao variante="fantasma" onClick={aoFechar}>

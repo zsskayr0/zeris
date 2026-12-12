@@ -48,12 +48,12 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("adicionais", () => {
-  it("uma linha por tipo, com o vigente e desde quando; o histórico na trilha; o aviso de que o cálculo é da F3", async () => {
+  it("uma linha por tipo, com o vigente e desde quando; o histórico na trilha; o aviso de que o cálculo fica para o fechamento", async () => {
     const { com } = comESem(criarBanco(HOJE));
     abrir(com.id);
     expect(await screen.findByText("Sim · Grau médio")).toBeInTheDocument();
     for (const r of ["Insalubridade", "Quinquênio", "Salário-família", "Elegível a adiantamento"]) expect(screen.getAllByText(r).length).toBeGreaterThan(0);
-    expect(screen.getByText("Adicionais: só o registro. O cálculo entra no fechamento (F3).")).toBeInTheDocument();
+    expect(screen.getByText("Só registro: o cálculo fica para o fechamento.")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Adicionais" })).toBeInTheDocument();
     expect(screen.getByText("Insalubridade: Sim · Grau médio")).toBeInTheDocument();
   });

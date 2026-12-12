@@ -87,7 +87,7 @@ export function TelaFeriados() {
           Novo feriado
         </Botao>
       </Cabecalho>
-      <p className="-mt-3 text-sm text-texto-suave">O feriado tira o dia do expediente de segunda a sexta e aparece no “Agora”. O plantão 12x36 não muda.</p>
+      <p className="-mt-3 text-sm text-texto-suave">Tira o dia do expediente; o plantão 12x36 não muda.</p>
       <div role="group" aria-label="Ano" className="flex items-center gap-2">
         <Botao variante="fantasma" tamanho="pequeno" aria-label="Ano anterior" onClick={() => setAno((a) => a - 1)}>
           <ChevronLeft aria-hidden className="size-4" />
@@ -136,7 +136,7 @@ export function TelaFeriados() {
       )}
 
       <Grupo titulo="Sugestões: nacionais de data fixa">
-        <p className="px-1 text-sm text-texto-suave">Nada entra sozinho. Confira a norma citada e cadastre um a um.</p>
+        <p className="px-1 text-sm text-texto-suave">Confira a norma antes de cadastrar.</p>
         {erroSugestao && <Aviso tom="perigo">{erroSugestao}</Aviso>}
         {sugestoes.isError ? (
           <ErroLista erro={sugestoes.error} />

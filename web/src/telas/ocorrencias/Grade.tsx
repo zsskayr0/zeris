@@ -439,13 +439,6 @@ export function Grade({ filtro, podeEditar, rotulo, pessoaFixa = null }: { filtr
           )}
         </tbody>
       </table>
-      {podeEditar && (
-        <p className="px-2 pt-2 pb-1 text-xs text-texto-fraco">
-          <kbd className="font-mono">Tab</kbd>/<kbd className="font-mono">Enter</kbd> avançam · <kbd className="font-mono">Ctrl+Enter</kbd> lança e abre a próxima ·{" "}
-          <kbd className="font-mono">↑↓</kbd> mudam de linha · <kbd className="font-mono">Esc</kbd> cancela · na linha lançada, <kbd className="font-mono">Enter</kbd> edita e{" "}
-          <kbd className="font-mono">Delete</kbd> exclui
-        </p>
-      )}
     </div>
   );
 }
@@ -918,7 +911,7 @@ function LinhaEdicao({
               aria-invalid={!!erros.data || undefined}
               autoComplete="off"
               spellCheck={false}
-              placeholder={entrada ? "12, ontem, +1" : "dd/mm"}
+              placeholder="dd/mm"
               value={r.dataTexto}
               data-campo
               onChange={(e) => mudar({ dataTexto: e.target.value, dias: null })}
@@ -969,7 +962,7 @@ function LinhaEdicao({
             aoMudarTexto={(t) => mudar({ tipoTexto: t, tipoId: null, extra: null })}
             opcoes={opcoesTipo}
             invalido={!!erros.tipo}
-            placeholder="Tipo ou atalho"
+            placeholder="Tipo"
             vazio="Nenhum tipo com esse nome."
             aoEscolher={escolherTipo}
             aoTeclaVazio={(tecla) => {
@@ -1245,8 +1238,10 @@ function PainelExtra({
           )}
           <p className="basis-full text-xs text-texto-fraco">
             {holerite
-              ? "Só o percentual fica registrado: o valor depende da base do “dia comum”, que ainda está pendente (D31)."
-              : `${padrao != null ? `Padrão: ${formatarReais(padrao)}.` : "Sem valor padrão nesta data: informe o valor."} O lançamento financeiro fica para o fechamento.`}
+              ? "Só o percentual fica registrado: a base do “dia comum” está pendente."
+              : padrao != null
+                ? `Padrão: ${formatarReais(padrao)}.`
+                : "Sem valor padrão nesta data."}
           </p>
         </fieldset>
       </td>

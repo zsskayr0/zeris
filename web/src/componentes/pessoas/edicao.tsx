@@ -275,7 +275,6 @@ export function CampoSimples({
               className="h-10 w-full rounded-xl bg-texto/6 px-3 ring-1 ring-foco outline-none"
             />
           )}
-          <p className="text-xs text-texto-fraco">Enter grava · Esc cancela</p>
         </div>
       ) : (
         <button

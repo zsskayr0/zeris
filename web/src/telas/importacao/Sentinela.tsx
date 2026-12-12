@@ -68,7 +68,7 @@ export function TelaImportarSentinela() {
       <div className="flex flex-col gap-1">
         <h1 className="text-3xl font-bold tracking-tight">Importar do Sentinela</h1>
         <p className="max-w-2xl text-texto-suave">
-          Traz o histórico de faltas, atestados e extras da planilha antiga. Nada é gravado até você aplicar; dá para parar e continuar depois.
+          Nada é gravado até você aplicar.
         </p>
       </div>
       <Passos atual={indice} />
@@ -157,7 +157,7 @@ function EtapaArquivo({ aoAbrir }: { aoAbrir: (id: string) => void }) {
           rotuloBotao="Escolher a planilha"
           recusa="Envie a planilha do Sentinela em .xlsx."
           textoArraste="Arraste a planilha do Sentinela para cá"
-          dica="O arquivo original fica guardado. São lidas as abas de eventos interno e externo."
+          dica="Lê as abas de eventos interno e externo."
           desativado={enviar.isPending}
           aoEscolher={(a) => {
             enviar.reset();
@@ -237,7 +237,6 @@ function EtapaAnalise({ imp, aoSeguir }: { imp: Importacao; aoSeguir: (etapa: Et
                 .join(" · ")}
             </dd>
           </dl>
-          <p className="text-sm text-texto-suave">A coluna Check servia só para filtrar a planilha e não é lida.</p>
         </Cartao>
         <Cartao titulo="Tipos da planilha">
           <table className="w-full text-sm">
@@ -391,7 +390,7 @@ function EtapaDecisoes({ imp, aoVoltar, aoSeguir }: { imp: Importacao; aoVoltar:
           valor={aba}
           aoMudar={setAba}
         />
-        <p className="text-sm text-texto-suave">Cada decisão é gravada na hora: dá para sair e continuar depois.</p>
+        <p className="text-sm text-texto-suave">Cada decisão é gravada na hora.</p>
       </div>
       {aba === "nomes" ? (
         <DecisoesNomes nomes={imp.nomes} gravar={gravar} />
@@ -434,10 +433,7 @@ function DecisoesNomes({ nomes, gravar }: { nomes: NomeImportado[]; gravar: Grav
   if (ordenados.length === 0) return <Vazio>Todos os nomes casaram com pessoas cadastradas.</Vazio>;
   return (
     <Cartao>
-      <p className="text-sm text-texto-suave">
-        {reconhecidos > 0 && `${plural(reconhecidos, "nome casou", "nomes casaram")} sozinhos. `}
-        Teclas no item: <Kbd>1</Kbd> <Kbd>2</Kbd> escolhem a sugestão, <Kbd>N</Kbd> cria pessoa externa, <Kbd>I</Kbd> ignora as linhas.
-      </p>
+      {reconhecidos > 0 && <p className="text-sm text-texto-suave">{`${plural(reconhecidos, "nome casou", "nomes casaram")} sozinhos.`}</p>}
       <ul ref={lista} className="flex flex-col gap-2">
         {ordenados.map((n) => (
           <ItemNome
@@ -513,8 +509,7 @@ function ItemNome({ n, gravar }: { n: NomeImportado; gravar: Gravar }) {
       ) : (
         <div className="flex flex-wrap items-center gap-2">
           {n.sugestoes.slice(0, 9).map((s, i) => (
-            <Botao key={s.id} variante="secundaria" tamanho="pequeno" onClick={() => pessoa(s.id)}>
-              <Kbd>{i + 1}</Kbd>
+            <Botao key={s.id} variante="secundaria" tamanho="pequeno" onClick={() => pessoa(s.id)} aria-keyshortcuts={String(i + 1)}>
               {s.nome}
             </Botao>
           ))}
@@ -526,12 +521,10 @@ function ItemNome({ n, gravar }: { n: NomeImportado; gravar: Gravar }) {
               Outra pessoa…
             </Botao>
           )}
-          <Botao variante="fantasma" tamanho="pequeno" onClick={() => setExterno(true)}>
-            <Kbd>N</Kbd>
+          <Botao variante="fantasma" tamanho="pequeno" onClick={() => setExterno(true)} aria-keyshortcuts="N">
             Criar externo
           </Botao>
-          <Botao variante="fantasma" tamanho="pequeno" onClick={ignorar}>
-            <Kbd>I</Kbd>
+          <Botao variante="fantasma" tamanho="pequeno" onClick={ignorar} aria-keyshortcuts="I">
             Ignorar
           </Botao>
         </div>
@@ -588,7 +581,7 @@ function DecisoesLinhas({ imp, gravar }: { imp: Importacao; gravar: Gravar }) {
   return (
     <Cartao>
       <p className="text-sm text-texto-suave">
-        Linhas com o evento em branco (escolha o tipo ou ignore) e linhas de alguém sem vínculo naquela data (corrija o cadastro ou ignore).
+        Evento em branco ou pessoa sem vínculo na data: escolha o tipo, corrija o cadastro ou ignore.
       </p>
       <ul className="flex flex-col gap-2">
         {linhas.map((l) => {
@@ -641,8 +634,7 @@ function DecisoesRepetidas({ linhas, gravar }: { linhas: LinhaImportada[]; grava
   return (
     <Cartao>
       <p className="text-sm text-texto-suave">
-        Linhas iguais a uma anterior na planilha (mesma aba, data, pessoa e evento). Em geral é digitação repetida: a primeira entra e as repetidas
-        ficam de fora, a não ser que você marque.
+        A primeira entra; as repetidas ficam de fora, a não ser que você marque.
       </p>
       <ul className="flex flex-col gap-2">
         {linhas.map((l) => {
@@ -677,9 +669,6 @@ function Alternar({ ligado, aoClicar, children }: { ligado: boolean; aoClicar: (
   );
 }
 
-const Kbd = ({ children }: { children: ReactNode }) => (
-  <kbd className="rounded-md bg-texto/8 px-1.5 font-mono text-xs text-texto-suave uppercase">{children}</kbd>
-);
 const Vazio = ({ children }: { children: ReactNode }) => (
   <Cartao>
     <p className="flex items-center gap-2 text-texto-suave">
@@ -803,8 +792,7 @@ function EtapaPrevia({ imp, aoVoltar }: { imp: Importacao; aoVoltar: () => void 
       <Dialogo aberto={confirmando} aoFechar={() => setConfirmando(false)} titulo={`Aplicar ${plural(r.novas, "ocorrência", "ocorrências")}?`} className="md:w-md">
         <div className="flex flex-col gap-4">
           <p className="text-texto-suave">
-            Tudo é gravado de uma vez: ou entra a importação inteira, ou nada. O servidor guarda uma cópia do banco antes, e dá para desfazer pelo
-            relatório. Reenviar o mesmo arquivo depois não duplica nada.
+            Entra tudo ou nada, com cópia do banco antes. Dá para desfazer pelo relatório.
           </p>
           {aplicar.isError && <Aviso tom="perigo">{mensagemDeErro(aplicar.error)}</Aviso>}
           <div className="flex justify-end gap-2">

@@ -89,7 +89,6 @@ export function TelaConta() {
         <div aria-live="assertive" className="empty:hidden">
           {encerrar.isError && <Aviso tom="perigo">{mensagemDeErro(encerrar.error)}</Aviso>}
         </div>
-        <p className="px-1 text-xs text-texto-fraco">Não reconhece algum? Encerre e troque a senha.</p>
       </div>
     </div>
   );
@@ -157,7 +156,7 @@ function FotoPerfil({ temFoto }: { temFoto: boolean }) {
           </div>
         </div>
       </Secao>
-      <Dialogo aberto={arquivo !== null} aoFechar={() => setArquivo(null)} titulo="Ajustar foto" descricao="Escolha o enquadramento.">
+      <Dialogo aberto={arquivo !== null} aoFechar={() => setArquivo(null)} titulo="Ajustar foto">
         {arquivo && (
           <RecorteFoto
             arquivo={arquivo}

@@ -481,7 +481,7 @@ function EditarEquipe({ equipe }: { equipe: Equipe }) {
             aoMudar={setTurno}
             className="w-full"
           />
-          <p className="text-sm text-texto-suave">Plantão {equipe.ciclo}. Corrigir o turno vale para todas as datas (o Agora e a escala leem o atual).</p>
+          <p className="text-sm text-texto-suave">Corrigir o turno vale para todas as datas.</p>
         </div>
         <AvisoTurno turno={turno} horas={horas} aoUsar={setTurno} />
         <div className="flex justify-end">
@@ -564,7 +564,6 @@ function LiderPorVigencia({ equipe, atualizar }: { equipe: Equipe; atualizar: (e
           </Botao>
         )}
       </div>
-      <p className="text-sm text-texto-suave">Quem a Direção procura primeiro no plantão. Aparece no topo do “Agora”.</p>
       {equipe.lideres.length === 0 ? (
         <p className="flex items-center gap-2 text-sm text-texto-fraco">
           <UserRoundX aria-hidden className="size-4" />

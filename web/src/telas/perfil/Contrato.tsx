@@ -207,7 +207,6 @@ export function ExperienciaDoVinculo({ p, v, podeEditar }: { p: PerfilCompleto; 
           {e.observacao && <Linha rotulo="Observação">{e.observacao}</Linha>}
         </dl>
       )}
-      <p className="text-xs text-texto-fraco">O ZERIS registra o que a casa informa: não impõe limite de duração nem de prorrogações.</p>
       {v.inicio && <DefinirExperiencia aberto={definindo} aoFechar={() => setDefinindo(false)} pessoaId={p.id} vinculoId={v.id} inicio={v.inicio} />}
       {e && <Prorrogar aberto={prorrogando} aoFechar={() => setProrrogando(false)} pessoaId={p.id} vinculoId={v.id} e={e} />}
     </section>

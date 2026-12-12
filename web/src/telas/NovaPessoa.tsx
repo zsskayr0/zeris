@@ -238,7 +238,6 @@ function Formulario({ aoFechar, rapido }: { aoFechar: () => void; rapido: boolea
             data-autofocus
             value={nome}
             erro={erros.nome}
-            dica="Ao digitar, procuramos quem já passou pela casa."
             onChange={(e) => setNome(e.target.value)}
           />
           <div className="grid gap-4 sm:grid-cols-2">
@@ -305,13 +304,7 @@ function Formulario({ aoFechar, rapido }: { aoFechar: () => void; rapido: boolea
           value={matricula ?? (sugerida && !externo ? String(sugerida) : "")}
           placeholder={externo ? "Sem matrícula" : "Próxima livre"}
           erro={erros.matricula}
-          dica={
-            externo
-              ? "Externo fica sem número, se você não informar um."
-              : readmitindo
-                ? "Número novo; os antigos ficam no perfil."
-                : "O próximo livre. Pode trocar só agora."
-          }
+          dica={externo ? undefined : readmitindo ? "Número novo." : "Só dá para trocar agora."}
           onChange={(e) => setMatricula(e.target.value.replace(/\D/g, ""))}
         />
         {!externo && (
@@ -441,7 +434,7 @@ function CargoEquipe({
           aoMudar={(escala) => aoMudar((v) => ({ ...v, escala }))}
         />
       </Rotulado>
-      {sugerido && <p className="text-sm text-texto-fraco sm:col-span-2">Tipo de vínculo e escala preenchidos pelo cargo. Pode trocar.</p>}
+      {sugerido && <p className="text-sm text-texto-fraco sm:col-span-2">Preenchidos pelo cargo.</p>}
     </>
   );
 }

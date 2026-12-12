@@ -63,10 +63,6 @@ function Rotulo({ children, sugerido }: { children: ReactNode; sugerido: boolean
   );
 }
 
-function Tecla({ children }: { children: ReactNode }) {
-  return <kbd className="rounded-md bg-texto/8 px-1.5 py-0.5 font-mono text-xs text-texto-suave">{children}</kbd>;
-}
-
 type LinhaFila = { tipo: "grupo"; grupo: string; total: number } | { tipo: "doc"; doc: DocumentoVista };
 
 /** Fila virtualizada: só as linhas à vista existem no DOM (a casa pode importar centenas de uma vez). */
@@ -324,17 +320,17 @@ function Formulario({
       {tentou && falta && <p className="text-sm text-perigo">{falta}</p>}
       {enviar.error && <Aviso tom="perigo">{mensagemDeErro(enviar.error)}</Aviso>}
       <div className="flex flex-wrap items-center gap-2">
-        <Botao ref={botao} carregando={enviar.isPending} onClick={tentar}>
+        <Botao ref={botao} carregando={enviar.isPending} onClick={tentar} aria-keyshortcuts="Enter">
           <CircleCheck aria-hidden className="size-4" />
-          Classificar <Tecla>Enter</Tecla>
+          Classificar
         </Botao>
-        <Botao variante="secundaria" onClick={aoPular}>
+        <Botao variante="secundaria" onClick={aoPular} aria-keyshortcuts="Alt+P">
           <SkipForward aria-hidden className="size-4" />
-          Pular <Tecla>Alt+P</Tecla>
+          Pular
         </Botao>
-        <Botao variante="fantasma" onClick={aoForaDeEscopo}>
+        <Botao variante="fantasma" onClick={aoForaDeEscopo} aria-keyshortcuts="Alt+X">
           <Inbox aria-hidden className="size-4" />
-          Fora de escopo <Tecla>Alt+X</Tecla>
+          Fora de escopo
         </Botao>
       </div>
     </div>

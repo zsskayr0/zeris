@@ -127,7 +127,6 @@ export function TelaEscala() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-1">
           <h1 className="text-3xl font-bold tracking-tight">Escala</h1>
-          <p className="max-w-2xl text-texto-suave">Quem trabalha em cada plantão do mês, com faltas, atestados, extras e trocas por cima da escala.</p>
         </div>
         <div className="flex items-center gap-3">
           {podeEditar && !celular && (

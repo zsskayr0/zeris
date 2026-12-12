@@ -32,7 +32,7 @@ export function ColarLinhas({ aberto, aoFechar, competencia }: { aberto: boolean
       aberto={aberto}
       aoFechar={aoFechar}
       titulo="Colar linhas"
-      descricao="Copie as linhas da planilha e cole aqui. Nada é gravado antes da prévia."
+      descricao="Nada é gravado antes da prévia."
       className="sm:max-w-5xl"
     >
       {aberto && <Conteudo aoFechar={aoFechar} competencia={competencia} />}

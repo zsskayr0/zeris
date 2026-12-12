@@ -62,7 +62,6 @@ export function TelaOcorrencias() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-1">
           <h1 className="text-3xl font-bold tracking-tight">Ocorrências</h1>
-          <p className="text-texto-suave">Faltas, atestados, extras e anotações, lançados linha a linha.</p>
         </div>
         <SeletorCompetencia competencia={competencia} aoMudar={(c) => mudar({ competencia: c })} />
       </div>

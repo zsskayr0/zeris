@@ -249,7 +249,7 @@ export function Beneficios({ p, podeEditar }: { p: PerfilCompleto; podeEditar: b
             ))}
           </ul>
         )}
-        <p className="pt-2 text-xs text-texto-fraco">Elegibilidade e valores entram no fechamento (F3). Aqui fica só o registro.</p>
+        <p className="pt-2 text-xs text-texto-fraco">Só registro: o cálculo fica para o fechamento.</p>
       </Bloco>
       {antigos.length > 0 && (
         <Bloco titulo="Histórico de benefícios">
@@ -371,7 +371,7 @@ export function FeriasAfastamentos({ p, podeEditar }: { p: PerfilCompleto; podeE
     <div className="grid gap-4 lg:grid-cols-2">
       <Bloco titulo="Férias" acao={pode && tipoFerias && <BotaoAdicionar onClick={() => setNovo("ferias")}>Registrar férias</BotaoAdicionar>}>
         {ferias.length === 0 ? <Vazio>Nenhuma férias registrada.</Vazio> : <ListaOcorrencias lista={ferias} p={p} hj={hj} podeEditar={podeEditar} />}
-        <p className="pt-2 text-xs text-texto-fraco">Só registro: períodos aquisitivo e concessivo, vencimento e saldo ainda não são calculados.</p>
+        <p className="pt-2 text-xs text-texto-fraco">Só registro: períodos e saldo ainda não são calculados.</p>
       </Bloco>
       <Bloco titulo="Afastamentos" acao={pode && <BotaoAdicionar onClick={() => setNovo("afastamento")}>Registrar afastamento</BotaoAdicionar>}>
         {afastamentos.length === 0 ? (

@@ -137,7 +137,6 @@ export function TelaInstalacao() {
                 </h1>
                 <Campo
                   rotulo="Nome da instituição"
-                  dica="Aparece na tela de entrada do ZERIS."
                   autoComplete="organization"
                   erro={erros.nome_instituicao?.message}
                   {...form.register("nome_instituicao")}

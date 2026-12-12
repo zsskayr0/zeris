@@ -295,7 +295,6 @@ function DialogoConvidar({ aberto, aoFechar }: { aberto: boolean; aoFechar: () =
       aberto={aberto}
       aoFechar={aoFechar}
       titulo="Convidar pessoa"
-      descricao="A pessoa recebe um link para escolher o próprio usuário e a senha."
     >
       <FormularioConvite aoFechar={aoFechar} />
     </Dialogo>
@@ -457,7 +456,7 @@ function SecaoPessoa({ usuario, aoAlterar }: { usuario: UsuarioResumo; aoAlterar
   return (
     <Secao titulo="Ficha da pessoa">
       <p className="text-sm text-texto-suave">
-        Liga este acesso à ficha de uma pessoa do quadro. A foto do acesso passa a ser a foto da pessoa.
+        A foto do acesso passa a ser a da pessoa.
       </p>
       {usuario.pessoa_desligada && (
         <Aviso tom="aviso" titulo="Pessoa desligada, acesso ativo">
@@ -502,7 +501,7 @@ function SecaoRedefinicao({ usuario }: { usuario: UsuarioResumo }) {
         />
       ) : (
         <>
-          <p className="text-texto-suave">Um link para a pessoa criar senha nova. Os aparelhos dela saem da conta.</p>
+          <p className="text-texto-suave">Os aparelhos dela saem da conta.</p>
           <div aria-live="assertive" className="empty:hidden">
             {gerar.isError && <Aviso tom="perigo">{mensagemDeErro(gerar.error)}</Aviso>}
           </div>
