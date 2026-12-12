@@ -25,7 +25,7 @@ import { type DataIso, hoje } from "@/lib/datas";
 import { mensagemDeErro } from "@/lib/erros";
 import { Combo } from "@/telas/ocorrencias/Combo";
 import { ddmm, diaSemanaCurto, resumoDias, rotuloCompetencia, textoImpacto } from "@/telas/ocorrencias/entrada";
-import { Impacto, rotuloExtra } from "@/telas/ocorrencias/Grade";
+import { Impacto, rotuloExtra, SeloLegado } from "@/telas/ocorrencias/Grade";
 
 const CONSULTA_CELULAR = "(max-width: 47.99rem)";
 const assinar = (aviso: () => void) => {
@@ -83,6 +83,8 @@ export function ListaCelular({ filtro, podeEditar, pessoaFixa = null }: { filtro
                     {l.anexos}
                     <span className="sr-only">{l.anexos === 1 ? "anexo" : "anexos"}</span>
                   </span>
+                ) : l.legado ? (
+                  <SeloLegado l={l} />
                 ) : l.sem_anexo ? (
                   <span className="text-xs text-aviso">sem anexo</span>
                 ) : null}

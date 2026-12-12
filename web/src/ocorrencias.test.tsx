@@ -264,6 +264,17 @@ describe("grade de ocorrências", () => {
     await screen.findByText(/^Anexo ligado a Anotação de .*: anotacao\.pdf\.$/);
   });
 
+  it("ocorrência importada do Sentinela: selo “legado” com o que a planilha dizia", async () => {
+    const user = userEvent.setup();
+    const { bo } = abrir();
+    const atestado =bo.ocorrencias.find((o) => !o.excluida && o.anexos === 0 && o.dados.tipo_id === "to-atestado") ?? bo.ocorrencias[0]!;
+    atestado.legado = { importacao_id: "imp-1", aba: "Eventos - Interno", linha: 7, tipo_legado: "Atestado Plantão", equipe: null, pago: null };
+    const g = await grade();
+    const selo = await within(g).findByText("legado, sem anexo");
+    await user.hover(selo);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Importado do Sentinela: Eventos - Interno, linha 7, “Atestado Plantão”.");
+  });
+
   it("a Consulta vê a grade sem a linha de entrada e sem Atestados do mês", async () => {
     abrir("/ocorrencias", "consulta");
     await grade();

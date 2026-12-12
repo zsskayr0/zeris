@@ -50,6 +50,7 @@ import { Balao } from "@/componentes/ui/balao";
 import { AreaArquivo } from "@/componentes/ui/arquivo";
 import { Botao } from "@/componentes/ui/botao";
 import { CampoData } from "@/componentes/ui/data";
+import { Dica } from "@/componentes/ui/dica";
 import { Segmentos } from "@/componentes/ui/segmentos";
 import { Seletor } from "@/componentes/ui/seletor";
 import { normalizarBusca } from "@/componentes/ui/seletor";
@@ -473,6 +474,22 @@ function Celula({ coluna, children, className }: { coluna: number; children?: Re
   );
 }
 
+/** Ocorrência trazida do Sentinela (F2, fatia 1b): de onde veio e o que a planilha dizia, num balão. */
+export function SeloLegado({ l }: { l: LinhaGrade }) {
+  const g = l.legado;
+  if (!g) return null;
+  const pago = g.pago === true ? "; Pago = 1 (pago, sem data)" : g.pago === false ? "; Pago = 0" : "";
+  const texto = `Importado do Sentinela: ${g.aba}, linha ${g.linha}${g.tipo_legado ? `, “${g.tipo_legado}”` : ""}${g.equipe ? `, equipe ${g.equipe}` : ""}${pago}.`;
+  return (
+    <Dica texto={texto} lado="acima">
+      {/* biome-ignore lint/a11y/noNoninteractiveTabindex: o balão também abre pelo teclado */}
+      <span tabIndex={0} className={cn("rounded text-xs whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-foco", l.sem_anexo ? "text-aviso" : "text-texto-suave")}>
+        {l.sem_anexo ? "legado, sem anexo" : "legado"}
+      </span>
+    </Dica>
+  );
+}
+
 export function rotuloExtra(l: LinhaGrade): string | null {
   const x = l.extra;
   if (!x) return null;
@@ -599,6 +616,8 @@ function LinhaLida({
               <span className="tabular-nums">{l.anexos}</span>
               <span className="sr-only">{l.anexos === 1 ? "anexo" : "anexos"}</span>
             </span>
+          ) : l.legado ? (
+            <SeloLegado l={l} />
           ) : l.sem_anexo ? (
             <span className="text-xs whitespace-nowrap text-aviso">sem anexo</span>
           ) : null}
