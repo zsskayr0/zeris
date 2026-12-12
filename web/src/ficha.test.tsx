@@ -60,6 +60,19 @@ describe("dados pessoais", () => {
     expect(await screen.findByRole("button", { name: "UF de nascimento: BA · Bahia" })).toBeInTheDocument();
   });
 
+  it("nacionalidade vem do país de nascimento (automático); outro país só quando difere", async () => {
+    const user = userEvent.setup();
+    const { ultimo } = abrir("/pessoas/p-01?aba=pessoais");
+    const bloco = (await screen.findByRole("heading", { name: "Naturalidade e documentos" })).closest("section")!;
+    await user.click(within(bloco).getByRole("button", { name: "Nacionalidade: Brasil · automático" }));
+    await user.type(screen.getByRole("combobox", { name: "Buscar em Nacionalidade" }), "portugal");
+    await user.click(screen.getByRole("option", { name: "Portugal" }));
+    await waitFor(() => expect(ultimo("PATCH")?.corpo).toEqual({ campo: "nacionalidade", valor: "Portugal", versao: 1 }));
+    await user.click(await screen.findByRole("button", { name: "Nacionalidade: Portugal" }));
+    await user.click(screen.getByRole("option", { name: "Brasil · automático" }));
+    await waitFor(() => expect(ultimo("PATCH")?.corpo).toMatchObject({ campo: "nacionalidade", valor: null }));
+  });
+
   it("áreas de formação vão como lista", async () => {
     const user = userEvent.setup();
     const { banco, ultimo } = abrir("/pessoas/p-01?aba=pessoais");

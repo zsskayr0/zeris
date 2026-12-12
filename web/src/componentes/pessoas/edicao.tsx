@@ -64,6 +64,7 @@ export function CampoSimples({
   podeEditar,
   tipo = "texto",
   vazio = "Adicionar",
+  rotuloVazio,
   formatar: formatarDado,
   valor: valorDado,
   opcoes,
@@ -79,6 +80,8 @@ export function CampoSimples({
   /** `lista`: seletor próprio (com busca quando há muitas opções); `simnao`: Sim, Não ou Não informado. */
   tipo?: "texto" | "data" | "telefone" | "email" | "lista" | "simnao";
   vazio?: string;
+  /** Lista: o rótulo da opção vazia (padrão "Não informado"), também mostrado a quem só lê; ex.: um valor derivado. */
+  rotuloVazio?: string;
   formatar?: (v: string) => ReactNode;
   /** Valor em texto quando o campo não está no topo do perfil (ficha, vínculo). */
   valor?: string | null;
@@ -183,7 +186,7 @@ export function CampoSimples({
   if (!podeEditar) {
     return (
       <Linha rotulo={rotulo}>
-        <span className={valor ? undefined : "text-texto-fraco"}>{valor ? formatar(valor) : "—"}</span>
+        <span className={valor ? undefined : "text-texto-fraco"}>{valor ? formatar(valor) : (rotuloVazio ?? "—")}</span>
       </Linha>
     );
   }
@@ -226,7 +229,7 @@ export function CampoSimples({
         {tipo === "lista" ? (
           <Seletor
             rotulo={rotulo}
-            opcoes={[{ valor: "", rotulo: "Não informado" }, ...(opcoes ?? [])]}
+            opcoes={[{ valor: "", rotulo: rotuloVazio ?? "Não informado" }, ...(opcoes ?? [])]}
             valor={valor ?? ""}
             aoMudar={(v) => void gravar(v || null, versaoLida, valor)}
             className={cn("-ml-2 h-9 max-w-80 bg-transparent px-2 hover:bg-texto/6", !valor && "text-texto-fraco")}

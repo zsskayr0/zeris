@@ -34,6 +34,20 @@ const OPCOES_UF = opcoesDe(ROTULO_UF).map((o) => ({ ...o, rotulo: `${o.valor} ·
 const OPCOES_PAIS = PAISES.map((p) => ({ valor: p, rotulo: p }));
 const OPCOES_ESCOLARIDADE = opcoesDe(ROTULO_ESCOLARIDADE);
 
+/**
+ * Nacionalidade: sem valor próprio, é a do país de nascimento (mostrada em cinza, "automático"). Só se grava um país
+ * quando difere (naturalizado, brasileiro nascido fora). Texto antigo equivalente ("Brasileira" com país Brasil) conta
+ * como automático; outro texto antigo aparece como opção até ser trocado.
+ */
+export function nacionalidadeDerivada(gravada: string | null, pais: string | null) {
+  const igualAoPais = gravada != null && pais === "Brasil" && /^brasileir[oa]$/i.test(gravada.trim());
+  const valor = gravada == null || igualAoPais ? null : gravada;
+  // O próprio país de nascimento não se repete: escolhê-lo é o mesmo que o automático.
+  const paises = OPCOES_PAIS.filter((o) => o.valor !== pais || o.valor === valor);
+  const opcoes = [...(valor && !PAISES.includes(valor as (typeof PAISES)[number]) ? [{ valor, rotulo: valor }] : []), ...paises];
+  return { valor, opcoes, rotuloVazio: pais ? `${pais} · automático` : "Não informado" };
+}
+
 export const formatarCep = (c: string) => (c.length === 8 ? `${c.slice(0, 5)}-${c.slice(5)}` : c);
 
 export function Pessoais({ p, podeEditar }: { p: PerfilCompleto; podeEditar: boolean }) {
@@ -64,13 +78,16 @@ export function Pessoais({ p, podeEditar }: { p: PerfilCompleto; podeEditar: boo
         )}
         {f("genero", "Gênero", id.genero ?? null, { tipo: "lista", opcoes: opcoesDe(ROTULO_GENERO) })}
         {f("estado_civil", "Estado civil", id.estado_civil ?? null, { tipo: "lista", opcoes: opcoesDe(ROTULO_ESTADO_CIVIL) })}
-        {f("nacionalidade", "Nacionalidade", id.nacionalidade ?? null, {}, false)}
         {f("nome_mae", "Nome da mãe", id.nome_mae ?? null)}
         {f("nome_pai", "Nome do pai", id.nome_pai ?? null)}
       </Bloco>
 
       <Bloco titulo="Naturalidade e documentos">
         {f("nascimento_pais", "País de nascimento", id.nascimento_pais ?? null, { tipo: "lista", opcoes: OPCOES_PAIS })}
+        {(() => {
+          const n = nacionalidadeDerivada(id.nacionalidade ?? null, pessoal ? (id.nascimento_pais ?? null) : null);
+          return f("nacionalidade", "Nacionalidade", n.valor, { tipo: "lista", opcoes: n.opcoes, rotuloVazio: n.rotuloVazio }, false);
+        })()}
         {f("nascimento_uf", "UF de nascimento", id.nascimento_uf ?? null, { tipo: "lista", opcoes: OPCOES_UF })}
         {f("nascimento_cidade", "Cidade de nascimento", id.nascimento_cidade ?? null)}
         {!pessoal ? (
