@@ -102,6 +102,16 @@ enum Comando {
         #[arg(long, env = "ZERIS_ORIGENS", value_delimiter = ',')]
         origens: Vec<String>,
     },
+    /// Desenvolvimento: grava um XLSX sintético com as abas do Relatório Sentinela, usando os
+    /// nomes das pessoas do banco de desenvolvimento (até 6), para testar a importação sem a
+    /// planilha real (ADR 0016). Não grava nada no banco.
+    GerarSentinelaSintetico {
+        #[arg(long)]
+        saida: PathBuf,
+        /// Primeira data dos eventos (aaaa-mm-dd).
+        #[arg(long, default_value = "2026-01-05")]
+        inicio: String,
+    },
     /// Emergência: gera um link de redefinição de senha (uso único) e o imprime no terminal.
     /// Revoga os links de redefinição anteriores desse usuário.
     GerarRedefinicao {
@@ -348,6 +358,35 @@ fn executar(cli: Cli) -> anyhow::Result<ExitCode> {
             if !rel.ok() {
                 return Ok(ExitCode::FAILURE);
             }
+        }
+        Comando::GerarSentinelaSintetico { saida, inicio } => {
+            let inicio = zeris_dominio::ler_data(&inicio).map_err(|e| anyhow::anyhow!("--inicio: {e}"))?;
+            let nomes: Vec<String> = if config.caminho_banco().exists() {
+                let (banco, _) = abrir(&config)?;
+                banco.ler_sync(|c| {
+                    let mut st = c.prepare(
+                        "SELECT p.nome FROM pessoa p WHERE p.mesclada_em IS NULL AND EXISTS
+                           (SELECT 1 FROM vinculo v WHERE v.pessoa_id = p.id AND v.tipo <> 'externo_extra')
+                         ORDER BY p.nome LIMIT 6",
+                    )?;
+                    let v = st.query_map([], |r| r.get(0))?.collect::<Result<Vec<String>, _>>()?;
+                    Ok(v)
+                })?
+            } else {
+                Vec::new()
+            };
+            let nomes: Vec<&str> = if nomes.is_empty() {
+                vec!["Ana Exemplo", "Bruno de Teste"]
+            } else {
+                nomes.iter().map(String::as_str).collect()
+            };
+            let xlsx = zeris_servidor::sentinela::planilha_sintetica(
+                &nomes,
+                &["Externa Exemplo", "Externo de Teste"],
+                inicio,
+            )?;
+            std::fs::write(&saida, xlsx).with_context(|| format!("gravando {}", saida.display()))?;
+            println!("Planilha sintética gravada em {} ({} nomes internos).", saida.display(), nomes.len());
         }
         Comando::GerarSinteticos { semente, usuarios, pessoas, origens } => {
             if !origens.is_empty() {

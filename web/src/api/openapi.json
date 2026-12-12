@@ -5226,6 +5226,581 @@
         ]
       }
     },
+    "/api/v1/importacoes": {
+      "get": {
+        "tags": [
+          "importacao"
+        ],
+        "operationId": "listar_importacoes",
+        "parameters": [
+          {
+            "name": "abertos",
+            "in": "query",
+            "description": "Só as ainda não aplicadas nem canceladas.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Importações, da mais recente para a mais antiga",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ImportacaoResumida"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só a Direção",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/importacoes/sentinela": {
+      "post": {
+        "tags": [
+          "importacao"
+        ],
+        "operationId": "enviar_importacao_sentinela",
+        "parameters": [
+          {
+            "name": "nome",
+            "in": "query",
+            "description": "Nome do arquivo, para a lista de importações.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "O XLSX do Relatório Sentinela",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "O mesmo arquivo já tinha lote: reaberto como está",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportacaoVista"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Lote novo, já analisado (as linhas lidas e a prévia)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportacaoVista"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só a Direção",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Arquivo grande demais",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`planilha_invalida`: não é XLSX, ou sem as abas de eventos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/importacoes/{id}": {
+      "get": {
+        "tags": [
+          "importacao"
+        ],
+        "operationId": "obter_importacao",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id da importação",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Prévia recalculada agora: nomes, linhas, contagens por tipo, pendências e hipóteses; depois de aplicada, o relatório",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportacaoVista"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só a Direção",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Importação inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/importacoes/{id}/aplicar": {
+      "post": {
+        "tags": [
+          "importacao"
+        ],
+        "operationId": "aplicar_importacao",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id da importação",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Chave única por tentativa",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoAplicar"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Aplicada numa transação, com snapshot do banco antes. Desfazer: `POST /lotes/{id}/desfazer` com o id da importação",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportacaoVista"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só a Direção",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Importação inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`importacao_pendente`, `importacao_encerrada` ou `registro_alterado`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`confirmar_pago`: diga se os extras com Pago = 1 entram como pagos sem data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/importacoes/{id}/cancelar": {
+      "post": {
+        "tags": [
+          "importacao"
+        ],
+        "operationId": "cancelar_importacao",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id da importação",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cancelada; o mesmo arquivo pode ser enviado de novo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportacaoVista"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só a Direção",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Importação inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`importacao_encerrada`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/importacoes/{id}/decisoes": {
+      "put": {
+        "tags": [
+          "importacao"
+        ],
+        "operationId": "decidir_importacao",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id da importação",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoDecisoes"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Decisões gravadas; devolve a prévia nova",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportacaoVista"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só a Direção",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Importação inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`registro_alterado` (versão velha) ou `importacao_encerrada`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Pessoa, nome, linha ou tipo inexistente; externo sem telefone e PIX",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/importacoes/{id}/relatorio.csv": {
+      "get": {
+        "tags": [
+          "importacao"
+        ],
+        "operationId": "relatorio_importacao",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id da importação",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CSV (`;`, UTF-8) com o resultado de cada linha da planilha, fórmulas neutralizadas",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só a Direção",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Importação inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
     "/api/v1/instalacao": {
       "get": {
         "tags": [
@@ -10973,6 +11548,14 @@
           "exclusao"
         ]
       },
+      "AcaoNome": {
+        "type": "string",
+        "enum": [
+          "pessoa",
+          "externo",
+          "ignorar"
+        ]
+      },
       "Acervo": {
         "type": "object",
         "required": [
@@ -12738,6 +13321,68 @@
           }
         }
       },
+      "ContagemAba": {
+        "type": "object",
+        "required": [
+          "nome",
+          "linhas"
+        ],
+        "properties": {
+          "linhas": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "nome": {
+            "type": "string"
+          }
+        }
+      },
+      "ContagemCompetencia": {
+        "type": "object",
+        "required": [
+          "competencia",
+          "novas"
+        ],
+        "properties": {
+          "competencia": {
+            "type": "string",
+            "description": "`AAAA-MM`."
+          },
+          "novas": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "ContagemTipo": {
+        "type": "object",
+        "required": [
+          "novas",
+          "iguais"
+        ],
+        "properties": {
+          "iguais": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "novas": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "tipo_legado": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tipo_nome": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "ContatoEmergencia": {
         "type": "object",
         "required": [
@@ -13396,6 +14041,77 @@
             ]
           },
           "pcd_tipo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "DecisaoDeLinha": {
+        "type": "object",
+        "required": [
+          "n"
+        ],
+        "properties": {
+          "acao": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DecisaoLinha",
+                "description": "`importar` (duplicata), `ignorar`; `null` volta ao automático."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "n": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tipo_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tipo escolhido para linha sem tipo (ou para trocar o mapeado)."
+          }
+        }
+      },
+      "DecisaoLinha": {
+        "type": "string",
+        "enum": [
+          "importar",
+          "ignorar"
+        ]
+      },
+      "DecisaoNome": {
+        "type": "object",
+        "required": [
+          "nome_busca",
+          "acao"
+        ],
+        "properties": {
+          "acao": {
+            "$ref": "#/components/schemas/AcaoNome"
+          },
+          "nome_busca": {
+            "type": "string",
+            "description": "`nome_busca` do nome, como a prévia devolve."
+          },
+          "pessoa_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pix_chave": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "telefone": {
             "type": [
               "string",
               "null"
@@ -14281,6 +14997,14 @@
           "descartado"
         ]
       },
+      "EstadoImportacao": {
+        "type": "string",
+        "enum": [
+          "analisado",
+          "aplicado",
+          "cancelado"
+        ]
+      },
       "EstadoSistema": {
         "type": "object",
         "description": "Ajustes › Estado do sistema (só Direção).",
@@ -14932,6 +15656,177 @@
           }
         }
       },
+      "ImportacaoResumida": {
+        "type": "object",
+        "required": [
+          "id",
+          "estado",
+          "linhas",
+          "criado_em"
+        ],
+        "properties": {
+          "aplicado_em": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "criado_em": {
+            "type": "string"
+          },
+          "criado_por": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoImportacao"
+          },
+          "id": {
+            "type": "string"
+          },
+          "linhas": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "nome_arquivo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ImportacaoVista": {
+        "type": "object",
+        "required": [
+          "id",
+          "arquivo_sha256",
+          "estado",
+          "versao",
+          "criado_em",
+          "abas",
+          "resumo",
+          "pendencias",
+          "por_tipo",
+          "por_competencia",
+          "nomes",
+          "linhas",
+          "pode_aplicar",
+          "hipoteses"
+        ],
+        "properties": {
+          "abas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContagemAba"
+            },
+            "description": "Linhas lidas por aba."
+          },
+          "aplicado_em": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "aplicado_por": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "arquivo_sha256": {
+            "type": "string"
+          },
+          "criado_em": {
+            "type": "string"
+          },
+          "criado_por": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nome de quem enviou."
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoImportacao"
+          },
+          "hipoteses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Hipóteses que a Direção confirma ao aplicar."
+          },
+          "id": {
+            "type": "string"
+          },
+          "linhas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinhaImportada"
+            }
+          },
+          "nome_arquivo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nomes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NomeImportado"
+            }
+          },
+          "pago_sem_data": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "pendencias": {
+            "$ref": "#/components/schemas/Pendencias",
+            "description": "Quantas decisões faltam, por motivo."
+          },
+          "periodo": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Periodo",
+                "description": "Primeira e última data lidas."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pode_aplicar": {
+            "type": "boolean",
+            "description": "Sem pendências e ainda não aplicado."
+          },
+          "por_competencia": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContagemCompetencia"
+            },
+            "description": "Novas (ou importadas, depois de aplicar) por competência da data do evento."
+          },
+          "por_tipo": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContagemTipo"
+            }
+          },
+          "resumo": {
+            "$ref": "#/components/schemas/ResumoImportacao"
+          },
+          "versao": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "InfoLink": {
         "oneOf": [
           {
@@ -15201,6 +16096,47 @@
             "type": "integer",
             "format": "int64",
             "description": "Versão lida (mande de volta na aplicação)."
+          }
+        }
+      },
+      "LegadoVista": {
+        "type": "object",
+        "required": [
+          "importacao_id",
+          "aba",
+          "linha"
+        ],
+        "properties": {
+          "aba": {
+            "type": "string"
+          },
+          "equipe": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Equipe de plantão (aba Externo)."
+          },
+          "importacao_id": {
+            "type": "string"
+          },
+          "linha": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pago": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "\"Pago\" da planilha: `true` = pago, sem data (D34, HIPÓTESE confirmada na importação);\n`false` = não pago; nulo = sem a informação."
+          },
+          "tipo_legado": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Texto do tipo na planilha (\"Atestado Plantão\", \"Extra Externo – Cuidador\"…)."
           }
         }
       },
@@ -15621,6 +16557,17 @@
           "inicio": {
             "type": "string"
           },
+          "legado": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LegadoVista",
+                "description": "Importada do Sentinela (`origem = legado_planilha`): o que a planilha dizia. Legado, sem anexo."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "matricula": {
             "type": [
               "integer",
@@ -15676,6 +16623,118 @@
             "format": "int64"
           },
           "vinculo_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "LinhaImportada": {
+        "type": "object",
+        "required": [
+          "n",
+          "aba",
+          "linha",
+          "situacao",
+          "duplicata"
+        ],
+        "properties": {
+          "aba": {
+            "type": "string"
+          },
+          "data": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "decisao": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DecisaoLinha"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "duplicata": {
+            "type": "boolean",
+            "description": "Duplicata exata de outra linha do arquivo (por padrão, ignorada)."
+          },
+          "equipe": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "linha": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Linha na planilha (1 = primeira)."
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Texto curto do porquê (erro de leitura, sem vínculo, duplicata…)."
+          },
+          "n": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "nome": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nome_busca": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ocorrencia_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pago": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "pendencia": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PendenciaLinha"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "situacao": {
+            "$ref": "#/components/schemas/SituacaoLinha"
+          },
+          "tipo_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tipo_legado": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tipo_nome": {
             "type": [
               "string",
               "null"
@@ -16187,6 +17246,64 @@
           }
         ],
         "description": "Arrastar no quadro: mudar a escala (e a equipe) de um vínculo, ou a líder de uma equipe,\nsempre com \"a partir de\" e mudança × correção."
+      },
+      "NomeImportado": {
+        "type": "object",
+        "required": [
+          "nome",
+          "nome_busca",
+          "linhas",
+          "situacao",
+          "sugestoes"
+        ],
+        "properties": {
+          "decisao": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DecisaoNome"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "linhas": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "nome": {
+            "type": "string"
+          },
+          "nome_busca": {
+            "type": "string"
+          },
+          "pessoa": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PessoaRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "primeira_data": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "situacao": {
+            "$ref": "#/components/schemas/SituacaoNome"
+          },
+          "sugestoes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PessoaRef"
+            },
+            "description": "Pessoas parecidas (nome com partes em comum), para escolher."
+          }
+        }
       },
       "NovaCategoria": {
         "type": "object",
@@ -17462,6 +18579,25 @@
           }
         }
       },
+      "PedidoAplicar": {
+        "type": "object",
+        "required": [
+          "versao"
+        ],
+        "properties": {
+          "pago_sem_data": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Obrigatório quando há extras com \"Pago\" = 1: `true` grava \"pago, sem data\"; `false` importa\no extra sem a informação de pagamento (D34, HIPÓTESE)."
+          },
+          "versao": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "PedidoColagem": {
         "type": "object",
         "required": [
@@ -17509,6 +18645,38 @@
           },
           "papel": {
             "$ref": "#/components/schemas/Papel"
+          }
+        }
+      },
+      "PedidoDecisoes": {
+        "type": "object",
+        "required": [
+          "versao"
+        ],
+        "properties": {
+          "linhas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DecisaoDeLinha"
+            }
+          },
+          "nomes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DecisaoNome"
+            }
+          },
+          "nomes_desfeitos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Nomes cuja decisão volta ao automático."
+          },
+          "versao": {
+            "type": "integer",
+            "format": "int64",
+            "description": "`versao` da importação que a tela leu."
           }
         }
       },
@@ -17778,6 +18946,63 @@
           "tipo": {
             "type": "string",
             "description": "`experiencia_vencendo`, `experiencia_vencida` ou `documento_vencido`."
+          }
+        }
+      },
+      "PendenciaLinha": {
+        "type": "string",
+        "enum": [
+          "sem_pessoa",
+          "pessoa_ambigua",
+          "sem_tipo",
+          "sem_vinculo"
+        ]
+      },
+      "Pendencias": {
+        "type": "object",
+        "description": "Linhas pendentes por motivo; `nomes` conta nomes (não linhas) ainda sem decisão.",
+        "required": [
+          "nomes",
+          "sem_pessoa",
+          "pessoa_ambigua",
+          "sem_tipo",
+          "sem_vinculo"
+        ],
+        "properties": {
+          "nomes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pessoa_ambigua": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sem_pessoa": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sem_tipo": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sem_vinculo": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "Periodo": {
+        "type": "object",
+        "required": [
+          "inicio",
+          "fim"
+        ],
+        "properties": {
+          "fim": {
+            "type": "string"
+          },
+          "inicio": {
+            "type": "string"
           }
         }
       },
@@ -18161,6 +19386,21 @@
           },
           "visivel": {
             "$ref": "#/components/schemas/Visibilidade"
+          }
+        }
+      },
+      "PessoaRef": {
+        "type": "object",
+        "required": [
+          "id",
+          "nome"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "nome": {
+            "type": "string"
           }
         }
       },
@@ -18834,6 +20074,60 @@
           }
         }
       },
+      "ResumoImportacao": {
+        "type": "object",
+        "required": [
+          "total",
+          "novas",
+          "iguais",
+          "ignoradas",
+          "pendentes",
+          "erros",
+          "importadas",
+          "pago_sem_data",
+          "externos_a_criar"
+        ],
+        "properties": {
+          "erros": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "externos_a_criar": {
+            "type": "integer",
+            "description": "Pessoas externas que a aplicação vai criar.",
+            "minimum": 0
+          },
+          "ignoradas": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "iguais": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "importadas": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "novas": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pago_sem_data": {
+            "type": "integer",
+            "description": "Extras com \"Pago\" = 1 entre as novas: a hipótese (pago, sem data) precisa de confirmação.",
+            "minimum": 0
+          },
+          "pendentes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
       "Revelado": {
         "type": "object",
         "properties": {
@@ -18994,6 +20288,26 @@
           "sem_mudanca",
           "conflito",
           "invalido"
+        ]
+      },
+      "SituacaoLinha": {
+        "type": "string",
+        "enum": [
+          "nova",
+          "igual",
+          "ignorada",
+          "pendente",
+          "erro",
+          "importada"
+        ]
+      },
+      "SituacaoNome": {
+        "type": "string",
+        "enum": [
+          "reconhecido",
+          "decidido",
+          "sem_correspondencia",
+          "ambiguo"
         ]
       },
       "SituacaoPagamento": {

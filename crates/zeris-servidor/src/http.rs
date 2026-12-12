@@ -154,6 +154,18 @@ pub fn rotas(estado: Estado) -> Router {
         .route("/api/v1/parametros", get(crate::rotas_ocorrencias::listar_parametros))
         .route("/api/v1/parametros/{chave}", put(crate::rotas_ocorrencias::alterar_parametro))
         .route(
+            "/api/v1/importacoes/sentinela",
+            post(crate::rotas_importacao::enviar).layer(DefaultBodyLimit::max(
+                usize::try_from(estado.config.limite_upload_bytes).unwrap_or(usize::MAX),
+            )),
+        )
+        .route("/api/v1/importacoes", get(crate::rotas_importacao::listar))
+        .route("/api/v1/importacoes/{id}", get(crate::rotas_importacao::uma))
+        .route("/api/v1/importacoes/{id}/decisoes", put(crate::rotas_importacao::decidir))
+        .route("/api/v1/importacoes/{id}/aplicar", post(crate::rotas_importacao::aplicar))
+        .route("/api/v1/importacoes/{id}/cancelar", post(crate::rotas_importacao::cancelar))
+        .route("/api/v1/importacoes/{id}/relatorio.csv", get(crate::rotas_importacao::relatorio))
+        .route(
             "/api/v1/ocorrencia-tipos",
             get(ficha::listar_tipos_ocorrencia).post(ficha::criar_tipo_ocorrencia),
         )

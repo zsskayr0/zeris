@@ -852,6 +852,118 @@ export interface paths {
         patch: operations["alterar_fornecedor"];
         trace?: never;
     };
+    "/api/v1/importacoes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listar_importacoes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/importacoes/sentinela": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["enviar_importacao_sentinela"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/importacoes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["obter_importacao"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/importacoes/{id}/aplicar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["aplicar_importacao"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/importacoes/{id}/cancelar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["cancelar_importacao"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/importacoes/{id}/decisoes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["decidir_importacao"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/importacoes/{id}/relatorio.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["relatorio_importacao"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/instalacao": {
         parameters: {
             query?: never;
@@ -1828,6 +1940,8 @@ export interface components {
         AcaoDesfeita: "criacao" | "edicao" | "exclusao";
         /** @enum {string} */
         AcaoHistorico: "criacao" | "mudanca" | "correcao" | "agendada" | "desligamento" | "readmissao" | "exclusao";
+        /** @enum {string} */
+        AcaoNome: "pessoa" | "externo" | "ignorar";
         Acervo: {
             /** @description Em ordem Pessoa › Categoria › data (mais nova antes); sem pessoa por último. */
             itens: components["schemas"]["DocumentoVista"][];
@@ -2308,6 +2422,21 @@ export interface components {
             /** Format: int64 */
             vinculos: number;
         };
+        ContagemAba: {
+            linhas: number;
+            nome: string;
+        };
+        ContagemCompetencia: {
+            /** @description `AAAA-MM`. */
+            competencia: string;
+            novas: number;
+        };
+        ContagemTipo: {
+            iguais: number;
+            novas: number;
+            tipo_legado?: string | null;
+            tipo_nome?: string | null;
+        };
         ContatoEmergencia: {
             celular: string;
             id: string;
@@ -2529,6 +2658,23 @@ export interface components {
             pcd?: boolean | null;
             pcd_observacao?: string | null;
             pcd_tipo?: string | null;
+        };
+        DecisaoDeLinha: {
+            acao?: components["schemas"]["DecisaoLinha"] | null;
+            /** Format: int64 */
+            n: number;
+            /** @description Tipo escolhido para linha sem tipo (ou para trocar o mapeado). */
+            tipo_id?: string | null;
+        };
+        /** @enum {string} */
+        DecisaoLinha: "importar" | "ignorar";
+        DecisaoNome: {
+            acao: components["schemas"]["AcaoNome"];
+            /** @description `nome_busca` do nome, como a prévia devolve. */
+            nome_busca: string;
+            pessoa_id?: string | null;
+            pix_chave?: string | null;
+            telefone?: string | null;
         };
         /** @enum {string} */
         Densidade: "confortavel" | "compacta";
@@ -2758,6 +2904,8 @@ export interface components {
         EstadoCivil: "solteiro" | "casado" | "divorciado" | "separado" | "viuvo";
         /** @enum {string} */
         EstadoDocumento: "a_classificar" | "ativo" | "lixeira" | "fora_de_escopo" | "descartado";
+        /** @enum {string} */
+        EstadoImportacao: "analisado" | "aplicado" | "cancelado";
         /** @description Ajustes › Estado do sistema (só Direção). */
         EstadoSistema: {
             backups: components["schemas"]["DestinoBackup"][];
@@ -2942,6 +3090,45 @@ export interface components {
              */
             n: number;
         };
+        ImportacaoResumida: {
+            aplicado_em?: string | null;
+            criado_em: string;
+            criado_por?: string | null;
+            estado: components["schemas"]["EstadoImportacao"];
+            id: string;
+            /** Format: int64 */
+            linhas: number;
+            nome_arquivo?: string | null;
+        };
+        ImportacaoVista: {
+            /** @description Linhas lidas por aba. */
+            abas: components["schemas"]["ContagemAba"][];
+            aplicado_em?: string | null;
+            aplicado_por?: string | null;
+            arquivo_sha256: string;
+            criado_em: string;
+            /** @description Nome de quem enviou. */
+            criado_por?: string | null;
+            estado: components["schemas"]["EstadoImportacao"];
+            /** @description Hipóteses que a Direção confirma ao aplicar. */
+            hipoteses: string[];
+            id: string;
+            linhas: components["schemas"]["LinhaImportada"][];
+            nome_arquivo?: string | null;
+            nomes: components["schemas"]["NomeImportado"][];
+            pago_sem_data?: boolean | null;
+            /** @description Quantas decisões faltam, por motivo. */
+            pendencias: components["schemas"]["Pendencias"];
+            periodo?: components["schemas"]["Periodo"] | null;
+            /** @description Sem pendências e ainda não aplicado. */
+            pode_aplicar: boolean;
+            /** @description Novas (ou importadas, depois de aplicar) por competência da data do evento. */
+            por_competencia: components["schemas"]["ContagemCompetencia"][];
+            por_tipo: components["schemas"]["ContagemTipo"][];
+            resumo: components["schemas"]["ResumoImportacao"];
+            /** Format: int64 */
+            versao: number;
+        };
         /** @description O que a tela de registro mostra antes de a pessoa preencher o formulário. */
         InfoLink: {
             /** @description Nome de quem convidou. */
@@ -3018,6 +3205,21 @@ export interface components {
              * @description Versão lida (mande de volta na aplicação).
              */
             versao: number;
+        };
+        LegadoVista: {
+            aba: string;
+            /** @description Equipe de plantão (aba Externo). */
+            equipe?: string | null;
+            importacao_id: string;
+            /** Format: int64 */
+            linha: number;
+            /**
+             * @description "Pago" da planilha: `true` = pago, sem data (D34, HIPÓTESE confirmada na importação);
+             *     `false` = não pago; nulo = sem a informação.
+             */
+            pago?: boolean | null;
+            /** @description Texto do tipo na planilha ("Atestado Plantão", "Extra Externo – Cuidador"…). */
+            tipo_legado?: string | null;
         };
         /** @description O que ligar ao classificar. */
         LigacaoClassificacao: {
@@ -3113,6 +3315,7 @@ export interface components {
             id: string;
             impacto: components["schemas"]["Impacto"];
             inicio: string;
+            legado?: components["schemas"]["LegadoVista"] | null;
             /** Format: int64 */
             matricula?: number | null;
             /** Format: int64 */
@@ -3130,6 +3333,32 @@ export interface components {
             /** Format: int64 */
             versao: number;
             vinculo_id?: string | null;
+        };
+        LinhaImportada: {
+            aba: string;
+            data?: string | null;
+            decisao?: components["schemas"]["DecisaoLinha"] | null;
+            /** @description Duplicata exata de outra linha do arquivo (por padrão, ignorada). */
+            duplicata: boolean;
+            equipe?: string | null;
+            /**
+             * Format: int64
+             * @description Linha na planilha (1 = primeira).
+             */
+            linha: number;
+            /** @description Texto curto do porquê (erro de leitura, sem vínculo, duplicata…). */
+            motivo?: string | null;
+            /** Format: int64 */
+            n: number;
+            nome?: string | null;
+            nome_busca?: string | null;
+            ocorrencia_id?: string | null;
+            pago?: boolean | null;
+            pendencia?: components["schemas"]["PendenciaLinha"] | null;
+            situacao: components["schemas"]["SituacaoLinha"];
+            tipo_id?: string | null;
+            tipo_legado?: string | null;
+            tipo_nome?: string | null;
         };
         /** @description Líder ou supervisora da equipe num período. */
         LinhaLider: {
@@ -3262,6 +3491,17 @@ export interface components {
             pessoa_id?: string | null;
             tipo: components["schemas"]["TipoAlteracao"];
             versao?: string | null;
+        };
+        NomeImportado: {
+            decisao?: components["schemas"]["DecisaoNome"] | null;
+            linhas: number;
+            nome: string;
+            nome_busca: string;
+            pessoa?: components["schemas"]["PessoaRef"] | null;
+            primeira_data?: string | null;
+            situacao: components["schemas"]["SituacaoNome"];
+            /** @description Pessoas parecidas (nome com partes em comum), para escolher. */
+            sugestoes: components["schemas"]["PessoaRef"][];
         };
         NovaCategoria: {
             classe_sensibilidade: components["schemas"]["ClasseSensibilidade"];
@@ -3619,6 +3859,15 @@ export interface components {
             nome?: string | null;
             papel?: components["schemas"]["Papel"] | null;
         };
+        PedidoAplicar: {
+            /**
+             * @description Obrigatório quando há extras com "Pago" = 1: `true` grava "pago, sem data"; `false` importa
+             *     o extra sem a informação de pagamento (D34, HIPÓTESE).
+             */
+            pago_sem_data?: boolean | null;
+            /** Format: int64 */
+            versao: number;
+        };
         PedidoColagem: {
             /**
              * Format: int32
@@ -3635,6 +3884,17 @@ export interface components {
             /** @description Nome da pessoa convidada. */
             nome: string;
             papel: components["schemas"]["Papel"];
+        };
+        PedidoDecisoes: {
+            linhas?: components["schemas"]["DecisaoDeLinha"][];
+            nomes?: components["schemas"]["DecisaoNome"][];
+            /** @description Nomes cuja decisão volta ao automático. */
+            nomes_desfeitos?: string[];
+            /**
+             * Format: int64
+             * @description `versao` da importação que a tela leu.
+             */
+            versao: number;
         };
         PedidoDescarte: {
             /** @description Obrigatório (3 a 500 caracteres). */
@@ -3716,6 +3976,20 @@ export interface components {
             texto: string;
             /** @description `experiencia_vencendo`, `experiencia_vencida` ou `documento_vencido`. */
             tipo: string;
+        };
+        /** @enum {string} */
+        PendenciaLinha: "sem_pessoa" | "pessoa_ambigua" | "sem_tipo" | "sem_vinculo";
+        /** @description Linhas pendentes por motivo; `nomes` conta nomes (não linhas) ainda sem decisão. */
+        Pendencias: {
+            nomes: number;
+            pessoa_ambigua: number;
+            sem_pessoa: number;
+            sem_tipo: number;
+            sem_vinculo: number;
+        };
+        Periodo: {
+            fim: string;
+            inicio: string;
         };
         /** @description Pessoa vinculada a um usuário. */
         PessoaDoUsuario: {
@@ -3815,6 +4089,10 @@ export interface components {
             /** @description Do mais recente para o mais antigo. */
             vinculos: components["schemas"]["VinculoVista"][];
             visivel: components["schemas"]["Visibilidade"];
+        };
+        PessoaRef: {
+            id: string;
+            nome: string;
         };
         PessoaSugerida: {
             apelido?: string | null;
@@ -4020,6 +4298,19 @@ export interface components {
             /** @description Para desfazer (`POST /lotes/{id}/desfazer`). Nulo se nada foi gravado. */
             lote_id?: string | null;
         };
+        ResumoImportacao: {
+            erros: number;
+            /** @description Pessoas externas que a aplicação vai criar. */
+            externos_a_criar: number;
+            ignoradas: number;
+            iguais: number;
+            importadas: number;
+            novas: number;
+            /** @description Extras com "Pago" = 1 entre as novas: a hipótese (pago, sem data) precisa de confirmação. */
+            pago_sem_data: number;
+            pendentes: number;
+            total: number;
+        };
         Revelado: {
             bancario?: components["schemas"]["DadosBancarios"] | null;
             /** @description 11 dígitos, sem pontuação (só quando `campo = cpf` ou `dependente_cpf`). */
@@ -4074,6 +4365,10 @@ export interface components {
         SituacaoContribuicao: "autorizada" | "nao_autorizada" | "nao_informado";
         /** @enum {string} */
         SituacaoItem: "gravado" | "sem_mudanca" | "conflito" | "invalido";
+        /** @enum {string} */
+        SituacaoLinha: "nova" | "igual" | "ignorada" | "pendente" | "erro" | "importada";
+        /** @enum {string} */
+        SituacaoNome: "reconhecido" | "decidido" | "sem_correspondencia" | "ambiguo";
         /**
          * @description Situação do pagamento do extra (D31: sempre PIX). O lançamento financeiro é da F3.
          * @enum {string}
@@ -8318,6 +8613,426 @@ export interface operations {
             };
             /** @description Dados inválidos */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    listar_importacoes: {
+        parameters: {
+            query?: {
+                /** @description Só as ainda não aplicadas nem canceladas. */
+                abertos?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Importações, da mais recente para a mais antiga */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportacaoResumida"][];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só a Direção */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    enviar_importacao_sentinela: {
+        parameters: {
+            query?: {
+                /** @description Nome do arquivo, para a lista de importações. */
+                nome?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description O XLSX do Relatório Sentinela */
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            /** @description O mesmo arquivo já tinha lote: reaberto como está */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportacaoVista"];
+                };
+            };
+            /** @description Lote novo, já analisado (as linhas lidas e a prévia) */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportacaoVista"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só a Direção */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Arquivo grande demais */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `planilha_invalida`: não é XLSX, ou sem as abas de eventos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    obter_importacao: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id da importação */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Prévia recalculada agora: nomes, linhas, contagens por tipo, pendências e hipóteses; depois de aplicada, o relatório */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportacaoVista"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só a Direção */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Importação inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    aplicar_importacao: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chave única por tentativa */
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description Id da importação */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PedidoAplicar"];
+            };
+        };
+        responses: {
+            /** @description Aplicada numa transação, com snapshot do banco antes. Desfazer: `POST /lotes/{id}/desfazer` com o id da importação */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportacaoVista"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só a Direção */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Importação inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `importacao_pendente`, `importacao_encerrada` ou `registro_alterado` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `confirmar_pago`: diga se os extras com Pago = 1 entram como pagos sem data */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    cancelar_importacao: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id da importação */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancelada; o mesmo arquivo pode ser enviado de novo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportacaoVista"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só a Direção */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Importação inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `importacao_encerrada` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    decidir_importacao: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id da importação */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PedidoDecisoes"];
+            };
+        };
+        responses: {
+            /** @description Decisões gravadas; devolve a prévia nova */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportacaoVista"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só a Direção */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Importação inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `registro_alterado` (versão velha) ou `importacao_encerrada` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Pessoa, nome, linha ou tipo inexistente; externo sem telefone e PIX */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    relatorio_importacao: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id da importação */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV (`;`, UTF-8) com o resultado de cada linha da planilha, fórmulas neutralizadas */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": number[];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só a Direção */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Importação inexistente */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

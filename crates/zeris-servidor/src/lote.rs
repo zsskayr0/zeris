@@ -703,6 +703,27 @@ fn reverter(tx: &Transaction<'_>, usuario_id: &str, papel: Papel, l: &Linha) -> 
             let vis = crate::pessoas::Visibilidade::de(papel);
             crate::ocorrencias::excluir_em(tx, usuario_id, vis, &l.entidade_id, None)?;
         }
+        // Importação do Sentinela (F2, fatia 1b): desfeita, volta a cancelada (o arquivo fica livre
+        // para ser enviado de novo). As ocorrências do mesmo lote são excluídas pelo braço acima.
+        "importacao_lote" if l.depois["estado"] == "aplicado" => {
+            tx.execute(
+                "UPDATE importacao_lote SET estado = 'cancelado', versao = versao + 1 WHERE id = ?1",
+                [&l.entidade_id],
+            )?;
+            crate::auditoria::registrar(
+                tx,
+                crate::auditoria::Registro {
+                    acao: "mudanca",
+                    entidade: "importacao_lote",
+                    entidade_id: &l.entidade_id,
+                    usuario_id: Some(usuario_id),
+                    antes: Some(serde_json::json!({ "estado": "aplicado" })),
+                    depois: Some(serde_json::json!({ "estado": "cancelado", "motivo": "desfeita" })),
+                    origem: "ui",
+                    ..Default::default()
+                },
+            )?;
+        }
         outra => return Err(Erro::interno(format!("lote com entidade inesperada: {outra}"))),
     }
     Ok(())

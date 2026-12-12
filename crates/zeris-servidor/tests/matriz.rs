@@ -23,7 +23,7 @@ use zeris_servidor::erro::Erro;
 use zeris_servidor::http::{Estado, rotas};
 use zeris_servidor::{
     auth, cadastros, contas, documentos, escala, ficha, fornecedores, foto, grade, lote, migracoes,
-    ocorrencias, pessoas, triagem,
+    ocorrencias, pessoas, sentinela, triagem,
 };
 
 const ORIGEM: &str = "http://127.0.0.1:8480";
@@ -200,6 +200,14 @@ const MATRIZ: &[(&str, &str, Acesso, u16)] = &[
     ("put", "/api/v1/parametros/{chave}", Acesso::Direcao, 200),
     // F2: usuário vinculado a uma pessoa.
     ("put", "/api/v1/usuarios/{id}/pessoa", Acesso::Direcao, 200),
+    // F2, fatia 1b: importação do Sentinela.
+    ("post", "/api/v1/importacoes/sentinela", Acesso::Direcao, 201),
+    ("get", "/api/v1/importacoes", Acesso::Direcao, 200),
+    ("get", "/api/v1/importacoes/{id}", Acesso::Direcao, 200),
+    ("put", "/api/v1/importacoes/{id}/decisoes", Acesso::Direcao, 200),
+    ("post", "/api/v1/importacoes/{id}/aplicar", Acesso::Direcao, 200),
+    ("post", "/api/v1/importacoes/{id}/cancelar", Acesso::Direcao, 200),
+    ("get", "/api/v1/importacoes/{id}/relatorio.csv", Acesso::Direcao, 200),
 ];
 
 /// Categoria `Certificado` (classe `geral`) da migração 0007.
@@ -380,6 +388,30 @@ fn equipe_nova(a: &Ambiente, n: usize) -> String {
             .unwrap(),
         )
     })
+}
+
+/// XLSX sintético diferente a cada chamada.
+fn planilha_matriz(n: usize) -> Vec<u8> {
+    let inicio = time::Date::from_calendar_date(2026, time::Month::March, 1).unwrap();
+    sentinela::planilha_sintetica(&[&format!("Pessoa Planilha {n}")], &[], inicio).unwrap()
+}
+
+/// Importação do Sentinela já analisada, com uma falta da pessoa da matriz (sem pendências).
+fn importacao_nova(a: &Ambiente, n: usize) -> String {
+    let linha = sentinela::LinhaLida {
+        aba: "Eventos - Interno".into(),
+        linha: 2,
+        bruto: json!(["10/03/2026", "Pessoa Matriz", "Falta"]),
+        data: Some(format!("2026-03-{:02}", 1 + n % 28)),
+        nome: Some("Pessoa Matriz".into()),
+        tipo_legado: Some("Falta".into()),
+        equipe: None,
+        pago: None,
+        erro: None,
+        chave: format!("sentinela:matriz:{n}"),
+    };
+    let sha = format!("{n:064x}");
+    como_direcao(a, |tx, d| Ok(sentinela::enviar(tx, d, &sha, 1, Some("matriz.xlsx"), &[linha])?.0))
 }
 
 /// PDF mínimo gerado na hora (só o cabeçalho conta para o tipo); `n` muda o conteúdo.
@@ -1210,6 +1242,18 @@ fn preparar(a: &Ambiente, metodo: &str, caminho: &str, sessao_id: &str, n: usize
                 Some(json!({ "valor": 23_000, "a_partir_de": dia, "motivo": "Teste da matriz" })),
             )
         }
+        ("get", "/api/v1/importacoes/{id}")
+        | ("post", "/api/v1/importacoes/{id}/cancelar")
+        | ("get", "/api/v1/importacoes/{id}/relatorio.csv") => {
+            (caminho.replace("{id}", &importacao_nova(a, n)), None)
+        }
+        ("put", "/api/v1/importacoes/{id}/decisoes") => (
+            caminho.replace("{id}", &importacao_nova(a, n)),
+            Some(json!({ "versao": 1, "linhas": [{ "n": 1, "acao": "ignorar" }] })),
+        ),
+        ("post", "/api/v1/importacoes/{id}/aplicar") => {
+            (caminho.replace("{id}", &importacao_nova(a, n)), Some(json!({ "versao": 1 })))
+        }
         (_, c) if !c.contains('{') => (c.into(), None),
         _ => panic!("a matriz não sabe montar {metodo} {caminho}; acrescente em `preparar`"),
     }
@@ -1237,9 +1281,11 @@ async fn cada_papel_recebe_o_status_esperado_em_cada_rota() {
             // As rotas com corpo que não é JSON.
             let imagem = (metodo, caminho) == ("put", "/api/v1/eu/foto");
             let arquivo = (metodo, caminho) == ("post", "/api/v1/arquivos");
+            let planilha = (metodo, caminho) == ("post", "/api/v1/importacoes/sentinela");
             let req = match corpo {
                 None if imagem => req.body(Body::from(png_sintetico())),
                 None if arquivo => req.body(Body::from(pdf_sintetico(n))),
+                None if planilha => req.body(Body::from(planilha_matriz(n))),
                 Some(v) => {
                     req.header(header::CONTENT_TYPE, "application/json").body(Body::from(v.to_string()))
                 }

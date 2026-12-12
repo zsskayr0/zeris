@@ -113,6 +113,8 @@ pub struct LinhaGrade {
     pub origem: String,
     pub cobre: Option<RefOcorrencia>,
     pub extra: Option<ExtraVista>,
+    /// Importada do Sentinela (`origem = legado_planilha`): o que a planilha dizia. Legado, sem anexo.
+    pub legado: Option<LegadoVista>,
     /// Documentos ligados (📎).
     pub anexos: i64,
     /// Atestado sem documento: pendência leve.
@@ -123,6 +125,20 @@ pub struct LinhaGrade {
     /// Nulo na vista reduzida.
     pub dados: Option<DadosOcorrencia>,
     pub versao: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct LegadoVista {
+    pub importacao_id: String,
+    pub aba: String,
+    pub linha: i64,
+    /// Texto do tipo na planilha ("Atestado Plantão", "Extra Externo – Cuidador"…).
+    pub tipo_legado: Option<String>,
+    /// Equipe de plantão (aba Externo).
+    pub equipe: Option<String>,
+    /// "Pago" da planilha: `true` = pago, sem data (D34, HIPÓTESE confirmada na importação);
+    /// `false` = não pago; nulo = sem a informação.
+    pub pago: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
@@ -311,6 +327,25 @@ pub fn linha(conn: &Connection, vis: Visibilidade, id: &str) -> Result<LinhaGrad
             pago_em: e.pago_em.clone(),
         }
     });
+    let legado = if completa {
+        conn.query_row(
+            "SELECT lote_id, aba, linha, tipo_legado, equipe, pago FROM ocorrencia_legado WHERE ocorrencia_id = ?1",
+            [id],
+            |r| {
+                Ok(LegadoVista {
+                    importacao_id: r.get(0)?,
+                    aba: r.get(1)?,
+                    linha: r.get(2)?,
+                    tipo_legado: r.get(3)?,
+                    equipe: r.get(4)?,
+                    pago: r.get(5)?,
+                })
+            },
+        )
+        .optional()?
+    } else {
+        None
+    };
     let efeito = o.efeito();
     Ok(LinhaGrade {
         id: id.to_string(),
@@ -330,6 +365,7 @@ pub fn linha(conn: &Connection, vis: Visibilidade, id: &str) -> Result<LinhaGrad
         origem,
         cobre,
         extra,
+        legado,
         anexos: if completa { anexos } else { 0 },
         sem_anexo: completa && efeito == EfeitoOcorrencia::Atestado && anexos == 0,
         impacto: imp,

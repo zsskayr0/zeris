@@ -30,6 +30,7 @@ pub const MIGRACOES: &[Migracao] = &[
         nome: "usuario_pessoa",
         sql: include_str!("../migracoes/0012_usuario_pessoa.sql"),
     },
+    Migracao { versao: 13, nome: "importacao", sql: include_str!("../migracoes/0013_importacao.sql") },
 ];
 
 pub fn versao_suportada() -> i64 {
