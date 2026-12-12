@@ -137,7 +137,7 @@ function Formulario({ aoFechar, rapido }: { aoFechar: () => void; rapido: boolea
     const e: typeof erros = {};
     if (!readmitindo && !nome.trim()) e.nome = "Informe o nome.";
     if (!readmitindo && digitos && !cpfValido(digitos)) e.cpf = "CPF inválido. Confira os dígitos.";
-    if (matricula && !/^[1-9]\d{0,6}$/.test(matricula)) e.matricula = "Use um número de 1 a 9999999.";
+    if (matricula && !/^(0|[1-9]\d{0,6})$/.test(matricula)) e.matricula = "Use um número de 0 a 9999999.";
     if ((vinculo.tipo === "clt" || vinculo.tipo === "informal") && !vinculo.cargo) e.cargo = "Escolha o cargo.";
     if (vinculo.tipo === "contrato" && !vinculo.especialidade.trim()) e.especialidade = "Informe a especialidade.";
     // O externo é pago por PIX e chamado por telefone (o servidor exige os dois).
@@ -187,9 +187,9 @@ function Formulario({ aoFechar, rapido }: { aoFechar: () => void; rapido: boolea
       avisar(texto);
     } catch (e) {
       if (eErroApi(e, 409, "cpf_em_uso")) setErros({ cpf: "Já existe uma pessoa com este CPF." });
-      else if (eErroApi(e, 409, "matricula_em_uso") || eErroApi(e, 409, "matricula_ja_usada")) {
-        // Números não voltam a ser usados: devolve o campo à sugestão nova, para o usuário só confirmar.
-        setErros({ matricula: `A matrícula #${matricula ?? sugerida} já foi usada. Sugerimos a próxima livre.` });
+      else if (eErroApi(e, 409, "matricula_em_uso")) {
+        // Devolve o campo à sugestão nova, para o usuário só confirmar.
+        setErros({ matricula: `A matrícula #${matricula ?? sugerida} já é de outro vínculo. Sugerimos a próxima livre.` });
         setMatricula(null);
         void qc.invalidateQueries({ queryKey: consultaMatriculaSugerida.queryKey });
       }
@@ -298,7 +298,7 @@ function Formulario({ aoFechar, rapido }: { aoFechar: () => void; rapido: boolea
           rotulo="Matrícula"
           inputMode="numeric"
           autoComplete="off"
-          value={matricula ?? (sugerida && !externo ? String(sugerida) : "")}
+          value={matricula ?? (sugerida != null && !externo ? String(sugerida) : "")}
           placeholder={externo ? "Sem matrícula" : "Próxima livre"}
           erro={erros.matricula}
           onChange={(e) => setMatricula(e.target.value.replace(/\D/g, ""))}

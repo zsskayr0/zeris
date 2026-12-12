@@ -368,7 +368,7 @@ function Desligar({ aberto, aoFechar, pessoa, vinculo }: { aberto: boolean; aoFe
 
 /**
  * Correção da matrícula (só Direção): quem cadastra escolhe o número só no cadastro; depois, só a Direção corrige, com
- * motivo, e a correção fica no histórico. Números não voltam a ser usados.
+ * motivo, e a correção fica no histórico. O número anterior fica livre (12106b8); o 0 vale (4011b48).
  */
 function CorrigirMatricula({ p, v }: { p: PessoaPerfil; v: PerfilCompleto["vinculos"][number] }) {
   const qc = useQueryClient();
@@ -388,7 +388,7 @@ function CorrigirMatricula({ p, v }: { p: PessoaPerfil; v: PerfilCompleto["vincu
 
   async function confirmar() {
     const e: typeof erros = {};
-    if (!/^[1-9]\d{0,6}$/.test(numero)) e.numero = "Use um número de 1 a 9999999.";
+    if (!/^(0|[1-9]\d{0,6})$/.test(numero)) e.numero = "Use um número de 0 a 9999999.";
     else if (Number(numero) === v.matricula) e.numero = "É a matrícula atual. Informe o número certo.";
     if (!motivo.trim()) e.motivo = "Informe o motivo da correção.";
     setErros(e);
@@ -402,7 +402,6 @@ function CorrigirMatricula({ p, v }: { p: PessoaPerfil; v: PerfilCompleto["vincu
       avisar(`Matrícula corrigida para #${numero}.`);
     } catch (x) {
       if (eErroApi(x, 409, "matricula_em_uso")) setErros({ numero: `A matrícula #${numero} já é de outro vínculo.` });
-      else if (eErroApi(x, 409, "matricula_ja_usada")) setErros({ numero: `#${numero} já foi usada e não volta a ser usada.` });
       else if (eErroApi(x, 409, "conflito_campo")) {
         setErros({ geral: "Outra pessoa alterou este vínculo enquanto você corrigia. Os dados foram relidos; confira e tente de novo." });
         void qc.invalidateQueries({ queryKey: chavesPessoas.perfil(p.id) });
@@ -421,7 +420,7 @@ function CorrigirMatricula({ p, v }: { p: PessoaPerfil; v: PerfilCompleto["vincu
         aberto={aberto}
         aoFechar={() => setAberto(false)}
         titulo="Corrigir matrícula"
-        descricao={`${ordinal(v.numero)} vínculo de ${p.nome}.`}
+        descricao={`${ordinal(v.numero)} vínculo de ${p.nome}. O número atual fica livre para outra pessoa.`}
         className="md:w-md"
       >
         <form

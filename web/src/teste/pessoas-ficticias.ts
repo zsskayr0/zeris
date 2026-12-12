@@ -86,7 +86,7 @@ export type Banco = {
   /** Feriados cadastrados pela Direção (F1, fatia 2). */
   feriados: Feriado[];
   seq: number;
-  /** Matrículas que já existiram (D29): um número corrigido não volta a ser usado. */
+  /** Matrículas em uso, inclusive de vínculos encerrados; a correção libera o número anterior. */
   matriculasUsadas: number[];
 } & ReturnType<typeof cadastrosFicha>;
 
@@ -436,7 +436,7 @@ export function criarBanco(hoje = "2026-12-07"): Banco {
   return banco;
 }
 
-/** Próximo número nunca usado (GET /matriculas/sugestao). */
+/** Maior número em uso + 1 (GET /matriculas/sugestao). */
 export function proximaMatricula(b: Banco): number {
   return Math.max(0, ...b.matriculasUsadas) + 1;
 }
@@ -811,8 +811,8 @@ export function rotasPessoas(
 
   function novoVinculo(p: PessoaInterna, n: NovaPessoa | Readmissao, numero: number): VinculoInterno | Resposta {
     if (n.matricula != null && b.matriculasUsadas.includes(n.matricula))
-      return conflito("matricula_em_uso", `a matrícula #${n.matricula} já foi usada; sugestão: #${proximaMatricula(b)}`);
-    if (n.matricula != null && !(n.matricula >= 1 && n.matricula <= 9_999_999)) return invalido("a matrícula vai de 1 a 9999999");
+      return conflito("matricula_em_uso", `a matrícula #${n.matricula} é de outro vínculo; sugestão: #${proximaMatricula(b)}`);
+    if (n.matricula != null && !(n.matricula >= 0 && n.matricula <= 9_999_999)) return invalido("a matrícula vai de 0 a 9999999");
     if (n.tipo !== "externo_extra" && !n.inicio) return invalido("informe a data de início (admissão)");
     if (n.tipo === "contrato" && !n.especialidade?.trim()) return invalido("o contrato exige a especialidade");
     if (n.tipo === "externo_extra" && (n.cargo_id || n.tipo_escala)) return invalido("o vínculo externo não tem cargo, escala nem salário");
@@ -1230,10 +1230,10 @@ export function rotasPessoas(
       const versao = v.ficha?.versao_campos ?? 1;
       if (c.versao !== versao) return conflito("conflito_campo", "o vínculo foi alterado enquanto você editava");
       if (b.pessoas.some((x) => x.vinculos.some((y) => y.matricula === c.matricula))) return conflito("matricula_em_uso", "esta matrícula é de outro vínculo");
-      if (b.matriculasUsadas.includes(c.matricula)) return conflito("matricula_ja_usada", "este número já foi usado e não volta");
+      // Como o servidor (12106b8): a correção libera o número anterior, que nunca valeu.
       const antes = v.matricula;
       v.matricula = c.matricula;
-      b.matriculasUsadas.push(c.matricula);
+      b.matriculasUsadas = [...b.matriculasUsadas.filter((n) => n !== antes), c.matricula];
       if (v.ficha) v.ficha.versao_campos++;
       extra(p, { acao: "correcao", campo: "matricula", antes: antes == null ? null : `#${antes}`, depois: `#${c.matricula}`, data: b.hoje, motivo: c.motivo.trim() });
       // Como o servidor: devolve o perfil inteiro.
@@ -1632,7 +1632,7 @@ function rotasMescla(b: Banco, base: Record<string, Manipulador>, papel: Papel):
     const s = achar(sId);
     const d = achar(dId);
     if (!s || !d) return null;
-    const resumo = (p: PessoaInterna) => ({ id: p.id, nome: p.nome, versao: p.versao, matriculas: p.vinculos.flatMap((v) => (v.matricula ? [v.matricula] : [])) });
+    const resumo = (p: PessoaInterna) => ({ id: p.id, nome: p.nome, versao: p.versao, matriculas: p.vinculos.flatMap((v) => (v.matricula != null ? [v.matricula] : [])) });
     const campos = CAMPOS.flatMap(([campo, classe]) => {
       const vs = valor(s, campo);
       const vd = valor(d, campo);

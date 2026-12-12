@@ -151,7 +151,7 @@ describe("nova pessoa", () => {
     await user.type(campo, "#7");
     expect(campo).toHaveValue("7");
     await user.click(within(dlg).getByRole("button", { name: "Cadastrar" }));
-    expect(await within(dlg).findByText("A matrícula #7 já foi usada. Sugerimos a próxima livre.")).toBeInTheDocument();
+    expect(await within(dlg).findByText("A matrícula #7 já é de outro vínculo. Sugerimos a próxima livre.")).toBeInTheDocument();
     expect(campo).toHaveValue("30");
     await user.clear(campo);
     await user.type(campo, "998");

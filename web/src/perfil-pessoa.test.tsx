@@ -121,6 +121,23 @@ describe("perfil", () => {
     expect(screen.getByRole("button", { name: /^2º vínculo/ })).toHaveTextContent("#40");
   });
 
+  it("a correção libera o número anterior, aceita o 0 e avisa que o número atual fica livre", async () => {
+    const user = userEvent.setup();
+    const { banco } = abrir("/pessoas/p-06?aba=vinculo", "direcao");
+    await user.click(await screen.findByRole("button", { name: "Corrigir a matrícula do 2º vínculo" }));
+    const dlg = await screen.findByRole("dialog", { name: "Corrigir matrícula" });
+    expect(within(dlg).getByText(/O número atual fica livre para outra pessoa\./)).toBeInTheDocument();
+    const campo = within(dlg).getByRole("textbox", { name: "Matrícula certa" });
+    await user.clear(campo);
+    await user.type(campo, "0");
+    await user.type(within(dlg).getByRole("textbox", { name: "Motivo" }), "Número da casa");
+    await user.click(within(dlg).getByRole("button", { name: "Corrigir" }));
+    expect(await screen.findByText("Matrícula corrigida para #0.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^2º vínculo/ })).toHaveTextContent("#0");
+    expect(banco.matriculasUsadas).not.toContain(27);
+    expect(banco.matriculasUsadas).toContain(0);
+  });
+
   it("só a Direção vê o Corrigir da matrícula", async () => {
     abrir("/pessoas/p-06?aba=vinculo", "administrativo");
     await screen.findByRole("button", { name: /^2º vínculo/ });
