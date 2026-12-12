@@ -16,7 +16,7 @@ use zeris_servidor::blobs::ArmazemBlobs;
 use zeris_servidor::config::Config;
 use zeris_servidor::db::Banco;
 use zeris_servidor::http::{Estado, rotas};
-use zeris_servidor::{auth, cadastros, contas, migracoes, municipios, relogio};
+use zeris_servidor::{auth, cadastros, contas, migracoes, municipios, pessoas, relogio};
 
 const ORIGEM: &str = "http://127.0.0.1:8480";
 const CATEGORIA_ASO: &str = "01a25104-d189-7009-8009-000000000009";
@@ -680,46 +680,39 @@ async fn documentos_envio_sensibilidade_e_acesso_registrado() {
     );
 }
 
-/// Municípios fictícios (códigos 99xxxxx não existem no IBGE); o mesmo nome em duas UFs.
-fn municipios_ficticios(a: &Ambiente) {
-    a.estado
-        .banco
-        .escrever_sync(|tx| {
-            for (codigo, nome, uf) in [
-                ("9900001", "Vila Exemplo", "ES"),
-                ("9900002", "Vitória do Exemplo", "ES"),
-                ("9900003", "São Fictício do Sul", "ES"),
-                ("9900004", "Vila Exemplo", "MG"),
-            ] {
-                municipios::cadastrar(tx, codigo, nome, uf)?;
-            }
-            Ok(())
-        })
-        .unwrap();
-}
-
 fn nomes(v: &Value) -> Vec<&str> {
     v.as_array().unwrap().iter().map(|m| m["nome"].as_str().unwrap()).collect()
 }
 
+/// Lista pública do IBGE (migração 0016): nada aqui é dado pessoal.
 #[tokio::test]
 async fn cidade_de_nascimento_pela_lista_de_municipios() {
     let a = ambiente();
-    municipios_ficticios(&a);
+    assert_eq!(a.contar("SELECT count(*) FROM municipio"), 5571);
+    assert_eq!(a.contar("SELECT count(DISTINCT uf) FROM municipio"), 27);
+    let fora_do_padrao = a
+        .estado
+        .banco
+        .ler_sync(|c| {
+            let mut st = c.prepare("SELECT nome, nome_busca FROM municipio")?;
+            let linhas: Vec<(String, String)> =
+                st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
+            Ok(linhas.into_iter().filter(|(n, b)| pessoas::normalizar_busca(n) != *b).count())
+        })
+        .unwrap();
+    assert_eq!(fora_do_padrao, 0, "nome_busca da carga difere de normalizar_busca");
 
     // Busca por UF, sem acento e sem diferenciar maiúsculas; quem começa pelo termo vem primeiro.
     let r = a.ok("consulta", "GET", "/api/v1/municipios?uf=es&q=VITORIA", None).await;
-    assert_eq!(nomes(&r), ["Vitória do Exemplo"]);
-    assert_eq!(r[0]["codigo_ibge"], "9900002");
+    assert_eq!(nomes(&r), ["Vitória"]);
+    assert_eq!(r[0]["codigo_ibge"], "3205309");
     assert_eq!(r[0]["uf"], "ES");
-    let r = a.ok("consulta", "GET", "/api/v1/municipios?uf=ES&q=sao", None).await;
-    assert_eq!(nomes(&r), ["São Fictício do Sul"]);
-    let r = a.ok("consulta", "GET", "/api/v1/municipios?uf=ES&q=exemplo", None).await;
-    assert_eq!(nomes(&r), ["Vila Exemplo", "Vitória do Exemplo"]);
-    let r = a.ok("consulta", "GET", "/api/v1/municipios?uf=ES&q=do", None).await;
-    assert_eq!(nomes(&r), ["São Fictício do Sul", "Vitória do Exemplo"]);
+    let r = a.ok("consulta", "GET", "/api/v1/municipios?uf=ES&q=vila", None).await;
+    assert_eq!(nomes(&r), ["Vila Pavão", "Vila Valério", "Vila Velha"]);
+    let r = a.ok("consulta", "GET", "/api/v1/municipios?uf=ES&q=itapemirim", None).await;
+    assert_eq!(nomes(&r), ["Itapemirim", "Cachoeiro de Itapemirim"]);
     let r = a.ok("consulta", "GET", "/api/v1/municipios?uf=MG", None).await;
-    assert_eq!(nomes(&r), ["Vila Exemplo"]);
+    assert_eq!(r.as_array().unwrap().len(), municipios::LIMITE_BUSCA);
     let (s, v) = a.pedir("consulta", "GET", "/api/v1/municipios?uf=XX&q=vi", None).await;
     assert_eq!((s, v["erro"].as_str()), (StatusCode::UNPROCESSABLE_ENTITY, Some("uf_desconhecida")));
 
@@ -736,7 +729,7 @@ async fn cidade_de_nascimento_pela_lista_de_municipios() {
         )
         .await;
     versao = v["versao"].as_i64().unwrap();
-    for (codigo, erro) in [("9900004", "municipio_fora_da_uf"), ("9900099", "municipio_desconhecido")] {
+    for (codigo, erro) in [("3106200", "municipio_fora_da_uf"), ("9900099", "municipio_desconhecido")] {
         let (s, v) = a
             .pedir(
                 "administrativo",
@@ -752,14 +745,14 @@ async fn cidade_de_nascimento_pela_lista_de_municipios() {
             "administrativo",
             "PATCH",
             &caminho,
-            Some(json!({ "campo": "nascimento_municipio_ibge", "valor": "9900002", "versao": versao })),
+            Some(json!({ "campo": "nascimento_municipio_ibge", "valor": "3205200", "versao": versao })),
         )
         .await;
     versao = v["versao"].as_i64().unwrap();
     let id = &a.perfil("direcao", &p).await["identificacao"];
     assert_eq!(
         id["nascimento_municipio"],
-        json!({ "codigo_ibge": "9900002", "nome": "Vitória do Exemplo", "uf": "ES" })
+        json!({ "codigo_ibge": "3205200", "nome": "Vila Velha", "uf": "ES" })
     );
     // Quem não vê dados pessoais não vê a naturalidade.
     assert!(a.perfil("consulta", &p).await["identificacao"]["nascimento_municipio"].is_null());
@@ -779,7 +772,7 @@ async fn cidade_de_nascimento_pela_lista_de_municipios() {
     // Texto livre antigo: liga só o que bate exatamente com um município da UF.
     let (q, _) = a.pessoa("Pessoa Texto Livre").await;
     let (r, _) = a.pessoa("Pessoa Texto Sem Par").await;
-    for (pessoa, cidade) in [(&q, "  vitoria do EXEMPLO "), (&r, "Vitória")] {
+    for (pessoa, cidade) in [(&q, "  vitoria "), (&r, "Vitória da Serra")] {
         let versao = a.perfil("direcao", pessoa).await["versao"].as_i64().unwrap();
         let caminho = format!("/api/v1/pessoas/{pessoa}");
         let v = a
@@ -801,11 +794,11 @@ async fn cidade_de_nascimento_pela_lista_de_municipios() {
     let ligadas = a.estado.banco.escrever_sync(municipios::ligar_texto_livre).unwrap();
     assert_eq!(ligadas, 1);
     let id = &a.perfil("direcao", &q).await["identificacao"];
-    assert_eq!(id["nascimento_municipio"]["codigo_ibge"], "9900002");
-    assert_eq!(id["nascimento_cidade"], "vitoria do EXEMPLO", "o texto livre fica");
+    assert_eq!(id["nascimento_municipio"]["codigo_ibge"], "3205309");
+    assert_eq!(id["nascimento_cidade"], "vitoria", "o texto livre fica");
     let id = &a.perfil("direcao", &r).await["identificacao"];
     assert!(id["nascimento_municipio"].is_null());
-    assert_eq!(id["nascimento_cidade"], "Vitória");
+    assert_eq!(id["nascimento_cidade"], "Vitória da Serra");
     assert_eq!(a.estado.banco.escrever_sync(municipios::ligar_texto_livre).unwrap(), 0, "não repete");
     assert_eq!(
         a.contar("SELECT count(*) FROM auditoria WHERE origem = 'sistema' AND depois LIKE '%nascimento_municipio_ibge%'"),
