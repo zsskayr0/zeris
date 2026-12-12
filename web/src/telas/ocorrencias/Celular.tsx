@@ -101,15 +101,28 @@ export function ListaCelular({ filtro, podeEditar, pessoaFixa = null }: { filtro
 }
 
 /** Data, pessoa, tipo, até e observação; a prévia do impacto aparece antes de lançar. Extra fica para a grade. */
-function FormSimples({ aoFechar, competencia, pessoaFixa }: { aoFechar: () => void; competencia: string; pessoaFixa: PessoaSugerida | null }) {
+/** Lançamento simples (sem extra): no celular e no detalhe do plantão do calendário da escala, que já traz a data e o tipo. */
+export function FormSimples({
+  aoFechar,
+  competencia,
+  pessoaFixa,
+  dataInicial,
+  tipoInicial = "",
+}: {
+  aoFechar: () => void;
+  competencia: string;
+  pessoaFixa: PessoaSugerida | null;
+  dataInicial?: DataIso;
+  tipoInicial?: string;
+}) {
   const qc = useQueryClient();
   const avisar = useAvisar();
   const hj = hoje();
-  const [inicio, setInicio] = useState<DataIso | null>(hj.startsWith(competencia) ? hj : `${competencia}-01`);
+  const [inicio, setInicio] = useState<DataIso | null>(dataInicial ?? (hj.startsWith(competencia) ? hj : `${competencia}-01`));
   const [fim, setFim] = useState<DataIso | null>(null);
   const [texto, setTexto] = useState(pessoaFixa?.nome ?? "");
   const [pessoa, setPessoa] = useState<PessoaSugerida | null>(pessoaFixa);
-  const [tipoId, setTipoId] = useState("");
+  const [tipoId, setTipoId] = useState(tipoInicial);
   const [obs, setObs] = useState("");
   const [erro, setErro] = useState<string | null>(null);
   const [gravando, setGravando] = useState(false);
@@ -134,6 +147,7 @@ function FormSimples({ aoFechar, competencia, pessoaFixa }: { aoFechar: () => vo
     try {
       const r = await criarOcorrencia(dados, null, chave.current);
       void qc.invalidateQueries({ queryKey: ["ocorrencias", "grade"] });
+      void qc.invalidateQueries({ queryKey: ["escala"] });
       aoFechar();
       avisar("Ocorrência lançada.", "sucesso", {
         acao: {
@@ -142,6 +156,7 @@ function FormSimples({ aoFechar, competencia, pessoaFixa }: { aoFechar: () => vo
             void desfazerOcorrencia(r.id)
               .then(() => {
                 void qc.invalidateQueries({ queryKey: ["ocorrencias", "grade"] });
+                void qc.invalidateQueries({ queryKey: ["escala"] });
                 avisar("Lançamento desfeito.", "sucesso");
               })
               .catch((e) => avisar(mensagemDeErro(e) ?? "Não foi possível desfazer.", "perigo")),

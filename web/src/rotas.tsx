@@ -3,6 +3,7 @@ import { createRootRouteWithContext, createRoute, type ParsedLocation, redirect 
 import { z } from "zod";
 import { consultaEu, consultaInstalacao } from "@/api/consultas";
 import { TelaAgora } from "@/telas/Agora";
+import { TelaEscala } from "@/telas/escala/Calendario";
 import { TelaCapturar } from "@/telas/Capturar";
 import { TelaAClassificar } from "@/telas/documentos/AClassificar";
 import { TelaAcervo } from "@/telas/documentos/Acervo";
@@ -129,6 +130,17 @@ const rotaAgora = createRoute({
   },
   component: TelaAgora,
 });
+/** Calendário da escala (F2, fatia 2): mês e plantão aberto (equipe + dia) na URL. */
+const rotaEscala = createRoute({
+  getParentRoute: () => rotaApp,
+  path: "/escala",
+  validateSearch: z.object({
+    mes: z.string().regex(/^\d{4}-\d{2}$/).optional().catch(undefined),
+    dia: data.optional().catch(undefined),
+    equipe: z.string().optional().catch(undefined),
+  }),
+  component: TelaEscala,
+});
 /** Captura (F1, fatia 3): o Compartilhar → ZERIS e o atalho "Atestado" do ícone chegam aqui. */
 const rotaCapturar = createRoute({
   getParentRoute: () => rotaApp,
@@ -245,5 +257,5 @@ export const arvore = raiz.addChildren([
   rotaInstalacao,
   rotaConvite,
   rotaTrocarSenha,
-  rotaApp.addChildren([rotaInicio, rotaAgora, rotaCapturar, rotaAcervo, rotaAClassificar, rotaPessoas, rotaMesclar, rotaPessoa, rotaOcorrencias, rotaImportar, ...atalhos]),
+  rotaApp.addChildren([rotaInicio, rotaAgora, rotaEscala, rotaCapturar, rotaAcervo, rotaAClassificar, rotaPessoas, rotaMesclar, rotaPessoa, rotaOcorrencias, rotaImportar, ...atalhos]),
 ]);

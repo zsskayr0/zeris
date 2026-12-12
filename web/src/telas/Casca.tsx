@@ -1,6 +1,6 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
-import { CalendarX2, ChevronDown, Clock3, FileText, FileUp, House, LogOut, UsersRound, PanelLeftClose, PanelLeftOpen, Settings, UserRound } from "lucide-react";
+import { CalendarDays, CalendarX2, ChevronDown, Clock3, FileText, FileUp, House, LogOut, UsersRound, PanelLeftClose, PanelLeftOpen, Settings, UserRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { api, chamar, eErroApi } from "@/api/cliente";
 import { chaves, consultaEu, consultaInstalacao } from "@/api/consultas";
@@ -33,7 +33,7 @@ export function Raiz() {
   );
 }
 
-type Destino = "/" | "/agora" | "/pessoas" | "/ocorrencias" | "/documentos" | "/capturar";
+type Destino = "/" | "/agora" | "/escala" | "/pessoas" | "/ocorrencias" | "/documentos" | "/capturar";
 
 /**
  * Item de navegação. No computador: linha com ícone e nome (recolhido, só o ícone, com o nome num balão).
@@ -67,14 +67,14 @@ function ItemNav({ to, icone, recolhido, children }: { to: Destino; icone: React
         to={to}
         activeOptions={{ exact: to === "/" }}
         className={cn(
-          "group flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-xl px-2 py-1.5 text-sm font-medium text-texto-suave transition-colors duration-200 hover:text-texto",
+          "group flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-xl px-0.5 py-1.5 text-xs font-medium text-texto-suave transition-colors duration-200 hover:text-texto",
           "md:flex-none md:flex-row md:gap-3 md:px-3 md:py-2 md:text-base md:hover:bg-texto/6",
           "atual:text-primaria atual:hover:text-primaria md:atual:bg-primaria-fundo md:atual:hover:bg-primaria-fundo",
         )}
         activeProps={{ "aria-current": "page" }}
       >
         <span className="grid size-6 shrink-0 place-items-center md:size-5">{icone}</span>
-        <span className={cn("truncate", recolhido && "md:sr-only")}>{children}</span>
+        <span className={cn("max-w-full truncate", recolhido && "md:sr-only")}>{children}</span>
       </Link>
     </Dica>
   );
@@ -143,6 +143,9 @@ export function Casca() {
           </ItemNav>
           <ItemNav to="/agora" icone={icone(Clock3)} recolhido={recolhido}>
             Agora
+          </ItemNav>
+          <ItemNav to="/escala" icone={icone(CalendarDays)} recolhido={recolhido}>
+            Escala
           </ItemNav>
           <ItemNav to="/pessoas" icone={icone(UsersRound)} recolhido={recolhido}>
             Pessoas

@@ -1,0 +1,142 @@
+// Calendário da escala (F2, fatia 2): mês × dias com as exceções (atestado que tira, extra que cobre), detalhe do
+// plantão com as ações, "Registrar troca" com prévia e avisos, a Consulta só vê e o celular em lista. Dados fictícios.
+import { createMemoryHistory } from "@tanstack/react-router";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { EscalaDia } from "@/api/escala";
+import { App, criarApp } from "@/app";
+import { rotasCalendario } from "@/teste/calendario-ficticio";
+import { rotasEscala } from "@/teste/escala-ficticia";
+import { criarBancoOcorrencias, rotasOcorrencias } from "@/teste/ocorrencias-ficticias";
+import { criarBanco, rotasPessoas } from "@/teste/pessoas-ficticias";
+import { pronto, servidorFalso, usuario } from "@/teste/servidor";
+
+const HOJE = "2026-12-12";
+const DIA = "2026-12-14";
+
+function abrir(papel: "direcao" | "administrativo" | "consulta" = "administrativo", caminho = "/escala") {
+  const banco = criarBanco(HOJE);
+  const bo = criarBancoOcorrencias(banco);
+  const escalaDia = (dia: string) =>
+    (rotasEscala(banco, papel)["GET /api/v1/escala/:dia"]!(new Request(`http://x/api/v1/escala/${dia}`), { dia }) as { corpo: EscalaDia }).corpo;
+  // Exceções conhecidas em 14/12: um atestado de 3 dias de alguém do diurno, coberto por um extra de alguém do noturno.
+  const diurno = escalaDia(DIA).plantoes.find((p) => p.equipe.turno === "D")!;
+  const noturnoVespera = escalaDia("2026-12-13").plantoes.find((p) => p.equipe.turno === "N")!;
+  const doente = diurno.membros[0]!;
+  const cobre = noturnoVespera.membros[0]!;
+  const atestado = { id: "oc-t1", seq: 900, pessoa_id: doente.pessoa_id, origem: "manual", anexos: 0, versao: 1, excluida: false };
+  bo.ocorrencias.push({ ...atestado, dados: { tipo_id: "to-atestado", inicio: DIA, fim: "2026-12-16", pessoa_id: doente.pessoa_id } });
+  bo.ocorrencias.push({
+    ...atestado,
+    id: "oc-t2",
+    seq: 901,
+    pessoa_id: cobre.pessoa_id,
+    dados: { tipo_id: "to-extra", inicio: DIA, pessoa_id: cobre.pessoa_id, cobre_ocorrencia_id: "oc-t1", extra: { modalidade: "interno_holerite" } },
+  });
+  const cal = rotasCalendario(banco, bo, papel);
+  servidorFalso({
+    "GET /health/ready": pronto,
+    "GET /api/v1/eu": () => ({ status: 200, corpo: { ...usuario(papel), foto: null } }),
+    "GET /api/v1/sistema/protecao": () => ({ status: 200, corpo: { situacao: "em_dia", protegido_ate: null } }),
+    ...rotasPessoas(banco, { papel }),
+    ...rotasOcorrencias(banco, bo, papel),
+    ...cal.rotas,
+  });
+  render(<App app={criarApp(createMemoryHistory({ initialEntries: [caminho] }))} />);
+  return { diurno, noturnoVespera, doente, cobre, cal };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(`${HOJE}T12:00:00-03:00`));
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+const plantao = (codigo: string, dia: string) => screen.findByRole("button", { name: new RegExp(`^${codigo}, ${dia}: `) });
+
+describe("calendário da escala", () => {
+  it("o atestado tira a pessoa do plantão e o extra que cobre aparece; o detalhe diz quem saiu e quem entrou", async () => {
+    const user = userEvent.setup();
+    const { diurno, doente, cobre } = abrir();
+    expect(await screen.findByRole("table", { name: "Escala de dez/2026" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Escala" })).toHaveAttribute("aria-current", "page");
+    const botao = await plantao(diurno.equipe.codigo, "14/12");
+    expect(botao).toHaveAccessibleName(/1 ausência, 1 extra$/);
+    // Na linha da pessoa, o "A" de atestado nos três dias.
+    const linha = screen.getByRole("rowheader", { name: doente.nome }).closest("tr")!;
+    expect(within(linha).getAllByText("Atestado até 16/12")).toHaveLength(2);
+
+    await user.click(botao);
+    const dlg = await screen.findByRole("dialog", { name: `${diurno.equipe.codigo} · Diurno ${diurno.hora_inicio}–${diurno.hora_fim}` });
+    expect(within(within(dlg).getByRole("region", { name: "Saíram" })).getByText(doente.nome).closest("li")).toHaveTextContent("Atestado até 16/12");
+    expect(within(within(dlg).getByRole("region", { name: "Trabalham" })).getByText(cobre.nome).closest("li")).toHaveTextContent(`extra · cobrindo ${doente.nome}`);
+
+    // "Lançar falta" reaproveita o lançamento simples, já com a data e o tipo.
+    await user.click(within(dlg).getByRole("button", { name: "Lançar falta" }));
+    expect(within(dlg).getByLabelText("Data")).toHaveValue("14/12/2026");
+    expect(within(dlg).getByRole("button", { name: /^Tipo/ })).toHaveTextContent("Falta");
+  });
+
+  it("registrar troca: prévia com as duas pernas e o aviso de plantões seguidos; depois, a troca aparece no calendário", async () => {
+    const user = userEvent.setup();
+    const { diurno, noturnoVespera } = abrir();
+    const a = diurno.membros[1]!;
+    const b = noturnoVespera.membros[1]!;
+    await user.click(await plantao(diurno.equipe.codigo, "14/12"));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Registrar troca" }));
+    const form = await screen.findByRole("form", { name: "Registrar troca" });
+    expect(within(form).getByLabelText("Plantão do dia")).toHaveValue("14/12/2026");
+    await user.click(within(form).getByRole("button", { name: /^Quem cede o plantão/ }));
+    await user.click(await screen.findByRole("option", { name: a.nome }));
+    await user.click(within(form).getByRole("button", { name: /^Quem assume/ }));
+    await user.click(await screen.findByRole("option", { name: b.nome }));
+
+    const previa = await within(form).findByRole("region", { name: "Prévia da troca" });
+    expect(await within(previa).findByText(new RegExp(`sai ${a.nome}, entra ${b.nome}`))).toBeInTheDocument();
+    expect(within(previa).getByText(`${b.nome} fica com dois plantões seguidos.`)).toBeInTheDocument();
+    await user.click(within(form).getByRole("button", { name: "Registrar troca" }));
+    expect(await screen.findByText("Troca registrada.")).toBeInTheDocument();
+    await waitFor(async () => expect(await plantao(diurno.equipe.codigo, "14/12")).toHaveAccessibleName(/1 troca$/));
+    const linha = screen.getByRole("rowheader", { name: a.nome }).closest("tr")!;
+    expect(within(linha).getByText(`Troca com ${b.nome}`)).toBeInTheDocument();
+  });
+
+  it("a troca recusada pelo servidor diz o motivo na prévia e não deixa registrar", async () => {
+    const user = userEvent.setup();
+    const { diurno, noturnoVespera } = abrir();
+    await user.click(await plantao(diurno.equipe.codigo, "14/12"));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Registrar troca" }));
+    const form = await screen.findByRole("form", { name: "Registrar troca" });
+    // Quem cede precisa estar escalado no dia: alguém do noturno da véspera não está em 14/12.
+    await user.click(within(form).getByRole("button", { name: /^Quem cede o plantão/ }));
+    await user.click(await screen.findByRole("option", { name: noturnoVespera.membros[2]!.nome }));
+    await user.click(within(form).getByRole("button", { name: /^Quem assume/ }));
+    await user.click(await screen.findByRole("option", { name: diurno.membros[2]!.nome }));
+    expect(await within(form).findByText(`${noturnoVespera.membros[2]!.nome} não está escalado(a) em 14/12.`)).toBeInTheDocument();
+    expect(within(form).getByRole("button", { name: "Registrar troca" })).toBeDisabled();
+  });
+
+  it("a Consulta vê o calendário e o detalhe, sem ações", async () => {
+    const user = userEvent.setup();
+    const { diurno } = abrir("consulta");
+    await user.click(await plantao(diurno.equipe.codigo, "14/12"));
+    const dlg = await screen.findByRole("dialog");
+    // Sem ver saúde: o atestado aparece como ausência.
+    expect(within(dlg).getByRole("region", { name: "Saíram" })).toHaveTextContent("Ausência");
+    expect(within(dlg).queryByRole("button", { name: "Lançar falta" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Registrar troca" })).not.toBeInTheDocument();
+  });
+
+  it("no celular, o mês vira uma lista por dia", async () => {
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("max-width"), media: q, addEventListener() {}, removeEventListener() {} }));
+    const { diurno, doente } = abrir();
+    const lista = await screen.findByRole("list", { name: "Escala de dez/2026" });
+    const dia = within(lista).getByText("seg, 14/12").closest("li")!;
+    expect(within(dia).getByRole("button", { name: new RegExp(`^${diurno.equipe.codigo}`) })).toHaveTextContent(`${doente.nome} · Atestado até 16/12`);
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+});
