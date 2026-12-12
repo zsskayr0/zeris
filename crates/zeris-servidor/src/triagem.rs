@@ -625,8 +625,7 @@ pub fn classificar(
                 inicio: inicio.clone(),
                 fim: fim.clone(),
                 observacao: observacao.clone(),
-                ferias: None,
-                versao: None,
+                ..Default::default()
             };
             let o = ocorrencias::criar(tx, usuario_id, vis, &vinculo, &dados)?;
             (Some(NovaLigacao { alvo_tipo: AlvoLigacao::Ocorrencia, alvo_id: o.id.clone() }), Some(o.id))

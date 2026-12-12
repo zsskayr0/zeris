@@ -24,6 +24,7 @@ pub const MIGRACOES: &[Migracao] = &[
     Migracao { versao: 8, nome: "escala", sql: include_str!("../migracoes/0008_escala.sql") },
     Migracao { versao: 9, nome: "documentos", sql: include_str!("../migracoes/0009_documentos.sql") },
     Migracao { versao: 10, nome: "cargo_padroes", sql: include_str!("../migracoes/0010_cargo_padroes.sql") },
+    Migracao { versao: 11, nome: "ocorrencias", sql: include_str!("../migracoes/0011_ocorrencias.sql") },
 ];
 
 pub fn versao_suportada() -> i64 {
@@ -337,5 +338,52 @@ mod testes {
             .is_err(),
             "usado e revogado ao mesmo tempo, não"
         );
+    }
+
+    /// A 0011 reconstrói `ocorrencia` (vínculo opcional) com as chaves estrangeiras ligadas,
+    /// sem perder as férias registradas.
+    #[test]
+    fn migra_da_0010_mantendo_ocorrencias_e_ferias() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut conn = abrir_conexao(&dir.path().join("z.db"), false).unwrap();
+        garantir_tabela_controle(&conn).unwrap();
+        for m in &MIGRACOES[..10] {
+            conn.execute_batch(m.sql).unwrap();
+            conn.execute(
+                "INSERT INTO schema_migracao VALUES (?1, ?2, '2026-12-01T00:00:00.000Z')",
+                (m.versao, m.nome),
+            )
+            .unwrap();
+        }
+        conn.execute_batch(
+            "INSERT INTO pessoa (id, nome, nome_busca, criado_em, atualizado_em) VALUES
+                ('p1', 'Ana Exemplo', 'ana exemplo', 't', 't');
+             INSERT INTO vinculo (id, pessoa_id, tipo, inicio, matricula, criado_em, atualizado_em) VALUES
+                ('v1', 'p1', 'informal', '2025-01-01', '1', 't', 't');
+             INSERT INTO ocorrencia (id, vinculo_id, tipo_id, inicio, fim, registrado_em) VALUES
+                ('o1', 'v1', '01a25104-d180-7000-8000-000000000000', '2026-01-05', '2026-01-24', 't');
+             INSERT INTO ocorrencia_ferias (ocorrencia_id, dias) VALUES ('o1', 20);",
+        )
+        .unwrap();
+
+        let r = migrar(&mut conn, &dir.path().join("snap")).unwrap();
+        assert_eq!(r.aplicadas, vec![11]);
+        let dias: i64 = conn
+            .query_row("SELECT dias FROM ocorrencia_ferias WHERE ocorrencia_id = 'o1'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(dias, 20);
+        let derivados: Option<String> = conn
+            .query_row("SELECT dias_derivados_em FROM ocorrencia WHERE id = 'o1'", [], |r| r.get(0))
+            .unwrap();
+        assert!(derivados.is_none(), "a derivação dos dias antigos fica para a partida");
+        let violacoes: i64 =
+            conn.query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| r.get(0)).unwrap();
+        assert_eq!(violacoes, 0);
+        // A filha continua apontando para a tabela nova.
+        assert!(
+            conn.execute("INSERT INTO ocorrencia_ferias (ocorrencia_id) VALUES ('nao-existe')", []).is_err()
+        );
+        let tipos: i64 = conn.query_row("SELECT count(*) FROM ocorrencia_tipo", [], |r| r.get(0)).unwrap();
+        assert_eq!(tipos, 15);
     }
 }

@@ -218,6 +218,7 @@ pub fn popular(tx: &Transaction<'_>, o: &Opcoes) -> Result<Resumo, Erro> {
         popular_pessoas(tx, &direcao, &mut sorteio, o.pessoas, &cargos, &equipes, &extras, &mut anexos)?
             + popular_duplicada(tx, &direcao, &cargos)?;
     popular_escala(tx, &direcao, &equipes)?;
+    popular_ocorrencias(tx, &direcao)?;
     let a_classificar = match o.blobs.as_ref() {
         Some(b) => popular_a_classificar(tx, &ids[2], b)?,
         None => 0,
@@ -235,6 +236,98 @@ pub fn popular(tx: &Transaction<'_>, o: &Opcoes) -> Result<Resumo, Erro> {
         documentos: anexos.criados,
         a_classificar,
     })
+}
+
+/// Nome do fornecedor fictício do extra terceirizado (D31: o nome fica nos dados).
+pub const FORNECEDOR_FICTICIO: &str = "Cuidados Exemplo Terceirizados";
+
+/// Um mês fictício de ocorrências (F2, fatia 1), na competência anterior à de hoje: falta,
+/// falta parcial, atestado cruzando a virada do mês, feriado trabalhado, advertência, anotação
+/// e os 5 tipos de extra (D31), o terceirizado com um fornecedor fictício. Valores informados (iguais aos de D31): antes de 07/12/2026 não há
+/// padrão vigente.
+fn popular_ocorrencias(tx: &Transaction<'_>, autor: &str) -> Result<(), Erro> {
+    use crate::grade;
+    let vis = pessoas::Visibilidade::de(Papel::Direcao);
+    let mes = Competencia::da_data(relogio::hoje()).anterior();
+    let d = |n: u8| -> String {
+        formatar_data(
+            Date::from_calendar_date(mes.ano(), Month::try_from(mes.mes()).expect("mês"), n).expect("dia"),
+        )
+    };
+    let ultimo = mes.quantidade_dias();
+    let seguinte = mes.proxima();
+    let d_seguinte = |n: u8| -> String {
+        formatar_data(
+            Date::from_calendar_date(seguinte.ano(), Month::try_from(seguinte.mes()).expect("mês"), n)
+                .expect("dia"),
+        )
+    };
+    let tipo = |efeito: &str| -> Result<String, Erro> {
+        Ok(tx.query_row(
+            "SELECT id FROM ocorrencia_tipo WHERE efeito = ?1 AND ativo = 1 ORDER BY criado_em LIMIT 1",
+            [efeito],
+            |r| r.get(0),
+        )?)
+    };
+    // Plantonistas CLT abertos desde antes do mês.
+    let mut stmt = tx.prepare(
+        "SELECT DISTINCT v.pessoa_id FROM vinculo v JOIN vinculo_escala e ON e.vinculo_id = v.id
+         WHERE v.tipo = 'clt' AND v.encerramento IS NULL AND v.encerramento_desconhecido = 0 AND v.inicio <= ?1
+           AND e.tipo_escala = 'plantao_12x36' AND e.inicio <= ?1 AND e.fim IS NULL
+         ORDER BY v.matricula LIMIT 8",
+    )?;
+    let plantonistas: Vec<String> = stmt.query_map([d(1)], |r| r.get(0))?.collect::<Result<_, _>>()?;
+    drop(stmt);
+    let mut stmt = tx.prepare(
+        "SELECT v.pessoa_id FROM vinculo v WHERE v.tipo = 'externo_extra' AND v.encerramento IS NULL
+         ORDER BY v.criado_em LIMIT 2",
+    )?;
+    let externos: Vec<String> = stmt.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+    drop(stmt);
+    if plantonistas.len() < 8 {
+        return Ok(());
+    }
+    let p = |i: usize| plantonistas[i].clone();
+    let lancar = |dados: serde_json::Value| -> Result<String, Erro> {
+        Ok(ocorrencias::criar_ocorrencia(tx, autor, vis, None, &de_json(dados)?)?.id)
+    };
+    let falta = lancar(json!({ "pessoa_id": p(0), "tipo_id": tipo("falta")?, "inicio": d(3), "fim": d(3),
+                               "observacao": "Falta fictícia" }))?;
+    lancar(json!({ "pessoa_id": p(1), "tipo_id": tipo("falta_parcial")?, "inicio": d(5), "minutos": 120,
+                   "observacao": "Saída antecipada fictícia" }))?;
+    // Atestado que cruza a virada do mês.
+    let atestado = lancar(json!({ "pessoa_id": p(2), "tipo_id": tipo("atestado")?, "inicio": d(ultimo - 2),
+                                  "fim": d_seguinte(2) }))?;
+    lancar(json!({ "pessoa_id": p(3), "tipo_id": tipo("feriado_trabalhado")?, "inicio": d(15) }))?;
+    lancar(json!({ "pessoa_id": p(4), "tipo_id": tipo("advertencia")?, "inicio": d(8),
+                   "observacao": "Advertência fictícia" }))?;
+    lancar(json!({ "pessoa_id": p(5), "tipo_id": tipo("anotacao")?, "inicio": d(9),
+                   "observacao": "Anotação fictícia" }))?;
+    let extra = tipo("extra")?;
+    lancar(json!({ "pessoa_id": p(6), "tipo_id": extra, "inicio": d(3), "cobre_ocorrencia_id": falta,
+                   "extra": { "modalidade": "interno_holerite", "percentual": 6067 } }))?;
+    lancar(json!({ "pessoa_id": p(7), "tipo_id": extra, "inicio": d(12),
+                   "extra": { "modalidade": "interno_por_fora", "valor_centavos": 15000,
+                              "pagamento": "pago", "pago_em": d(20) } }))?;
+    // Externos já cadastrados (a pessoa criada na hora, `externo_novo`, fica para os testes:
+    // aqui ela mudaria a contagem de pessoas do gerador).
+    if let (Some(conhecido), Some(emergencia)) = (externos.first(), externos.last()) {
+        lancar(json!({ "pessoa_id": conhecido, "tipo_id": extra, "inicio": d(14),
+                       "extra": { "modalidade": "externo_conhecido", "valor_centavos": 15000 } }))?;
+        let linha: grade::NovaLinha = de_json(json!({
+            "pessoa_id": emergencia, "tipo_id": extra, "inicio": d(16),
+            "extra": { "modalidade": "externo_emergencia", "valor_centavos": 15000 },
+        }))?;
+        grade::criar_linha(tx, autor, vis, &linha)?;
+    }
+    let fornecedor = crate::fornecedores::criar(
+        tx,
+        autor,
+        &de_json(json!({ "nome": FORNECEDOR_FICTICIO, "contato": "contato@exemplo.invalid" }))?,
+    )?;
+    lancar(json!({ "tipo_id": extra, "inicio": d(ultimo - 1), "cobre_ocorrencia_id": atestado,
+                   "extra": { "modalidade": "terceirizado", "valor_centavos": 23000, "fornecedor_id": fornecedor } }))?;
+    Ok(())
 }
 
 /// Fila "a classificar" (fatia 3), enviada pela conta de consulta: nomes de arquivo que

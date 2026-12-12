@@ -80,7 +80,7 @@ pub async fn desfazer_lote(
     Path(id): Path<String>,
 ) -> Result<Json<Desfeito>, Erro> {
     exigir_edicao(&usuario)?;
-    Ok(Json(estado.banco.escrever(move |tx| lote::desfazer(tx, &usuario.id, &id)).await?))
+    Ok(Json(estado.banco.escrever(move |tx| lote::desfazer(tx, &usuario.id, usuario.papel, &id)).await?))
 }
 
 // ---------- exportação ----------

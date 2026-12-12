@@ -557,7 +557,12 @@ fn campo_de(l: &Linha) -> Option<String> {
     l.depois["campo"].as_str().or(l.antes["campo"].as_str()).map(str::to_string)
 }
 
-pub fn desfazer(tx: &Transaction<'_>, usuario_id: &str, lote_id: &str) -> Result<Desfeito, Erro> {
+pub fn desfazer(
+    tx: &Transaction<'_>,
+    usuario_id: &str,
+    papel: Papel,
+    lote_id: &str,
+) -> Result<Desfeito, Erro> {
     let mut stmt = tx.prepare(
         "SELECT seq, acao, entidade, entidade_id, antes, depois FROM auditoria WHERE lote_id = ?1 ORDER BY seq DESC",
     )?;
@@ -614,7 +619,7 @@ pub fn desfazer(tx: &Transaction<'_>, usuario_id: &str, lote_id: &str) -> Result
     let novo_lote = relogio::novo_id();
     let _lote = EmLote::iniciar(&novo_lote);
     for l in &linhas {
-        reverter(tx, usuario_id, l)?;
+        reverter(tx, usuario_id, papel, l)?;
     }
     Ok(Desfeito { lote_id: novo_lote, revertidos: linhas.len() })
 }
@@ -643,7 +648,7 @@ fn valor_campo(v: &Value) -> Result<Option<ValorCampo>, Erro> {
         .map_err(|e| Erro::interno(format!("valor auditado ilegível: {e}")))
 }
 
-fn reverter(tx: &Transaction<'_>, usuario_id: &str, l: &Linha) -> Result<(), Erro> {
+fn reverter(tx: &Transaction<'_>, usuario_id: &str, papel: Papel, l: &Linha) -> Result<(), Erro> {
     match l.entidade.as_str() {
         "pessoa" => {
             let campo =
@@ -692,6 +697,11 @@ fn reverter(tx: &Transaction<'_>, usuario_id: &str, l: &Linha) -> Result<(), Err
                 Some(l.depois.clone()),
                 Some(l.antes.clone()),
             )?;
+        }
+        // Linhas coladas na grade de ocorrências (F2, fatia 1): só criação.
+        "ocorrencia" if l.acao == "criacao" => {
+            let vis = crate::pessoas::Visibilidade::de(papel);
+            crate::ocorrencias::excluir_em(tx, usuario_id, vis, &l.entidade_id, None)?;
         }
         outra => return Err(Erro::interno(format!("lote com entidade inesperada: {outra}"))),
     }

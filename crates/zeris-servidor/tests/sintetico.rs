@@ -177,6 +177,23 @@ async fn gera_pessoas_com_historico_variado() {
         .filter(|p| p["nome"].as_str().is_some_and(|n| n.starts_with("Duplicada Exemplo")))
         .count();
     assert_eq!(duplicadas, 2, "par duplicado de propósito para a mescla");
+
+    // F2, fatia 1: um mês de ocorrências com os 5 tipos de extra e um fornecedor.
+    let (modalidades, fornecedores, cruzando): (i64, i64, i64) = estado
+        .banco
+        .ler_sync(|c| {
+            Ok(c.query_row(
+                "SELECT (SELECT count(DISTINCT modalidade) FROM ocorrencia_extra),
+                        (SELECT count(*) FROM fornecedor),
+                        (SELECT count(*) FROM ocorrencia o JOIN ocorrencia_tipo t ON t.id = o.tipo_id
+                         WHERE t.efeito = 'atestado' AND substr(o.inicio, 1, 7) <> substr(o.fim, 1, 7))",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )?)
+        })
+        .unwrap();
+    assert_eq!((modalidades, fornecedores), (5, 1));
+    assert!(cruzando >= 1, "atestado cruzando a virada do mês");
     let hoje = relogio::hoje();
     assert!(
         lista.iter().any(|p| p["agendadas"].as_array().is_some_and(|a| !a.is_empty())),

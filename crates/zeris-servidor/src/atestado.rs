@@ -80,8 +80,7 @@ pub fn criar(
         inicio: formatar_data(inicio),
         fim: Some(formatar_data(fim)),
         observacao: observacao.clone(),
-        ferias: None,
-        versao: None,
+        ..Default::default()
     };
     let ocorrencia = ocorrencias::criar(tx, usuario_id, vis, &vinculo, &dados)?.id;
 

@@ -149,6 +149,11 @@ fn migrar(banco: &Banco, config: &Config) -> anyhow::Result<()> {
     } else {
         tracing::info!(de = r.versao_anterior, aplicadas = ?r.aplicadas, "migrações aplicadas");
     }
+    // Ocorrências anteriores à 0011: os dias afetados vêm da escala, em Rust.
+    let n = banco.escrever_sync(zeris_servidor::ocorrencias::derivar_faltantes)?;
+    if n > 0 {
+        tracing::info!(ocorrencias = n, "dias afetados derivados das ocorrências antigas");
+    }
     Ok(())
 }
 

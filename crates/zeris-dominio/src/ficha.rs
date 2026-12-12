@@ -223,6 +223,67 @@ lista! {
     }
 }
 
+/// Como os dias afetados (`ocorrencia_dia`) de uma ocorrência são obtidos (F2, fatia 1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DiasAfetados {
+    /// Os dias de trabalho da pessoa no período, pela escala (ou marcados à mão).
+    PelaEscala,
+    /// Cada dia do período declarado: o extra e o feriado trabalhado são o próprio dia trabalhado.
+    CadaDia,
+    /// Sem dias: registro de período ou disciplinar.
+    Nenhum,
+}
+
+impl EfeitoOcorrencia {
+    /// [HIPÓTESE] Quais efeitos têm dias afetados. Nada é calculado com eles aqui (F3).
+    pub fn dias_afetados(self) -> DiasAfetados {
+        use EfeitoOcorrencia as E;
+        match self {
+            E::Falta | E::FaltaParcial | E::Atestado | E::Suspensao | E::Ferias | E::Afastamento => {
+                DiasAfetados::PelaEscala
+            }
+            E::Extra | E::ExtraExterno | E::FeriadoTrabalhado => DiasAfetados::CadaDia,
+            E::Troca | E::AvisoPrevio | E::Advertencia | E::Anotacao => DiasAfetados::Nenhum,
+        }
+    }
+
+    /// Efeitos de extra (pedem a modalidade, D31).
+    pub fn e_extra(self) -> bool {
+        matches!(self, EfeitoOcorrencia::Extra | EfeitoOcorrencia::ExtraExterno)
+    }
+
+    /// Ausências que um extra pode cobrir.
+    pub fn e_ausencia(self) -> bool {
+        matches!(
+            self,
+            EfeitoOcorrencia::Falta
+                | EfeitoOcorrencia::FaltaParcial
+                | EfeitoOcorrencia::Atestado
+                | EfeitoOcorrencia::Afastamento
+                | EfeitoOcorrencia::Suspensao
+                | EfeitoOcorrencia::Ferias
+        )
+    }
+}
+
+lista! {
+    /// Tipo de extra (D31).
+    ModalidadeExtra {
+        InternoHolerite = "interno_holerite": "Interno no contracheque",
+        InternoPorFora = "interno_por_fora": "Interno por fora",
+        ExternoConhecido = "externo_conhecido": "Externo conhecido",
+        ExternoEmergencia = "externo_emergencia": "Externo na emergência",
+        Terceirizado = "terceirizado": "Terceirizado",
+    }
+}
+
+impl ModalidadeExtra {
+    /// Feito por funcionário da casa.
+    pub fn interno(self) -> bool {
+        matches!(self, ModalidadeExtra::InternoHolerite | ModalidadeExtra::InternoPorFora)
+    }
+}
+
 // ---------------------------------------------------------------------------------------------
 // PIS/PASEP/NIT
 // ---------------------------------------------------------------------------------------------

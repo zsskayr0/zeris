@@ -1682,6 +1682,7 @@ dependencies = [
  "utoipa",
  "uuid",
  "zeris-dominio",
+ "zip",
 ]
 
 [[package]]

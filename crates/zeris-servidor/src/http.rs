@@ -126,7 +126,33 @@ pub fn rotas(estado: Estado) -> Router {
         .route("/api/v1/vinculos/{id}/adicionais", post(ficha::criar_adicional))
         .route("/api/v1/adicionais/{id}", patch(ficha::alterar_adicional).delete(ficha::excluir_adicional))
         .route("/api/v1/vinculos/{id}/ocorrencias", post(ficha::criar_ocorrencia))
-        .route("/api/v1/ocorrencias/{id}", patch(ficha::alterar_ocorrencia).delete(ficha::excluir_ocorrencia))
+        .route(
+            "/api/v1/ocorrencias",
+            get(crate::rotas_ocorrencias::listar).post(crate::rotas_ocorrencias::criar),
+        )
+        .route("/api/v1/ocorrencias/previa", post(crate::rotas_ocorrencias::previa))
+        .route("/api/v1/ocorrencias/sugestoes", get(crate::rotas_ocorrencias::sugestoes))
+        .route("/api/v1/ocorrencias/colar", post(crate::rotas_ocorrencias::gravar_colagem))
+        .route("/api/v1/ocorrencias/colar/previa", post(crate::rotas_ocorrencias::previa_colagem))
+        .route("/api/v1/ocorrencias/atestados/anexos", get(crate::rotas_ocorrencias::zip_atestados))
+        .route(
+            "/api/v1/ocorrencias/{id}",
+            get(crate::rotas_ocorrencias::uma)
+                .put(crate::rotas_ocorrencias::editar)
+                .patch(ficha::alterar_ocorrencia)
+                .delete(ficha::excluir_ocorrencia),
+        )
+        .route("/api/v1/ocorrencias/{id}/excluir", post(crate::rotas_ocorrencias::excluir))
+        .route("/api/v1/ocorrencias/{id}/desfazer", post(crate::rotas_ocorrencias::desfazer))
+        .route("/api/v1/ocorrencias/{id}/anexos", post(crate::rotas_ocorrencias::anexar))
+        .route(
+            "/api/v1/fornecedores",
+            get(crate::rotas_ocorrencias::listar_fornecedores)
+                .post(crate::rotas_ocorrencias::criar_fornecedor),
+        )
+        .route("/api/v1/fornecedores/{id}", patch(crate::rotas_ocorrencias::alterar_fornecedor))
+        .route("/api/v1/parametros", get(crate::rotas_ocorrencias::listar_parametros))
+        .route("/api/v1/parametros/{chave}", put(crate::rotas_ocorrencias::alterar_parametro))
         .route(
             "/api/v1/ocorrencia-tipos",
             get(ficha::listar_tipos_ocorrencia).post(ficha::criar_tipo_ocorrencia),

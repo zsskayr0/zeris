@@ -131,7 +131,7 @@ pub async fn listas(_: Autenticado) -> Json<Listas> {
         tipo_adicional: TipoAdicional::itens(),
         abrangencia_feriado: AbrangenciaFeriado::itens(),
         efeito_ocorrencia: crate::ocorrencias::EFEITOS_ACEITOS
-            .into_iter()
+            .iter()
             .map(|e| ItemLista { codigo: e.codigo(), rotulo: e.rotulo() })
             .collect(),
     })

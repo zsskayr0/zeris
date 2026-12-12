@@ -22,7 +22,8 @@ use zeris_servidor::db::Banco;
 use zeris_servidor::erro::Erro;
 use zeris_servidor::http::{Estado, rotas};
 use zeris_servidor::{
-    auth, cadastros, contas, documentos, escala, ficha, foto, lote, migracoes, ocorrencias, pessoas, triagem,
+    auth, cadastros, contas, documentos, escala, ficha, fornecedores, foto, grade, lote, migracoes,
+    ocorrencias, pessoas, triagem,
 };
 
 const ORIGEM: &str = "http://127.0.0.1:8480";
@@ -179,12 +180,34 @@ const MATRIZ: &[(&str, &str, Acesso, u16)] = &[
     ("get", "/api/v1/pessoas/exportar", Acesso::Autenticado, 200),
     ("post", "/api/v1/pessoas/mesclar/previa", Acesso::Direcao, 200),
     ("post", "/api/v1/pessoas/mesclar", Acesso::Direcao, 200),
+    // F2, fatia 1: grade de ocorrências, extras, fornecedores e parâmetros (Consulta só lê).
+    ("get", "/api/v1/ocorrencias", Acesso::Autenticado, 200),
+    ("post", "/api/v1/ocorrencias", Acesso::Edicao, 201),
+    ("post", "/api/v1/ocorrencias/previa", Acesso::Edicao, 200),
+    ("get", "/api/v1/ocorrencias/{id}", Acesso::Autenticado, 200),
+    ("put", "/api/v1/ocorrencias/{id}", Acesso::Edicao, 200),
+    ("post", "/api/v1/ocorrencias/{id}/excluir", Acesso::Edicao, 200),
+    ("post", "/api/v1/ocorrencias/{id}/desfazer", Acesso::Edicao, 200),
+    ("get", "/api/v1/ocorrencias/sugestoes", Acesso::Edicao, 200),
+    ("post", "/api/v1/ocorrencias/colar/previa", Acesso::Edicao, 200),
+    ("post", "/api/v1/ocorrencias/colar", Acesso::Edicao, 201),
+    ("post", "/api/v1/ocorrencias/{id}/anexos", Acesso::Edicao, 201),
+    ("get", "/api/v1/ocorrencias/atestados/anexos", Acesso::Edicao, 200),
+    ("get", "/api/v1/fornecedores", Acesso::Autenticado, 200),
+    ("post", "/api/v1/fornecedores", Acesso::Edicao, 201),
+    ("patch", "/api/v1/fornecedores/{id}", Acesso::Edicao, 200),
+    ("get", "/api/v1/parametros", Acesso::Edicao, 200),
+    ("put", "/api/v1/parametros/{chave}", Acesso::Direcao, 200),
 ];
 
 /// Categoria `Certificado` (classe `geral`) da migração 0007.
 const CATEGORIA_GERAL: &str = "01a25104-d18d-700d-800d-00000000000d";
 /// Tipo `Férias` (classe `geral`) da migração 0007.
 const TIPO_FERIAS: &str = "01a25104-d180-7000-8000-000000000000";
+/// Tipo `Falta` (classe `geral`) da migração 0011.
+const TIPO_FALTA: &str = "01a25104-d198-7018-8018-000000000018";
+/// Tipo `Atestado` (classe `saude`) da migração 0009.
+const TIPO_ATESTADO: &str = "01a25104-d192-7012-8012-000000000012";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Persona {
@@ -377,6 +400,44 @@ fn arquivo_reservado(a: &Ambiente, n: usize) -> String {
         })
         .unwrap();
     sha
+}
+
+/// Usuário da sessão da chamada; sem sessão (anônimo), a Direção.
+fn autor_da_sessao(a: &Ambiente, sessao_id: &str) -> String {
+    let sessao = sessao_id.to_string();
+    como_direcao(a, move |tx, d| {
+        let u: Option<String> =
+            tx.query_row("SELECT usuario_id FROM sessao WHERE id = ?1", [&sessao], |r| r.get(0)).ok();
+        Ok(u.unwrap_or_else(|| d.to_string()))
+    })
+}
+
+/// Falta em 03/03/2026 numa pessoa nova, lançada por `autor`.
+fn falta_nova(a: &Ambiente, n: usize, autor: &str) -> String {
+    let (pessoa, _) = vinculo_novo(a, n);
+    let autor = autor.to_string();
+    a.estado
+        .banco
+        .escrever_sync(move |tx| {
+            let o = serde_json::from_value(
+                json!({ "pessoa_id": pessoa, "tipo_id": TIPO_FALTA, "inicio": "2026-03-03" }),
+            )
+            .unwrap();
+            Ok(ocorrencias::criar_ocorrencia(tx, &autor, vis_total(), None, &o)?.id)
+        })
+        .unwrap()
+}
+
+/// Atestado de 06 a 07/04/2026 numa pessoa nova, sem anexo.
+fn atestado_novo(a: &Ambiente, n: usize) -> String {
+    let (pessoa, _) = vinculo_novo(a, n);
+    como_direcao(a, |tx, d| {
+        let o = serde_json::from_value(
+            json!({ "pessoa_id": pessoa, "tipo_id": TIPO_ATESTADO, "inicio": "2026-04-06", "fim": "2026-04-07" }),
+        )
+        .unwrap();
+        Ok(ocorrencias::criar_ocorrencia(tx, d, vis_total(), None, &o)?.id)
+    })
 }
 
 fn vis_total() -> pessoas::Visibilidade {
@@ -1059,6 +1120,90 @@ fn preparar(a: &Ambiente, metodo: &str, caminho: &str, sessao_id: &str, n: usize
         ),
         ("delete", "/api/v1/documento-palavras/{id}") => {
             (format!("/api/v1/documento-palavras/{}", palavra_nova(a, n)), None)
+        }
+        // ---------- F2, fatia 1 ----------
+        ("get", "/api/v1/ocorrencias") => ("/api/v1/ocorrencias?competencia=2026-03".into(), None),
+        ("post", "/api/v1/ocorrencias") => (
+            caminho.into(),
+            Some(json!({ "pessoa_id": vinculo_novo(a, n).0, "tipo_id": TIPO_FALTA, "inicio": "2026-03-03" })),
+        ),
+        ("post", "/api/v1/ocorrencias/previa") => (
+            caminho.into(),
+            Some(
+                json!({ "dados": { "pessoa_id": vinculo_novo(a, n).0, "tipo_id": TIPO_FALTA, "inicio": "2026-03-03" } }),
+            ),
+        ),
+        ("get" | "put", "/api/v1/ocorrencias/{id}") | ("post", "/api/v1/ocorrencias/{id}/excluir") => {
+            let id = falta_nova(a, n, &autor_da_sessao(a, sessao_id));
+            let corpo = (metodo == "put").then(|| {
+                json!({ "pessoa_id": a.pessoa_id, "tipo_id": TIPO_FALTA, "inicio": "2026-03-04", "versao": 1 })
+            });
+            (caminho.replace("{id}", &id), corpo)
+        }
+        ("post", "/api/v1/ocorrencias/{id}/desfazer") => {
+            // Desfazer é da última ação de quem chama: a linha nasce em nome da própria sessão.
+            let id = falta_nova(a, n, &autor_da_sessao(a, sessao_id));
+            (caminho.replace("{id}", &id), None)
+        }
+        ("get", "/api/v1/ocorrencias/sugestoes") => {
+            ("/api/v1/ocorrencias/sugestoes?texto=pessoa&data=2026-03-03".into(), None)
+        }
+        ("post", "/api/v1/ocorrencias/colar/previa") => (
+            caminho.into(),
+            Some(
+                json!({ "ano": 2026, "linhas": [{ "pessoa": "Pessoa Exemplo", "tipo": "F", "inicio": "03/03" }] }),
+            ),
+        ),
+        ("post", "/api/v1/ocorrencias/colar") => (
+            caminho.into(),
+            Some(
+                json!({ "linhas": [{ "pessoa_id": vinculo_novo(a, n).0, "tipo_id": TIPO_FALTA, "inicio": "2026-03-05" }] }),
+            ),
+        ),
+        ("post", "/api/v1/ocorrencias/{id}/anexos") => {
+            let id = atestado_novo(a, n);
+            let sha = arquivo_reservado(a, n);
+            (caminho.replace("{id}", &id), Some(json!({ "arquivos": [{ "sha256": sha }] })))
+        }
+        ("get", "/api/v1/ocorrencias/atestados/anexos") => {
+            let id = atestado_novo(a, n);
+            let sha = arquivo_reservado(a, n);
+            como_direcao(a, |tx, d| {
+                let anexo = serde_json::from_value(json!({ "arquivos": [{ "sha256": sha }] })).unwrap();
+                grade::anexar(tx, d, vis_total(), &id, &anexo, None)
+            });
+            ("/api/v1/ocorrencias/atestados/anexos?competencia=2026-04".into(), None)
+        }
+        ("post", "/api/v1/fornecedores") => {
+            (caminho.into(), Some(json!({ "nome": format!("Fornecedor Exemplo {n}") })))
+        }
+        ("patch", "/api/v1/fornecedores/{id}") => {
+            let (id, versao) = como_direcao(a, |tx, d| {
+                let novo =
+                    serde_json::from_value(json!({ "nome": format!("Fornecedor Velho {n}") })).unwrap();
+                let id = fornecedores::criar(tx, d, &novo)?;
+                let versao: i64 =
+                    tx.query_row("SELECT versao FROM fornecedor WHERE id = ?1", [&id], |r| r.get(0))?;
+                Ok((id, versao))
+            });
+            (
+                caminho.replace("{id}", &id),
+                Some(json!({ "contato": "contato@exemplo.invalid", "versao": versao })),
+            )
+        }
+        ("put", "/api/v1/parametros/{chave}") => {
+            // Cada chamada abre um valor novo depois do último.
+            let dia: String = como_direcao(a, |tx, _| {
+                Ok(tx.query_row(
+                    "SELECT date(max(inicio), '+1 day') FROM parametro WHERE chave = 'extra_terceirizado'",
+                    [],
+                    |r| r.get(0),
+                )?)
+            });
+            (
+                "/api/v1/parametros/extra_terceirizado".into(),
+                Some(json!({ "valor": 23_000, "a_partir_de": dia, "motivo": "Teste da matriz" })),
+            )
         }
         (_, c) if !c.contains('{') => (c.into(), None),
         _ => panic!("a matriz não sabe montar {metodo} {caminho}; acrescente em `preparar`"),

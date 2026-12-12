@@ -820,6 +820,38 @@ export interface paths {
         patch: operations["alterar_feriado"];
         trace?: never;
     };
+    "/api/v1/fornecedores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listar_fornecedores"];
+        put?: never;
+        post: operations["criar_fornecedor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/fornecedores/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["alterar_fornecedor"];
+        trace?: never;
+    };
     "/api/v1/instalacao": {
         parameters: {
             query?: never;
@@ -948,7 +980,39 @@ export interface paths {
         patch: operations["alterar_tipo_ocorrencia"];
         trace?: never;
     };
-    "/api/v1/ocorrencias/{id}": {
+    "/api/v1/ocorrencias": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listar"];
+        put?: never;
+        post: operations["criar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ocorrencias/atestados/anexos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["zip_atestados"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ocorrencias/colar": {
         parameters: {
             query?: never;
             header?: never;
@@ -957,11 +1021,155 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        post: operations["gravar_colagem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ocorrencias/colar/previa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["previa_colagem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ocorrencias/previa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["previa"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ocorrencias/sugestoes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["sugestoes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ocorrencias/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["uma"];
+        put: operations["editar"];
         post?: never;
         delete: operations["excluir_ocorrencia"];
         options?: never;
         head?: never;
         patch: operations["alterar_ocorrencia"];
+        trace?: never;
+    };
+    "/api/v1/ocorrencias/{id}/anexos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["anexar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ocorrencias/{id}/desfazer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["desfazer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ocorrencias/{id}/excluir": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["excluir"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parametros": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listar_parametros"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parametros/{chave}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["alterar_parametro"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/pessoas": {
@@ -1597,6 +1805,11 @@ export interface components {
          * @enum {string}
          */
         AbrangenciaFeriado: "nacional" | "estadual" | "municipal";
+        /**
+         * @description O que o desfazer fez.
+         * @enum {string}
+         */
+        AcaoDesfeita: "criacao" | "edicao" | "exclusao";
         /** @enum {string} */
         AcaoHistorico: "criacao" | "mudanca" | "correcao" | "agendada" | "desligamento" | "readmissao" | "exclusao";
         Acervo: {
@@ -1771,6 +1984,16 @@ export interface components {
              */
             versao: number;
         };
+        AlteracaoFornecedor: {
+            ativo?: boolean | null;
+            /** @description Texto vazio apaga. */
+            contato?: string | null;
+            /** @description Texto vazio apaga. */
+            documento?: string | null;
+            nome?: string | null;
+            /** Format: int64 */
+            versao: number;
+        };
         AlteracaoLider: {
             a_partir_de: string;
             motivo?: string | null;
@@ -1840,6 +2063,11 @@ export interface components {
         };
         /** @enum {string} */
         AlvoLigacao: "vinculo" | "experiencia" | "ocorrencia";
+        AnexoCriado: {
+            documento_id: string;
+            /** @description Documentos que já têm algum destes arquivos. */
+            duplicata_de: components["schemas"]["RefDuplicata"][];
+        };
         /** @description Um aparelho com sessão aberta. */
         Aparelho: {
             /** @description `true` para a sessão desta própria requisição. */
@@ -1872,6 +2100,11 @@ export interface components {
         };
         /** @enum {string} */
         Aviso: "desligado" | "agendada_depois" | "campo_sensivel";
+        /**
+         * @description Aviso que não impede a gravação.
+         * @enum {string}
+         */
+        AvisoOcorrencia: "sem_escala" | "cobre_outra_data" | "duplicata_provavel" | "periodo_aberto";
         BancarioMascarado: {
             agencia?: string | null;
             banco?: string | null;
@@ -1990,6 +2223,11 @@ export interface components {
             /** @description Preenchida pelo usuário depois de orientação jurídica ou contábil; nunca por padrão. */
             retencao?: string | null;
         };
+        /**
+         * @description Chave de parâmetro (enum fechado).
+         * @enum {string}
+         */
+        Chave: "extra_interno_por_fora" | "extra_externo_conhecido" | "extra_externo_emergencia" | "extra_terceirizado" | "extra_interno_holerite_percentual";
         /** @enum {string} */
         ClasseSensibilidade: "geral" | "pessoal" | "saude" | "beneficios" | "remuneracao" | "bancario" | "disciplinar" | "sensivel";
         Classificacao: {
@@ -2011,6 +2249,11 @@ export interface components {
         };
         /** @enum {string} */
         Coincidencia: "cpf" | "nome";
+        ColagemGravada: {
+            ids: string[];
+            /** @description Para desfazer: `POST /lotes/{lote_id}/desfazer`. */
+            lote_id: string;
+        };
         /**
          * @description Conflito por campo (409 `conflito_campo`): outra pessoa alterou o campo depois da versão
          *     que o cliente leu. A interface oferece "Usar o valor atual" ou "Gravar o meu" (reenviando
@@ -2197,6 +2440,29 @@ export interface components {
              */
             versao?: number | null;
         };
+        /** @description Dados do extra (D31). */
+        DadosExtra: {
+            /** @description Terceirizado: a empresa (obrigatória). */
+            fornecedor_id?: string | null;
+            modalidade: components["schemas"]["ModalidadeExtra"];
+            pagamento?: components["schemas"]["SituacaoPagamento"] | null;
+            /** @description Dia do PIX (obrigatório quando pago). */
+            pago_em?: string | null;
+            /**
+             * Format: int64
+             * @description Só no interno no contracheque: percentual acima do "dia comum", em 1/10000 (6067 =
+             *     60,67%). Ausente = o padrão. Só registrado: a base do "dia comum" está pendente (D31).
+             */
+            percentual?: number | null;
+            /**
+             * Format: int64
+             * @description Centavos. Ausente = o padrão do parâmetro vigente no dia. Não se aplica ao interno no
+             *     contracheque.
+             */
+            valor_centavos?: number | null;
+            /** @description Obrigatório quando o valor (ou o percentual) difere do padrão. */
+            valor_motivo?: string | null;
+        };
         /** @description Dados próprios das férias, só registrados. */
         DadosFerias: {
             abono_pecuniario?: boolean;
@@ -2206,11 +2472,34 @@ export interface components {
             dias?: number | null;
         };
         DadosOcorrencia: {
+            /**
+             * @description Na alteração: os `dados` da linha como foram lidos. Com eles, versão diferente não é
+             *     conflito se os campos que você mudou não foram mudados por outra pessoa (ADR 0010).
+             */
+            anterior?: Record<string, never> | null;
+            /** @description Extra: a ausência que ele cobre (opcional). */
+            cobre_ocorrencia_id?: string | null;
+            /**
+             * @description Dias marcados à mão (`YYYY-MM-DD`, dentro do período): pessoa sem escala, ou escala que
+             *     não reflete a realidade. Ausente = derivados da escala.
+             */
+            dias?: string[] | null;
+            extra?: components["schemas"]["DadosExtra"] | null;
             ferias?: components["schemas"]["DadosFerias"] | null;
             /** @description Último dia (inclusive). Obrigatório nas férias. */
             fim?: string | null;
             inicio: string;
+            /**
+             * Format: int64
+             * @description Falta parcial: duração, em minutos.
+             */
+            minutos?: number | null;
             observacao?: string | null;
+            /**
+             * @description Pessoa (na grade). O vínculo é o ativo no início. Na ficha o vínculo vem da rota; no extra
+             *     terceirizado sem pessoa, fica ausente.
+             */
+            pessoa_id?: string | null;
             tipo_id: string;
             /**
              * Format: int64
@@ -2256,6 +2545,11 @@ export interface components {
             por?: string | null;
             tipo: components["schemas"]["TipoDescarte"];
         };
+        Desfeita: {
+            desfeita: components["schemas"]["AcaoDesfeita"];
+            id: string;
+            linha?: components["schemas"]["LinhaGrade"] | null;
+        };
         Desfeito: {
             /** @description Lote do desfazer (as linhas de auditoria da reversão levam este id). */
             lote_id: string;
@@ -2276,6 +2570,20 @@ export interface components {
             ultima_falha_em?: string | null;
             ultima_mensagem?: string | null;
             ultimo_sucesso_em?: string | null;
+        };
+        /**
+         * @description Um dia (ou plantão) afetado, na sua competência. O plantão noturno conta no dia em que
+         *     começa.
+         */
+        DiaAfetado: {
+            /** @description `YYYY-MM`. */
+            competencia: string;
+            data: string;
+            equipe_codigo?: string | null;
+            hora_fim?: string | null;
+            hora_inicio?: string | null;
+            origem: components["schemas"]["OrigemDia"];
+            tipo?: components["schemas"]["TipoDiaTrabalho"] | null;
         };
         /** @description Um dia em que o vínculo trabalharia pela escala. */
         DiaDeTrabalho: {
@@ -2473,6 +2781,9 @@ export interface components {
             registrado_em: string;
             usuario?: string | null;
         };
+        Excluida: {
+            id: string;
+        };
         ExpedienteDia: {
             dia: string;
             /** @description Segunda a sexta, fora dos feriados cadastrados. */
@@ -2497,6 +2808,25 @@ export interface components {
              * @description Mandar de volta no `PUT`; se mudou, 409 `registro_alterado`.
              */
             versao: number;
+        };
+        /** @description Dados do extra como a grade mostra. Valores só para quem vê remuneração. */
+        ExtraVista: {
+            fornecedor_id?: string | null;
+            fornecedor_nome?: string | null;
+            modalidade: components["schemas"]["ModalidadeExtra"];
+            modalidade_rotulo: string;
+            /**
+             * Format: int64
+             * @description Padrão do parâmetro na data.
+             */
+            padrao?: number | null;
+            pagamento?: components["schemas"]["SituacaoPagamento"] | null;
+            pago_em?: string | null;
+            /** Format: int64 */
+            percentual?: number | null;
+            /** Format: int64 */
+            valor_centavos?: number | null;
+            valor_motivo?: string | null;
         };
         FeriadoVista: {
             abrangencia: components["schemas"]["AbrangenciaFeriado"];
@@ -2527,6 +2857,22 @@ export interface components {
         };
         /** @enum {string} */
         Formato: "csv" | "xlsx";
+        FornecedorVista: {
+            ativo: boolean;
+            /** @description Telefone, e-mail ou nome de quem atende. */
+            contato?: string | null;
+            /** @description Documento da empresa (opcional, texto livre). */
+            documento?: string | null;
+            /**
+             * Format: int64
+             * @description Extras lançados com este fornecedor.
+             */
+            em_uso: number;
+            id: string;
+            nome: string;
+            /** Format: int64 */
+            versao: number;
+        };
         /** @description Foto atual do próprio usuário, devolvida depois do envio. */
         FotoPerfil: {
             /** @description SHA-256 da imagem guardada; muda quando a foto muda. */
@@ -2561,6 +2907,24 @@ export interface components {
             nome_pai?: string | null;
             rg_orgao?: string | null;
             rg_uf?: components["schemas"]["Uf"] | null;
+        };
+        /** @description Quais competências a ocorrência afeta e quantos dias ou plantões. Nunca valores (F3). */
+        Impacto: {
+            dias: components["schemas"]["DiaAfetado"][];
+            por_competencia: components["schemas"]["ImpactoCompetencia"][];
+            /** @description "3 plantões: 12, 14, 16/11"; "nov: 1 · dez: 2"; "sem dias". */
+            resumo: string;
+            /** @description A pessoa não tem escala no período: os dias precisam ser marcados à mão. */
+            sem_escala: boolean;
+        };
+        ImpactoCompetencia: {
+            /** @description `YYYY-MM`. */
+            competencia: string;
+            /**
+             * Format: int64
+             * @description Dias ou plantões nesta competência.
+             */
+            n: number;
         };
         /** @description O que a tela de registro mostra antes de a pessoa preencher o formulário. */
         InfoLink: {
@@ -2676,6 +3040,33 @@ export interface components {
             inicio: string;
             valor: components["schemas"]["RefCargo"];
         };
+        LinhaColada: {
+            fim?: string | null;
+            /** @description `YYYY-MM-DD`, `DD/MM/AAAA` ou `DD/MM` (ano do pedido, ou o atual). */
+            inicio: string;
+            observacao?: string | null;
+            /** @description Nome, apelido ou nome social, como veio da planilha. */
+            pessoa: string;
+            /** @description Nome ou atalho do tipo (ou o id). */
+            tipo: string;
+        };
+        LinhaColadaPrevia: {
+            avisos: components["schemas"]["AvisoOcorrencia"][];
+            dados?: components["schemas"]["DadosOcorrencia"] | null;
+            duplicatas: components["schemas"]["RefOcorrencia"][];
+            /** @description O que impede gravar a linha. */
+            erro?: string | null;
+            fim?: string | null;
+            impacto?: components["schemas"]["Impacto"] | null;
+            inicio?: string | null;
+            /** @description Número da linha (1, 2…). */
+            n: number;
+            pessoa?: components["schemas"]["PessoaSugerida"] | null;
+            /** @description Sugestões quando o nome não foi reconhecido (quem estava escalado primeiro). */
+            sugestoes: components["schemas"]["PessoaSugerida"][];
+            tipo_id?: string | null;
+            tipo_nome?: string | null;
+        };
         LinhaDepartamento: {
             fim?: string | null;
             id: string;
@@ -2688,6 +3079,42 @@ export interface components {
             inicio: string;
             valor: components["schemas"]["Escala"];
         };
+        LinhaGrade: {
+            /**
+             * Format: int64
+             * @description Documentos ligados (📎).
+             */
+            anexos: number;
+            avisos: components["schemas"]["AvisoOcorrencia"][];
+            cobre?: components["schemas"]["RefOcorrencia"] | null;
+            completa: boolean;
+            dados?: components["schemas"]["DadosOcorrencia"] | null;
+            efeito: components["schemas"]["EfeitoOcorrencia"];
+            /** @description Equipe do vínculo no início da ocorrência. */
+            equipe_codigo?: string | null;
+            extra?: components["schemas"]["ExtraVista"] | null;
+            fim?: string | null;
+            id: string;
+            impacto: components["schemas"]["Impacto"];
+            inicio: string;
+            /** Format: int64 */
+            matricula?: number | null;
+            /** Format: int64 */
+            minutos?: number | null;
+            observacao?: string | null;
+            origem: string;
+            pessoa_id?: string | null;
+            pessoa_nome?: string | null;
+            /** @description Atestado sem documento: pendência leve. */
+            sem_anexo: boolean;
+            /** @description Nulo quando o papel não vê a classe do tipo. */
+            tipo_id?: string | null;
+            /** @description "Ausência" quando o papel não vê a classe do tipo. */
+            tipo_nome: string;
+            /** Format: int64 */
+            versao: number;
+            vinculo_id?: string | null;
+        };
         /** @description Líder ou supervisora da equipe num período. */
         LinhaLider: {
             /** @description Exclusivo (`null` = vigente). */
@@ -2696,6 +3123,16 @@ export interface components {
             inicio: string;
             nome: string;
             pessoa_id: string;
+        };
+        LinhaParametro: {
+            criado_em: string;
+            /** @description Fim exclusivo; nulo = vigente. */
+            fim?: string | null;
+            id: string;
+            inicio: string;
+            motivo?: string | null;
+            /** Format: int64 */
+            valor: number;
         };
         LinhaSalario: {
             fim?: string | null;
@@ -2778,6 +3215,11 @@ export interface components {
             movidos: components["schemas"]["Contagem"];
             sobrevivente_id: string;
         };
+        /**
+         * @description Tipo de extra (D31).
+         * @enum {string}
+         */
+        ModalidadeExtra: "interno_holerite" | "interno_por_fora" | "externo_conhecido" | "externo_emergencia" | "terceirizado";
         /** @enum {string} */
         MotivoSugestaoPessoa: "nome_do_arquivo" | "pasta";
         /** @enum {string} */
@@ -2827,6 +3269,9 @@ export interface components {
         NovaLigacao: {
             alvo_id: string;
             alvo_tipo: components["schemas"]["AlvoLigacao"];
+        };
+        NovaLinha: components["schemas"]["DadosOcorrencia"] & {
+            externo_novo?: components["schemas"]["NovoExterno"] | null;
         };
         NovaPalavraChave: {
             categoria_id: string;
@@ -2881,6 +3326,13 @@ export interface components {
             /** @description Ausente = o nome do arquivo sem a extensão. */
             titulo?: string | null;
         };
+        NovoAnexo: {
+            /** @description Fotos ou PDF, já enviados por `POST /arquivos`, em ordem (várias fotos = um documento). */
+            arquivos: components["schemas"]["NovoArquivo"][];
+            /** @description Padrão pelo efeito: Atestado, Afastamento, Férias; senão Outros. */
+            categoria_id?: string | null;
+            observacao?: string | null;
+        };
         /** @description Arquivo já enviado por `POST /arquivos`. */
         NovoArquivo: {
             nome_original?: string | null;
@@ -2929,21 +3381,40 @@ export interface components {
             /** @description Obrigatória quando a categoria exige validade. */
             valido_ate?: string | null;
         };
+        /** @description Pessoa externa nova, criada junto com o extra (D31: nome, telefone e PIX). */
+        NovoExterno: {
+            nome: string;
+            /** @description Chave PIX (o externo recebe por PIX). */
+            pix_chave: string;
+            telefone: string;
+        };
         NovoFeriado: {
             abrangencia: components["schemas"]["AbrangenciaFeriado"];
             data: string;
             nome: string;
         };
+        NovoFornecedor: {
+            contato?: string | null;
+            documento?: string | null;
+            nome: string;
+        };
         NovoOcorrenciaTipo: {
             atalho?: string | null;
             classe_sensibilidade: components["schemas"]["ClasseSensibilidade"];
-            /** @description Nesta fatia: `ferias` ou `afastamento`. */
+            /** @description Enum fechado; imutável depois do primeiro uso. */
             efeito: components["schemas"]["EfeitoOcorrencia"];
             nome: string;
         };
         NovoSindicato: {
             cnpj?: string | null;
             nome: string;
+        };
+        NovoValorParametro: {
+            /** @description Primeiro dia do novo valor (`YYYY-MM-DD`). Precisa ser depois do início do valor atual. */
+            a_partir_de: string;
+            motivo?: string | null;
+            /** Format: int64 */
+            valor: number;
         };
         /** @description Dados do vínculo novo (admissão ou readmissão). */
         NovoVinculo: {
@@ -2982,6 +3453,17 @@ export interface components {
             tipo_escala?: components["schemas"]["TipoEscala"] | null;
             turno?: components["schemas"]["Turno"] | null;
         };
+        /** @description Resultado de criar ou alterar uma ocorrência. */
+        OcorrenciaGravada: {
+            avisos: components["schemas"]["AvisoOcorrencia"][];
+            /** @description Ocorrências que parecem a mesma (aviso, não bloqueio). */
+            duplicatas: components["schemas"]["RefOcorrencia"][];
+            id: string;
+            impacto: components["schemas"]["Impacto"];
+            pessoa_id?: string | null;
+            /** Format: int64 */
+            versao: number;
+        };
         OcorrenciaTipoVista: {
             atalho?: string | null;
             ativo: boolean;
@@ -3017,6 +3499,11 @@ export interface components {
          * @enum {string}
          */
         OrigemDataArquivo: "exif" | "arquivo";
+        /**
+         * @description De onde veio um dia afetado.
+         * @enum {string}
+         */
+        OrigemDia: "escala" | "manual" | "periodo";
         /**
          * @description Por onde o documento chegou.
          * @enum {string}
@@ -3057,6 +3544,21 @@ export interface components {
             /** Format: int64 */
             tamanho: number;
         };
+        PaginaGrade: {
+            competencia: string;
+            /**
+             * @description Competência já aprovada: lançar é aceito, e a F3 trata a deriva. Hoje sempre `false`
+             *     (o fechamento ainda não existe).
+             */
+            competencia_fechada: boolean;
+            itens: components["schemas"]["LinhaGrade"][];
+            /** Format: int32 */
+            pagina: number;
+            /** Format: int32 */
+            por_pagina: number;
+            /** Format: int64 */
+            total: number;
+        };
         PalavraChave: {
             categoria_ativa: boolean;
             categoria_id: string;
@@ -3067,6 +3569,14 @@ export interface components {
         };
         /** @enum {string} */
         Papel: "direcao" | "administrativo" | "consulta";
+        ParametroVista: {
+            chave: components["schemas"]["Chave"];
+            /** @description Todas as linhas, da mais nova para a mais antiga (inclusive futuras). */
+            historico: components["schemas"]["LinhaParametro"][];
+            rotulo: string;
+            unidade: components["schemas"]["Unidade"];
+            vigente?: components["schemas"]["LinhaParametro"] | null;
+        };
         /**
          * @description Paridade do dia do mês, como a casa chama o plantão ("PL4N, dias pares"). Só para mostrar:
          *     quem trabalha sai da âncora. Em meses de 31 dias, a paridade do calendário inverte na virada
@@ -3093,6 +3603,14 @@ export interface components {
             nome?: string | null;
             papel?: components["schemas"]["Papel"] | null;
         };
+        PedidoColagem: {
+            /**
+             * Format: int32
+             * @description Ano para datas `DD/MM`; padrão: o ano de hoje.
+             */
+            ano?: number | null;
+            linhas: components["schemas"]["LinhaColada"][];
+        };
         PedidoConsultarLink: {
             /** @description O token vai no corpo, não na URL da API, para não parar em log. */
             token: string;
@@ -3113,6 +3631,10 @@ export interface components {
             dispositivo?: string;
             login: string;
             senha: string;
+        };
+        PedidoGravarColagem: {
+            /** @description As `dados` da prévia, na ordem. */
+            linhas: components["schemas"]["DadosOcorrencia"][];
         };
         PedidoInstalacao: {
             /** @description Nome do aparelho, para o usuário reconhecer a sessão depois. */
@@ -3148,6 +3670,11 @@ export interface components {
             duplicada_id: string;
             /** @description Cadastro que fica. */
             sobrevivente_id: string;
+        };
+        PedidoPreviaOcorrencia: {
+            dados: components["schemas"]["DadosOcorrencia"];
+            /** @description Na edição: a própria ocorrência (não conta como duplicata). */
+            ocorrencia_id?: string | null;
         };
         PedidoRenomearInstituicao: {
             nome_instituicao: string;
@@ -3263,6 +3790,18 @@ export interface components {
             vinculos: components["schemas"]["VinculoVista"][];
             visivel: components["schemas"]["Visibilidade"];
         };
+        PessoaSugerida: {
+            apelido?: string | null;
+            equipe_codigo?: string | null;
+            /** @description Trabalhava na data pela escala. */
+            escalado: boolean;
+            /** Format: int64 */
+            matricula?: number | null;
+            nome: string;
+            pessoa_id: string;
+            tipo_vinculo: components["schemas"]["TipoVinculo"];
+            vinculo_id: string;
+        };
         Plantao: {
             /** @description Âncora vigente no dia de início. */
             ancora: string;
@@ -3351,6 +3890,10 @@ export interface components {
             /** @description Itens que vão mudar. */
             mudam: number;
         };
+        PreviaColagem: {
+            linhas: components["schemas"]["LinhaColadaPrevia"][];
+            validas: number;
+        };
         PreviaMescla: {
             /** @description Motivo de não poder mesclar (ex.: vínculos sobrepostos). `null` = pode. */
             bloqueio?: string | null;
@@ -3360,6 +3903,11 @@ export interface components {
             /** @description O que passa da duplicada para a sobrevivente. */
             mover: components["schemas"]["Contagem"];
             sobrevivente: components["schemas"]["LadoResumo"];
+        };
+        PreviaOcorrencia: {
+            avisos: components["schemas"]["AvisoOcorrencia"][];
+            duplicatas: components["schemas"]["RefOcorrencia"][];
+            impacto: components["schemas"]["Impacto"];
         };
         /** @description Prontidão do servidor: banco respondendo e diretório de documentos acessível. */
         Prontidao: {
@@ -3419,6 +3967,13 @@ export interface components {
         RefLider: {
             nome: string;
             pessoa_id: string;
+        };
+        /** @description Referência curta a outra ocorrência. */
+        RefOcorrencia: {
+            fim?: string | null;
+            id: string;
+            inicio: string;
+            tipo_nome: string;
         };
         RefSindicato: {
             id: string;
@@ -3493,6 +4048,11 @@ export interface components {
         SituacaoContribuicao: "autorizada" | "nao_autorizada" | "nao_informado";
         /** @enum {string} */
         SituacaoItem: "gravado" | "sem_mudanca" | "conflito" | "invalido";
+        /**
+         * @description Situação do pagamento do extra (D31: sempre PIX). O lançamento financeiro é da F3.
+         * @enum {string}
+         */
+        SituacaoPagamento: "a_pagar" | "pago";
         /** @enum {string} */
         SituacaoPessoaFiltro: "ativo" | "desligado";
         /** @enum {string} */
@@ -3633,6 +4193,11 @@ export interface components {
             inicio?: string | null;
             tipo: components["schemas"]["TipoVinculo"];
         };
+        /**
+         * @description Unidade do valor.
+         * @enum {string}
+         */
+        Unidade: "centavos" | "percentual";
         /** @enum {string} */
         UnidadeCarga: "semanal" | "mensal";
         /** @description Linha da tela Ajustes › Usuários. */
@@ -7556,6 +8121,167 @@ export interface operations {
             };
         };
     };
+    listar_fornecedores: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Fornecedores (ativos primeiro) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FornecedorVista"][];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    criar_fornecedor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NovoFornecedor"];
+            };
+        };
+        responses: {
+            /** @description Fornecedor criado */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FornecedorVista"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `fornecedor_existente` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Dados inválidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    alterar_fornecedor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id do fornecedor */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlteracaoFornecedor"];
+            };
+        };
+        responses: {
+            /** @description Fornecedor alterado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FornecedorVista"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Fornecedor inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `fornecedor_existente` ou `registro_alterado` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Dados inválidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
     ver_instalacao: {
         parameters: {
             query?: never;
@@ -8061,6 +8787,513 @@ export interface operations {
             };
         };
     };
+    listar: {
+        parameters: {
+            query: {
+                /** @description `YYYY-MM`: ocorrências cujo período se sobrepõe ao mês. */
+                competencia: string;
+                /** @description Ids de tipo, separados por vírgula. */
+                tipo?: string;
+                /** @description Efeitos, separados por vírgula (ex.: `atestado`). */
+                efeito?: string;
+                /** @description Ids de equipe, separados por vírgula (a equipe do vínculo no início da ocorrência). */
+                equipe?: string;
+                /** @description `manual`, `legado_planilha` ou `marqponto`. */
+                origem?: string;
+                /** @description Id da pessoa (Perfil › Ocorrências). */
+                pessoa?: string;
+                /** @description Só atestados sem documento ligado ("Atestados do mês"). */
+                sem_anexo?: boolean;
+                pagina?: number;
+                por_pagina?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Linhas da competência (período sobreposto ao mês), em ordem de data */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginaGrade"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Filtro por tipo de classe que o papel não vê */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Competência ou filtro inválido */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    criar: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chave única por tentativa */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NovaLinha"];
+            };
+        };
+        responses: {
+            /** @description Gravada; diz o impacto (competências e dias), os avisos e as duplicatas prováveis (aviso, não bloqueio) */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OcorrenciaGravada"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo (que vejam a classe do tipo) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `chave_reutilizada` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `sem_vinculo_ativo`, `motivo_obrigatorio` (valor do extra diferente do padrão) ou dados inválidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    zip_atestados: {
+        parameters: {
+            query: {
+                /** @description `YYYY-MM`. */
+                competencia: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ZIP com os anexos dos atestados que se sobrepõem à competência; o acesso fica registrado com os ids */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": number[];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só quem vê documentos de saúde (Direção e Administrativo) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `sem_anexos` ou competência inválida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    gravar_colagem: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chave única por tentativa */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PedidoGravarColagem"];
+            };
+        };
+        responses: {
+            /** @description Todas gravadas num lote (desfazer: `POST /lotes/{lote_id}/desfazer`) */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ColagemGravada"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `chave_reutilizada` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `colagem_invalida`: nada foi gravado; a mensagem diz as linhas */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    previa_colagem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PedidoColagem"];
+            };
+        };
+        responses: {
+            /** @description Linha a linha: pessoa reconhecida ou sugestões, tipo, dias e erro. Nada é gravado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviaColagem"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Nenhuma linha ou linhas demais */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    previa: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PedidoPreviaOcorrencia"];
+            };
+        };
+        responses: {
+            /** @description Dias ou plantões afetados e a divisão por competência, sem gravar */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviaOcorrencia"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Os mesmos erros da gravação */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    sugestoes: {
+        parameters: {
+            query?: {
+                /** @description Parte do nome, apelido ou nome social (sem acento). Vazio = só quem estava escalado. */
+                texto?: string;
+                /** @description Data da ocorrência (`YYYY-MM-DD`); padrão: hoje. */
+                data?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pessoas com vínculo na data, quem estava escalado primeiro (no máximo 10) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PessoaSugerida"][];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Data inválida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    uma: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id da ocorrência */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Uma linha da grade */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinhaGrade"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Ocorrência inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    editar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id da ocorrência */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DadosOcorrencia"];
+            };
+        };
+        responses: {
+            /** @description Linha editada (a grade); a ficha continua usando o PATCH */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OcorrenciaGravada"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo (que vejam a classe do tipo) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Ocorrência inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `conflito_campo` (outra pessoa mudou o mesmo campo) ou `registro_alterado` (sem `anterior`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Dados inválidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
     excluir_ocorrencia: {
         parameters: {
             query?: never;
@@ -8173,6 +9406,300 @@ export interface operations {
                 };
             };
             /** @description Dados inválidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    anexar: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chave única por tentativa */
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description Id da ocorrência */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NovoAnexo"];
+            };
+        };
+        responses: {
+            /** @description Documento classificado e ligado à ocorrência */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnexoCriado"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo (que vejam a classe) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Ocorrência inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `arquivo_nao_enviado` ou `chave_reutilizada` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Sem arquivo, categoria inativa ou ocorrência sem pessoa */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    desfazer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id da ocorrência */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Desfeita a última ação da linha (criação, edição ou exclusão) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Desfeita"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Ocorrência inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `nada_a_desfazer`: já desfeita (um nível só), feita por outra pessoa, ou a linha mudou depois */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    excluir: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id da ocorrência */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Excluída (a linha fica para a auditoria; desfazer a traz de volta) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Excluida"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo (que vejam a classe do tipo) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Ocorrência inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `ocorrencia_coberta`: um extra cobre esta ausência */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    listar_parametros: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Valores de extra com o vigente hoje e o histórico */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParametroVista"][];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    alterar_parametro: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Chave do parâmetro */
+                chave: components["schemas"]["Chave"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NovoValorParametro"];
+            };
+        };
+        responses: {
+            /** @description Novo valor a partir da data; o anterior fica no histórico */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParametroVista"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só a Direção */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Chave desconhecida */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `vigencia_anterior` (o histórico não é reescrito) ou valor inválido */
             422: {
                 headers: {
                     [name: string]: unknown;

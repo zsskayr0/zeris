@@ -1,6 +1,7 @@
-//! Ocorrências mínimas da fatia 1b (arquitetura §6, D29): férias e afastamentos, com o período
-//! declarado `[inicio, fim]` (fim inclusive). Os dias por competência (`ocorrencia_dia`) e os
-//! demais efeitos chegam com a F2.
+//! Ocorrências (arquitetura §6). Fatia 1b: férias e afastamentos. F2, fatia 1: todos os efeitos
+//! do enum fechado, os dias afetados por competência (`ocorrencia_dia`), os extras de D31 e o
+//! conflito por campo da grade (ADR 0010). Período declarado `[inicio, fim]` (fim inclusive).
+//! Nada é calculado com os dias (VA, VT e folha são da F3).
 //!
 //! Sensibilidade: a classe vem do tipo. Quem não vê a classe recebe só "Ausência" e o período,
 //! sem o tipo, a observação nem os dados das férias.
@@ -11,19 +12,21 @@
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use zeris_dominio::ficha::EfeitoOcorrencia;
+use time::Date;
+use zeris_dominio::ficha::{DiasAfetados, EfeitoOcorrencia, ModalidadeExtra};
 use zeris_dominio::vigencia::br;
 use zeris_dominio::{ClasseSensibilidade, formatar_data, ler_data};
 
 use crate::erro::Erro;
+use crate::escala::{self, TipoDiaTrabalho};
 use crate::ficha::{IdCriado, auditar, classe_bd, conferir_versao};
 use crate::pessoas::{self, Visibilidade, data_obrigatoria, data_opcional, opcional};
-use crate::relogio;
+use crate::triagem::{sem_vinculo, vinculo_na_data};
+use crate::{documentos, parametros, relogio};
 
-/// Efeitos aceitos nesta fatia.
-/// `atestado` entra na fatia 3 só como registro: nada é calculado com ele (F3, D30).
-pub const EFEITOS_ACEITOS: [EfeitoOcorrencia; 3] =
-    [EfeitoOcorrencia::Ferias, EfeitoOcorrencia::Afastamento, EfeitoOcorrencia::Atestado];
+/// Efeitos aceitos: desde a F2, fatia 1, todos os do enum fechado. Nada é calculado com eles
+/// aqui (F3, D30).
+pub const EFEITOS_ACEITOS: &[EfeitoOcorrencia] = EfeitoOcorrencia::TODOS;
 
 // =============================================================================================
 // Tipos de ocorrência (cadastro da Direção)
@@ -46,7 +49,7 @@ pub struct NovoOcorrenciaTipo {
     pub nome: String,
     #[serde(default)]
     pub atalho: Option<String>,
-    /// Nesta fatia: `ferias` ou `afastamento`.
+    /// Enum fechado; imutável depois do primeiro uso.
     pub efeito: EfeitoOcorrencia,
     pub classe_sensibilidade: ClasseSensibilidade,
 }
@@ -71,7 +74,7 @@ fn efeito_aceito(e: EfeitoOcorrencia) -> Result<EfeitoOcorrencia, Erro> {
     if EFEITOS_ACEITOS.contains(&e) {
         Ok(e)
     } else {
-        Err(Erro::Invalido(format!("o efeito \"{}\" ainda não é aceito (chega com a F2)", e.rotulo())))
+        Err(Erro::Invalido(format!("o efeito \"{}\" não é aceito", e.rotulo())))
     }
 }
 
@@ -185,11 +188,14 @@ pub fn alterar_tipo(
 }
 
 // =============================================================================================
-// Ocorrências do vínculo
+// Ocorrências
 // =============================================================================================
 
+/// [HIPÓTESE] máximo de dias marcados à mão numa ocorrência.
+const MAX_DIAS_MANUAIS: usize = 400;
+
 /// Dados próprios das férias, só registrados.
-#[derive(Debug, Clone, Default, Deserialize, Serialize, utoipa::ToSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize, utoipa::ToSchema)]
 pub struct DadosFerias {
     #[serde(default)]
     pub aquisitivo_inicio: Option<String>,
@@ -199,6 +205,178 @@ pub struct DadosFerias {
     pub dias: Option<i64>,
     #[serde(default)]
     pub abono_pecuniario: bool,
+}
+
+/// Situação do pagamento do extra (D31: sempre PIX). O lançamento financeiro é da F3.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SituacaoPagamento {
+    APagar,
+    Pago,
+}
+
+impl SituacaoPagamento {
+    fn como_str(self) -> &'static str {
+        match self {
+            SituacaoPagamento::APagar => "a_pagar",
+            SituacaoPagamento::Pago => "pago",
+        }
+    }
+}
+
+/// Dados do extra (D31).
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize, utoipa::ToSchema)]
+pub struct DadosExtra {
+    pub modalidade: ModalidadeExtra,
+    /// Centavos. Ausente = o padrão do parâmetro vigente no dia. Não se aplica ao interno no
+    /// contracheque.
+    #[serde(default)]
+    pub valor_centavos: Option<i64>,
+    /// Só no interno no contracheque: percentual acima do "dia comum", em 1/10000 (6067 =
+    /// 60,67%). Ausente = o padrão. Só registrado: a base do "dia comum" está pendente (D31).
+    #[serde(default)]
+    pub percentual: Option<i64>,
+    /// Obrigatório quando o valor (ou o percentual) difere do padrão.
+    #[serde(default)]
+    pub valor_motivo: Option<String>,
+    /// Terceirizado: a empresa (obrigatória).
+    #[serde(default)]
+    pub fornecedor_id: Option<String>,
+    /// Ausente = a pagar. Não se aplica ao interno no contracheque.
+    #[serde(default)]
+    pub pagamento: Option<SituacaoPagamento>,
+    /// Dia do PIX (obrigatório quando pago).
+    #[serde(default)]
+    pub pago_em: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize, utoipa::ToSchema)]
+pub struct DadosOcorrencia {
+    /// Pessoa (na grade). O vínculo é o ativo no início. Na ficha o vínculo vem da rota; no extra
+    /// terceirizado sem pessoa, fica ausente.
+    #[serde(default)]
+    pub pessoa_id: Option<String>,
+    pub tipo_id: String,
+    pub inicio: String,
+    /// Último dia (inclusive). Obrigatório nas férias.
+    #[serde(default)]
+    pub fim: Option<String>,
+    /// Falta parcial: duração, em minutos.
+    #[serde(default)]
+    pub minutos: Option<i64>,
+    #[serde(default)]
+    pub observacao: Option<String>,
+    /// Só com tipo de efeito `ferias`.
+    #[serde(default)]
+    pub ferias: Option<DadosFerias>,
+    /// Dias marcados à mão (`YYYY-MM-DD`, dentro do período): pessoa sem escala, ou escala que
+    /// não reflete a realidade. Ausente = derivados da escala.
+    #[serde(default)]
+    pub dias: Option<Vec<String>>,
+    /// Extra: a ausência que ele cobre (opcional).
+    #[serde(default)]
+    pub cobre_ocorrencia_id: Option<String>,
+    /// Obrigatório nos tipos de efeito extra.
+    #[serde(default)]
+    pub extra: Option<DadosExtra>,
+    /// Versão lida (obrigatória na alteração).
+    #[serde(default)]
+    pub versao: Option<i64>,
+    /// Na alteração: os `dados` da linha como foram lidos. Com eles, versão diferente não é
+    /// conflito se os campos que você mudou não foram mudados por outra pessoa (ADR 0010).
+    #[serde(default)]
+    #[schema(value_type = Option<Object>)]
+    pub anterior: Option<Value>,
+}
+
+/// De onde veio um dia afetado.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum OrigemDia {
+    /// Derivado da escala.
+    Escala,
+    /// Marcado à mão.
+    Manual,
+    /// Cada dia do período (extra e feriado trabalhado).
+    Periodo,
+}
+
+impl OrigemDia {
+    fn como_str(self) -> &'static str {
+        match self {
+            OrigemDia::Escala => "escala",
+            OrigemDia::Manual => "manual",
+            OrigemDia::Periodo => "periodo",
+        }
+    }
+}
+
+/// Um dia (ou plantão) afetado, na sua competência. O plantão noturno conta no dia em que
+/// começa.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct DiaAfetado {
+    pub data: String,
+    /// `YYYY-MM`.
+    pub competencia: String,
+    pub origem: OrigemDia,
+    pub tipo: Option<TipoDiaTrabalho>,
+    pub equipe_codigo: Option<String>,
+    pub hora_inicio: Option<String>,
+    pub hora_fim: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct ImpactoCompetencia {
+    /// `YYYY-MM`.
+    pub competencia: String,
+    /// Dias ou plantões nesta competência.
+    pub n: i64,
+}
+
+/// Quais competências a ocorrência afeta e quantos dias ou plantões. Nunca valores (F3).
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct Impacto {
+    pub dias: Vec<DiaAfetado>,
+    pub por_competencia: Vec<ImpactoCompetencia>,
+    /// "3 plantões: 12, 14, 16/11"; "nov: 1 · dez: 2"; "sem dias".
+    pub resumo: String,
+    /// A pessoa não tem escala no período: os dias precisam ser marcados à mão.
+    pub sem_escala: bool,
+}
+
+/// Aviso que não impede a gravação.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AvisoOcorrencia {
+    /// Sem escala no período: marque os dias.
+    SemEscala,
+    /// O extra cobre uma ausência de outra data.
+    CobreOutraData,
+    /// Já existe ocorrência da mesma pessoa, com o mesmo efeito, na mesma data.
+    DuplicataProvavel,
+    /// Período sem fim: os dias só são contados quando o fim for informado.
+    PeriodoAberto,
+}
+
+/// Referência curta a outra ocorrência.
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct RefOcorrencia {
+    pub id: String,
+    pub tipo_nome: String,
+    pub inicio: String,
+    pub fim: Option<String>,
+}
+
+/// Resultado de criar ou alterar uma ocorrência.
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct OcorrenciaGravada {
+    pub id: String,
+    pub pessoa_id: Option<String>,
+    pub versao: i64,
+    pub impacto: Impacto,
+    pub avisos: Vec<AvisoOcorrencia>,
+    /// Ocorrências que parecem a mesma (aviso, não bloqueio).
+    pub duplicatas: Vec<RefOcorrencia>,
 }
 
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
@@ -219,23 +397,6 @@ pub struct OcorrenciaVista {
     pub versao: i64,
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize, utoipa::ToSchema)]
-pub struct DadosOcorrencia {
-    pub tipo_id: String,
-    pub inicio: String,
-    /// Último dia (inclusive). Obrigatório nas férias.
-    #[serde(default)]
-    pub fim: Option<String>,
-    #[serde(default)]
-    pub observacao: Option<String>,
-    /// Só com tipo de efeito `ferias`.
-    #[serde(default)]
-    pub ferias: Option<DadosFerias>,
-    /// Versão lida (obrigatória na alteração).
-    #[serde(default)]
-    pub versao: Option<i64>,
-}
-
 pub fn do_vinculo(
     conn: &Connection,
     vinculo_id: &str,
@@ -253,9 +414,7 @@ pub fn do_vinculo(
     let mut linhas = stmt.query([vinculo_id])?;
     while let Some(r) = linhas.next()? {
         let classe = classe_bd(&r.get::<_, String>(4)?)?;
-        let efeito_txt: String = r.get(3)?;
-        let efeito = EfeitoOcorrencia::de_codigo(&efeito_txt)
-            .ok_or_else(|| Erro::interno(format!("efeito desconhecido no banco: {efeito_txt}")))?;
+        let efeito = efeito_bd(&r.get::<_, String>(3)?)?;
         let completa = vis.ve(classe);
         let tem_ferias: bool = r.get(13)?;
         saida.push(OcorrenciaVista {
@@ -284,56 +443,175 @@ pub fn do_vinculo(
     Ok(saida)
 }
 
-struct OcorrenciaValida {
+pub(crate) fn efeito_bd(s: &str) -> Result<EfeitoOcorrencia, Erro> {
+    EfeitoOcorrencia::de_codigo(s).ok_or_else(|| Erro::interno(format!("efeito desconhecido no banco: {s}")))
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct ExtraValido {
+    pub(crate) modalidade: ModalidadeExtra,
+    pub(crate) valor_centavos: Option<i64>,
+    pub(crate) percentual: Option<i64>,
+    parametro_id: Option<String>,
+    pub(crate) padrao: Option<i64>,
+    pub(crate) valor_motivo: Option<String>,
+    pub(crate) pagamento: Option<SituacaoPagamento>,
+    pub(crate) pago_em: Option<String>,
+}
+
+/// Ocorrência validada (ou lida do banco).
+#[derive(Debug, Clone)]
+pub(crate) struct OcorrenciaValida {
     tipo: OcorrenciaTipoVista,
+    vinculo_id: Option<String>,
+    pessoa_id: Option<String>,
+    fornecedor_id: Option<String>,
     inicio: String,
     fim: Option<String>,
+    minutos: Option<i64>,
     observacao: Option<String>,
     ferias: Option<DadosFerias>,
+    dias_manuais: Option<Vec<String>>,
+    cobre_ocorrencia_id: Option<String>,
+    extra: Option<ExtraValido>,
+}
+
+impl OcorrenciaValida {
+    /// Os dados editáveis, no formato do pedido (é o que a grade devolve em `dados`).
+    pub(crate) fn dados(&self) -> DadosOcorrencia {
+        DadosOcorrencia {
+            pessoa_id: self.pessoa_id.clone(),
+            tipo_id: self.tipo.id.clone(),
+            inicio: self.inicio.clone(),
+            fim: self.fim.clone(),
+            minutos: self.minutos,
+            observacao: self.observacao.clone(),
+            ferias: self.ferias.clone(),
+            dias: self.dias_manuais.clone(),
+            cobre_ocorrencia_id: self.cobre_ocorrencia_id.clone(),
+            extra: self.extra.as_ref().map(|e| DadosExtra {
+                modalidade: e.modalidade,
+                valor_centavos: e.valor_centavos,
+                percentual: e.percentual,
+                valor_motivo: e.valor_motivo.clone(),
+                fornecedor_id: self.fornecedor_id.clone(),
+                pagamento: e.pagamento,
+                pago_em: e.pago_em.clone(),
+            }),
+            versao: None,
+            anterior: None,
+        }
+    }
+
+    pub(crate) fn efeito(&self) -> EfeitoOcorrencia {
+        self.tipo.efeito
+    }
+
+    pub(crate) fn pessoa_id(&self) -> Option<&str> {
+        self.pessoa_id.as_deref()
+    }
+
+    pub(crate) fn extra(&self) -> Option<&ExtraValido> {
+        self.extra.as_ref()
+    }
+}
+
+fn erro_tipo(e: Erro) -> Erro {
+    match e {
+        Erro::NaoEncontrado => Erro::Invalido("tipo de ocorrência inexistente".into()),
+        e => e,
+    }
+}
+
+/// Vínculo da pessoa na data: o ativo (com admissão), senão o externo aberto.
+pub(crate) fn vinculo_da_pessoa(conn: &Connection, pessoa_id: &str, dia: Date) -> Result<String, Erro> {
+    if let Some(v) = vinculo_na_data(conn, pessoa_id, &formatar_data(dia))? {
+        return Ok(v);
+    }
+    let externo: Option<String> = conn
+        .query_row(
+            "SELECT id FROM vinculo WHERE pessoa_id = ?1 AND tipo = 'externo_extra' AND encerramento IS NULL
+               AND encerramento_desconhecido = 0 AND (inicio IS NULL OR inicio <= ?2)
+             ORDER BY criado_em DESC LIMIT 1",
+            params![pessoa_id, formatar_data(dia)],
+            |r| r.get(0),
+        )
+        .optional()?;
+    externo.ok_or_else(|| {
+        if documentos::existe_pessoa(conn, pessoa_id).is_err() {
+            Erro::Invalido("pessoa inexistente".into())
+        } else {
+            sem_vinculo(conn, pessoa_id, dia)
+        }
+    })
 }
 
 fn validar(
     conn: &Connection,
-    vinculo_id: &str,
+    vinculo_rota: Option<&str>,
     d: &DadosOcorrencia,
     vis: Visibilidade,
+    atual: Option<&OcorrenciaValida>,
 ) -> Result<OcorrenciaValida, Erro> {
-    let tipo = tipo(conn, &d.tipo_id).map_err(|e| match e {
-        Erro::NaoEncontrado => Erro::Invalido("tipo de ocorrência inexistente".into()),
-        e => e,
-    })?;
+    let tipo = tipo(conn, &d.tipo_id).map_err(erro_tipo)?;
     if !vis.ve(tipo.classe_sensibilidade) {
         return Err(Erro::Proibido);
     }
-    efeito_aceito(tipo.efeito)?;
+    if atual.is_none_or(|a| a.tipo.id != tipo.id) && !tipo.ativo {
+        return Err(Erro::Invalido(format!("o tipo \"{}\" está inativo", tipo.nome)));
+    }
+    let efeito = tipo.efeito;
     let inicio = data_obrigatoria(&d.inicio, "início")?;
     let fim = data_opcional(d.fim.as_deref(), "fim")?;
     if fim.is_some_and(|f| f < inicio) {
         return Err(Erro::Invalido("o fim não pode ser antes do início".into()));
     }
-    let ferias = tipo.efeito == EfeitoOcorrencia::Ferias;
+    let ferias = efeito == EfeitoOcorrencia::Ferias;
     if ferias && fim.is_none() {
         return Err(Erro::Invalido("informe o último dia das férias".into()));
     }
     if !ferias && d.ferias.is_some() {
         return Err(Erro::Invalido("dados de férias só em ocorrência de férias".into()));
     }
-    // Dentro do vínculo.
-    let (v_inicio, v_fim): (Option<String>, Option<String>) = conn
-        .query_row("SELECT inicio, encerramento FROM vinculo WHERE id = ?1", [vinculo_id], |r| {
-            Ok((r.get(0)?, r.get(1)?))
-        })
-        .optional()?
-        .ok_or(Erro::NaoEncontrado)?;
-    if v_inicio.as_deref().is_some_and(|vi| formatar_data(inicio).as_str() < vi) {
-        return Err(Erro::Invalido("a ocorrência começa antes da admissão".into()));
+    if efeito.e_extra() && fim.is_some_and(|f| (f - inicio).whole_days() > 31) {
+        return Err(Erro::Invalido("um extra cobre no máximo 31 dias; lance um por período".into()));
     }
-    if let Some(vf) = v_fim.as_deref() {
-        let fim_ou_inicio = formatar_data(fim.unwrap_or(inicio));
-        if fim_ou_inicio.as_str() > vf {
-            return Err(Erro::Invalido("a ocorrência passa do desligamento".into()));
+
+    // Vínculo: o da rota (ficha), senão o da pessoa no início.
+    let vinculo_id = match (vinculo_rota, d.pessoa_id.as_deref()) {
+        (Some(v), p) => {
+            let dono = pessoas::pessoa_do_vinculo(conn, v)?;
+            if p.is_some_and(|p| p != dono) {
+                return Err(Erro::Invalido("a pessoa não é a do vínculo".into()));
+            }
+            Some(v.to_string())
         }
-    }
+        (None, Some(p)) => Some(vinculo_da_pessoa(conn, p, inicio)?),
+        (None, None) => None,
+    };
+    let pessoa_id = vinculo_id.as_deref().map(|v| pessoas::pessoa_do_vinculo(conn, v)).transpose()?;
+    let tipo_vinculo: Option<String> = match &vinculo_id {
+        Some(v) => {
+            let (v_inicio, v_fim, tipo_v): (Option<String>, Option<String>, String) = conn
+                .query_row("SELECT inicio, encerramento, tipo FROM vinculo WHERE id = ?1", [v], |r| {
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+                })
+                .optional()?
+                .ok_or(Erro::NaoEncontrado)?;
+            if v_inicio.as_deref().is_some_and(|vi| formatar_data(inicio).as_str() < vi) {
+                return Err(Erro::Invalido("a ocorrência começa antes da admissão".into()));
+            }
+            if let Some(vf) = v_fim.as_deref() {
+                let fim_ou_inicio = formatar_data(fim.unwrap_or(inicio));
+                if fim_ou_inicio.as_str() > vf {
+                    return Err(Erro::Invalido("a ocorrência passa do desligamento".into()));
+                }
+            }
+            Some(tipo_v)
+        }
+        None => None,
+    };
+
     let ferias_dados = match (&d.ferias, ferias) {
         (Some(f), true) => {
             let ai = data_opcional(f.aquisitivo_inicio.as_deref(), "início do período aquisitivo")?;
@@ -356,28 +634,505 @@ fn validar(
         (None, true) => Some(DadosFerias::default()),
         _ => None,
     };
+
+    // Falta parcial: minutos.
+    let minutos = match d.minutos {
+        Some(_) if efeito != EfeitoOcorrencia::FaltaParcial => {
+            return Err(Erro::Invalido("minutos só na falta parcial".into()));
+        }
+        Some(m) if !(1..=1440).contains(&m) => {
+            return Err(Erro::Invalido("a falta parcial vai de 1 minuto a 24 horas".into()));
+        }
+        m => m,
+    };
+
+    // Extra (D31).
+    let (extra, fornecedor_id) = match (&d.extra, efeito.e_extra()) {
+        (None, true) => return Err(Erro::Invalido("informe o tipo de extra (modalidade)".into())),
+        (Some(_), false) => return Err(Erro::Invalido("dados de extra só em ocorrência de extra".into())),
+        (None, false) => (None, None),
+        (Some(x), true) => {
+            let (e, f) = validar_extra(conn, x, efeito, inicio, tipo_vinculo.as_deref(), vis, atual)?;
+            (Some(e), f)
+        }
+    };
+    if vinculo_id.is_none() && fornecedor_id.is_none() {
+        return Err(Erro::Invalido("informe a pessoa".into()));
+    }
+
+    // Cobre: só no extra; a ausência coberta precisa existir.
+    let cobre = match d.cobre_ocorrencia_id.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        None => None,
+        Some(_) if !efeito.e_extra() => {
+            return Err(Erro::Invalido("só o extra cobre outra ocorrência".into()));
+        }
+        Some(c) => {
+            let ef: Option<String> = conn
+                .query_row(
+                    "SELECT t.efeito FROM ocorrencia o JOIN ocorrencia_tipo t ON t.id = o.tipo_id
+                     WHERE o.id = ?1 AND o.excluida_em IS NULL",
+                    [c],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            match ef.as_deref().and_then(EfeitoOcorrencia::de_codigo) {
+                Some(e) if e.e_ausencia() => Some(c.to_string()),
+                Some(_) => {
+                    return Err(Erro::Invalido("o extra só cobre falta, atestado ou afastamento".into()));
+                }
+                None => return Err(Erro::Invalido("a ocorrência coberta não existe".into())),
+            }
+        }
+    };
+
+    // Dias marcados à mão.
+    let dias_manuais = match &d.dias {
+        None => None,
+        Some(_) if efeito.dias_afetados() == DiasAfetados::Nenhum => {
+            return Err(Erro::Invalido(format!("\"{}\" não tem dias afetados", tipo.nome)));
+        }
+        Some(lista) => {
+            if lista.len() > MAX_DIAS_MANUAIS {
+                return Err(Erro::Invalido(format!("no máximo {MAX_DIAS_MANUAIS} dias")));
+            }
+            let ultimo = fim.unwrap_or(inicio);
+            let mut dias = Vec::with_capacity(lista.len());
+            for s in lista {
+                let dia = data_obrigatoria(s, "dia marcado")?;
+                if dia < inicio || dia > ultimo {
+                    return Err(Erro::Invalido(format!("o dia {} está fora do período", data_br(s))));
+                }
+                dias.push(formatar_data(dia));
+            }
+            dias.sort();
+            dias.dedup();
+            Some(dias)
+        }
+    };
+
     Ok(OcorrenciaValida {
         tipo,
+        vinculo_id,
+        pessoa_id,
+        fornecedor_id,
         inicio: formatar_data(inicio),
         fim: fim.map(formatar_data),
+        minutos,
         observacao: opcional(d.observacao.as_deref(), 500, "observação")?,
         ferias: ferias_dados,
+        dias_manuais,
+        cobre_ocorrencia_id: cobre,
+        extra,
     })
 }
 
-fn resumo(pessoa_id: &str, vinculo_id: &str, o: &OcorrenciaValida) -> Value {
+fn validar_extra(
+    conn: &Connection,
+    x: &DadosExtra,
+    efeito: EfeitoOcorrencia,
+    inicio: Date,
+    tipo_vinculo: Option<&str>,
+    vis: Visibilidade,
+    atual: Option<&OcorrenciaValida>,
+) -> Result<(ExtraValido, Option<String>), Erro> {
+    use ModalidadeExtra as M;
+    let m = x.modalidade;
+    if efeito == EfeitoOcorrencia::ExtraExterno && m.interno() {
+        return Err(Erro::Invalido("este tipo é de extra externo".into()));
+    }
+    let externo = tipo_vinculo == Some("externo_extra");
+    match (m, tipo_vinculo) {
+        (M::Terceirizado, _) => {}
+        (_, None) => return Err(Erro::Invalido("informe a pessoa que fez o extra".into())),
+        (M::InternoHolerite | M::InternoPorFora, Some(_)) if externo => {
+            return Err(Erro::Invalido(
+                "extra interno é de funcionário da casa; esta pessoa é externa".into(),
+            ));
+        }
+        (M::ExternoConhecido | M::ExternoEmergencia, Some(_)) if !externo => {
+            return Err(Erro::Invalido("extra externo é de pessoa de fora (cadastro de externo)".into()));
+        }
+        _ => {}
+    }
+    let fornecedor_id = match (m, x.fornecedor_id.as_deref().map(str::trim).filter(|s| !s.is_empty())) {
+        (M::Terceirizado, None) => return Err(Erro::Invalido("informe a empresa do terceirizado".into())),
+        (M::Terceirizado, Some(f)) => {
+            let ativo: Option<bool> =
+                conn.query_row("SELECT ativo FROM fornecedor WHERE id = ?1", [f], |r| r.get(0)).optional()?;
+            match ativo {
+                None => return Err(Erro::Invalido("fornecedor inexistente".into())),
+                Some(false) if atual.and_then(|a| a.fornecedor_id.as_deref()) != Some(f) => {
+                    return Err(Erro::Invalido("este fornecedor está inativo".into()));
+                }
+                _ => Some(f.to_string()),
+            }
+        }
+        (_, Some(_)) => return Err(Erro::Invalido("fornecedor só no extra terceirizado".into())),
+        (_, None) => None,
+    };
+    let holerite = m == M::InternoHolerite;
+    if holerite && x.valor_centavos.is_some() {
+        return Err(Erro::Invalido(
+            "o interno no contracheque guarda só o percentual; o valor depende da base do dia comum (pendente)".into(),
+        ));
+    }
+    if !holerite && x.percentual.is_some() {
+        return Err(Erro::Invalido("percentual só no interno no contracheque".into()));
+    }
+    let informado = if holerite { x.percentual } else { x.valor_centavos };
+    if informado.is_some_and(|v| v < 0) {
+        return Err(Erro::Invalido("valor negativo".into()));
+    }
+    let chave = parametros::Chave::da_modalidade(m);
+    let padrao = parametros::vigente(conn, chave, inicio)?;
+    let valor = match (informado, &padrao) {
+        (Some(v), _) => v,
+        (None, Some((_, p))) => *p,
+        (None, None) => {
+            return Err(Erro::Invalido(format!(
+                "não há {} vigente em {}: informe o valor",
+                chave.rotulo(),
+                data_br(&formatar_data(inicio))
+            )));
+        }
+    };
+    // O valor que já estava gravado não pede motivo (nem permissão) de novo.
+    let ja_gravado = atual.and_then(|a| a.extra.as_ref()).is_some_and(|e| {
+        e.modalidade == m && (if holerite { e.percentual } else { e.valor_centavos }) == Some(valor)
+    });
+    // Valor diferente do padrão só para quem vê remuneração.
+    if padrao.as_ref().is_none_or(|(_, p)| *p != valor) && !ja_gravado && !vis.remuneracao {
+        return Err(Erro::Proibido);
+    }
+    let valor_motivo = opcional(x.valor_motivo.as_deref(), 300, "motivo do valor")?;
+    if let Some((_, p)) = &padrao
+        && *p != valor
+        && valor_motivo.is_none()
+        && !ja_gravado
+    {
+        return Err(Erro::InvalidoCodigo {
+            codigo: "motivo_obrigatorio",
+            mensagem: "o valor difere do padrão: informe o motivo".into(),
+        });
+    }
+    let (pagamento, pago_em) = if holerite {
+        if x.pagamento.is_some() || x.pago_em.is_some() {
+            return Err(Erro::Invalido("o interno no contracheque é pago no holerite".into()));
+        }
+        (None, None)
+    } else {
+        let p = x.pagamento.unwrap_or(SituacaoPagamento::APagar);
+        let em = data_opcional(x.pago_em.as_deref(), "dia do pagamento")?;
+        match (p, em) {
+            (SituacaoPagamento::Pago, None) => {
+                return Err(Erro::Invalido("informe o dia do pagamento".into()));
+            }
+            (SituacaoPagamento::APagar, Some(_)) => {
+                return Err(Erro::Invalido("dia do pagamento só quando pago".into()));
+            }
+            (p, em) => (Some(p), em.map(formatar_data)),
+        }
+    };
+    Ok((
+        ExtraValido {
+            modalidade: m,
+            valor_centavos: (!holerite).then_some(valor),
+            percentual: holerite.then_some(valor),
+            parametro_id: padrao.as_ref().map(|(id, _)| id.clone()),
+            padrao: padrao.map(|(_, p)| p),
+            valor_motivo,
+            pagamento,
+            pago_em,
+        },
+        fornecedor_id,
+    ))
+}
+
+// ---------- dias afetados ----------
+
+fn competencia_de(data: &str) -> String {
+    data.get(..7).unwrap_or(data).to_string()
+}
+
+/// Dias afetados e se falta escala.
+pub(crate) fn calcular_dias(
+    conn: &Connection,
+    o: &OcorrenciaValida,
+) -> Result<(Vec<DiaAfetado>, bool), Erro> {
+    let vazio = |data: String, origem| DiaAfetado {
+        competencia: competencia_de(&data),
+        data,
+        origem,
+        tipo: None,
+        equipe_codigo: None,
+        hora_inicio: None,
+        hora_fim: None,
+    };
+    if let Some(m) = &o.dias_manuais {
+        return Ok((m.iter().map(|d| vazio(d.clone(), OrigemDia::Manual)).collect(), false));
+    }
+    let inicio = ler_data(&o.inicio).map_err(|e| Erro::interno(e.to_string()))?;
+    match o.efeito().dias_afetados() {
+        DiasAfetados::Nenhum => Ok((Vec::new(), false)),
+        DiasAfetados::CadaDia => {
+            let fim = o.fim.as_deref().map(ler_data).transpose().map_err(|e| Erro::interno(e.to_string()))?;
+            let mut dias = Vec::new();
+            let mut d = inicio;
+            while d <= fim.unwrap_or(inicio) {
+                dias.push(vazio(formatar_data(d), OrigemDia::Periodo));
+                d = d.next_day().ok_or_else(|| Erro::interno("data fora do calendário"))?;
+            }
+            Ok((dias, false))
+        }
+        DiasAfetados::PelaEscala => {
+            let (Some(v), Some(fim)) = (o.vinculo_id.as_deref(), o.fim.as_deref()) else {
+                return Ok((Vec::new(), o.vinculo_id.is_none()));
+            };
+            let fim = ler_data(fim).map_err(|e| Erro::interno(e.to_string()))?;
+            let mut dias: Vec<DiaAfetado> = Vec::new();
+            let mut ini = inicio;
+            while ini <= fim {
+                let ate = (ini + time::Duration::days(escala::MAX_DIAS_CONSULTA - 1)).min(fim);
+                for d in escala::dias_do_vinculo(conn, v, ini, ate)? {
+                    if dias.last().is_some_and(|u| u.data == d.data) {
+                        continue;
+                    }
+                    dias.push(DiaAfetado {
+                        competencia: competencia_de(&d.data),
+                        data: d.data,
+                        origem: OrigemDia::Escala,
+                        tipo: Some(d.tipo),
+                        equipe_codigo: d.equipe_codigo,
+                        hora_inicio: d.hora_inicio,
+                        hora_fim: d.hora_fim,
+                    });
+                }
+                ini = ate.next_day().ok_or_else(|| Erro::interno("data fora do calendário"))?;
+            }
+            let com_escala: bool = conn.query_row(
+                "SELECT EXISTS (SELECT 1 FROM vinculo_escala WHERE vinculo_id = ?1
+                   AND tipo_escala IN ('expediente_5x2', 'plantao_12x36')
+                   AND inicio <= ?3 AND (fim IS NULL OR fim > ?2))",
+                params![v, o.inicio, formatar_data(fim)],
+                |r| r.get(0),
+            )?;
+            Ok((dias, !com_escala))
+        }
+    }
+}
+
+const MESES: [&str; 12] =
+    ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+
+pub(crate) fn impacto(dias: Vec<DiaAfetado>, sem_escala: bool) -> Impacto {
+    let mut por: Vec<ImpactoCompetencia> = Vec::new();
+    for d in &dias {
+        match por.last_mut() {
+            Some(c) if c.competencia == d.competencia => c.n += 1,
+            _ => por.push(ImpactoCompetencia { competencia: d.competencia.clone(), n: 1 }),
+        }
+    }
+    let resumo = match por.as_slice() {
+        [] if sem_escala => "sem escala: marque os dias".to_string(),
+        [] => "sem dias".to_string(),
+        [c] => {
+            let plantoes = dias.iter().all(|d| d.tipo == Some(TipoDiaTrabalho::Plantao));
+            let unidade = match (plantoes, c.n) {
+                (true, 1) => "plantão",
+                (true, _) => "plantões",
+                (false, 1) => "dia",
+                (false, _) => "dias",
+            };
+            let numeros: Vec<&str> = dias.iter().map(|d| d.data.get(8..10).unwrap_or("")).collect();
+            let mes = c.competencia.get(5..7).unwrap_or("");
+            format!("{} {unidade}: {}/{mes}", c.n, numeros.join(", "))
+        }
+        varias => varias
+            .iter()
+            .map(|c| {
+                let m = c.competencia.get(5..7).and_then(|m| m.parse::<usize>().ok()).unwrap_or(1);
+                format!("{}: {}", MESES[m.clamp(1, 12) - 1], c.n)
+            })
+            .collect::<Vec<_>>()
+            .join(" · "),
+    };
+    Impacto { dias, por_competencia: por, resumo, sem_escala }
+}
+
+fn gravar_dias(tx: &Transaction<'_>, id: &str, o: &OcorrenciaValida) -> Result<Impacto, Erro> {
+    let (dias, sem_escala) = calcular_dias(tx, o)?;
+    tx.execute("DELETE FROM ocorrencia_dia WHERE ocorrencia_id = ?1", [id])?;
+    let mut stmt = tx.prepare_cached(
+        "INSERT INTO ocorrencia_dia (ocorrencia_id, data, competencia, origem, tipo, equipe_codigo, hora_inicio, hora_fim)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+    )?;
+    for d in &dias {
+        let tipo = d.tipo.map(|t| match t {
+            TipoDiaTrabalho::Plantao => "plantao",
+            TipoDiaTrabalho::Expediente => "expediente",
+        });
+        stmt.execute(params![
+            id,
+            d.data,
+            d.competencia,
+            d.origem.como_str(),
+            tipo,
+            d.equipe_codigo,
+            d.hora_inicio,
+            d.hora_fim
+        ])?;
+    }
+    tx.execute(
+        "UPDATE ocorrencia SET dias_manuais = ?2, dias_derivados_em = ?3 WHERE id = ?1",
+        params![id, o.dias_manuais.is_some(), relogio::agora()],
+    )?;
+    Ok(impacto(dias, sem_escala))
+}
+
+/// Dias gravados de uma ocorrência.
+pub(crate) fn dias_gravados(conn: &Connection, id: &str) -> Result<Vec<DiaAfetado>, Erro> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT data, competencia, origem, tipo, equipe_codigo, hora_inicio, hora_fim
+         FROM ocorrencia_dia WHERE ocorrencia_id = ?1 ORDER BY data",
+    )?;
+    let linhas = stmt.query_map([id], |r| {
+        let origem: String = r.get(2)?;
+        let tipo: Option<String> = r.get(3)?;
+        Ok(DiaAfetado {
+            data: r.get(0)?,
+            competencia: r.get(1)?,
+            origem: match origem.as_str() {
+                "manual" => OrigemDia::Manual,
+                "periodo" => OrigemDia::Periodo,
+                _ => OrigemDia::Escala,
+            },
+            tipo: tipo
+                .map(|t| if t == "plantao" { TipoDiaTrabalho::Plantao } else { TipoDiaTrabalho::Expediente }),
+            equipe_codigo: r.get(4)?,
+            hora_inicio: r.get(5)?,
+            hora_fim: r.get(6)?,
+        })
+    })?;
+    Ok(linhas.collect::<Result<_, _>>()?)
+}
+
+/// Deriva os dias das ocorrências anteriores à migração 0011 (chamado na partida).
+pub fn derivar_faltantes(tx: &Transaction<'_>) -> Result<usize, Erro> {
+    let ids: Vec<String> = tx
+        .prepare("SELECT id FROM ocorrencia WHERE dias_derivados_em IS NULL AND excluida_em IS NULL")?
+        .query_map([], |r| r.get(0))?
+        .collect::<Result<_, _>>()?;
+    for id in &ids {
+        let (_, o) = atual(tx, id)?;
+        gravar_dias(tx, id, &o)?;
+    }
+    Ok(ids.len())
+}
+
+// ---------- avisos ----------
+
+/// Mesma pessoa (ou mesmo fornecedor), mesmo efeito e alguma data em comum.
+pub(crate) fn duplicatas(
+    conn: &Connection,
+    o: &OcorrenciaValida,
+    exceto: Option<&str>,
+) -> Result<Vec<RefOcorrencia>, Erro> {
+    let fim = o.fim.clone().unwrap_or_else(|| o.inicio.clone());
+    let mut stmt = conn.prepare_cached(
+        "SELECT o.id, t.nome, o.inicio, o.fim FROM ocorrencia o
+         JOIN ocorrencia_tipo t ON t.id = o.tipo_id
+         LEFT JOIN vinculo v ON v.id = o.vinculo_id
+         WHERE o.excluida_em IS NULL AND t.efeito = ?1 AND o.id <> ?2
+           AND ((?3 IS NOT NULL AND v.pessoa_id = ?3) OR (?3 IS NULL AND o.vinculo_id IS NULL AND o.fornecedor_id = ?4))
+           AND o.inicio <= ?6 AND coalesce(o.fim, '9999-12-31') >= ?5
+         ORDER BY o.inicio LIMIT 5",
+    )?;
+    let linhas = stmt.query_map(
+        params![o.efeito().codigo(), exceto.unwrap_or(""), o.pessoa_id, o.fornecedor_id, o.inicio, fim],
+        |r| Ok(RefOcorrencia { id: r.get(0)?, tipo_nome: r.get(1)?, inicio: r.get(2)?, fim: r.get(3)? }),
+    )?;
+    Ok(linhas.collect::<Result<_, _>>()?)
+}
+
+pub(crate) fn avisos(
+    conn: &Connection,
+    o: &OcorrenciaValida,
+    impacto: &Impacto,
+    duplicatas: &[RefOcorrencia],
+) -> Result<Vec<AvisoOcorrencia>, Erro> {
+    let mut a = Vec::new();
+    if impacto.sem_escala && o.dias_manuais.is_none() {
+        a.push(AvisoOcorrencia::SemEscala);
+    }
+    if o.fim.is_none() && o.efeito().dias_afetados() == DiasAfetados::PelaEscala {
+        a.push(AvisoOcorrencia::PeriodoAberto);
+    }
+    if !duplicatas.is_empty() {
+        a.push(AvisoOcorrencia::DuplicataProvavel);
+    }
+    if let Some(c) = &o.cobre_ocorrencia_id {
+        let (ci, cf): (String, Option<String>) =
+            conn.query_row("SELECT inicio, fim FROM ocorrencia WHERE id = ?1", [c], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })?;
+        let cf = cf.unwrap_or_else(|| "9999-12-31".into());
+        if o.inicio < ci || o.inicio > cf {
+            a.push(AvisoOcorrencia::CobreOutraData);
+        }
+    }
+    Ok(a)
+}
+
+/// Prévia: valida e calcula os dias, sem gravar. `exceto`: a própria ocorrência, na edição.
+pub fn previa(
+    conn: &Connection,
+    vis: Visibilidade,
+    d: &DadosOcorrencia,
+    exceto: Option<&str>,
+) -> Result<(Impacto, Vec<AvisoOcorrencia>, Vec<RefOcorrencia>), Erro> {
+    let atual_o = exceto.map(|id| atual(conn, id)).transpose()?.map(|(_, o)| o);
+    let vinculo_rota = match (&atual_o, &d.pessoa_id) {
+        (Some(a), None) => a.vinculo_id.clone(),
+        _ => None,
+    };
+    let o = validar(conn, vinculo_rota.as_deref(), d, vis, atual_o.as_ref())?;
+    let (dias, sem_escala) = calcular_dias(conn, &o)?;
+    let imp = impacto(dias, sem_escala);
+    let dup = duplicatas(conn, &o, exceto)?;
+    let av = avisos(conn, &o, &imp, &dup)?;
+    Ok((imp, av, dup))
+}
+
+// ---------- gravação ----------
+
+fn resumo(o: &OcorrenciaValida, impacto: &Impacto, versao: i64, operacao: Option<&str>) -> Value {
     let periodo = match o.fim.as_deref() {
         Some(f) if f == o.inicio => format!("em {}", data_br(&o.inicio)),
         Some(f) => format!("de {} a {}", data_br(&o.inicio), data_br(f)),
         None => format!("desde {}", data_br(&o.inicio)),
     };
-    json!({
-        "pessoa_id": pessoa_id,
-        "vinculo_id": vinculo_id,
+    let mut v = json!({
+        "pessoa_id": o.pessoa_id,
+        "vinculo_id": o.vinculo_id,
+        "fornecedor_id": o.fornecedor_id,
         "classe": o.tipo.classe_sensibilidade.como_str(),
         "resumo": format!("{} {periodo}", o.tipo.nome),
         "tipo_id": o.tipo.id, "inicio": o.inicio, "fim": o.fim, "observacao": o.observacao, "ferias": o.ferias,
-    })
+        "minutos": o.minutos,
+        "cobre_ocorrencia_id": o.cobre_ocorrencia_id,
+        "extra": o.extra.as_ref().map(|e| json!({
+            "modalidade": e.modalidade.codigo(), "valor_centavos": e.valor_centavos, "percentual": e.percentual,
+            "padrao": e.padrao, "parametro_id": e.parametro_id, "valor_motivo": e.valor_motivo,
+            "pagamento": e.pagamento.map(SituacaoPagamento::como_str), "pago_em": e.pago_em,
+        })),
+        "impacto": impacto.por_competencia,
+        "dados": o.dados(),
+        "versao": versao,
+    });
+    if let Some(op) = operacao {
+        v["operacao"] = json!(op);
+    }
+    v
 }
 
 fn data_br(s: &str) -> String {
@@ -396,6 +1151,67 @@ fn gravar_ferias(tx: &Transaction<'_>, id: &str, f: Option<&DadosFerias>) -> Res
     Ok(())
 }
 
+fn gravar_extra(tx: &Transaction<'_>, id: &str, e: Option<&ExtraValido>) -> Result<(), Erro> {
+    tx.execute("DELETE FROM ocorrencia_extra WHERE ocorrencia_id = ?1", [id])?;
+    if let Some(e) = e {
+        tx.execute(
+            "INSERT INTO ocorrencia_extra (ocorrencia_id, modalidade, valor_centavos, percentual, parametro_id, padrao,
+                                           valor_motivo, pagamento, pago_em)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            params![
+                id,
+                e.modalidade.codigo(),
+                e.valor_centavos,
+                e.percentual,
+                e.parametro_id,
+                e.padrao,
+                e.valor_motivo,
+                e.pagamento.map(SituacaoPagamento::como_str),
+                e.pago_em
+            ],
+        )?;
+    }
+    Ok(())
+}
+
+/// Cria a ocorrência. `vinculo_rota`: o vínculo da ficha; na grade, ausente (vem da pessoa).
+pub fn criar_ocorrencia(
+    tx: &Transaction<'_>,
+    usuario_id: &str,
+    vis: Visibilidade,
+    vinculo_rota: Option<&str>,
+    d: &DadosOcorrencia,
+) -> Result<OcorrenciaGravada, Erro> {
+    let o = validar(tx, vinculo_rota, d, vis, None)?;
+    let id = relogio::novo_id();
+    tx.execute(
+        "INSERT INTO ocorrencia (id, vinculo_id, fornecedor_id, tipo_id, inicio, fim, minutos, cobre_ocorrencia_id,
+                                 observacao, registrado_em, registrado_por)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+        params![
+            id,
+            o.vinculo_id,
+            o.fornecedor_id,
+            o.tipo.id,
+            o.inicio,
+            o.fim,
+            o.minutos,
+            o.cobre_ocorrencia_id,
+            o.observacao,
+            relogio::agora(),
+            usuario_id
+        ],
+    )?;
+    gravar_ferias(tx, &id, o.ferias.as_ref())?;
+    gravar_extra(tx, &id, o.extra.as_ref())?;
+    let imp = gravar_dias(tx, &id, &o)?;
+    auditar(tx, "criacao", "ocorrencia", &id, usuario_id, None, Some(resumo(&o, &imp, 1, None)))?;
+    let dup = duplicatas(tx, &o, Some(&id))?;
+    let av = avisos(tx, &o, &imp, &dup)?;
+    Ok(OcorrenciaGravada { id, pessoa_id: o.pessoa_id, versao: 1, impacto: imp, avisos: av, duplicatas: dup })
+}
+
+/// Ficha: cria no vínculo da rota.
 pub fn criar(
     tx: &Transaction<'_>,
     usuario_id: &str,
@@ -403,37 +1219,47 @@ pub fn criar(
     vinculo_id: &str,
     d: &DadosOcorrencia,
 ) -> Result<IdCriado, Erro> {
-    let pessoa_id = pessoas::pessoa_do_vinculo(tx, vinculo_id)?;
-    let o = validar(tx, vinculo_id, d, vis)?;
-    let id = relogio::novo_id();
-    tx.execute(
-        "INSERT INTO ocorrencia (id, vinculo_id, tipo_id, inicio, fim, observacao, registrado_em, registrado_por)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-        params![id, vinculo_id, o.tipo.id, o.inicio, o.fim, o.observacao, relogio::agora(), usuario_id],
-    )?;
-    gravar_ferias(tx, &id, o.ferias.as_ref())?;
-    auditar(tx, "criacao", "ocorrencia", &id, usuario_id, None, Some(resumo(&pessoa_id, vinculo_id, &o)))?;
-    Ok(IdCriado { id })
+    Ok(IdCriado { id: criar_ocorrencia(tx, usuario_id, vis, Some(vinculo_id), d)?.id })
 }
 
-/// Vínculo, versão e o registro atual (para a auditoria e a permissão).
-fn atual(conn: &Connection, id: &str) -> Result<(String, i64, OcorrenciaValida), Erro> {
-    let (vinculo_id, versao, tipo_id, inicio, fim, observacao): (
-        String,
+/// Versão e o registro atual (para a auditoria, a permissão e o conflito por campo).
+pub(crate) fn atual(conn: &Connection, id: &str) -> Result<(i64, OcorrenciaValida), Erro> {
+    type Bruto = (
+        Option<String>,
+        Option<String>,
         i64,
         String,
         String,
         Option<String>,
         Option<String>,
-    ) = conn
+        Option<i64>,
+        Option<String>,
+        bool,
+    );
+    let b: Bruto = conn
         .query_row(
-            "SELECT vinculo_id, versao, tipo_id, inicio, fim, observacao FROM ocorrencia
-             WHERE id = ?1 AND excluida_em IS NULL",
+            "SELECT vinculo_id, fornecedor_id, versao, tipo_id, inicio, fim, observacao, minutos, cobre_ocorrencia_id,
+                    dias_manuais
+             FROM ocorrencia WHERE id = ?1 AND excluida_em IS NULL",
             [id],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)),
+            |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                    r.get(6)?,
+                    r.get(7)?,
+                    r.get(8)?,
+                    r.get(9)?,
+                ))
+            },
         )
         .optional()?
         .ok_or(Erro::NaoEncontrado)?;
+    let (vinculo_id, fornecedor_id, versao, tipo_id, inicio, fim, observacao, minutos, cobre, manuais) = b;
     let ferias = conn
         .query_row(
             "SELECT aquisitivo_inicio, aquisitivo_fim, dias, abono_pecuniario FROM ocorrencia_ferias WHERE ocorrencia_id = ?1",
@@ -441,13 +1267,174 @@ fn atual(conn: &Connection, id: &str) -> Result<(String, i64, OcorrenciaValida),
             |r| Ok(DadosFerias { aquisitivo_inicio: r.get(0)?, aquisitivo_fim: r.get(1)?, dias: r.get(2)?, abono_pecuniario: r.get(3)? }),
         )
         .optional()?;
+    type BrutoExtra = (
+        String,
+        Option<i64>,
+        Option<i64>,
+        Option<String>,
+        Option<i64>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    );
+    let extra: Option<BrutoExtra> = conn
+        .query_row(
+            "SELECT modalidade, valor_centavos, percentual, parametro_id, padrao, valor_motivo, pagamento, pago_em
+             FROM ocorrencia_extra WHERE ocorrencia_id = ?1",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?)),
+        )
+        .optional()?;
+    let extra = extra
+        .map(|(m, valor_centavos, percentual, parametro_id, padrao, valor_motivo, pagamento, pago_em)| {
+            Ok::<_, Erro>(ExtraValido {
+                modalidade: ModalidadeExtra::de_codigo(&m)
+                    .ok_or_else(|| Erro::interno(format!("modalidade desconhecida: {m}")))?,
+                valor_centavos,
+                percentual,
+                parametro_id,
+                padrao,
+                valor_motivo,
+                pagamento: pagamento
+                    .map(|p| if p == "pago" { SituacaoPagamento::Pago } else { SituacaoPagamento::APagar }),
+                pago_em,
+            })
+        })
+        .transpose()?;
+    let dias_manuais =
+        if manuais { Some(dias_gravados(conn, id)?.into_iter().map(|d| d.data).collect()) } else { None };
+    let pessoa_id = vinculo_id.as_deref().map(|v| pessoas::pessoa_do_vinculo(conn, v)).transpose()?;
     Ok((
-        vinculo_id,
         versao,
-        OcorrenciaValida { tipo: tipo(conn, &tipo_id)?, inicio, fim, observacao, ferias },
+        OcorrenciaValida {
+            tipo: tipo(conn, &tipo_id)?,
+            vinculo_id,
+            pessoa_id,
+            fornecedor_id,
+            inicio,
+            fim,
+            minutos,
+            observacao,
+            ferias,
+            dias_manuais,
+            cobre_ocorrencia_id: cobre,
+            extra,
+        },
     ))
 }
 
+/// Conflito por campo (ADR 0010): com a versão diferente, aceita se os campos que o pedido muda
+/// (em relação ao `anterior`) não foram mudados por outra pessoa; os demais ficam como estão.
+fn resolver_conflito(
+    atual: &DadosOcorrencia,
+    versao: i64,
+    d: &DadosOcorrencia,
+) -> Result<DadosOcorrencia, Erro> {
+    if d.versao == Some(versao) {
+        return Ok(d.clone());
+    }
+    let Some(anterior) = &d.anterior else {
+        conferir_versao(d.versao, versao)?;
+        return Ok(d.clone());
+    };
+    let limpo = |x: &DadosOcorrencia| -> Result<serde_json::Map<String, Value>, Erro> {
+        let mut x = x.clone();
+        x.versao = None;
+        x.anterior = None;
+        match serde_json::to_value(x).map_err(|e| Erro::interno(e.to_string()))? {
+            Value::Object(m) => Ok(m),
+            _ => Err(Erro::interno("dados da ocorrência")),
+        }
+    };
+    let ant: DadosOcorrencia = serde_json::from_value(anterior.clone())
+        .map_err(|e| Erro::Invalido(format!("`anterior` inválido: {e}")))?;
+    let (a, n, c) = (limpo(&ant)?, limpo(d)?, limpo(atual)?);
+    let mut final_ = c.clone();
+    let mut conflitos = Vec::new();
+    for (k, novo) in &n {
+        let antes = a.get(k).unwrap_or(&Value::Null);
+        if novo != antes {
+            if c.get(k).unwrap_or(&Value::Null) != antes {
+                conflitos.push(k.clone());
+            } else {
+                final_.insert(k.clone(), novo.clone());
+            }
+        }
+    }
+    if !conflitos.is_empty() {
+        return Err(Erro::ConflitoCodigo {
+            codigo: "conflito_campo",
+            mensagem: format!(
+                "outra pessoa alterou {} desta linha depois da sua leitura; recarregue",
+                conflitos.join(", ")
+            ),
+        });
+    }
+    let mut r: DadosOcorrencia =
+        serde_json::from_value(Value::Object(final_)).map_err(|e| Erro::interno(e.to_string()))?;
+    r.versao = Some(versao);
+    Ok(r)
+}
+
+/// Altera a ocorrência. `operacao` marca a auditoria (ex.: `desfazer`).
+pub(crate) fn alterar_em(
+    tx: &Transaction<'_>,
+    usuario_id: &str,
+    vis: Visibilidade,
+    id: &str,
+    d: &DadosOcorrencia,
+    operacao: Option<&str>,
+) -> Result<OcorrenciaGravada, Erro> {
+    let (versao, antes) = atual(tx, id)?;
+    if !vis.ve(antes.tipo.classe_sensibilidade) {
+        return Err(Erro::Proibido);
+    }
+    let d = resolver_conflito(&antes.dados(), versao, d)?;
+    // Sem pessoa no pedido (ficha), o vínculo fica o mesmo.
+    let vinculo_rota = if d.pessoa_id.is_none() { antes.vinculo_id.clone() } else { None };
+    let o = validar(tx, vinculo_rota.as_deref(), &d, vis, Some(&antes))?;
+    tx.execute(
+        "UPDATE ocorrencia SET vinculo_id = ?2, fornecedor_id = ?3, tipo_id = ?4, inicio = ?5, fim = ?6, minutos = ?7,
+                cobre_ocorrencia_id = ?8, observacao = ?9, versao = versao + 1
+         WHERE id = ?1",
+        params![
+            id,
+            o.vinculo_id,
+            o.fornecedor_id,
+            o.tipo.id,
+            o.inicio,
+            o.fim,
+            o.minutos,
+            o.cobre_ocorrencia_id,
+            o.observacao
+        ],
+    )?;
+    gravar_ferias(tx, id, o.ferias.as_ref())?;
+    gravar_extra(tx, id, o.extra.as_ref())?;
+    let imp_antes = impacto(dias_gravados(tx, id)?, false);
+    let imp = gravar_dias(tx, id, &o)?;
+    auditar(
+        tx,
+        "correcao",
+        "ocorrencia",
+        id,
+        usuario_id,
+        Some(resumo(&antes, &imp_antes, versao, None)),
+        Some(resumo(&o, &imp, versao + 1, operacao)),
+    )?;
+    let dup = duplicatas(tx, &o, Some(id))?;
+    let av = avisos(tx, &o, &imp, &dup)?;
+    Ok(OcorrenciaGravada {
+        id: id.to_string(),
+        pessoa_id: o.pessoa_id,
+        versao: versao + 1,
+        impacto: imp,
+        avisos: av,
+        duplicatas: dup,
+    })
+}
+
+/// Ficha: corrige e devolve a pessoa.
 pub fn alterar(
     tx: &Transaction<'_>,
     usuario_id: &str,
@@ -455,49 +1442,88 @@ pub fn alterar(
     id: &str,
     d: &DadosOcorrencia,
 ) -> Result<String, Erro> {
-    let (vinculo_id, versao, antes) = atual(tx, id)?;
-    if !vis.ve(antes.tipo.classe_sensibilidade) {
-        return Err(Erro::Proibido);
-    }
-    conferir_versao(d.versao, versao)?;
-    let pessoa_id = pessoas::pessoa_do_vinculo(tx, &vinculo_id)?;
-    let o = validar(tx, &vinculo_id, d, vis)?;
-    tx.execute(
-        "UPDATE ocorrencia SET tipo_id = ?2, inicio = ?3, fim = ?4, observacao = ?5, versao = versao + 1 WHERE id = ?1",
-        params![id, o.tipo.id, o.inicio, o.fim, o.observacao],
-    )?;
-    gravar_ferias(tx, id, o.ferias.as_ref())?;
-    auditar(
-        tx,
-        "correcao",
-        "ocorrencia",
-        id,
-        usuario_id,
-        Some(resumo(&pessoa_id, &vinculo_id, &antes)),
-        Some(resumo(&pessoa_id, &vinculo_id, &o)),
-    )?;
-    Ok(pessoa_id)
+    alterar_em(tx, usuario_id, vis, id, d, None)?
+        .pessoa_id
+        .ok_or_else(|| Erro::Invalido("ocorrência sem pessoa: edite pela grade".into()))
 }
 
 /// Exclusão lógica: a linha fica (com `excluida_em`) para a auditoria.
-pub fn excluir(tx: &Transaction<'_>, usuario_id: &str, vis: Visibilidade, id: &str) -> Result<String, Erro> {
-    let (vinculo_id, _, antes) = atual(tx, id)?;
+pub(crate) fn excluir_em(
+    tx: &Transaction<'_>,
+    usuario_id: &str,
+    vis: Visibilidade,
+    id: &str,
+    operacao: Option<&str>,
+) -> Result<Option<String>, Erro> {
+    let (versao, antes) = atual(tx, id)?;
     if !vis.ve(antes.tipo.classe_sensibilidade) {
         return Err(Erro::Proibido);
     }
-    let pessoa_id = pessoas::pessoa_do_vinculo(tx, &vinculo_id)?;
+    let cobrem: i64 = tx.query_row(
+        "SELECT count(*) FROM ocorrencia WHERE cobre_ocorrencia_id = ?1 AND excluida_em IS NULL",
+        [id],
+        |r| r.get(0),
+    )?;
+    if cobrem > 0 {
+        return Err(Erro::ConflitoCodigo {
+            codigo: "ocorrencia_coberta",
+            mensagem: "há extra que cobre esta ocorrência; tire a ligação no extra antes".into(),
+        });
+    }
     tx.execute(
         "UPDATE ocorrencia SET excluida_em = ?2, versao = versao + 1 WHERE id = ?1",
         params![id, relogio::agora()],
     )?;
+    let imp = impacto(dias_gravados(tx, id)?, false);
+    let depois =
+        operacao.map(|op| json!({ "operacao": op, "versao": versao + 1, "pessoa_id": antes.pessoa_id }));
     auditar(
         tx,
         "exclusao_logica",
         "ocorrencia",
         id,
         usuario_id,
-        Some(resumo(&pessoa_id, &vinculo_id, &antes)),
-        None,
+        Some(resumo(&antes, &imp, versao, None)),
+        depois,
     )?;
-    Ok(pessoa_id)
+    Ok(antes.pessoa_id)
+}
+
+pub fn excluir(tx: &Transaction<'_>, usuario_id: &str, vis: Visibilidade, id: &str) -> Result<String, Erro> {
+    excluir_em(tx, usuario_id, vis, id, None)?
+        .ok_or_else(|| Erro::Invalido("ocorrência sem pessoa: exclua pela grade".into()))
+}
+
+/// Desfaz uma exclusão lógica.
+pub(crate) fn restaurar(
+    tx: &Transaction<'_>,
+    usuario_id: &str,
+    vis: Visibilidade,
+    id: &str,
+) -> Result<(), Erro> {
+    let classe: Option<String> = tx
+        .query_row(
+            "SELECT t.classe_sensibilidade FROM ocorrencia o JOIN ocorrencia_tipo t ON t.id = o.tipo_id
+             WHERE o.id = ?1 AND o.excluida_em IS NOT NULL",
+            [id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let classe = classe.ok_or(Erro::NaoEncontrado)?;
+    if !vis.ve(classe_bd(&classe)?) {
+        return Err(Erro::Proibido);
+    }
+    tx.execute("UPDATE ocorrencia SET excluida_em = NULL, versao = versao + 1 WHERE id = ?1", [id])?;
+    let (versao, o) = atual(tx, id)?;
+    let imp = impacto(dias_gravados(tx, id)?, false);
+    auditar(
+        tx,
+        "correcao",
+        "ocorrencia",
+        id,
+        usuario_id,
+        None,
+        Some(resumo(&o, &imp, versao, Some("desfazer"))),
+    )?;
+    Ok(())
 }
