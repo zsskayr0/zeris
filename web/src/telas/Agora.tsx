@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { CalendarDays, CalendarOff, Clock3, MessageCircle, Moon, Phone, PhoneOff, Sun, UserRoundX } from "lucide-react";
+import { ArrowLeftRight, CalendarDays, CalendarOff, Clock3, MessageCircle, Moon, Phone, PhoneOff, Sun, UserRoundPlus, UserRoundX } from "lucide-react";
 import { type ReactNode, type Ref, useEffect, useRef, useState } from "react";
 import {
   consultaAgora,
   consultaEscalaDia,
+  type EntradaPlantao,
   type ExpedienteDia,
   instanteLocal,
   linkTelefone,
@@ -20,6 +21,7 @@ import { Calendario } from "@/componentes/ui/data";
 import { type DataIso, formatarDataCurta, somarDias } from "@/lib/datas";
 import { mensagemDeErro } from "@/lib/erros";
 import { cn } from "@/lib/utils";
+import { detalheEntrada, Marca, nomeEntrada, rotuloSaida } from "@/telas/escala/Calendario";
 
 /** Relógio do aparelho, que anda sozinho: a tela "Agora" se atualiza a cada virada de minuto. */
 function useRelogio(passo = 15_000): Date {
@@ -121,7 +123,7 @@ function Ausencia({ texto }: { texto: string }) {
   );
 }
 
-function NomePessoa({ p, grande = false }: { p: PessoaNaEscala; grande?: boolean }) {
+function NomePessoa({ p, grande = false, junto }: { p: PessoaNaEscala; grande?: boolean; junto?: ReactNode }) {
   return (
     <span className="flex min-w-0 flex-col">
       <Link
@@ -134,13 +136,81 @@ function NomePessoa({ p, grande = false }: { p: PessoaNaEscala; grande?: boolean
       <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-texto-suave">
         {p.apelido && <span>“{p.apelido}”</span>}
         {p.matricula != null && <Matricula n={p.matricula} className="text-texto-fraco" />}
-        {p.ausencia && <Ausencia texto={p.ausencia} />}
+        {(p.saida?.rotulo ?? p.ausencia) && <Ausencia texto={p.saida?.rotulo ?? p.ausencia!} />}
+        {junto}
       </span>
     </span>
   );
 }
 
-/** Um plantão: a líder em destaque no topo (Ligar e WhatsApp grandes) e os membros embaixo. */
+/** Quem entrou: extra (cobrindo alguém) ou troca (no lugar de alguém). */
+function SeloEntrada({ n }: { n: EntradaPlantao }) {
+  const extra = n.motivo === "extra";
+  const Icone = extra ? UserRoundPlus : ArrowLeftRight;
+  return (
+    <span className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium", extra ? "bg-sucesso-fundo text-sucesso" : "bg-info-fundo text-info")}>
+      <Icone aria-hidden className="size-3" />
+      {detalheEntrada(n)}
+    </span>
+  );
+}
+
+/** Quem trabalha de fato: os escalados sem saída e, depois, quem entrou (extra ou troca), com os contatos. */
+function ListaTrabalham({ membros, entradas, rotulo, vazio }: { membros: PessoaNaEscala[]; entradas: EntradaPlantao[]; rotulo: string; vazio: string }) {
+  const ficam = membros.filter((m) => !m.saida);
+  if (ficam.length + entradas.length === 0) return <p className="text-sm text-texto-fraco">{vazio}</p>;
+  return (
+    <ul aria-label={rotulo} className="flex flex-col">
+      {ficam.map((m) => (
+        <li key={m.pessoa_id} className="flex items-center gap-3 border-t border-borda py-2.5 first:border-t-0">
+          <span className="min-w-0 flex-1">
+            <NomePessoa p={m} />
+          </span>
+          <Contatos p={m} />
+        </li>
+      ))}
+      {entradas.map((n) => (
+        <li key={n.ocorrencia_id} className="flex items-center gap-3 border-t border-borda py-2.5 first:border-t-0">
+          <span className="min-w-0 flex-1">
+            {n.pessoa ? (
+              <NomePessoa p={n.pessoa} junto={<SeloEntrada n={n} />} />
+            ) : (
+              <span className="flex flex-col">
+                <span className="font-semibold">{nomeEntrada(n)}</span>
+                <span className="text-sm">
+                  <SeloEntrada n={n} />
+                </span>
+              </span>
+            )}
+          </span>
+          {n.pessoa && <Contatos p={n.pessoa} />}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Quem saiu do plantão (falta, atestado, troca…): fora da lista de quem trabalha, num chip com o motivo. */
+function Fora({ membros, dia }: { membros: PessoaNaEscala[]; dia: string }) {
+  const fora = membros.filter((m) => m.saida);
+  if (fora.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-xs font-semibold tracking-wide text-texto-fraco uppercase">Fora deste plantão</span>
+      <ul aria-label="Fora deste plantão" className="flex flex-wrap gap-2">
+        {fora.map((m) => (
+          <li key={m.pessoa_id} className="inline-flex items-center gap-1.5 rounded-full bg-texto/5 py-1 pr-3 pl-1 text-sm">
+            <Marca motivo={m.saida!.motivo} />
+            <span className="font-medium">{m.nome}</span>
+            <span className="text-texto-suave">{rotuloSaida(m.saida!, dia)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Um plantão: a líder em destaque no topo (Ligar e WhatsApp grandes), quem trabalha embaixo e quem saiu em chips. */
 function CartaoPlantao({ p, referencia, destaque }: { p: Plantao; referencia: DataIso; destaque: boolean }) {
   const noturno = p.equipe.turno === "N";
   const Turno = noturno ? Moon : Sun;
@@ -163,7 +233,7 @@ function CartaoPlantao({ p, referencia, destaque }: { p: Plantao; referencia: Da
             {destaque ? "Começou" : "Começa"} {quando(p.inicio, referencia)} · termina {quando(p.fim, referencia)}
           </p>
           <p className="text-xs text-texto-fraco">
-            Plantão de dia {p.paridade === "par" ? "par" : "ímpar"}
+            Plantão de dia {p.paridade === "par" ? "par" : "ímpar"} · {p.efetivo} {p.efetivo === 1 ? "pessoa" : "pessoas"}
             {p.feriado ? ` · feriado: ${p.feriado}` : ""}
           </p>
         </div>
@@ -184,20 +254,8 @@ function CartaoPlantao({ p, referencia, destaque }: { p: Plantao; referencia: Da
         </p>
       )}
 
-      {p.membros.length > 0 ? (
-        <ul aria-label={`Equipe ${p.equipe.codigo}`} className="flex flex-col">
-          {p.membros.map((m) => (
-            <li key={m.pessoa_id} className="flex items-center gap-3 border-t border-borda py-2.5 first:border-t-0">
-              <span className="min-w-0 flex-1">
-                <NomePessoa p={m} />
-              </span>
-              <Contatos p={m} />
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="text-sm text-texto-fraco">Ninguém mais escalado neste plantão.</p>
-      )}
+      <ListaTrabalham membros={p.membros} entradas={p.entradas} rotulo={`Equipe ${p.equipe.codigo}`} vazio="Ninguém mais escalado neste plantão." />
+      <Fora membros={p.membros} dia={p.dia} />
     </section>
   );
 }
@@ -216,21 +274,27 @@ function Expediente({ e, titulo }: { e: ExpedienteDia; titulo: string }) {
       )}
       {!e.dia_util ? (
         <p className="rounded-3xl bg-superficie px-5 py-4 text-texto-suave shadow-suave">Sem expediente neste dia.</p>
-      ) : e.membros.length === 0 ? (
+      ) : e.membros.length + e.entradas.length === 0 ? (
         <p className="rounded-3xl bg-superficie px-5 py-4 text-texto-suave shadow-suave">Ninguém com expediente neste dia.</p>
       ) : (
-        <ul className="flex flex-col rounded-3xl bg-superficie px-4 py-1 shadow-suave">
-          {e.membros.map((m) => (
-            <li key={m.pessoa_id} className="flex items-center gap-3 border-t border-borda py-2.5 first:border-t-0">
-              <span className="min-w-0 flex-1">
-                <NomePessoa p={m} />
-              </span>
-              <Contatos p={m} />
-            </li>
-          ))}
-        </ul>
+        <div className="flex flex-col gap-3 rounded-3xl bg-superficie px-4 py-3 shadow-suave">
+          <ListaTrabalham membros={e.membros} entradas={e.entradas} rotulo="Expediente" vazio="Ninguém trabalha no expediente neste dia." />
+          <Fora membros={e.membros} dia={e.dia} />
+        </div>
       )}
     </section>
+  );
+}
+
+/** Extras lançados sem dizer quem cobrem: o servidor não sabe em que plantão entram, então ficam à parte. */
+function SemPlantao({ entradas }: { entradas: EntradaPlantao[] }) {
+  if (entradas.length === 0) return null;
+  return (
+    <Secao id="extras-sem-plantao" titulo="Extras sem plantão">
+      <div className="rounded-3xl bg-superficie px-4 py-1 shadow-suave">
+        <ListaTrabalham membros={[]} entradas={entradas} rotulo="Extras sem plantão" vazio="" />
+      </div>
+    </Secao>
   );
 }
 
@@ -285,6 +349,7 @@ function VistaAgora({ instante }: { instante: string }) {
         </Secao>
       )}
       <Expediente e={data.expediente} titulo="Expediente de hoje" />
+      <SemPlantao entradas={data.extras_sem_plantao} />
     </>
   );
 }
@@ -304,6 +369,7 @@ function VistaDia({ dia }: { dia: DataIso }) {
         )}
       </Secao>
       <Expediente e={data.expediente} titulo="Expediente" />
+      <SemPlantao entradas={data.extras_sem_plantao} />
     </>
   );
 }

@@ -4,6 +4,7 @@
 // O ✓ só aparece depois da resposta do servidor; falha mostra ⚠ com o motivo e "Tentar de novo". Sem valores de VA/VT/folha.
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  ArrowLeftRight,
   CalendarCheck,
   CircleAlert,
   CircleCheck,
@@ -69,6 +70,7 @@ const TEXTO_AVISO: Record<AvisoOcorrencia, string> = {
   cobre_outra_data: "O extra cobre uma ausência de outra data.",
   duplicata_provavel: "Já existe uma ocorrência parecida.",
   periodo_aberto: "Sem data de volta: os dias contam quando o fim for informado.",
+  fora_da_escala: "O período cai só em folga: a ausência não tira ninguém do plantão.",
 };
 
 // --- rascunho da linha -----------------------------------------------------------------------------------------------
@@ -599,6 +601,11 @@ function LinhaLida({
             <Link2 aria-hidden className="size-3.5" />
             {l.cobre.tipo_nome} {ddmm(l.cobre.inicio)}
           </span>
+        ) : l.troca ? (
+          <span className="flex items-center gap-1">
+            <ArrowLeftRight aria-hidden className="size-3.5" />
+            Troca com {l.troca.substituto_nome}
+          </span>
         ) : (
           <span aria-hidden>—</span>
         )}
@@ -847,7 +854,9 @@ function LinhaEdicao({
       const at = normalizarBusca(x.atalho ?? "");
       return !t ? 2 : at === t ? 0 : at.startsWith(t) ? 1 : 2;
     };
+    // A troca de plantão tem formulário próprio (Escala › Registrar troca): fora do lançamento comum.
     return ctx.tipos
+      .filter((x) => x.efeito !== "troca")
       .filter((x) => !t || normalizarBusca(x.nome).includes(t) || normalizarBusca(x.atalho ?? "").startsWith(t))
       .sort((a, b) => peso(a) - peso(b))
       .map((x) => ({ chave: x.id, rotulo: x.nome, texto: x.nome, atalho: x.atalho ?? null }));
@@ -966,7 +975,7 @@ function LinhaEdicao({
             aoTeclaVazio={(tecla) => {
               // Só escolhe de uma vez se nenhum outro atalho começa com a tecla (F, FP e FT: o "f" vai para a busca).
               const k = tecla.toLowerCase();
-              const t = ctx.tipos.find((x) => x.atalho?.toLowerCase() === k);
+              const t = ctx.tipos.find((x) => x.efeito !== "troca" && x.atalho?.toLowerCase() === k);
               if (!t || ctx.tipos.some((x) => x !== t && x.atalho?.toLowerCase().startsWith(k))) return false;
               escolherTipo(t.id);
               // Atalho escolhe e já vai para "Até".

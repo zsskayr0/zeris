@@ -1,10 +1,11 @@
 // "Registrar troca" (F2, fatia 2): A cede o plantão do dia X para B e, se quiser, B cede o do dia Y para A. A prévia vem
-// do servidor (simulação, sem gravar), com os avisos: B já está no plantão, dois plantões seguidos. Aviso nunca bloqueia
-// (não presumimos regra de descanso); o que impede (A não está escalada em X) vem como erro.
+// do servidor (sem gravar), com os avisos: B já trabalha, dois plantões seguidos, B ausente. Aviso nunca bloqueia (não
+// presumimos regra de descanso); o que impede (A fora da escala em X, B sem vínculo, troca repetida) vem como erro.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeftRight, TriangleAlert } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
-import { chavesCalendario, type PedidoTroca, type PessoaCalendario, registrarTroca, simularTroca } from "@/api/calendario";
+import { chavesCalendario, type PedidoTroca, previaTroca, registrarTroca } from "@/api/calendario";
+import { desfazerLote } from "@/api/lote";
 import { Aviso } from "@/componentes/ui/aviso";
 import { useAvisar } from "@/componentes/ui/avisos";
 import { Botao } from "@/componentes/ui/botao";
@@ -15,7 +16,11 @@ import type { DataIso } from "@/lib/datas";
 import { mensagemDeErro } from "@/lib/erros";
 import { ddmm, diaSemanaCurto } from "@/telas/ocorrencias/entrada";
 
-export function FormTroca({ pessoas, diaInicial, aoFechar }: { pessoas: PessoaCalendario[]; diaInicial: DataIso; aoFechar: () => void }) {
+const hora = (instante: string | null | undefined) => instante?.slice(11, 16) ?? "";
+
+export type PessoaTroca = { pessoa_id: string; nome: string };
+
+export function FormTroca({ pessoas, diaInicial, aoFechar }: { pessoas: PessoaTroca[]; diaInicial: DataIso; aoFechar: () => void }) {
   const qc = useQueryClient();
   const avisar = useAvisar();
   const [a, setA] = useState("");
@@ -35,16 +40,29 @@ export function FormTroca({ pessoas, diaInicial, aoFechar }: { pessoas: PessoaCa
     a && b && diaX && (!devolve || diaY) ? { pessoa_a: a, dia_x: diaX, pessoa_b: b, dia_y: devolve ? diaY : null, observacao: obs.trim() || null } : null;
   const previa = useQuery({
     queryKey: ["escala", "troca", "previa", pedido && { ...pedido, observacao: null }],
-    queryFn: () => simularTroca(pedido!),
+    queryFn: () => previaTroca(pedido!),
     enabled: !!pedido,
     retry: false,
   });
   const gravar = useMutation({
     mutationFn: () => registrarTroca(pedido!, chave.current),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: chavesCalendario.todos });
-      void qc.invalidateQueries({ queryKey: ["escala"] });
-      avisar("Troca registrada.", "sucesso");
+    onSuccess: (r) => {
+      const atualizar = () => {
+        void qc.invalidateQueries({ queryKey: chavesCalendario.todos });
+        void qc.invalidateQueries({ queryKey: ["escala"] });
+        void qc.invalidateQueries({ queryKey: ["ocorrencias"] });
+      };
+      atualizar();
+      avisar("Troca registrada.", "sucesso", {
+        acao: {
+          rotulo: "Desfazer",
+          aoClicar: () =>
+            void desfazerLote(r.lote_id).then(
+              () => (atualizar(), avisar("Troca desfeita.", "sucesso")),
+              (e: unknown) => avisar(mensagemDeErro(e) ?? "Não foi possível desfazer a troca.", "perigo"),
+            ),
+        },
+      });
       aoFechar();
     },
   });
@@ -110,18 +128,18 @@ export function FormTroca({ pessoas, diaInicial, aoFechar }: { pessoas: PessoaCa
             <>
               <ul className="flex flex-col gap-1 text-sm">
                 {previa.data.pernas.map((p) => (
-                  <li key={p.dia + p.sai}>
+                  <li key={p.dia + p.cedente.pessoa_id}>
                     <span className="font-medium">
-                      {diaSemanaCurto(p.dia)}, {ddmm(p.dia)} · {p.equipe.codigo} {p.equipe.hora_inicio}–{p.equipe.hora_fim}:
+                      {diaSemanaCurto(p.dia)}, {ddmm(p.dia)} · {p.tipo === "expediente" ? "Expediente" : `${p.equipe?.codigo ?? ""} ${hora(p.inicio)}–${hora(p.fim)}`}:
                     </span>{" "}
-                    sai {nome(p.sai)}, entra {nome(p.entra)}
+                    sai {p.cedente.nome}, entra {p.substituto.nome}
                   </li>
                 ))}
               </ul>
               {previa.data.avisos.map((a) => (
-                <p key={a} className="flex items-start gap-2 text-sm text-aviso">
+                <p key={`${a.perna}-${a.codigo}-${a.mensagem}`} className="flex items-start gap-2 text-sm text-aviso">
                   <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
-                  {a}
+                  {a.mensagem}.
                 </p>
               ))}
             </>

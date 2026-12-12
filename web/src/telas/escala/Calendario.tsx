@@ -1,21 +1,14 @@
 // Calendário da escala (F2, fatia 2; ZERIS-FRONTEND §5.1): o mês × dias, uma linha por equipe com os membros, e as
-// exceções por cima da escala-base (falta, atestado, afastamento, férias, extra, troca e feriado). Clicar no plantão abre
-// o detalhe, com "Lançar falta", "Lançar extra" e "Registrar troca". Quem trabalha é regra do servidor: a tela só mostra.
-// No celular, vira uma lista por dia.
+// exceções por cima da escala-base (falta, atestado, afastamento, férias, suspensão, extra, troca e feriado). Clicar no
+// plantão abre o detalhe, com "Lançar falta", "Lançar extra" e "Registrar troca". Quem trabalha é regra do servidor
+// (`saida`, `entradas`, `efetivo`): a tela só mostra. No celular, vira uma lista por dia.
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { ArrowLeftRight, CalendarX2, Moon, Plus, Star, Sun, TriangleAlert, UserRoundPlus } from "lucide-react";
+import { ArrowLeftRight, Briefcase, CalendarX2, Moon, Plus, Star, Sun, UserRoundPlus } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
-import {
-  type CalendarioEscala,
-  consultaCalendario,
-  type EquipeCalendario,
-  type EquipeRef,
-  type MotivoSaida,
-  type PessoaCalendario,
-  type PlantaoCalendario,
-} from "@/api/calendario";
+import { type CalendarioMes, consultaCalendario } from "@/api/calendario";
 import { consultaEu } from "@/api/consultas";
+import type { EntradaPlantao, MotivoSaida, PessoaNaEscala, SaidaPlantao } from "@/api/escala";
 import { consultaTiposOcorrencia } from "@/api/ficha";
 import { Aviso } from "@/componentes/ui/aviso";
 import { Botao } from "@/componentes/ui/botao";
@@ -31,25 +24,77 @@ import { ddmm, diaSemanaCurto, rotuloCompetencia } from "@/telas/ocorrencias/ent
 export type BuscaEscala = { mes?: string | undefined; dia?: string | undefined; equipe?: string | undefined };
 
 /** Letra e tom de cada motivo de saída (a legenda explica; o texto inteiro vai para o leitor de tela e o detalhe). */
-const MARCA: Record<MotivoSaida, { letra: string; nome: string; tom: string }> = {
+export const MARCA: Record<MotivoSaida, { letra: string; nome: string; tom: string }> = {
   falta: { letra: "F", nome: "Falta", tom: "bg-perigo-fundo text-perigo" },
   atestado: { letra: "A", nome: "Atestado", tom: "bg-aviso-fundo text-aviso" },
   afastamento: { letra: "Af", nome: "Afastamento", tom: "bg-aviso-fundo text-aviso" },
   ferias: { letra: "Fé", nome: "Férias", tom: "bg-info-fundo text-info" },
+  suspensao: { letra: "S", nome: "Suspensão", tom: "bg-perigo-fundo text-perigo" },
   troca: { letra: "T", nome: "Troca", tom: "bg-info-fundo text-info" },
   ausencia: { letra: "Au", nome: "Ausência", tom: "bg-aviso-fundo text-aviso" },
 };
 
-export const rotuloTurno = (e: EquipeRef) => `${e.turno === "N" ? "Noturno" : "Diurno"} ${e.hora_inicio}–${e.hora_fim}`;
-const presentes = (p: PlantaoCalendario) => p.escalados.length - p.saidas.length + p.entradas.length;
-const plural = (n: number, um: string, muitos: string) => `${n} ${n === 1 ? um : muitos}`;
+/** "Atestado até 16/12": o rótulo vem do servidor; o último dia completa, se for depois deste ("Falta", não "Falta até hoje"). */
+export const rotuloSaida = (s: SaidaPlantao, dia: string) => (s.ate && s.ate > dia ? `${s.rotulo} até ${ddmm(s.ate)}` : s.rotulo);
+export const nomeEntrada = (n: EntradaPlantao) => n.pessoa?.nome ?? n.fornecedor ?? "Terceirizado";
+export const detalheEntrada = (n: EntradaPlantao) =>
+  [n.motivo === "extra" ? "extra" : "troca", n.no_lugar_de && `${n.motivo === "extra" ? "cobrindo" : "no lugar de"} ${n.no_lugar_de.nome}`].filter(Boolean).join(" · ");
 
-export function resumoPlantao(p: PlantaoCalendario): string {
-  const extras = p.entradas.filter((e) => e.motivo === "extra").length;
-  const trocas = p.entradas.filter((e) => e.motivo === "troca").length;
-  const ausencias = p.saidas.filter((s) => s.motivo !== "troca").length;
+// ---------- o mês, reorganizado por equipe (o contrato vem por dia) ----------
+
+type Celula = { dia: string; lider: string | null; grupo: PessoaNaEscala[]; entradas: EntradaPlantao[]; efetivo: number };
+type Bloco = { id: string; codigo: string; turno: "D" | "N" | "E"; horas: string | null; titulo: string; membros: Array<{ id: string; nome: string }>; porDia: Map<string, Celula> };
+
+export const EXPEDIENTE = "expediente";
+
+function montarBlocos(cal: CalendarioMes): Bloco[] {
+  const blocos = new Map<string, Bloco & { ordem: string }>();
+  const pegar = (id: string, novo: () => Bloco & { ordem: string }) => blocos.get(id) ?? blocos.set(id, novo()).get(id)!;
+  for (const d of cal.dias) {
+    for (const p of d.plantoes) {
+      const horas = `${p.hora_inicio}–${p.hora_fim}`;
+      const turno = p.equipe.turno === "N" ? "N" : "D";
+      const b = pegar(p.equipe.id, () => ({
+        id: p.equipe.id,
+        codigo: p.equipe.codigo,
+        turno,
+        horas,
+        titulo: `${p.equipe.codigo} · ${turno === "N" ? "Noturno" : "Diurno"} ${horas}`,
+        membros: [],
+        porDia: new Map(),
+        ordem: `${p.hora_inicio} ${p.equipe.codigo}`,
+      }));
+      b.porDia.set(d.dia, { dia: d.dia, lider: p.lider?.pessoa_id ?? null, grupo: [...(p.lider ? [p.lider] : []), ...p.membros], entradas: p.entradas, efetivo: p.efetivo });
+    }
+    const e = d.expediente;
+    if (e?.dia_util && (e.membros.length > 0 || e.entradas.length > 0)) {
+      const b = pegar(EXPEDIENTE, () => ({ id: EXPEDIENTE, codigo: "Expediente", turno: "E", horas: null, titulo: "Expediente", membros: [], porDia: new Map(), ordem: "" }));
+      b.porDia.set(d.dia, { dia: d.dia, lider: null, grupo: e.membros, entradas: e.entradas, efetivo: e.membros.filter((m) => !m.saida).length + e.entradas.length });
+    }
+  }
+  for (const b of blocos.values()) {
+    const vistos = new Map<string, string>();
+    for (const c of b.porDia.values()) for (const m of c.grupo) vistos.set(m.pessoa_id, m.nome);
+    b.membros = [...vistos].map(([id, nome]) => ({ id, nome })).sort((x, y) => x.nome.localeCompare(y.nome, "pt-BR"));
+  }
+  // Plantões pela hora de início; o expediente por último.
+  return [...blocos.values()].sort((x, y) => Number(x.id === EXPEDIENTE) - Number(y.id === EXPEDIENTE) || x.ordem.localeCompare(y.ordem));
+}
+
+/** Quem pode entrar numa troca: as pessoas da escala do mês (externos só aparecem como entrada, nunca no grupo). */
+const pessoasDaEscala = (blocos: Bloco[]) => {
+  const m = new Map<string, string>();
+  for (const b of blocos) for (const x of b.membros) m.set(x.id, x.nome);
+  return [...m].map(([pessoa_id, nome]) => ({ pessoa_id, nome }));
+};
+
+export function resumoCelula(c: Celula): string {
+  const extras = c.entradas.filter((e) => e.motivo === "extra").length;
+  const trocas = c.entradas.filter((e) => e.motivo === "troca").length;
+  const ausencias = c.grupo.filter((m) => m.saida && m.saida.motivo !== "troca").length;
+  const plural = (n: number, um: string, muitos: string) => `${n} ${n === 1 ? um : muitos}`;
   return [
-    plural(presentes(p), "pessoa", "pessoas"),
+    plural(c.efetivo, "pessoa", "pessoas"),
     ausencias > 0 && plural(ausencias, "ausência", "ausências"),
     extras > 0 && plural(extras, "extra", "extras"),
     trocas > 0 && plural(trocas, "troca", "trocas"),
@@ -57,6 +102,10 @@ export function resumoPlantao(p: PlantaoCalendario): string {
     .filter(Boolean)
     .join(", ");
 }
+
+const feriadoDo = (cal: CalendarioMes, dia: string) => cal.dias.find((d) => d.dia === dia)?.feriados[0]?.nome ?? null;
+
+// ---------- tela ----------
 
 export function TelaEscala() {
   const busca = useSearch({ strict: false }) as BuscaEscala;
@@ -66,9 +115,12 @@ export function TelaEscala() {
   const { data: eu } = useQuery(consultaEu);
   const podeEditar = !!eu?.capacidades.editar_dados;
   const celular = useCelular();
-  const cal = useQuery({ ...consultaCalendario({ mes }), placeholderData: (anterior) => anterior });
+  const cal = useQuery({ ...consultaCalendario({ competencia: mes }), placeholderData: (anterior) => anterior });
+  const blocos = useMemo(() => (cal.data ? montarBlocos(cal.data) : []), [cal.data]);
   const [trocando, setTrocando] = useState<string | null>(null);
-  const aberto = busca.dia && busca.equipe ? acharPlantao(cal.data, busca.equipe, busca.dia) : null;
+  const bloco = busca.equipe ? blocos.find((b) => b.id === busca.equipe) : undefined;
+  const celula = bloco && busca.dia ? bloco.porDia.get(busca.dia) : undefined;
+  const abrir = (equipe: string, dia: string) => ir({ mes: busca.mes, dia, equipe });
 
   return (
     <div className="flex flex-col gap-6">
@@ -79,7 +131,7 @@ export function TelaEscala() {
         </div>
         <div className="flex items-center gap-3">
           {podeEditar && !celular && (
-            <Botao variante="secundaria" tamanho="pequeno" onClick={() => setTrocando(`${mes}-01` <= hoje() && hoje().startsWith(mes) ? hoje() : `${mes}-01`)}>
+            <Botao variante="secundaria" tamanho="pequeno" onClick={() => setTrocando(hoje().startsWith(mes) ? hoje() : `${mes}-01`)}>
               <ArrowLeftRight aria-hidden className="size-4" />
               Registrar troca
             </Botao>
@@ -92,44 +144,37 @@ export function TelaEscala() {
       ) : cal.isError ? (
         <Aviso tom="perigo">{mensagemDeErro(cal.error)}</Aviso>
       ) : celular ? (
-        <ListaDias cal={cal.data} aoAbrir={(equipe, dia) => ir({ mes: busca.mes, dia, equipe })} />
+        <ListaDias cal={cal.data} blocos={blocos} aoAbrir={abrir} />
       ) : (
         <>
           <Legenda />
-          <GradeMes cal={cal.data} aoAbrir={(equipe, dia) => ir({ mes: busca.mes, dia, equipe })} />
+          <GradeMes cal={cal.data} blocos={blocos} aoAbrir={abrir} />
         </>
       )}
       <Dialogo
-        aberto={!!aberto}
+        aberto={!!celula}
         aoFechar={() => ir({ mes: busca.mes })}
-        titulo={aberto ? `${aberto.equipe.equipe.codigo} · ${rotuloTurno(aberto.equipe.equipe)}` : ""}
-        descricao={aberto ? `${diaSemanaCurto(aberto.plantao.dia)}, ${ddmm(aberto.plantao.dia)}` : undefined}
+        titulo={bloco?.titulo ?? ""}
+        descricao={celula ? `${diaSemanaCurto(celula.dia)}, ${ddmm(celula.dia)}` : undefined}
         className="md:w-xl"
       >
-        {aberto && cal.data && (
+        {celula && cal.data && (
           <DetalhePlantao
-            cal={cal.data}
-            equipe={aberto.equipe}
-            plantao={aberto.plantao}
+            celula={celula}
+            feriado={feriadoDo(cal.data, celula.dia)}
             podeEditar={podeEditar}
             aoTrocar={() => {
-              setTrocando(aberto.plantao.dia);
+              setTrocando(celula.dia);
               ir({ mes: busca.mes });
             }}
           />
         )}
       </Dialogo>
       <Dialogo aberto={!!trocando} aoFechar={() => setTrocando(null)} titulo="Registrar troca" className="md:w-xl">
-        {trocando && cal.data && <FormTroca pessoas={cal.data.pessoas.filter((p) => !p.externo)} diaInicial={trocando} aoFechar={() => setTrocando(null)} />}
+        {trocando && <FormTroca pessoas={pessoasDaEscala(blocos)} diaInicial={trocando} aoFechar={() => setTrocando(null)} />}
       </Dialogo>
     </div>
   );
-}
-
-function acharPlantao(cal: CalendarioEscala | undefined, equipeId: string, dia: string) {
-  const equipe = cal?.equipes.find((e) => e.equipe.id === equipeId);
-  const plantao = equipe?.plantoes.find((p) => p.dia === dia);
-  return equipe && plantao ? { equipe, plantao } : null;
 }
 
 function Legenda() {
@@ -139,7 +184,7 @@ function Legenda() {
         <span aria-hidden className="size-1.5 rounded-full bg-primaria" />
         trabalha
       </li>
-      {(["falta", "atestado", "afastamento", "ferias", "troca"] as const).map((m) => (
+      {(["falta", "atestado", "afastamento", "ferias", "suspensao", "troca"] as const).map((m) => (
         <li key={m} className="flex items-center gap-1.5">
           <Marca motivo={m} />
           {MARCA[m].nome.toLowerCase()}
@@ -157,68 +202,83 @@ function Legenda() {
   );
 }
 
-const Chip = ({ tom, children }: { tom: string; children: ReactNode }) => (
+export const Chip = ({ tom, children }: { tom: string; children: ReactNode }) => (
   <span aria-hidden className={cn("inline-grid h-5 min-w-5 place-items-center rounded-md px-1 text-xs leading-none font-semibold", tom)}>
     {children}
   </span>
 );
-const Marca = ({ motivo }: { motivo: MotivoSaida }) => <Chip tom={MARCA[motivo].tom}>{MARCA[motivo].letra}</Chip>;
+export const Marca = ({ motivo }: { motivo: MotivoSaida }) => <Chip tom={MARCA[motivo].tom}>{MARCA[motivo].letra}</Chip>;
 
 // ---------- desktop: mês × dias ----------
 
-function GradeMes({ cal, aoAbrir }: { cal: CalendarioEscala; aoAbrir: (equipe: string, dia: string) => void }) {
+function GradeMes({ cal, blocos, aoAbrir }: { cal: CalendarioMes; blocos: Bloco[]; aoAbrir: (equipe: string, dia: string) => void }) {
   const hj = hoje();
-  const pessoas = useMemo(() => new Map(cal.pessoas.map((p) => [p.pessoa_id, p])), [cal.pessoas]);
-  const colunaDia = (dia: string, feriado: string | null) =>
-    cn("border-b border-texto/6 px-0.5 text-center", dia === hj && "bg-primaria-fundo", feriado && dia !== hj && "bg-aviso-fundo/40");
-  if (cal.equipes.length === 0) return <Aviso tom="info">Nenhuma equipe com plantão neste mês.</Aviso>;
+  const colunaDia = (dia: string) =>
+    cn("border-b border-texto/6 px-0.5 text-center", dia === hj && "bg-primaria-fundo", feriadoDo(cal, dia) && dia !== hj && "bg-aviso-fundo/40");
+  const semPlantao = cal.dias.some((d) => d.extras_sem_plantao.length > 0);
+  if (blocos.length === 0) return <Aviso tom="info">Ninguém na escala neste mês.</Aviso>;
   return (
     <div className="overflow-x-auto rounded-3xl bg-superficie shadow-suave">
-      <table aria-label={`Escala de ${rotuloCompetencia(cal.mes)}`} className="w-full border-separate border-spacing-0 text-sm">
+      <table aria-label={`Escala de ${rotuloCompetencia(cal.competencia)}`} className="w-full border-separate border-spacing-0 text-sm">
         <thead>
           <tr className="text-xs text-texto-fraco">
-            <th scope="col" className="sticky left-0 z-10 w-44 border-b border-texto/6 bg-superficie px-4 py-2 text-left font-semibold">
+            <th scope="col" className="sticky left-0 z-10 w-40 border-b border-texto/6 bg-superficie px-4 py-2 text-left font-semibold">
               Equipe e pessoas
             </th>
-            {cal.dias.map(({ dia, feriado }) => (
-              <th key={dia} scope="col" className={cn(colunaDia(dia, feriado), "min-w-6.5 py-2 font-normal")}>
+            {cal.dias.map(({ dia, feriados }) => (
+              <th key={dia} scope="col" className={cn(colunaDia(dia), "min-w-6.5 py-2 font-normal")}>
                 <span className={cn("block font-semibold tabular-nums", dia === hj ? "text-primaria" : "text-texto-suave")}>{dia.slice(8)}</span>
                 <span className="block">{diaSemanaCurto(dia).slice(0, 1).toUpperCase()}</span>
-                {feriado && (
+                {feriados[0] && (
                   <span className="mt-0.5 flex justify-center">
                     <Star aria-hidden className="size-3 text-aviso" />
-                    <span className="sr-only">feriado: {feriado}</span>
+                    <span className="sr-only">feriado: {feriados[0].nome}</span>
                   </span>
                 )}
               </th>
             ))}
           </tr>
         </thead>
-        {cal.equipes.map((e) => (
-          <LinhasEquipe key={e.equipe.id} e={e} cal={cal} pessoas={pessoas} colunaDia={colunaDia} aoAbrir={aoAbrir} />
+        {blocos.map((b) => (
+          <LinhasBloco key={b.id} b={b} cal={cal} colunaDia={colunaDia} aoAbrir={aoAbrir} />
         ))}
+        {semPlantao && (
+          <tbody>
+            <tr>
+              <th scope="row" className="sticky left-0 z-10 border-b border-texto/6 bg-superficie px-4 py-1.5 text-left text-xs font-normal text-texto-suave">
+                Extras sem plantão
+              </th>
+              {cal.dias.map(({ dia, extras_sem_plantao: x }) => (
+                <td key={dia} className={cn(colunaDia(dia), "py-1")}>
+                  {x.length > 0 && (
+                    <>
+                      <Chip tom="bg-sucesso-fundo text-sucesso">+{x.length > 1 ? x.length : ""}</Chip>
+                      <span className="sr-only">{x.map(nomeEntrada).join(", ")}</span>
+                    </>
+                  )}
+                </td>
+              ))}
+            </tr>
+          </tbody>
+        )}
       </table>
     </div>
   );
 }
 
-function LinhasEquipe({
-  e,
+function LinhasBloco({
+  b,
   cal,
-  pessoas,
   colunaDia,
   aoAbrir,
 }: {
-  e: EquipeCalendario;
-  cal: CalendarioEscala;
-  pessoas: Map<string, PessoaCalendario>;
-  colunaDia: (dia: string, feriado: string | null) => string;
+  b: Bloco;
+  cal: CalendarioMes;
+  colunaDia: (dia: string) => string;
   aoAbrir: (equipe: string, dia: string) => void;
 }) {
-  const porDia = new Map(e.plantoes.map((p) => [p.dia, p]));
-  const deFora = e.plantoes.some((p) => p.entradas.length > 0);
-  const nome = (id: string | null) => (id ? (pessoas.get(id)?.nome ?? "?") : "Terceirizado");
-  const Icone = e.equipe.turno === "N" ? Moon : Sun;
+  const entraram = [...b.porDia.values()].some((c) => c.entradas.length > 0);
+  const Icone = b.turno === "N" ? Moon : b.turno === "E" ? Briefcase : Sun;
   return (
     <tbody>
       <tr className="bg-texto/4">
@@ -226,30 +286,32 @@ function LinhasEquipe({
           <span className="flex items-center gap-2">
             <Icone aria-hidden className="size-4 shrink-0 text-texto-suave" />
             <span className="flex flex-col">
-              <span className="font-semibold">{e.equipe.codigo}</span>
-              <span className="text-xs font-normal whitespace-nowrap text-texto-suave">
-                <span className="sr-only">{e.equipe.turno === "N" ? "Noturno " : "Diurno "}</span>
-                {e.equipe.hora_inicio}–{e.equipe.hora_fim}
-              </span>
+              <span className="font-semibold">{b.codigo}</span>
+              {b.horas && (
+                <span className="text-xs font-normal whitespace-nowrap text-texto-suave">
+                  <span className="sr-only">{b.turno === "N" ? "Noturno " : "Diurno "}</span>
+                  {b.horas}
+                </span>
+              )}
             </span>
           </span>
         </th>
-        {cal.dias.map(({ dia, feriado }) => {
-          const p = porDia.get(dia);
+        {cal.dias.map(({ dia }) => {
+          const c = b.porDia.get(dia);
           return (
-            <td key={dia} className={cn(colunaDia(dia, feriado), "py-1")}>
-              {p && (
+            <td key={dia} className={cn(colunaDia(dia), "py-1")}>
+              {c && (
                 <button
                   type="button"
-                  onClick={() => aoAbrir(e.equipe.id, dia)}
-                  aria-label={`${e.equipe.codigo}, ${ddmm(dia)}: ${resumoPlantao(p)}`}
+                  onClick={() => aoAbrir(b.id, dia)}
+                  aria-label={`${b.codigo}, ${ddmm(dia)}: ${resumoCelula(c)}`}
                   className="relative mx-auto grid h-7 w-6 place-items-center rounded-lg bg-primaria/15 text-xs font-semibold text-primaria tabular-nums transition-colors outline-none hover:bg-primaria/25 focus-visible:ring-2 focus-visible:ring-foco"
                 >
-                  {presentes(p)}
+                  {c.efetivo}
                   <span aria-hidden className="absolute -top-0.5 -right-0.5 flex gap-px">
-                    {p.saidas.some((s) => s.motivo !== "troca") && <span className="size-1.5 rounded-full bg-perigo" />}
-                    {p.entradas.some((n) => n.motivo === "extra") && <span className="size-1.5 rounded-full bg-sucesso" />}
-                    {p.entradas.some((n) => n.motivo === "troca") && <span className="size-1.5 rounded-full bg-info" />}
+                    {c.grupo.some((m) => m.saida && m.saida.motivo !== "troca") && <span className="size-1.5 rounded-full bg-perigo" />}
+                    {c.entradas.some((n) => n.motivo === "extra") && <span className="size-1.5 rounded-full bg-sucesso" />}
+                    {c.entradas.some((n) => n.motivo === "troca") && <span className="size-1.5 rounded-full bg-info" />}
                   </span>
                 </button>
               )}
@@ -257,23 +319,21 @@ function LinhasEquipe({
           );
         })}
       </tr>
-      {e.membros.map((id) => (
+      {b.membros.map(({ id, nome }) => (
         <tr key={id}>
-          <th scope="row" className="sticky left-0 z-10 max-w-44 truncate border-b border-texto/6 bg-superficie px-4 py-1 text-left font-normal">
-            {nome(id)}
+          <th scope="row" className="sticky left-0 z-10 max-w-40 truncate border-b border-texto/6 bg-superficie px-4 py-1 text-left font-normal">
+            {nome}
           </th>
-          {cal.dias.map(({ dia, feriado }) => {
-            const p = porDia.get(dia);
-            const saida = p?.saidas.find((s) => s.pessoa_id === id);
-            const escalado = !!p?.escalados.includes(id);
+          {cal.dias.map(({ dia }) => {
+            const m = b.porDia.get(dia)?.grupo.find((x) => x.pessoa_id === id);
             return (
-              <td key={dia} className={cn(colunaDia(dia, feriado), "py-1")}>
-                {saida ? (
+              <td key={dia} className={cn(colunaDia(dia), "py-1")}>
+                {m?.saida ? (
                   <>
-                    <Marca motivo={saida.motivo} />
-                    <span className="sr-only">{saida.rotulo}</span>
+                    <Marca motivo={m.saida.motivo} />
+                    <span className="sr-only">{rotuloSaida(m.saida, dia)}</span>
                   </>
-                ) : escalado ? (
+                ) : m ? (
                   <>
                     <span aria-hidden className="mx-auto block size-1.5 rounded-full bg-primaria" />
                     <span className="sr-only">trabalha</span>
@@ -284,24 +344,22 @@ function LinhasEquipe({
           })}
         </tr>
       ))}
-      {deFora && (
+      {entraram && (
         <tr>
           <th scope="row" className="sticky left-0 z-10 border-b border-texto/6 bg-superficie px-4 py-1 text-left text-xs font-normal text-texto-suave">
             Entraram
           </th>
-          {cal.dias.map(({ dia, feriado }) => {
-            const p = porDia.get(dia);
-            const extras = p?.entradas.filter((n) => n.motivo === "extra") ?? [];
-            const trocas = p?.entradas.filter((n) => n.motivo === "troca") ?? [];
+          {cal.dias.map(({ dia }) => {
+            const n = b.porDia.get(dia)?.entradas ?? [];
+            const extras = n.filter((x) => x.motivo === "extra").length;
+            const trocas = n.filter((x) => x.motivo === "troca").length;
             return (
-              <td key={dia} className={cn(colunaDia(dia, feriado), "py-1")}>
+              <td key={dia} className={cn(colunaDia(dia), "py-1")}>
                 <span className="flex flex-col items-center gap-0.5">
-                  {extras.length > 0 && <Chip tom="bg-sucesso-fundo text-sucesso">+{extras.length > 1 ? extras.length : ""}</Chip>}
-                  {trocas.length > 0 && <Chip tom="bg-info-fundo text-info">T</Chip>}
+                  {extras > 0 && <Chip tom="bg-sucesso-fundo text-sucesso">+{extras > 1 ? extras : ""}</Chip>}
+                  {trocas > 0 && <Chip tom="bg-info-fundo text-info">T</Chip>}
                 </span>
-                {(extras.length > 0 || trocas.length > 0) && (
-                  <span className="sr-only">{[...extras, ...trocas].map((n) => `${n.nome} (${n.motivo})`).join(", ")}</span>
-                )}
+                {n.length > 0 && <span className="sr-only">{n.map((x) => `${nomeEntrada(x)} (${x.motivo})`).join(", ")}</span>}
               </td>
             );
           })}
@@ -313,42 +371,20 @@ function LinhasEquipe({
 
 // ---------- detalhe do plantão ----------
 
-function DetalhePlantao({
-  cal,
-  equipe,
-  plantao: p,
-  podeEditar,
-  aoTrocar,
-}: {
-  cal: CalendarioEscala;
-  equipe: EquipeCalendario;
-  plantao: PlantaoCalendario;
-  podeEditar: boolean;
-  aoTrocar: () => void;
-}) {
+function DetalhePlantao({ celula: c, feriado, podeEditar, aoTrocar }: { celula: Celula; feriado: string | null; podeEditar: boolean; aoTrocar: () => void }) {
   const navigate = useNavigate();
   const { data: tipos = [] } = useQuery(consultaTiposOcorrencia);
   const [lancando, setLancando] = useState(false);
-  const pessoa = (id: string | null) => (id ? cal.pessoas.find((x) => x.pessoa_id === id) : undefined);
-  const nome = (id: string | null) => pessoa(id)?.nome ?? (id ? "?" : "Terceirizado");
-  const feriado = cal.dias.find((d) => d.dia === p.dia)?.feriado;
   const falta = tipos.find((t) => t.ativo && t.efeito === "falta");
-  const presentesIds = p.escalados.filter((id) => !p.saidas.some((s) => s.pessoa_id === id));
+  const ficam = c.grupo.filter((m) => !m.saida);
+  const sairam = c.grupo.filter((m) => m.saida);
 
   if (lancando)
-    return (
-      <FormSimples
-        aoFechar={() => setLancando(false)}
-        competencia={p.dia.slice(0, 7)}
-        pessoaFixa={null}
-        dataInicial={p.dia}
-        tipoInicial={falta?.id ?? ""}
-      />
-    );
+    return <FormSimples aoFechar={() => setLancando(false)} competencia={c.dia.slice(0, 7)} pessoaFixa={null} dataInicial={c.dia} tipoInicial={falta?.id ?? ""} />;
   return (
     <div className="flex flex-col gap-5">
       <p className="text-sm text-texto-suave">
-        {resumoPlantao(p)}
+        {resumoCelula(c)}
         {feriado && (
           <span className="ml-2 inline-flex items-center gap-1 text-aviso">
             <Star aria-hidden className="size-3.5" />
@@ -357,46 +393,37 @@ function DetalhePlantao({
         )}
       </p>
       <Secao titulo="Trabalham">
-        {presentesIds.map((id) => (
-          <Pessoa key={id} nome={nome(id)} detalhe={id === p.lider ? "líder" : undefined} />
-        ))}
-        {p.entradas.map((n) => (
+        {ficam.map((m) => (
           <Pessoa
-            key={`${n.pessoa_id}-${n.ocorrencia_id}`}
-            nome={n.nome}
-            icone={n.motivo === "extra" ? <UserRoundPlus aria-hidden className="size-4 text-sucesso" /> : <ArrowLeftRight aria-hidden className="size-4 text-info" />}
-            detalhe={[
-              n.motivo === "extra" ? "extra" : "troca",
-              n.externo && "externa",
-              n.cobre && `${n.motivo === "extra" ? "cobrindo" : "no lugar de"} ${nome(n.cobre)}`,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
+            key={m.pessoa_id}
+            nome={m.nome}
+            detalhe={[m.pessoa_id === c.lider && "líder", m.feriado_trabalhado && "feriado trabalhado"].filter(Boolean).join(" · ") || undefined}
           />
         ))}
+        {c.entradas.map((n) => (
+          <Pessoa
+            key={n.ocorrencia_id}
+            nome={nomeEntrada(n)}
+            icone={n.motivo === "extra" ? <UserRoundPlus aria-hidden className="size-4 text-sucesso" /> : <ArrowLeftRight aria-hidden className="size-4 text-info" />}
+            detalhe={detalheEntrada(n)}
+          />
+        ))}
+        {ficam.length + c.entradas.length === 0 && <li className="px-2 py-1.5 text-sm text-texto-suave">Ninguém.</li>}
       </Secao>
-      {p.saidas.length > 0 && (
+      {sairam.length > 0 && (
         <Secao titulo="Saíram">
-          {p.saidas.map((s) => (
-            <Pessoa key={`${s.pessoa_id}-${s.ocorrencia_id}`} nome={nome(s.pessoa_id)} icone={<Marca motivo={s.motivo} />} detalhe={s.rotulo} />
+          {sairam.map((m) => (
+            <Pessoa key={m.pessoa_id} nome={m.nome} icone={<Marca motivo={m.saida!.motivo} />} detalhe={rotuloSaida(m.saida!, c.dia)} />
           ))}
         </Secao>
       )}
-      {p.avisos.map((a) => (
-        <Aviso key={a} tom="aviso">
-          <span className="flex items-start gap-2">
-            <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
-            {a}
-          </span>
-        </Aviso>
-      ))}
       {podeEditar && (
         <div className="flex flex-wrap justify-end gap-2 border-t border-texto/6 pt-4">
           <Botao variante="fantasma" tamanho="pequeno" onClick={() => setLancando(true)}>
             <CalendarX2 aria-hidden className="size-4" />
             Lançar falta
           </Botao>
-          <Botao variante="fantasma" tamanho="pequeno" onClick={() => void navigate({ to: "/ocorrencias", search: { competencia: p.dia.slice(0, 7) } } as never)}>
+          <Botao variante="fantasma" tamanho="pequeno" onClick={() => void navigate({ to: "/ocorrencias", search: { competencia: c.dia.slice(0, 7) } } as never)}>
             <Plus aria-hidden className="size-4" />
             Lançar extra
           </Botao>
@@ -406,7 +433,6 @@ function DetalhePlantao({
           </Botao>
         </div>
       )}
-      <span className="sr-only">{equipe.equipe.codigo}</span>
     </div>
   );
 }
@@ -432,50 +458,57 @@ function Pessoa({ nome, detalhe, icone }: { nome: string; detalhe?: string | und
 
 // ---------- celular: lista por dia ----------
 
-function ListaDias({ cal, aoAbrir }: { cal: CalendarioEscala; aoAbrir: (equipe: string, dia: string) => void }) {
-  const nome = (id: string | null) => (id ? (cal.pessoas.find((p) => p.pessoa_id === id)?.nome ?? "?") : "Terceirizado");
+function ListaDias({ cal, blocos, aoAbrir }: { cal: CalendarioMes; blocos: Bloco[]; aoAbrir: (equipe: string, dia: string) => void }) {
   return (
-    <ol aria-label={`Escala de ${rotuloCompetencia(cal.mes)}`} className="flex flex-col gap-3">
-      {cal.dias.map(({ dia, feriado }) => {
-        const plantoes = cal.equipes.flatMap((e) => e.plantoes.filter((p) => p.dia === dia).map((p) => ({ e, p })));
+    <ol aria-label={`Escala de ${rotuloCompetencia(cal.competencia)}`} className="flex flex-col gap-3">
+      {cal.dias.map(({ dia, feriados, extras_sem_plantao: soltos }) => {
+        const doDia = blocos.flatMap((b) => {
+          const c = b.porDia.get(dia);
+          return c ? [{ b, c }] : [];
+        });
         return (
           <li key={dia} className={cn("flex flex-col gap-2 rounded-3xl bg-superficie p-4 shadow-suave", dia === hoje() && "ring-2 ring-primaria/40")}>
             <span className="flex items-center gap-2 font-semibold">
               {diaSemanaCurto(dia)}, {ddmm(dia)}
-              {feriado && (
+              {feriados[0] && (
                 <span className="flex items-center gap-1 text-sm font-normal text-aviso">
                   <Star aria-hidden className="size-3.5" />
-                  {feriado}
+                  {feriados[0].nome}
                 </span>
               )}
             </span>
-            {plantoes.map(({ e, p }) => (
+            {doDia.map(({ b, c }) => (
               <button
-                key={e.equipe.id}
+                key={b.id}
                 type="button"
-                onClick={() => aoAbrir(e.equipe.id, dia)}
+                onClick={() => aoAbrir(b.id, dia)}
                 className="flex flex-col gap-1 rounded-2xl bg-texto/4 px-3 py-2.5 text-left transition-colors hover:bg-texto/8"
               >
                 <span className="flex items-center justify-between gap-2">
-                  <span className="font-medium">
-                    {e.equipe.codigo} · {rotuloTurno(e.equipe)}
-                  </span>
-                  <span className="text-sm text-texto-suave tabular-nums">{presentes(p)}</span>
+                  <span className="font-medium">{b.titulo}</span>
+                  <span className="text-sm text-texto-suave tabular-nums">{c.efetivo}</span>
                 </span>
-                {p.saidas.map((s) => (
-                  <span key={`${s.pessoa_id}-${s.ocorrencia_id}`} className="flex items-center gap-1.5 text-sm">
-                    <Marca motivo={s.motivo} />
-                    {nome(s.pessoa_id)} · {s.rotulo}
-                  </span>
-                ))}
-                {p.entradas.map((n) => (
-                  <span key={`${n.pessoa_id}-${n.ocorrencia_id}`} className="flex items-center gap-1.5 text-sm">
+                {c.grupo
+                  .filter((m) => m.saida)
+                  .map((m) => (
+                    <span key={m.pessoa_id} className="flex items-center gap-1.5 text-sm">
+                      <Marca motivo={m.saida!.motivo} />
+                      {m.nome} · {rotuloSaida(m.saida!, dia)}
+                    </span>
+                  ))}
+                {c.entradas.map((n) => (
+                  <span key={n.ocorrencia_id} className="flex items-center gap-1.5 text-sm">
                     {n.motivo === "extra" ? <Chip tom="bg-sucesso-fundo text-sucesso">+</Chip> : <Chip tom="bg-info-fundo text-info">T</Chip>}
-                    {n.nome} · {n.motivo === "extra" ? "extra" : "troca"}
-                    {n.cobre && `, ${n.motivo === "extra" ? "cobrindo" : "no lugar de"} ${nome(n.cobre)}`}
+                    {nomeEntrada(n)} · {detalheEntrada(n)}
                   </span>
                 ))}
               </button>
+            ))}
+            {soltos.map((n) => (
+              <span key={n.ocorrencia_id} className="flex items-center gap-1.5 px-3 text-sm">
+                <Chip tom="bg-sucesso-fundo text-sucesso">+</Chip>
+                {nomeEntrada(n)} · extra sem plantão
+              </span>
             ))}
           </li>
         );

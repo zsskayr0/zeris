@@ -2,7 +2,19 @@
 // (crates/zeris-dominio/src/escala.rs): a equipe trabalha no dia D se `(D − âncora) mod 2 = 0`; o noturno pertence ao
 // dia de início; o expediente 5x2 é de segunda a sexta, menos os feriados cadastrados.
 // Sem o alias `@/`: as prévias empacotam este arquivo com o esbuild.
-import type { AbrangenciaFeriado, Agora, AlteracaoFeriado, ExpedienteDia, Feriado, NovoFeriado, PessoaNaEscala, Plantao, SugestaoFeriado } from "../api/escala";
+import type {
+  AbrangenciaFeriado,
+  Agora,
+  AlteracaoFeriado,
+  ExpedienteDia,
+  Feriado,
+  MotivoSaida,
+  NovoFeriado,
+  PessoaNaEscala,
+  Plantao,
+  SaidaPlantao,
+  SugestaoFeriado,
+} from "../api/escala";
 import { cadastrosFicha } from "./ficha-ficticia";
 
 type Resposta = { status: number; corpo?: unknown };
@@ -65,11 +77,14 @@ export function rotasEscala(b: BancoEscala, papel: Papel): Record<string, Manipu
   const ativoNoDia = (v: BancoEscala["pessoas"][number]["vinculos"][number], d: string) =>
     !!v.inicio && v.inicio <= d && (v.encerramento == null || d <= v.encerramento);
 
-  function ausencia(v: BancoEscala["pessoas"][number]["vinculos"][number], d: string): string | null {
+  // Férias e afastamentos da ficha tiram a pessoa do plantão (ela segue em `membros`, com a saída). A Consulta não vê o
+  // motivo de saúde: "Ausência", sem id.
+  function ausencia(v: BancoEscala["pessoas"][number]["vinculos"][number], d: string): SaidaPlantao | null {
     const o = v.ficha?.ocorrencias.find((x) => x.inicio <= d && (x.fim == null || d <= x.fim));
     if (!o) return null;
     const t = TIPOS.find((x) => x.id === o.tipo_id);
-    return t && (t.classe_sensibilidade === "geral" || papel !== "consulta") ? t.nome : "Ausência";
+    if (!t || (t.classe_sensibilidade !== "geral" && papel === "consulta")) return { motivo: "ausencia", rotulo: "Ausência", ocorrencia_id: null };
+    return { motivo: t.efeito as MotivoSaida, rotulo: t.nome, ocorrencia_id: null };
   }
 
   function naEscala(p: BancoEscala["pessoas"][number], v: BancoEscala["pessoas"][number]["vinculos"][number] | null, d: string): PessoaNaEscala {
@@ -83,13 +98,22 @@ export function rotasEscala(b: BancoEscala, papel: Papel): Record<string, Manipu
       matricula: v?.matricula ?? null,
       telefone,
       whatsapp: contato?.whatsapp_mesmo_telefone ? telefone : papel === "consulta" ? null : (contato?.whatsapp ?? null),
-      ausencia: v ? ausencia(v, d) : null,
+      ...(() => {
+        const saida = v ? ausencia(v, d) : null;
+        return { ausencia: saida?.rotulo ?? null, saida };
+      })(),
+      feriado_trabalhado: false,
     };
   }
 
   const feriadosDoDia = (d: string) => b.feriados.filter((f) => f.data === d);
 
   function plantao(e: BancoEscala["equipes"][number], dia: string): Plantao | null {
+    const p = plantaoBase(e, dia);
+    return p && { ...p, efetivo: [...(p.lider ? [p.lider] : []), ...p.membros].filter((m) => !m.saida).length };
+  }
+
+  function plantaoBase(e: BancoEscala["equipes"][number], dia: string): Omit<Plantao, "efetivo"> | null {
     const ancora = vigente(e.ancoras, dia)?.data_ancora;
     if (!e.ativa || !ancora || ((diasEntre(ancora, dia) % 2) + 2) % 2 !== 0) return null;
     const noturno = e.hora_fim <= e.hora_inicio;
@@ -113,6 +137,7 @@ export function rotasEscala(b: BancoEscala, papel: Papel): Record<string, Manipu
         .filter((x) => x.p.id !== lider?.pessoa_id)
         .map((x) => naEscala(x.p, x.v, dia))
         .sort((x, y) => x.nome.localeCompare(y.nome, "pt-BR")),
+      entradas: [],
     };
   }
 
@@ -130,7 +155,7 @@ export function rotasEscala(b: BancoEscala, papel: Papel): Record<string, Manipu
           .flatMap((p) => p.vinculos.filter((v) => ativoNoDia(v, dia) && vigente(v.escala, dia)?.valor.tipo === "expediente_5x2").map((v) => naEscala(p, v, dia)))
           .sort((x, y) => x.nome.localeCompare(y.nome, "pt-BR"))
       : [];
-    return { dia, dia_util: util, feriados, membros };
+    return { dia, dia_util: util, feriados, membros, entradas: [] };
   }
 
   function agora(em: string): Agora {
@@ -139,7 +164,7 @@ export function rotasEscala(b: BancoEscala, papel: Papel): Record<string, Manipu
     const emCurso = candidatos.filter((p) => p.inicio <= em && em < p.fim);
     const futuros = candidatos.filter((p) => p.inicio > em);
     const proximo = futuros[0]?.inicio;
-    return { em, fuso: "America/Sao_Paulo", em_curso: emCurso, a_seguir: futuros.filter((p) => p.inicio === proximo), expediente: expediente(dia) };
+    return { em, fuso: "America/Sao_Paulo", em_curso: emCurso, a_seguir: futuros.filter((p) => p.inicio === proximo), expediente: expediente(dia), extras_sem_plantao: [] };
   }
 
   const dataValida = (d: string | null | undefined) => !!d && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d));
@@ -153,7 +178,7 @@ export function rotasEscala(b: BancoEscala, papel: Papel): Record<string, Manipu
     },
     "GET /api/v1/escala/:dia": (_req, { dia }) => {
       if (!dataValida(dia)) return invalido("data inválida");
-      return json(200, { dia, plantoes: plantoesDoDia(dia!), expediente: expediente(dia!) });
+      return json(200, { dia, plantoes: plantoesDoDia(dia!), expediente: expediente(dia!), extras_sem_plantao: [] });
     },
     "GET /api/v1/feriados": (req) => {
       const ano = new URL(req.url).searchParams.get("ano");

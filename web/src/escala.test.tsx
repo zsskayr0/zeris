@@ -13,16 +13,16 @@ import { criarBanco, rotasPessoas } from "@/teste/pessoas-ficticias";
 import { pronto, servidorFalso, usuario } from "@/teste/servidor";
 
 const HOJE = "2026-12-12";
-const DIA = "2026-12-14";
+const DIA_PADRAO = "2026-12-14";
 
-function abrir(papel: "direcao" | "administrativo" | "consulta" = "administrativo", caminho = "/escala") {
+function abrir(papel: "direcao" | "administrativo" | "consulta" = "administrativo", caminho = "/escala", DIA = DIA_PADRAO) {
   const banco = criarBanco(HOJE);
   const bo = criarBancoOcorrencias(banco);
   const escalaDia = (dia: string) =>
     (rotasEscala(banco, papel)["GET /api/v1/escala/:dia"]!(new Request(`http://x/api/v1/escala/${dia}`), { dia }) as { corpo: EscalaDia }).corpo;
   // Exceções conhecidas em 14/12: um atestado de 3 dias de alguém do diurno, coberto por um extra de alguém do noturno.
   const diurno = escalaDia(DIA).plantoes.find((p) => p.equipe.turno === "D")!;
-  const noturnoVespera = escalaDia("2026-12-13").plantoes.find((p) => p.equipe.turno === "N")!;
+  const noturnoVespera = escalaDia(`${DIA.slice(0, 8)}${String(Number(DIA.slice(8)) - 1).padStart(2, "0")}`).plantoes.find((p) => p.equipe.turno === "N")!;
   const doente = diurno.membros[0]!;
   const cobre = noturnoVespera.membros[0]!;
   const atestado = { id: "oc-t1", seq: 900, pessoa_id: doente.pessoa_id, origem: "manual", anexos: 0, versao: 1, excluida: false };
@@ -68,7 +68,9 @@ describe("calendário da escala", () => {
     expect(botao).toHaveAccessibleName(/1 ausência, 1 extra$/);
     // Na linha da pessoa, o "A" de atestado nos três dias.
     const linha = screen.getByRole("rowheader", { name: doente.nome }).closest("tr")!;
-    expect(within(linha).getAllByText("Atestado até 16/12")).toHaveLength(2);
+    // 14/12 diz até quando; 16/12, o último dia, só "Atestado".
+    expect(within(linha).getByText("Atestado até 16/12")).toBeInTheDocument();
+    expect(within(linha).getByText("Atestado")).toBeInTheDocument();
 
     await user.click(botao);
     const dlg = await screen.findByRole("dialog", { name: `${diurno.equipe.codigo} · Diurno ${diurno.hora_inicio}–${diurno.hora_fim}` });
@@ -97,12 +99,17 @@ describe("calendário da escala", () => {
 
     const previa = await within(form).findByRole("region", { name: "Prévia da troca" });
     expect(await within(previa).findByText(new RegExp(`sai ${a.nome}, entra ${b.nome}`))).toBeInTheDocument();
-    expect(within(previa).getByText(`${b.nome} fica com dois plantões seguidos.`)).toBeInTheDocument();
+    expect(within(previa).getByText(`${b.nome} fica com dois plantões seguidos (${noturnoVespera.equipe.codigo} e ${diurno.equipe.codigo}).`)).toBeInTheDocument();
     await user.click(within(form).getByRole("button", { name: "Registrar troca" }));
     expect(await screen.findByText("Troca registrada.")).toBeInTheDocument();
     await waitFor(async () => expect(await plantao(diurno.equipe.codigo, "14/12")).toHaveAccessibleName(/1 troca$/));
     const linha = screen.getByRole("rowheader", { name: a.nome }).closest("tr")!;
     expect(within(linha).getByText(`Troca com ${b.nome}`)).toBeInTheDocument();
+
+    // "Desfazer" no aviso desfaz o lote (as duas pernas) e o plantão volta ao normal.
+    await user.click(screen.getByRole("button", { name: "Desfazer" }));
+    expect(await screen.findByText("Troca desfeita.")).toBeInTheDocument();
+    await waitFor(async () => expect(await plantao(diurno.equipe.codigo, "14/12")).not.toHaveAccessibleName(/troca/));
   });
 
   it("a troca recusada pelo servidor diz o motivo na prévia e não deixa registrar", async () => {
@@ -116,7 +123,7 @@ describe("calendário da escala", () => {
     await user.click(await screen.findByRole("option", { name: noturnoVespera.membros[2]!.nome }));
     await user.click(within(form).getByRole("button", { name: /^Quem assume/ }));
     await user.click(await screen.findByRole("option", { name: diurno.membros[2]!.nome }));
-    expect(await within(form).findByText(`${noturnoVespera.membros[2]!.nome} não está escalado(a) em 14/12.`)).toBeInTheDocument();
+    expect(await within(form).findByText(`${noturnoVespera.membros[2]!.nome} não está escalada em 14/12/2026`)).toBeInTheDocument();
     expect(within(form).getByRole("button", { name: "Registrar troca" })).toBeDisabled();
   });
 
@@ -129,6 +136,15 @@ describe("calendário da escala", () => {
     expect(within(dlg).getByRole("region", { name: "Saíram" })).toHaveTextContent("Ausência");
     expect(within(dlg).queryByRole("button", { name: "Lançar falta" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Registrar troca" })).not.toBeInTheDocument();
+  });
+
+  it("Agora: quem tem atestado sai da lista e vai para \"Fora deste plantão\"; o extra que cobre entra com o selo", async () => {
+    const { diurno, doente, cobre } = abrir("administrativo", "/agora", HOJE);
+    const equipe = await screen.findByRole("list", { name: `Equipe ${diurno.equipe.codigo}` });
+    expect(within(equipe).queryByText(doente.nome)).not.toBeInTheDocument();
+    expect(within(equipe).getByText(cobre.nome).closest("li")).toHaveTextContent(`extra · cobrindo ${doente.nome}`);
+    const fora = screen.getByRole("list", { name: "Fora deste plantão" });
+    expect(within(fora).getByText(doente.nome).closest("li")).toHaveTextContent("Atestado até 16/12");
   });
 
   it("no celular, o mês vira uma lista por dia", async () => {

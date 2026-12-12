@@ -1,7 +1,7 @@
 // Ocorrências no celular (ZERIS-FRONTEND §4): lista em cartões e um "Lançar ocorrência" simples. A grade completa
 // (teclado, colar, extra com todos os campos) fica no computador. Sem valores de VA/VT/folha.
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link2, Paperclip, Plus } from "lucide-react";
+import { ArrowLeftRight, Link2, Paperclip, Plus } from "lucide-react";
 import { useRef, useState, useSyncExternalStore } from "react";
 import { consultaTiposOcorrencia } from "@/api/ficha";
 import {
@@ -74,6 +74,12 @@ export function ListaCelular({ filtro, podeEditar, pessoaFixa = null }: { filtro
                     {l.cobre.tipo_nome} {ddmm(l.cobre.inicio)}
                   </span>
                 )}
+                {l.troca && (
+                  <span className="flex items-center gap-1 text-texto-suave">
+                    <ArrowLeftRight aria-hidden className="size-3.5" />
+                    Troca com {l.troca.substituto_nome}
+                  </span>
+                )}
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-texto-suave">
                 <Impacto texto={[resumoDias(l.impacto), textoImpacto(l.impacto)].filter(Boolean).join(" · ")} avisos={l.avisos} />
@@ -128,7 +134,8 @@ export function FormSimples({
   const [gravando, setGravando] = useState(false);
   const chave = useRef(crypto.randomUUID());
   const { data: tipos = [] } = useQuery(consultaTiposOcorrencia);
-  const opcoesTipo = tipos.filter((t) => t.ativo && !ehExtra(t.efeito));
+  // Extra e troca têm caminho próprio (a grade e "Registrar troca"): fora do lançamento simples.
+  const opcoesTipo = tipos.filter((t) => t.ativo && !ehExtra(t.efeito) && t.efeito !== "troca");
   const termo = pessoa ? "" : texto.trim();
   const sugestoes = useQuery({ ...consultaSugestoes(termo, inicio ?? hj), enabled: termo.length > 0, placeholderData: keepPreviousData });
   const fimValido = !fim || !inicio || fim >= inicio;
