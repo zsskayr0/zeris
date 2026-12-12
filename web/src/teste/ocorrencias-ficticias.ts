@@ -16,7 +16,7 @@ import type {
   PessoaSugerida,
   RefOcorrencia,
 } from "@/api/ocorrencias";
-import { MODALIDADES, PARAMETRO_DA_MODALIDADE } from "@/api/ocorrencias";
+import { ehExtra, MODALIDADES, PARAMETRO_DA_MODALIDADE } from "@/api/ocorrencias";
 import type { Banco, Manipulador, Resposta } from "@/teste/pessoas-ficticias";
 
 type Papel = "direcao" | "administrativo" | "consulta";
@@ -41,6 +41,8 @@ export type BancoOcorrencias = {
   externos: ExternoNovo[];
   /** Um nível de desfazer por ocorrência: o estado antes da última ação (`null` = não existia). */
   desfazer: Map<string, { acao: "criacao" | "edicao" | "exclusao"; antes: OcorrenciaInterna | null }>;
+  /** Lotes de colagem (desfeitos de uma vez por `POST /lotes/{id}/desfazer`). */
+  lotes: Map<string, string[]>;
   seq: number;
 };
 
@@ -96,6 +98,7 @@ export function criarBancoOcorrencias(b: Banco): BancoOcorrencias {
     parametros: parametros(),
     externos: [],
     desfazer: new Map(),
+    lotes: new Map(),
     seq: 0,
   };
   semear(b, bo);
@@ -293,7 +296,7 @@ export function rotasOcorrencias(b: Banco, bo: BancoOcorrencias, papel: Papel): 
     return null;
   }
 
-  return {
+  const rotas: Record<string, Manipulador> = {
     "GET /api/v1/ocorrencias": (req) => {
       const q = new URL(req.url).searchParams;
       const comp = q.get("competencia") ?? b.hoje.slice(0, 7);
@@ -317,41 +320,134 @@ export function rotasOcorrencias(b: Banco, bo: BancoOcorrencias, papel: Papel): 
     },
     "GET /api/v1/ocorrencias/sugestoes": (req) => {
       const q = new URL(req.url).searchParams;
-      const texto = semAcento(q.get("texto") ?? "").trim();
-      const data = q.get("data") || b.hoje;
-      const casa: PessoaSugerida[] = b.pessoas.flatMap((p) => {
-        const v = vinculoEm(p, data);
-        if (!v) return [];
-        const esc = vigente(v.escala as Array<Linha & { valor: { equipe?: { codigo?: string } | null } }>, data);
-        return [
-          {
-            pessoa_id: p.id,
-            nome: p.nome,
-            apelido: p.apelido ?? null,
-            vinculo_id: v.id,
-            tipo_vinculo: v.tipo,
-            matricula: v.matricula ?? null,
-            equipe_codigo: esc?.valor.equipe?.codigo ?? null,
-            escalado: !!trabalho(b, v, data),
-          },
-        ];
-      });
-      const novos: PessoaSugerida[] = bo.externos.map((e) => ({
-        pessoa_id: e.id,
-        nome: e.nome,
-        apelido: null,
-        vinculo_id: e.vinculo_id,
-        tipo_vinculo: "externo_extra",
-        matricula: null,
-        equipe_codigo: null,
-        escalado: false,
-      }));
-      const achados = [...casa, ...novos]
-        .filter((s) => (texto ? semAcento(`${s.nome} ${s.apelido ?? ""}`).includes(texto) : s.escalado))
-        .sort((a, c) => Number(c.escalado) - Number(a.escalado) || a.nome.localeCompare(c.nome, "pt-BR"))
-        .slice(0, 8);
-      return json(200, achados);
+      return json(200, sugerir(q.get("texto") ?? "", q.get("data") || b.hoje));
     },
+    ...rotasColagem(),
+    "POST /api/v1/ocorrencias/:id/anexos": async (req, { id }) => {
+      if (!podeEditar) return json(403, { erro: "proibido", mensagem: "a Consulta não anexa" });
+      const o = bo.ocorrencias.find((x) => x.id === id && viva(x));
+      if (!o) return json(404, { erro: "nao_encontrado", mensagem: "ocorrência inexistente" });
+      const { arquivos } = (await req.json()) as { arquivos: Array<{ sha256: string }> };
+      if (!arquivos?.length) return invalido("envie ao menos um arquivo");
+      o.anexos += 1;
+      return json(201, { documento_id: `doc-${++bo.seq}`, duplicata_de: [] });
+    },
+  };
+
+  function sugerir(textoBruto: string, data: string): PessoaSugerida[] {
+    const texto = semAcento(textoBruto).trim();
+    const casa: PessoaSugerida[] = b.pessoas.flatMap((p) => {
+      const v = vinculoEm(p, data);
+      if (!v) return [];
+      const esc = vigente(v.escala as Array<Linha & { valor: { equipe?: { codigo?: string } | null } }>, data);
+      return [
+        {
+          pessoa_id: p.id,
+          nome: p.nome,
+          apelido: p.apelido ?? null,
+          vinculo_id: v.id,
+          tipo_vinculo: v.tipo,
+          matricula: v.matricula ?? null,
+          equipe_codigo: esc?.valor.equipe?.codigo ?? null,
+          escalado: !!trabalho(b, v, data),
+        },
+      ];
+    });
+    const novos: PessoaSugerida[] = bo.externos.map((e) => ({
+      pessoa_id: e.id,
+      nome: e.nome,
+      apelido: null,
+      vinculo_id: e.vinculo_id,
+      tipo_vinculo: "externo_extra",
+      matricula: null,
+      equipe_codigo: null,
+      escalado: false,
+    }));
+    const achados = [...casa, ...novos]
+      .filter((s) => (texto ? semAcento(`${s.nome} ${s.apelido ?? ""}`).includes(texto) : s.escalado))
+      .sort((a, c) => Number(c.escalado) - Number(a.escalado) || a.nome.localeCompare(c.nome, "pt-BR"))
+      .slice(0, 8);
+    return achados;
+  }
+
+  /** Colar linhas: prévia (pessoa por nome exato, senão sugestões; tipo por nome ou atalho) e gravação tudo ou nada. */
+  function rotasColagem(): Record<string, Manipulador> {
+    const lerDataColada = (t: string, ano: number) => {
+      const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t);
+      if (iso) return t;
+      const br = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?$/.exec(t);
+      if (!br) return null;
+      return `${br[3] ?? ano}-${br[2]!.padStart(2, "0")}-${br[1]!.padStart(2, "0")}`;
+    };
+    return {
+      "POST /api/v1/ocorrencias/colar/previa": async (req) => {
+        if (!podeEditar) return json(403, { erro: "proibido", mensagem: "a Consulta não lança ocorrências" });
+        const { ano, linhas } = (await req.json()) as { ano: number; linhas: Array<{ inicio: string; pessoa: string; tipo: string; fim?: string | null; observacao?: string | null }> };
+        const saida = linhas.map((l, i) => {
+          const inicio = lerDataColada(l.inicio.trim(), ano);
+          const fim = l.fim?.trim() ? lerDataColada(l.fim.trim(), ano) : null;
+          const t = b.tiposOcorrencia.find((x) => x.ativo && (semAcento(x.nome) === semAcento(l.tipo) || semAcento(x.atalho ?? "") === semAcento(l.tipo)));
+          const candidatos = sugerir(l.pessoa, inicio ?? b.hoje);
+          const pessoa = candidatos.find((c) => semAcento(c.nome) === semAcento(l.pessoa.trim())) ?? null;
+          const sugestoes = pessoa ? [] : sugerir(l.pessoa.trim().split(/\s+/)[0] ?? "", inicio ?? b.hoje);
+          let erro: string | null = null;
+          if (!inicio) erro = "data não reconhecida";
+          else if (l.fim?.trim() && !fim) erro = "data final não reconhecida";
+          else if (!t) erro = "tipo não encontrado";
+          else if (ehExtra(t.efeito)) erro = "extra não entra por colagem: lance pela grade";
+          else if (!pessoa) erro = "pessoa não encontrada";
+          // Como o servidor: os dados parciais vêm mesmo com erro (a interface decide pela ausência de `erro`).
+          const dados: DadosOcorrencia | null =
+            !inicio || !t ? null : { pessoa_id: pessoa?.pessoa_id ?? null, tipo_id: t.id, inicio, fim, observacao: l.observacao ?? null };
+          if (dados && !erro) {
+            const e = validar(dados, false);
+            if (e) erro = e;
+          }
+          const a = dados && !erro ? analisar(dados) : null;
+          return {
+            n: i + 1,
+            inicio,
+            fim,
+            pessoa,
+            sugestoes,
+            tipo_id: t?.id ?? null,
+            tipo_nome: t?.nome ?? null,
+            dados,
+            impacto: a?.impacto ?? null,
+            avisos: a?.avisos ?? [],
+            duplicatas: a?.duplicatas ?? [],
+            erro,
+          };
+        });
+        return json(200, { linhas: saida, validas: saida.filter((x) => x.dados && !x.erro).length });
+      },
+      "POST /api/v1/ocorrencias/colar": async (req) => {
+        if (!podeEditar) return json(403, { erro: "proibido", mensagem: "a Consulta não lança ocorrências" });
+        const { linhas } = (await req.json()) as { linhas: DadosOcorrencia[] };
+        if (!linhas.length || linhas.length > 200) return json(422, { erro: "colagem_invalida", mensagem: "de 1 a 200 linhas" });
+        const erros = linhas.map((d) => validar(d, false)).filter(Boolean);
+        if (erros.length) return json(422, { erro: "colagem_invalida", mensagem: erros[0] });
+        const ids = linhas.map((d) => {
+          const o: OcorrenciaInterna = { id: `oc-${++bo.seq}`, seq: bo.seq, pessoa_id: d.pessoa_id ?? null, dados: limpar(d), origem: "manual", anexos: 0, versao: 1, excluida: false };
+          bo.ocorrencias.push(o);
+          return o.id;
+        });
+        const lote_id = `lo-oc-${++bo.seq}`;
+        bo.lotes.set(lote_id, ids);
+        return json(201, { lote_id, ids });
+      },
+      "POST /api/v1/lotes/:id/desfazer": (_req, { id }) => {
+        const ids = bo.lotes.get(id!);
+        if (!ids) return json(409, { erro: "nada_a_desfazer", mensagem: "lote inexistente ou já desfeito" });
+        bo.lotes.delete(id!);
+        for (const o of bo.ocorrencias) if (ids.includes(o.id)) o.excluida = true;
+        return json(200, { id, desfeitos: ids.length });
+      },
+    };
+  }
+
+  return {
+    ...rotas,
     "POST /api/v1/ocorrencias/previa": async (req) => {
       const { dados, ocorrencia_id } = (await req.json()) as { dados: DadosOcorrencia; ocorrencia_id?: string };
       if (!tipo(dados.tipo_id)) return invalido("tipo de ocorrência inexistente");

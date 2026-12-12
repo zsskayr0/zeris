@@ -109,3 +109,37 @@ test("extra externo de emergência com pessoa nova inline", async ({ page, baseU
   expect(r.ok()).toBe(true);
   expect(((await r.json()) as Array<{ nome: string; tipo_vinculo: string }>).find((p) => p.nome === nome)?.tipo_vinculo).toBe("externo_extra");
 });
+
+test("colar 5 linhas com 1 nome desconhecido", async ({ page, baseURL }) => {
+  const base = baseURL!;
+  const s = sufixo();
+  const [ana, bia] = [`Colagem${s} Ana Silva`, `Colagem${s} Bia Souza`];
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await entrarComoDirecao(page);
+  const cargo = await postar<{ id: string }>(page.request, base, "/api/v1/cargos", { nome: `Auxiliar Colagem ${s}` });
+  for (const [i, nome] of [ana, bia].entries())
+    await postar(page.request, base, "/api/v1/pessoas", { nome, tipo: "clt", inicio: "2026-01-05", cargo_id: cargo.id, tipo_escala: "expediente_5x2", turno: "D" }, `e2e-col-${s}-${i}`);
+
+  await page.goto("/ocorrencias?competencia=2026-10");
+  const grade = page.getByRole("grid", { name: "Ocorrências de out/2026" });
+  await expect(grade).toBeVisible();
+  await page.getByRole("button", { name: "Colar linhas" }).click();
+  const dlg = page.getByRole("dialog", { name: "Colar linhas" });
+  // Uma linha com o sobrenome errado: fica em vermelho, com a sugestão da pessoa certa.
+  await dlg.getByLabel("Linhas").fill(
+    [`05/10\t${ana}\tF`, `06/10\t${bia}\tAnotação\t\tTrocou de plantão`, `07/10\t${ana}\tN`, `08/10\tColagem${s} Bia Sousa\tF`, `09/10\t${bia}\tFalta`].join("\n"),
+  );
+  await dlg.getByRole("button", { name: "Ver prévia de 5 linhas" }).click();
+  const previa = dlg.getByRole("table", { name: "Prévia das linhas coladas" });
+  await expect(dlg.getByText(/1 linha precisa de correção/)).toBeVisible();
+  await expect(dlg.getByRole("button", { name: "Gravar 5 linhas" })).toBeDisabled();
+  await previa.getByRole("button", { name: bia }).click();
+  await expect(dlg.getByText("Tudo certo. Ou grava tudo, ou nada.")).toBeVisible();
+  await dlg.getByRole("button", { name: "Gravar 5 linhas" }).click();
+
+  await expect(page.getByText("5 ocorrências lançadas.")).toBeVisible();
+  await expect(grade.getByRole("row").filter({ hasText: `Colagem${s}` })).toHaveCount(5);
+  await page.getByRole("button", { name: "Desfazer" }).click();
+  await expect(page.getByText("Colagem desfeita.")).toBeVisible();
+  await expect(grade.getByRole("row").filter({ hasText: `Colagem${s}` })).toHaveCount(0);
+});

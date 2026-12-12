@@ -2,7 +2,7 @@
 // grade com a linha de entrada sempre no fim. No celular, cartões e "Lançar ocorrência" simples. Sem valores de VA/VT.
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { ChevronLeft, ChevronRight, Download, ShieldAlert } from "lucide-react";
+import { ChevronLeft, ChevronRight, ClipboardPaste, Download, ShieldAlert } from "lucide-react";
 import { useState } from "react";
 import { consultaEu } from "@/api/consultas";
 import { salvarArquivo } from "@/api/exportacao";
@@ -17,6 +17,7 @@ import { Segmentos } from "@/componentes/ui/segmentos";
 import { hoje } from "@/lib/datas";
 import { mensagemDeErro } from "@/lib/erros";
 import { rotuloCompetencia, somarCompetencia } from "@/telas/ocorrencias/entrada";
+import { ColarLinhas } from "@/telas/ocorrencias/Colar";
 import { Grade } from "@/telas/ocorrencias/Grade";
 
 export type BuscaOcorrencias = {
@@ -51,6 +52,7 @@ export function TelaOcorrencias() {
     origem: busca.origem,
     ...(atestados ? { efeito: ["atestado"] } : {}),
   };
+  const [colando, setColando] = useState(false);
   const rotulo = `${atestados ? "Atestados" : "Ocorrências"} de ${rotuloCompetencia(competencia)}`;
 
   return (
@@ -96,7 +98,14 @@ export function TelaOcorrencias() {
           />
         )}
         <Chips busca={busca} aoMudar={mudar} semTipo={atestados} />
+        {podeEditar && (
+          <Botao variante="secundaria" tamanho="pequeno" onClick={() => setColando(true)} className="ml-auto max-md:hidden">
+            <ClipboardPaste aria-hidden className="size-4" />
+            Colar linhas
+          </Botao>
+        )}
       </div>
+      <ColarLinhas aberto={colando} aoFechar={() => setColando(false)} competencia={competencia} />
 
       {atestados && <ResumoAtestados filtro={filtro} competencia={competencia} podeBaixar={podeEditar} />}
 

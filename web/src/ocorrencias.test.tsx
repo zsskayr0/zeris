@@ -209,6 +209,42 @@ describe("grade de ocorrências", () => {
     expect(await within(g).findByText("Anotação")).toBeInTheDocument();
   });
 
+  it("colar 5 linhas com 1 nome desconhecido: sugestão, gravar tudo e desfazer pelo lote", async () => {
+    const user = userEvent.setup();
+    const { banco, bo } = abrir();
+    await grade();
+    const [a, b, c, d] = banco.pessoas.map((p) => p.nome);
+    const texto = [
+      "Data\tPessoa\tTipo\tAté",
+      `08/12\t${a}\tF`,
+      `09/12\t${b!.slice(0, -2)}\tAnotação`,
+      `10/12\t${c}\tA\t11/12`,
+      `12/12\t${d}\tN`,
+      `14/12\t${a}\tFalta`,
+    ].join("\n");
+    await user.click(screen.getByRole("button", { name: "Colar linhas" }));
+    const dlg = await screen.findByRole("dialog", { name: "Colar linhas" });
+    await user.click(within(dlg).getByLabelText("Linhas"));
+    await user.paste(texto);
+    await user.click(within(dlg).getByRole("button", { name: "Ver prévia de 5 linhas" }));
+    const tabela = await within(dlg).findByRole("table", { name: "Prévia das linhas coladas" });
+    await waitFor(() => expect(tabela).not.toHaveAttribute("aria-busy"));
+    expect(await within(dlg).findByText(/1 linha precisa de correção/)).toBeInTheDocument();
+    expect(within(tabela).getByText("pessoa não encontrada")).toBeInTheDocument();
+    expect(within(dlg).getByRole("button", { name: "Gravar 5 linhas" })).toBeDisabled();
+
+    await user.click(within(tabela).getByRole("button", { name: b! }));
+    await within(dlg).findByText("Tudo certo. Ou grava tudo, ou nada.");
+    const antes = bo.ocorrencias.filter((o) => !o.excluida).length;
+    await user.click(within(dlg).getByRole("button", { name: "Gravar 5 linhas" }));
+    await screen.findByText("5 ocorrências lançadas.");
+    expect(screen.queryByRole("dialog", { name: "Colar linhas" })).not.toBeInTheDocument();
+    expect(bo.ocorrencias.filter((o) => !o.excluida).length).toBe(antes + 5);
+    await user.click(screen.getByRole("button", { name: "Desfazer" }));
+    await screen.findByText("Colagem desfeita.");
+    expect(bo.ocorrencias.filter((o) => !o.excluida).length).toBe(antes);
+  });
+
   it("a Consulta vê a grade sem a linha de entrada e sem Atestados do mês", async () => {
     abrir("/ocorrencias", "consulta");
     await grade();

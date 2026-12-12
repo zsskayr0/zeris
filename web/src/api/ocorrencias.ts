@@ -139,3 +139,22 @@ export async function baixarAnexosAtestados(competencia: string): Promise<{ arqu
   }
   return { arquivo: await r.blob(), nome: nomeDoArquivo(r.headers.get("Content-Disposition"), "zip" as never) };
 }
+
+// ---------- colar linhas ----------
+
+export type LinhaColada = Esquemas["LinhaColada"];
+export type PreviaColagem = Esquemas["PreviaColagem"];
+export type LinhaColadaPrevia = Esquemas["LinhaColadaPrevia"];
+
+/** Resolve pessoa e tipo de cada linha colada (datas em dd/mm usam o `ano`); não grava nada. */
+export const previaColagem = (ano: number, linhas: LinhaColada[]) => chamar(api.POST("/api/v1/ocorrencias/colar/previa", { body: { ano, linhas } }));
+
+/** Tudo ou nada (até 200 linhas); desfaz pelo lote. */
+export const gravarColagem = (linhas: DadosOcorrencia[], chave: string) =>
+  chamar(api.POST("/api/v1/ocorrencias/colar", { params: { header: { "Idempotency-Key": chave } }, body: { linhas } }));
+
+// ---------- anexo por linha ----------
+
+/** Liga arquivos já enviados (`POST /arquivos`) à ocorrência: o documento nasce classificado. */
+export const anexarOcorrencia = (id: string, arquivos: Array<{ sha256: string; nome_original: string }>, chave: string) =>
+  chamar(api.POST("/api/v1/ocorrencias/{id}/anexos", { params: { path: { id }, header: { "Idempotency-Key": chave } }, body: { arquivos } }));
