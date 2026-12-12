@@ -89,10 +89,10 @@ type Rascunho = {
 };
 type Contexto = { competencia: string; hoje: DataIso; anterior: DataIso | null; tipos: TipoOcorrencia[]; parametros: Parametro[] };
 
-const vazio = (dataTexto = ""): Rascunho => ({
+const vazio = (dataTexto = "", fixa: PessoaSugerida | null = null): Rascunho => ({
   dataTexto,
-  pessoaTexto: "",
-  pessoa: null,
+  pessoaTexto: fixa?.nome ?? "",
+  pessoa: fixa ? { tipo: "casa", s: fixa } : null,
   tipoTexto: "",
   tipoId: null,
   ateTexto: "",
@@ -237,7 +237,8 @@ function rascunhoDe(l: LinhaGrade): Rascunho {
 
 type Pendente = { chave: string; rascunho: Rascunho; dados: DadosOcorrencia; externo: NovoExterno | null; resumo: string; erro: string | null };
 
-export function Grade({ filtro, podeEditar, rotulo }: { filtro: FiltroGrade; podeEditar: boolean; rotulo: string }) {
+/** `pessoaFixa` (Perfil › Ocorrências): a linha de entrada já vem com a pessoa. */
+export function Grade({ filtro, podeEditar, rotulo, pessoaFixa = null }: { filtro: FiltroGrade; podeEditar: boolean; rotulo: string; pessoaFixa?: PessoaSugerida | null }) {
   const qc = useQueryClient();
   const avisar = useAvisar();
   const pagina = useQuery({ ...consultaGrade(filtro), placeholderData: keepPreviousData });
@@ -418,10 +419,10 @@ export function Grade({ filtro, podeEditar, rotulo }: { filtro: FiltroGrade; pod
               key={`entrada-${entradas}`}
               entrada
               indice={total}
-              inicial={vazio(dataEntrada)}
+              inicial={vazio(dataEntrada, pessoaFixa)}
               ctx={{ ...ctx, anterior: pendentes.at(-1)?.dados.inicio ?? ultimaData }}
               linhasDoMes={linhas}
-              focoInicial={dataEntrada ? 1 : 0}
+              focoInicial={dataEntrada ? (pessoaFixa ? 2 : 1) : 0}
               aoCancelar={() => undefined}
               aoGravar={async (dados, externo, r) => {
                 // A data fica na linha seguinte (ZERIS-FRONTEND §4).
@@ -472,7 +473,7 @@ function Celula({ coluna, children, className }: { coluna: number; children?: Re
   );
 }
 
-function rotuloExtra(l: LinhaGrade): string | null {
+export function rotuloExtra(l: LinhaGrade): string | null {
   const x = l.extra;
   if (!x) return null;
   const m = MODALIDADES.find((o) => o.valor === x.modalidade)!;
@@ -629,7 +630,7 @@ function LinhaLida({
   );
 }
 
-function Impacto({ texto, avisos }: { texto: string; avisos: AvisoOcorrencia[] }) {
+export function Impacto({ texto, avisos }: { texto: string; avisos: AvisoOcorrencia[] }) {
   const mostrar = avisos.filter((a) => a !== "duplicata_provavel");
   return (
     <span className="flex flex-col gap-0.5">
@@ -774,7 +775,7 @@ function LinhaEdicao({
 
   function cancelar() {
     if (entrada) {
-      setR(vazio(r.dataTexto));
+      setR(vazio(r.dataTexto, inicial.pessoa?.tipo === "casa" && inicial.pessoaTexto ? inicial.pessoa.s : null));
       setMostrarErros(false);
       setConfirmarDuplicata(false);
       requestAnimationFrame(() => linhaRef.current && focarCelula(linhaRef.current, 0));

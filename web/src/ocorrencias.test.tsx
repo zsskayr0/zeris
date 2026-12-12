@@ -346,3 +346,50 @@ describe("Configurações › Ocorrências", () => {
     expect(within(j).queryByRole("button", { name: "Novo valor…" })).not.toBeInTheDocument();
   });
 });
+
+describe("Perfil › Ocorrências e celular", () => {
+  it("o perfil mostra a grade só da pessoa, com a linha de entrada já preenchida", async () => {
+    const user = userEvent.setup();
+    const { corpos } = abrir("/pessoas/p-02?aba=ocorrencias");
+    const g = await grade("Ocorrências de Bruno Exemplo em dez/2026");
+    expect(within(g).queryByText(/^Alice/)).not.toBeInTheDocument();
+    expect(within(entrada()).getByRole("combobox", { name: "Pessoa" })).toHaveValue("Bruno Exemplo");
+    await user.click(within(entrada()).getByLabelText("Data"));
+    await user.keyboard("10");
+    await user.click(within(entrada()).getByRole("combobox", { name: "Tipo" }));
+    await user.keyboard("f{Enter}");
+    await user.keyboard("{Control>}{Enter}{/Control}");
+    await screen.findByText("Ocorrência lançada.");
+    expect(corpos.at(-1)?.corpo).toEqual(expect.objectContaining({ pessoa_id: "p-02", inicio: "2026-12-10" }));
+    // Mês anterior pelo seletor de competência.
+    await user.click(screen.getByRole("button", { name: "Mês anterior" }));
+    await grade("Ocorrências de Bruno Exemplo em nov/2026");
+  });
+
+  describe("no celular", () => {
+    beforeEach(() => {
+      vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("max-width"), media: q, addEventListener() {}, removeEventListener() {} }));
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("lista em cartões, sem a grade, e o lançamento simples", async () => {
+      const user = userEvent.setup();
+      const { corpos } = abrir();
+      const lista = await screen.findByRole("list", { name: "Ocorrências de dez/2026" });
+      await waitFor(() => expect(within(lista).getAllByRole("listitem").length).toBeGreaterThan(3));
+      expect(screen.queryByRole("grid")).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: "Lançar ocorrência" }));
+      const dlg = await screen.findByRole("dialog", { name: "Lançar ocorrência" });
+      await user.type(within(dlg).getByRole("combobox", { name: "Pessoa" }), "bruno");
+      await user.click(await screen.findByRole("option", { name: /^Bruno Exemplo/ }));
+      await user.click(within(dlg).getByRole("button", { name: /^Tipo/ }));
+      await user.click(await screen.findByRole("option", { name: /^Falta$/ }));
+      await within(dlg).findByText(/plant|dia/);
+      await user.click(within(dlg).getByRole("button", { name: "Lançar" }));
+      await screen.findByText("Ocorrência lançada.");
+      expect(corpos.at(-1)?.corpo).toEqual(expect.objectContaining({ pessoa_id: "p-02", tipo_id: "to-falta", inicio: HOJE }));
+    });
+  });
+});
+

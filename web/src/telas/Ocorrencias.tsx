@@ -2,22 +2,23 @@
 // grade com a linha de entrada sempre no fim. No celular, cartões e "Lançar ocorrência" simples. Sem valores de VA/VT.
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { ChevronLeft, ChevronRight, ClipboardPaste, Download, ShieldAlert } from "lucide-react";
+import { ClipboardPaste, Download, ShieldAlert } from "lucide-react";
 import { useState } from "react";
 import { consultaEu } from "@/api/consultas";
 import { salvarArquivo } from "@/api/exportacao";
 import { consultaTiposOcorrencia } from "@/api/ficha";
 import { baixarAnexosAtestados, consultaGrade, type FiltroGrade } from "@/api/ocorrencias";
 import { consultaEquipes } from "@/api/pessoas";
-import { Aviso } from "@/componentes/ui/aviso";
 import { useAvisar } from "@/componentes/ui/avisos";
 import { Botao } from "@/componentes/ui/botao";
 import { ChipFiltro, NovoFiltro } from "@/componentes/ui/filtros";
 import { Segmentos } from "@/componentes/ui/segmentos";
 import { hoje } from "@/lib/datas";
 import { mensagemDeErro } from "@/lib/erros";
-import { rotuloCompetencia, somarCompetencia } from "@/telas/ocorrencias/entrada";
+import { ListaCelular, useCelular } from "@/telas/ocorrencias/Celular";
 import { ColarLinhas } from "@/telas/ocorrencias/Colar";
+import { SeletorCompetencia } from "@/telas/ocorrencias/Competencia";
+import { rotuloCompetencia } from "@/telas/ocorrencias/entrada";
 import { Grade } from "@/telas/ocorrencias/Grade";
 
 export type BuscaOcorrencias = {
@@ -45,6 +46,7 @@ export function TelaOcorrencias() {
   const atestados = busca.visao === "atestados" && podeEditar;
   const mudar = (p: Partial<BuscaOcorrencias>) => void navigate({ to: "/ocorrencias", search: (s: BuscaOcorrencias) => ({ ...s, ...p }), replace: true } as never);
 
+  const celular = useCelular();
   const filtro: FiltroGrade = {
     competencia,
     tipo: busca.tipo,
@@ -62,27 +64,7 @@ export function TelaOcorrencias() {
           <h1 className="text-3xl font-bold tracking-tight">Ocorrências</h1>
           <p className="text-texto-suave">Faltas, atestados, extras e anotações, lançados linha a linha.</p>
         </div>
-        <div role="group" aria-label="Competência" className="flex items-center gap-1 rounded-full bg-superficie p-1 shadow-suave">
-          <button
-            type="button"
-            aria-label="Mês anterior"
-            onClick={() => mudar({ competencia: somarCompetencia(competencia, -1) })}
-            className="grid size-9 place-items-center rounded-full text-texto-suave hover:bg-texto/8 hover:text-texto"
-          >
-            <ChevronLeft aria-hidden className="size-4.5" />
-          </button>
-          <span aria-live="polite" className="min-w-24 text-center font-display text-lg font-semibold tabular-nums">
-            {rotuloCompetencia(competencia)}
-          </span>
-          <button
-            type="button"
-            aria-label="Mês seguinte"
-            onClick={() => mudar({ competencia: somarCompetencia(competencia, 1) })}
-            className="grid size-9 place-items-center rounded-full text-texto-suave hover:bg-texto/8 hover:text-texto"
-          >
-            <ChevronRight aria-hidden className="size-4.5" />
-          </button>
-        </div>
+        <SeletorCompetencia competencia={competencia} aoMudar={(c) => mudar({ competencia: c })} />
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -109,12 +91,7 @@ export function TelaOcorrencias() {
 
       {atestados && <ResumoAtestados filtro={filtro} competencia={competencia} podeBaixar={podeEditar} />}
 
-      <div className="max-md:hidden">
-        <Grade filtro={filtro} podeEditar={podeEditar} rotulo={rotulo} />
-      </div>
-      <div className="md:hidden">
-        <Aviso tom="info">A grade completa fica no computador. No celular, a lista e o lançamento simples chegam nesta mesma fatia.</Aviso>
-      </div>
+      {celular ? <ListaCelular filtro={filtro} podeEditar={podeEditar} /> : <Grade filtro={filtro} podeEditar={podeEditar} rotulo={rotulo} />}
     </div>
   );
 }

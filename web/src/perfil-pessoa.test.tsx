@@ -60,6 +60,7 @@ describe("perfil", () => {
       "Dependentes",
       "Benefícios",
       "Férias e afastamentos",
+      "Ocorrências",
       "Documentos",
       "Histórico",
     ]);

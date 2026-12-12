@@ -202,7 +202,7 @@ const rotaPessoa = createRoute({
   getParentRoute: () => rotaApp,
   path: "/pessoas/$id",
   validateSearch: z.object({
-    aba: z.enum(["geral", "pessoais", "trabalho", "vinculo", "dependentes", "beneficios", "ferias", "documentos", "historico"]).optional().catch(undefined),
+    aba: z.enum(["geral", "pessoais", "trabalho", "vinculo", "dependentes", "beneficios", "ferias", "ocorrencias", "documentos", "historico"]).optional().catch(undefined),
     em: data.optional().catch(undefined),
     /** Veio de um cadastro mesclado (o servidor redirecionou para a sobrevivente). */
     mesclada: z.boolean().optional().catch(undefined),
