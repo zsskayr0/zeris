@@ -39,7 +39,7 @@ use crate::vigencias::{self, Limite, LinhaSerie, Pedido, Serie, Valor, inteiro, 
 // Tipos do contrato
 // =============================================================================================
 
-/// Tipo de escala. Só o plantão 12x36 tem equipe.
+/// Tipo de escala. Só a escala 12x36 tem plantão (`equipe_id`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub enum TipoEscala {
     #[serde(rename = "expediente_5x2")]
@@ -1971,13 +1971,13 @@ fn valor_escala(
             let ativa: Option<bool> =
                 tx.query_row("SELECT ativa FROM equipe WHERE id = ?1", [eq], |r| r.get(0)).optional()?;
             match ativa {
-                None => Err(Erro::Invalido("equipe inexistente".into())),
-                Some(false) => Err(Erro::Invalido("equipe desativada".into())),
+                None => Err(Erro::Invalido("plantão inexistente".into())),
+                Some(false) => Err(Erro::Invalido("plantão desativado".into())),
                 Some(true) => Ok(vec![Sql::Text(tipo.como_str().into()), Sql::Text(eq.into()), Sql::Null]),
             }
         }
-        (TipoEscala::Plantao12x36, None) => Err(Erro::Invalido("o plantão 12x36 exige a equipe".into())),
-        (_, Some(_)) => Err(Erro::Invalido("só o plantão 12x36 tem equipe".into())),
+        (TipoEscala::Plantao12x36, None) => Err(Erro::Invalido("a escala 12x36 exige o plantão".into())),
+        (_, Some(_)) => Err(Erro::Invalido("só a escala 12x36 tem plantão".into())),
         (_, None) => Ok(vec![
             Sql::Text(tipo.como_str().into()),
             Sql::Null,
@@ -2100,11 +2100,24 @@ fn criar_vinculo(
         }
     }
     let valor_cargo_v = cargo_id.map(|c| valor_cargo(tx, c, n.cargo_confianca)).transpose()?;
-    let departamento_id = n.departamento_id.as_deref().map(str::trim).filter(|c| !c.is_empty());
-    if departamento_id.is_some() && !tipo.aceita_cargo_e_escala() {
+    let departamento_informado = n.departamento_id.as_deref().map(str::trim).filter(|c| !c.is_empty());
+    if departamento_informado.is_some() && !tipo.aceita_cargo_e_escala() {
         return Err(Erro::Invalido("o vínculo externo não tem departamento".into()));
     }
-    let valor_departamento_v = departamento_id.map(|d| valor_departamento(tx, d)).transpose()?;
+    // D35: sem departamento informado, o vínculo herda o departamento padrão do cargo (se ativo).
+    let departamento_id: Option<String> = match (departamento_informado, cargo_id) {
+        (Some(d), _) => Some(d.to_string()),
+        (None, Some(c)) if tipo.aceita_cargo_e_escala() => tx
+            .query_row(
+                "SELECT d.id FROM cargo c JOIN departamento d ON d.id = c.departamento_padrao_id
+                 WHERE c.id = ?1 AND d.ativo = 1",
+                [c],
+                |r| r.get(0),
+            )
+            .optional()?,
+        _ => None,
+    };
+    let valor_departamento_v = departamento_id.as_deref().map(|d| valor_departamento(tx, d)).transpose()?;
     let inicio_atividades = data_opcional(n.inicio_atividades.as_deref(), "início das atividades")?;
     let aso_data = data_opcional(n.aso_data.as_deref(), "data do ASO")?;
     let sindicato_id = n.sindicato_id.as_deref().map(str::trim).filter(|c| !c.is_empty());
@@ -2114,7 +2127,7 @@ fn criar_vinculo(
     let valor_escala_v =
         tipo_escala.map(|t| valor_escala(tx, t, n.equipe_id.as_deref(), n.turno)).transpose()?;
     if tipo_escala.is_none() && n.equipe_id.is_some() {
-        return Err(Erro::Invalido("informe o tipo de escala da equipe".into()));
+        return Err(Erro::Invalido("informe o tipo de escala do plantão".into()));
     }
     let valor_salario_v = n.salario_individual_centavos.map(valor_salario).transpose()?;
 

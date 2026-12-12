@@ -2092,6 +2092,11 @@ export interface components {
             fuso: string;
         };
         /**
+         * @description Como o quadro agrupa as pessoas.
+         * @enum {string}
+         */
+        Agrupamento: "departamento" | "plantao";
+        /**
          * @description Correção de uma linha de vigência: mover o início (a fronteira com a anterior) ou remover
          *     (cancelar uma mudança agendada; a linha anterior se estende).
          */
@@ -2162,6 +2167,13 @@ export interface components {
             /** @description `false` esconde das escolhas novas; quem já está nele continua. */
             ativo?: boolean | null;
             nome?: string | null;
+            /**
+             * Format: int64
+             * @description Ausente = mantém; `-1` apaga (sem ordem).
+             */
+            ordem?: number | null;
+            /** @description Ausente = mantém; texto vazio apaga. */
+            responsavel_pessoa_id?: string | null;
         };
         AlteracaoDepartamentoVinculo: {
             a_partir_de: string;
@@ -2800,6 +2812,18 @@ export interface components {
         };
         /** @enum {string} */
         Densidade: "confortavel" | "compacta";
+        DepartamentoQuadro: {
+            /** @description `false` só aparece quando ainda tem gente nele na data. */
+            ativo: boolean;
+            departamento_id: string;
+            /** @description Em ordem de nome; vazio = departamento vazio. */
+            membros: components["schemas"]["MembroQuadro"][];
+            nome: string;
+            /** Format: int64 */
+            ordem?: number | null;
+            responsavel_nome?: string | null;
+            responsavel_pessoa_id?: string | null;
+        };
         DepartamentoVista: {
             ativo: boolean;
             /**
@@ -2809,6 +2833,14 @@ export interface components {
             em_uso: number;
             id: string;
             nome: string;
+            /**
+             * Format: int64
+             * @description Ordem na lista e no quadro (menor antes; sem ordem vai por último, por nome).
+             */
+            ordem?: number | null;
+            /** @description Nome (ou apelido) do responsável. */
+            responsavel_nome?: string | null;
+            responsavel_pessoa_id?: string | null;
         };
         Dependente: {
             /** @description O valor completo só pelo "revelar" (`dependente_cpf`). */
@@ -3615,6 +3647,7 @@ export interface components {
             apelido?: string | null;
             cargo?: string | null;
             departamento?: string | null;
+            departamento_id?: string | null;
             /** @description Até duas letras, para o avatar sem foto. */
             iniciais: string;
             lider: boolean;
@@ -3624,6 +3657,8 @@ export interface components {
             pessoa_id: string;
             /** @description `expediente_5x2`, `plantao_12x36`, `jornada_programada` ou nulo (sem escala). */
             tipo_escala?: string | null;
+            /** @description Versão da série de departamento (`versoes.departamento`), para mandar no movimento. */
+            versao_departamento: string;
             /** @description Versão da série de escala (`versao_escala`), para mandar no movimento. */
             versao_escala: string;
             vinculo_id: string;
@@ -3662,6 +3697,15 @@ export interface components {
             motivo?: string | null;
             tipo: components["schemas"]["TipoAlteracao"];
             valor: components["schemas"]["ValorEscala"];
+            versao?: string | null;
+            vinculo_id: string;
+        } | {
+            a_partir_de: string;
+            /** @enum {string} */
+            acao: "departamento";
+            departamento_id?: string | null;
+            motivo?: string | null;
+            tipo: components["schemas"]["TipoAlteracao"];
             versao?: string | null;
             vinculo_id: string;
         } | {
@@ -3808,6 +3852,9 @@ export interface components {
         };
         NovoDepartamento: {
             nome: string;
+            /** Format: int64 */
+            ordem?: number | null;
+            responsavel_pessoa_id?: string | null;
         };
         NovoDocumento: {
             /** @description SHA-256 devolvido por `POST /arquivos` (a primeira página). */
@@ -3965,6 +4012,8 @@ export interface components {
             carga_horaria?: components["schemas"]["CargaHoraria"] | null;
             /** @description Código curto da casa ("00", "13"), único. */
             codigo?: string | null;
+            /** @description Herdado pelo vínculo criado sem departamento (D35). */
+            departamento_padrao_id?: string | null;
             /** @description Texto livre ("Segunda a Sexta", "Primeira quinta do mês"). */
             dias_trabalho?: string | null;
             hora_fim?: string | null;
@@ -4455,10 +4504,15 @@ export interface components {
             situacao: components["schemas"]["SituacaoProtecao"];
         };
         Quadro: {
+            agrupar: components["schemas"]["Agrupamento"];
             data: string;
-            /** @description Equipes ativas, pela hora de início e código. */
+            /** @description Só com `agrupar=departamento`: departamentos ativos (e desativados com gente), pela ordem e nome. */
+            departamentos: components["schemas"]["DepartamentoQuadro"][];
+            /** @description Só com `agrupar=plantao`: plantões ativos, pela hora de início e código. */
             equipes: components["schemas"]["EquipeQuadro"][];
-            /** @description Ativos sem plantão 12x36 na data (expediente, jornada ou sem escala). */
+            /** @description Só com `agrupar=departamento`: todos os ativos sem departamento na data. */
+            sem_departamento: components["schemas"]["MembroQuadro"][];
+            /** @description Só com `agrupar=plantao`: ativos sem plantão 12x36 na data (expediente, jornada ou sem escala). */
             sem_equipe: components["schemas"]["MembroQuadro"][];
         };
         Readmissao: components["schemas"]["NovoVinculo"] & {
@@ -4720,7 +4774,7 @@ export interface components {
          */
         TipoDiaTrabalho: "plantao" | "expediente";
         /**
-         * @description Tipo de escala. Só o plantão 12x36 tem equipe.
+         * @description Tipo de escala. Só a escala 12x36 tem plantão (`equipe_id`).
          * @enum {string}
          */
         TipoEscala: "expediente_5x2" | "plantao_12x36" | "jornada_programada";
@@ -11934,6 +11988,8 @@ export interface operations {
             query?: {
                 /** @description `YYYY-MM-DD`; padrão hoje. */
                 em?: string;
+                /** @description `departamento` ou `plantao` (padrão, como antes da D35). */
+                agrupar?: components["schemas"]["Agrupamento"];
             };
             header?: never;
             path?: never;
@@ -11941,7 +11997,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Vínculos ativos na data por equipe, com equipes vazias e "sem equipe" */
+            /** @description Vínculos ativos na data por plantão (com "sem equipe") ou por departamento (com "sem departamento") */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -11986,7 +12042,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Aplicado; devolve o quadro na data "a partir de" */
+            /** @description Aplicado; devolve o quadro na data "a partir de" (por departamento no movimento de departamento; senão por plantão) */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -12013,7 +12069,7 @@ export interface operations {
                     "application/json": components["schemas"]["CorpoErro"];
                 };
             };
-            /** @description Vínculo ou equipe inexistente */
+            /** @description Vínculo, plantão ou departamento inexistente */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -12031,7 +12087,7 @@ export interface operations {
                     "application/json": components["schemas"]["CorpoErro"];
                 };
             };
-            /** @description Equipe desativada, fora do vínculo ou regra de vigência */
+            /** @description Plantão ou departamento desativado, fora do vínculo ou regra de vigência */
             422: {
                 headers: {
                     [name: string]: unknown;

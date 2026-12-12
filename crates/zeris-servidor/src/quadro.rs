@@ -1,5 +1,6 @@
-//! Quadro de equipes (F1, fatia 4a): vínculos ativos numa data, agrupados pela equipe da escala
-//! vigente, com as equipes vazias e o grupo "sem equipe".
+//! Quadro (F1, fatia 4a; D35): vínculos ativos numa data, agrupados pelo plantão (a "equipe" da
+//! escala vigente, com os plantões vazios e o grupo "sem equipe") ou pelo departamento (com os
+//! departamentos vazios e "sem departamento").
 
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
@@ -21,11 +22,37 @@ pub struct MembroQuadro {
     pub iniciais: String,
     pub cargo: Option<String>,
     pub departamento: Option<String>,
+    pub departamento_id: Option<String>,
     /// `expediente_5x2`, `plantao_12x36`, `jornada_programada` ou nulo (sem escala).
     pub tipo_escala: Option<String>,
     pub lider: bool,
     /// Versão da série de escala (`versao_escala`), para mandar no movimento.
     pub versao_escala: String,
+    /// Versão da série de departamento (`versoes.departamento`), para mandar no movimento.
+    pub versao_departamento: String,
+}
+
+/// Como o quadro agrupa as pessoas.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Agrupamento {
+    Departamento,
+    /// Por plantão 12x36 (a "equipe"), como antes da D35.
+    #[default]
+    Plantao,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct DepartamentoQuadro {
+    pub departamento_id: String,
+    pub nome: String,
+    pub ordem: Option<i64>,
+    /// `false` só aparece quando ainda tem gente nele na data.
+    pub ativo: bool,
+    pub responsavel_pessoa_id: Option<String>,
+    pub responsavel_nome: Option<String>,
+    /// Em ordem de nome; vazio = departamento vazio.
+    pub membros: Vec<MembroQuadro>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
@@ -46,10 +73,15 @@ pub struct EquipeQuadro {
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct Quadro {
     pub data: String,
-    /// Equipes ativas, pela hora de início e código.
+    pub agrupar: Agrupamento,
+    /// Só com `agrupar=plantao`: plantões ativos, pela hora de início e código.
     pub equipes: Vec<EquipeQuadro>,
-    /// Ativos sem plantão 12x36 na data (expediente, jornada ou sem escala).
+    /// Só com `agrupar=plantao`: ativos sem plantão 12x36 na data (expediente, jornada ou sem escala).
     pub sem_equipe: Vec<MembroQuadro>,
+    /// Só com `agrupar=departamento`: departamentos ativos (e desativados com gente), pela ordem e nome.
+    pub departamentos: Vec<DepartamentoQuadro>,
+    /// Só com `agrupar=departamento`: todos os ativos sem departamento na data.
+    pub sem_departamento: Vec<MembroQuadro>,
 }
 
 fn iniciais(nome: &str) -> String {
@@ -67,7 +99,7 @@ fn versao_serie(conn: &Connection, serie: Serie, dono: &str) -> Result<String, E
     Ok(vigencias::versao(&vigencias::carregar(conn, serie, dono)?))
 }
 
-pub fn quadro(conn: &Connection, dia: Date) -> Result<Quadro, Erro> {
+pub fn quadro(conn: &Connection, dia: Date, agrupar: Agrupamento) -> Result<Quadro, Erro> {
     let d = formatar_data(dia);
     let mut stmt = conn.prepare(
         "SELECT e.id, e.codigo, e.nome, e.turno, e.hora_inicio, e.hora_fim,
@@ -102,7 +134,9 @@ pub fn quadro(conn: &Connection, dia: Date) -> Result<Quadro, Erro> {
                  WHERE x.vinculo_id = v.id AND x.inicio <= ?1 AND (x.fim IS NULL OR ?1 < x.fim)),
                 (SELECT dp.nome FROM vinculo_departamento x JOIN departamento dp ON dp.id = x.departamento_id
                  WHERE x.vinculo_id = v.id AND x.inicio <= ?1 AND (x.fim IS NULL OR ?1 < x.fim)),
-                es.tipo_escala, es.equipe_id
+                es.tipo_escala, es.equipe_id,
+                (SELECT x.departamento_id FROM vinculo_departamento x
+                 WHERE x.vinculo_id = v.id AND x.inicio <= ?1 AND (x.fim IS NULL OR ?1 < x.fim))
          FROM vinculo v JOIN pessoa p ON p.id = v.pessoa_id
          LEFT JOIN vinculo_escala es ON es.vinculo_id = v.id AND es.inicio <= ?1 AND (es.fim IS NULL OR ?1 < es.fim)
          WHERE p.mesclada_em IS NULL AND v.tipo <> 'externo_extra' AND v.inicio <= ?1
@@ -115,6 +149,7 @@ pub fn quadro(conn: &Connection, dia: Date) -> Result<Quadro, Erro> {
         String,
         Option<i64>,
         String,
+        Option<String>,
         Option<String>,
         Option<String>,
         Option<String>,
@@ -133,15 +168,43 @@ pub fn quadro(conn: &Connection, dia: Date) -> Result<Quadro, Erro> {
                 r.get(6)?,
                 r.get(7)?,
                 r.get(8)?,
+                r.get(9)?,
             ))
         })?
         .collect::<Result<_, _>>()?;
+    let mut departamentos = Vec::new();
+    if agrupar == Agrupamento::Departamento {
+        for d in crate::cadastros::listar_departamentos(conn)? {
+            departamentos.push(DepartamentoQuadro {
+                departamento_id: d.id,
+                nome: d.nome,
+                ordem: d.ordem,
+                ativo: d.ativo,
+                responsavel_pessoa_id: d.responsavel_pessoa_id,
+                responsavel_nome: d.responsavel_nome,
+                membros: Vec::new(),
+            });
+        }
+    }
     let mut sem_equipe = Vec::new();
-    for (vinculo_id, pessoa_id, matricula, nome, apelido, cargo, departamento, tipo_escala, equipe_id) in
-        linhas
+    let mut sem_departamento = Vec::new();
+    for (
+        vinculo_id,
+        pessoa_id,
+        matricula,
+        nome,
+        apelido,
+        cargo,
+        departamento,
+        tipo_escala,
+        equipe_id,
+        departamento_id,
+    ) in linhas
     {
         let destino = equipe_id.as_deref().and_then(|e| equipes.iter().position(|q| q.equipe_id == e));
         let m = MembroQuadro {
+            versao_departamento: versao_serie(conn, Serie::VinculoDepartamento, &vinculo_id)?,
+            departamento_id: departamento_id.clone(),
             versao_escala: versao_serie(conn, Serie::VinculoEscala, &vinculo_id)?,
             lider: destino.is_some_and(|i| equipes[i].lider_pessoa_id.as_deref() == Some(pessoa_id.as_str())),
             iniciais: iniciais(&nome),
@@ -154,12 +217,26 @@ pub fn quadro(conn: &Connection, dia: Date) -> Result<Quadro, Erro> {
             departamento,
             tipo_escala,
         };
-        match destino {
-            Some(i) => equipes[i].membros.push(m),
-            None => sem_equipe.push(m),
+        match agrupar {
+            Agrupamento::Plantao => match destino {
+                Some(i) => equipes[i].membros.push(m),
+                None => sem_equipe.push(m),
+            },
+            Agrupamento::Departamento => {
+                match departamento_id
+                    .and_then(|dp| departamentos.iter().position(|q| q.departamento_id == dp))
+                {
+                    Some(i) => departamentos[i].membros.push(m),
+                    None => sem_departamento.push(m),
+                }
+            }
         }
     }
-    Ok(Quadro { data: d, equipes, sem_equipe })
+    if agrupar == Agrupamento::Departamento {
+        equipes.clear();
+        departamentos.retain(|q| q.ativo || !q.membros.is_empty());
+    }
+    Ok(Quadro { data: d, agrupar, equipes, sem_equipe, departamentos, sem_departamento })
 }
 
 #[cfg(test)]

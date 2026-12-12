@@ -501,7 +501,7 @@ impl Carga {
         let mut equipes = Vec::new();
         for (id, codigo, nome, turno, hora_inicio, hora_fim) in brutas {
             let horario = Horario::ler(&hora_inicio, &hora_fim)
-                .ok_or_else(|| Erro::interno(format!("horário gravado inválido na equipe {codigo}")))?;
+                .ok_or_else(|| Erro::interno(format!("horário gravado inválido no plantão {codigo}")))?;
             equipes.push(EquipeBd {
                 ancoras: vigencias::carregar(conn, Serie::EquipeAncora, &id)?,
                 lideres: vigencias::carregar(conn, Serie::EquipeLider, &id)?,

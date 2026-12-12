@@ -190,13 +190,16 @@ pub async fn excluir_feriado(
 pub struct PedidoQuadro {
     /// `YYYY-MM-DD`; padrão hoje.
     pub em: Option<String>,
+    /// `departamento` ou `plantao` (padrão, como antes da D35).
+    #[serde(default)]
+    pub agrupar: crate::quadro::Agrupamento,
 }
 
 #[utoipa::path(get, path = "/api/v1/quadro", tag = "escala",
     security(("sessao" = [])),
     params(PedidoQuadro),
     responses(
-        (status = 200, description = "Vínculos ativos na data por equipe, com equipes vazias e \"sem equipe\"", body = crate::quadro::Quadro),
+        (status = 200, description = "Vínculos ativos na data por plantão (com \"sem equipe\") ou por departamento (com \"sem departamento\")", body = crate::quadro::Quadro),
         (status = 401, description = "Sem sessão válida", body = CorpoErro),
         (status = 422, description = "Data inválida", body = CorpoErro),
     ))]
@@ -206,7 +209,7 @@ pub async fn quadro(
     Query(p): Query<PedidoQuadro>,
 ) -> Result<Json<crate::quadro::Quadro>, Erro> {
     let dia = crate::pessoas::data_opcional(p.em.as_deref(), "data")?.unwrap_or_else(relogio::hoje);
-    Ok(Json(estado.banco.ler(move |c| crate::quadro::quadro(c, dia)).await?))
+    Ok(Json(estado.banco.ler(move |c| crate::quadro::quadro(c, dia, p.agrupar)).await?))
 }
 
 /// Arrastar no quadro: mudar a escala (e a equipe) de um vínculo, ou a líder de uma equipe,
@@ -218,6 +221,19 @@ pub enum MovimentoQuadro {
     Escala {
         vinculo_id: String,
         valor: crate::rotas_pessoas::ValorEscala,
+        a_partir_de: String,
+        tipo: crate::pessoas::TipoAlteracao,
+        #[serde(default)]
+        motivo: Option<String>,
+        #[serde(default)]
+        versao: Option<String>,
+    },
+    /// Edição (D35). Troca o departamento do vínculo; `departamento_id` nulo = sem departamento.
+    /// `versao` = `versao_departamento` lida. Devolve o quadro por departamento.
+    Departamento {
+        vinculo_id: String,
+        #[serde(default)]
+        departamento_id: Option<String>,
         a_partir_de: String,
         tipo: crate::pessoas::TipoAlteracao,
         #[serde(default)]
@@ -244,12 +260,12 @@ pub enum MovimentoQuadro {
     params(("Idempotency-Key" = String, Header, description = "Chave única por tentativa")),
     request_body = MovimentoQuadro,
     responses(
-        (status = 201, description = "Aplicado; devolve o quadro na data \"a partir de\"", body = crate::quadro::Quadro),
+        (status = 201, description = "Aplicado; devolve o quadro na data \"a partir de\" (por departamento no movimento de departamento; senão por plantão)", body = crate::quadro::Quadro),
         (status = 401, description = "Sem sessão válida", body = CorpoErro),
         (status = 403, description = "Escala: Direção e Administrativo; líder: só Direção", body = CorpoErro),
-        (status = 404, description = "Vínculo ou equipe inexistente", body = CorpoErro),
+        (status = 404, description = "Vínculo, plantão ou departamento inexistente", body = CorpoErro),
         (status = 409, description = "`vigencia_alterada` ou `chave_reutilizada`", body = CorpoErro),
-        (status = 422, description = "Equipe desativada, fora do vínculo ou regra de vigência", body = CorpoErro),
+        (status = 422, description = "Plantão ou departamento desativado, fora do vínculo ou regra de vigência", body = CorpoErro),
     ))]
 pub async fn mover(
     State(estado): State<Estado>,
@@ -259,7 +275,7 @@ pub async fn mover(
 ) -> Result<(axum::http::StatusCode, Json<crate::quadro::Quadro>), Erro> {
     use crate::rotas_pessoas::{chave_idempotencia, corpo_json, de_json, exigir_direcao, exigir_edicao};
     match &m {
-        MovimentoQuadro::Escala { .. } => exigir_edicao(&usuario)?,
+        MovimentoQuadro::Escala { .. } | MovimentoQuadro::Departamento { .. } => exigir_edicao(&usuario)?,
         MovimentoQuadro::Lider { .. } => exigir_direcao(&usuario)?,
     }
     let chave = chave_idempotencia(&cabecalhos)?;
@@ -290,6 +306,24 @@ pub async fn mover(
                             crate::pessoas::alterar_serie_vinculo(tx, &usuario.id, vinculo_id, v, como)?;
                             a_partir_de
                         }
+                        MovimentoQuadro::Departamento {
+                            vinculo_id,
+                            departamento_id,
+                            a_partir_de,
+                            tipo,
+                            motivo,
+                            versao,
+                        } => {
+                            let como = crate::pessoas::ComoAlterar {
+                                a_partir_de,
+                                tipo: *tipo,
+                                motivo: motivo.as_deref(),
+                                versao_vista: versao.as_deref(),
+                            };
+                            let v = crate::pessoas::ValorVinculo::Departamento(departamento_id.clone());
+                            crate::pessoas::alterar_serie_vinculo(tx, &usuario.id, vinculo_id, v, como)?;
+                            a_partir_de
+                        }
                         MovimentoQuadro::Lider {
                             equipe_id,
                             pessoa_id,
@@ -316,7 +350,11 @@ pub async fn mover(
                     };
                     let dia = crate::pessoas::data_opcional(Some(data), "a partir de")?
                         .unwrap_or_else(relogio::hoje);
-                    corpo_json(&crate::quadro::quadro(tx, dia)?)
+                    let agrupar = match &m {
+                        MovimentoQuadro::Departamento { .. } => crate::quadro::Agrupamento::Departamento,
+                        _ => crate::quadro::Agrupamento::Plantao,
+                    };
+                    corpo_json(&crate::quadro::quadro(tx, dia, agrupar)?)
                 },
             )
         })

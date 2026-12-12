@@ -9507,11 +9507,20 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "agrupar",
+            "in": "query",
+            "description": "`departamento` ou `plantao` (padrão, como antes da D35).",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Agrupamento"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Vínculos ativos na data por equipe, com equipes vazias e \"sem equipe\"",
+            "description": "Vínculos ativos na data por plantão (com \"sem equipe\") ou por departamento (com \"sem departamento\")",
             "content": {
               "application/json": {
                 "schema": {
@@ -9577,7 +9586,7 @@
         },
         "responses": {
           "201": {
-            "description": "Aplicado; devolve o quadro na data \"a partir de\"",
+            "description": "Aplicado; devolve o quadro na data \"a partir de\" (por departamento no movimento de departamento; senão por plantão)",
             "content": {
               "application/json": {
                 "schema": {
@@ -9607,7 +9616,7 @@
             }
           },
           "404": {
-            "description": "Vínculo ou equipe inexistente",
+            "description": "Vínculo, plantão ou departamento inexistente",
             "content": {
               "application/json": {
                 "schema": {
@@ -9627,7 +9636,7 @@
             }
           },
           "422": {
-            "description": "Equipe desativada, fora do vínculo ou regra de vigência",
+            "description": "Plantão ou departamento desativado, fora do vínculo ou regra de vigência",
             "content": {
               "application/json": {
                 "schema": {
@@ -12202,6 +12211,14 @@
           }
         }
       },
+      "Agrupamento": {
+        "type": "string",
+        "description": "Como o quadro agrupa as pessoas.",
+        "enum": [
+          "departamento",
+          "plantao"
+        ]
+      },
       "AjusteLinha": {
         "type": "object",
         "description": "Correção de uma linha de vigência: mover o início (a fronteira com a anterior) ou remover\n(cancelar uma mudança agendada; a linha anterior se estende).",
@@ -12455,6 +12472,21 @@
               "string",
               "null"
             ]
+          },
+          "ordem": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Ausente = mantém; `-1` apaga (sem ordem)."
+          },
+          "responsavel_pessoa_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Ausente = mantém; texto vazio apaga."
           }
         }
       },
@@ -14694,6 +14726,53 @@
           "compacta"
         ]
       },
+      "DepartamentoQuadro": {
+        "type": "object",
+        "required": [
+          "departamento_id",
+          "nome",
+          "ativo",
+          "membros"
+        ],
+        "properties": {
+          "ativo": {
+            "type": "boolean",
+            "description": "`false` só aparece quando ainda tem gente nele na data."
+          },
+          "departamento_id": {
+            "type": "string"
+          },
+          "membros": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MembroQuadro"
+            },
+            "description": "Em ordem de nome; vazio = departamento vazio."
+          },
+          "nome": {
+            "type": "string"
+          },
+          "ordem": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "responsavel_nome": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "responsavel_pessoa_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "DepartamentoVista": {
         "type": "object",
         "required": [
@@ -14716,6 +14795,27 @@
           },
           "nome": {
             "type": "string"
+          },
+          "ordem": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Ordem na lista e no quadro (menor antes; sem ordem vai por último, por nome)."
+          },
+          "responsavel_nome": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nome (ou apelido) do responsável."
+          },
+          "responsavel_pessoa_id": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -17863,7 +17963,8 @@
           "nome",
           "iniciais",
           "lider",
-          "versao_escala"
+          "versao_escala",
+          "versao_departamento"
         ],
         "properties": {
           "apelido": {
@@ -17879,6 +17980,12 @@
             ]
           },
           "departamento": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "departamento_id": {
             "type": [
               "string",
               "null"
@@ -17910,6 +18017,10 @@
               "null"
             ],
             "description": "`expediente_5x2`, `plantao_12x36`, `jornada_programada` ou nulo (sem escala)."
+          },
+          "versao_departamento": {
+            "type": "string",
+            "description": "Versão da série de departamento (`versoes.departamento`), para mandar no movimento."
           },
           "versao_escala": {
             "type": "string",
@@ -18015,6 +18126,51 @@
               },
               "valor": {
                 "$ref": "#/components/schemas/ValorEscala"
+              },
+              "versao": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "vinculo_id": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Edição (D35). Troca o departamento do vínculo; `departamento_id` nulo = sem departamento.\n`versao` = `versao_departamento` lida. Devolve o quadro por departamento.",
+            "required": [
+              "vinculo_id",
+              "a_partir_de",
+              "tipo",
+              "acao"
+            ],
+            "properties": {
+              "a_partir_de": {
+                "type": "string"
+              },
+              "acao": {
+                "type": "string",
+                "enum": [
+                  "departamento"
+                ]
+              },
+              "departamento_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "motivo": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "tipo": {
+                "$ref": "#/components/schemas/TipoAlteracao"
               },
               "versao": {
                 "type": [
@@ -18613,6 +18769,19 @@
         "properties": {
           "nome": {
             "type": "string"
+          },
+          "ordem": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "responsavel_pessoa_id": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -19155,6 +19324,13 @@
               "null"
             ],
             "description": "Código curto da casa (\"00\", \"13\"), único."
+          },
+          "departamento_padrao_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Herdado pelo vínculo criado sem departamento (D35)."
           },
           "dias_trabalho": {
             "type": [
@@ -20778,26 +20954,46 @@
         "type": "object",
         "required": [
           "data",
+          "agrupar",
           "equipes",
-          "sem_equipe"
+          "sem_equipe",
+          "departamentos",
+          "sem_departamento"
         ],
         "properties": {
+          "agrupar": {
+            "$ref": "#/components/schemas/Agrupamento"
+          },
           "data": {
             "type": "string"
+          },
+          "departamentos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DepartamentoQuadro"
+            },
+            "description": "Só com `agrupar=departamento`: departamentos ativos (e desativados com gente), pela ordem e nome."
           },
           "equipes": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/EquipeQuadro"
             },
-            "description": "Equipes ativas, pela hora de início e código."
+            "description": "Só com `agrupar=plantao`: plantões ativos, pela hora de início e código."
+          },
+          "sem_departamento": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MembroQuadro"
+            },
+            "description": "Só com `agrupar=departamento`: todos os ativos sem departamento na data."
           },
           "sem_equipe": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/MembroQuadro"
             },
-            "description": "Ativos sem plantão 12x36 na data (expediente, jornada ou sem escala)."
+            "description": "Só com `agrupar=plantao`: ativos sem plantão 12x36 na data (expediente, jornada ou sem escala)."
           }
         }
       },
@@ -21684,7 +21880,7 @@
       },
       "TipoEscala": {
         "type": "string",
-        "description": "Tipo de escala. Só o plantão 12x36 tem equipe.",
+        "description": "Tipo de escala. Só a escala 12x36 tem plantão (`equipe_id`).",
         "enum": [
           "expediente_5x2",
           "plantao_12x36",

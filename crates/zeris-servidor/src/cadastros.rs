@@ -124,7 +124,7 @@ fn codigo_equipe(codigo: &str) -> Result<String, Erro> {
     let c = codigo.trim().to_uppercase();
     if c.is_empty() || c.chars().count() > 16 || !c.chars().all(|x| x.is_ascii_alphanumeric() || x == '-') {
         return Err(Erro::Invalido(
-            "o código da equipe precisa ter de 1 a 16 letras, números ou hífen".into(),
+            "o código do plantão precisa ter de 1 a 16 letras, números ou hífen".into(),
         ));
     }
     Ok(c)
@@ -240,6 +240,9 @@ pub struct PadroesCargo {
     pub carga_horaria: Option<CargaHoraria>,
     #[serde(default)]
     pub observacao: Option<String>,
+    /// Herdado pelo vínculo criado sem departamento (D35).
+    #[serde(default)]
+    pub departamento_padrao_id: Option<String>,
 }
 
 fn hora_valida(h: Option<&str>, rotulo: &str) -> Result<Option<String>, Erro> {
@@ -278,7 +281,30 @@ fn validar_padroes(conn: &Connection, p: &PadroesCargo, exceto: Option<&str>) ->
     {
         return Err(Erro::Invalido("carga horária inválida".into()));
     }
+    let departamento_padrao_id = p.departamento_padrao_id.as_deref().map(str::trim).filter(|d| !d.is_empty());
+    if let Some(d) = departamento_padrao_id {
+        let ativo: Option<bool> =
+            conn.query_row("SELECT ativo FROM departamento WHERE id = ?1", [d], |r| r.get(0)).optional()?;
+        // Um departamento desativado depois continua aceito no cargo que já o tinha.
+        let ja_era = match exceto {
+            Some(c) => conn
+                .query_row(
+                    "SELECT 1 FROM cargo WHERE id = ?1 AND departamento_padrao_id = ?2",
+                    [c, d],
+                    |_| Ok(()),
+                )
+                .optional()?
+                .is_some(),
+            None => false,
+        };
+        match ativo {
+            None => return Err(Erro::Invalido("departamento padrão inexistente".into())),
+            Some(false) if !ja_era => return Err(Erro::Invalido("departamento padrão desativado".into())),
+            _ => {}
+        }
+    }
     Ok(PadroesCargo {
+        departamento_padrao_id: departamento_padrao_id.map(str::to_string),
         codigo,
         ordem: p.ordem,
         vinculo_padrao: p.vinculo_padrao,
@@ -294,7 +320,8 @@ fn validar_padroes(conn: &Connection, p: &PadroesCargo, exceto: Option<&str>) ->
 fn gravar_padroes(tx: &Transaction<'_>, id: &str, p: &PadroesCargo) -> Result<(), Erro> {
     tx.execute(
         "UPDATE cargo SET codigo = ?2, ordem = ?3, vinculo_padrao = ?4, regime = ?5, dias_trabalho = ?6,
-                hora_inicio = ?7, hora_fim = ?8, carga_minutos = ?9, carga_unidade = ?10, observacao = ?11
+                hora_inicio = ?7, hora_fim = ?8, carga_minutos = ?9, carga_unidade = ?10, observacao = ?11,
+                departamento_padrao_id = ?12
          WHERE id = ?1",
         params![
             id,
@@ -310,7 +337,8 @@ fn gravar_padroes(tx: &Transaction<'_>, id: &str, p: &PadroesCargo) -> Result<()
                 UnidadeCarga::Semanal => "semanal",
                 UnidadeCarga::Mensal => "mensal",
             }),
-            p.observacao
+            p.observacao,
+            p.departamento_padrao_id
         ],
     )?;
     Ok(())
@@ -332,10 +360,11 @@ pub fn padroes_cargo(conn: &Connection, id: &str) -> Result<PadroesCargo, Erro> 
         Option<i64>,
         Option<String>,
         Option<String>,
+        Option<String>,
     );
     let b: Bruto = conn.query_row(
         "SELECT codigo, ordem, vinculo_padrao, regime, dias_trabalho, hora_inicio, hora_fim, carga_minutos,
-                carga_unidade, observacao FROM cargo WHERE id = ?1",
+                carga_unidade, observacao, departamento_padrao_id FROM cargo WHERE id = ?1",
         [id],
         |r| {
             Ok((
@@ -349,10 +378,12 @@ pub fn padroes_cargo(conn: &Connection, id: &str) -> Result<PadroesCargo, Erro> 
                 r.get(7)?,
                 r.get(8)?,
                 r.get(9)?,
+                r.get(10)?,
             ))
         },
     )?;
     Ok(PadroesCargo {
+        departamento_padrao_id: b.10,
         codigo: b.0,
         ordem: b.1,
         vinculo_padrao: de_json(b.2),
@@ -634,7 +665,7 @@ fn conferir_codigo_livre(conn: &Connection, codigo: &str, exceto: Option<&str>) 
     match dono {
         Some(d) if Some(d.as_str()) != exceto => Err(Erro::ConflitoCodigo {
             codigo: "equipe_existente",
-            mensagem: "já existe uma equipe com este código".into(),
+            mensagem: "já existe um plantão com este código".into(),
         }),
         _ => Ok(()),
     }
@@ -835,6 +866,11 @@ pub struct DepartamentoVista {
     pub id: String,
     pub nome: String,
     pub ativo: bool,
+    /// Ordem na lista e no quadro (menor antes; sem ordem vai por último, por nome).
+    pub ordem: Option<i64>,
+    pub responsavel_pessoa_id: Option<String>,
+    /// Nome (ou apelido) do responsável.
+    pub responsavel_nome: Option<String>,
     /// Vínculos com este departamento (em qualquer data).
     pub em_uso: i64,
 }
@@ -842,6 +878,10 @@ pub struct DepartamentoVista {
 #[derive(Debug, Clone, Deserialize, Serialize, utoipa::ToSchema)]
 pub struct NovoDepartamento {
     pub nome: String,
+    #[serde(default)]
+    pub ordem: Option<i64>,
+    #[serde(default)]
+    pub responsavel_pessoa_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize, utoipa::ToSchema)]
@@ -851,6 +891,12 @@ pub struct AlteracaoDepartamento {
     /// `false` esconde das escolhas novas; quem já está nele continua.
     #[serde(default)]
     pub ativo: Option<bool>,
+    /// Ausente = mantém; `-1` apaga (sem ordem).
+    #[serde(default)]
+    pub ordem: Option<i64>,
+    /// Ausente = mantém; texto vazio apaga.
+    #[serde(default)]
+    pub responsavel_pessoa_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
@@ -924,14 +970,40 @@ fn nome_livre(
 pub fn listar_departamentos(conn: &Connection) -> Result<Vec<DepartamentoVista>, Erro> {
     let mut stmt = conn.prepare_cached(
         "SELECT d.id, d.nome, d.ativo,
-                (SELECT count(DISTINCT vinculo_id) FROM vinculo_departamento WHERE departamento_id = d.id)
-         FROM departamento d ORDER BY d.nome COLLATE NOCASE",
+                (SELECT count(DISTINCT vinculo_id) FROM vinculo_departamento WHERE departamento_id = d.id),
+                d.ordem, d.responsavel_pessoa_id, coalesce(p.apelido, p.nome)
+         FROM departamento d LEFT JOIN pessoa p ON p.id = d.responsavel_pessoa_id
+         ORDER BY d.ordem IS NULL, d.ordem, d.nome COLLATE NOCASE",
     )?;
     Ok(stmt
         .query_map([], |r| {
-            Ok(DepartamentoVista { id: r.get(0)?, nome: r.get(1)?, ativo: r.get(2)?, em_uso: r.get(3)? })
+            Ok(DepartamentoVista {
+                id: r.get(0)?,
+                nome: r.get(1)?,
+                ativo: r.get(2)?,
+                em_uso: r.get(3)?,
+                ordem: r.get(4)?,
+                responsavel_pessoa_id: r.get(5)?,
+                responsavel_nome: r.get(6)?,
+            })
         })?
         .collect::<Result<_, _>>()?)
+}
+
+fn ordem_departamento(o: Option<i64>) -> Result<Option<i64>, Erro> {
+    match o {
+        Some(o) if !(0..=9999).contains(&o) => Err(Erro::Invalido("ordem: de 0 a 9999".into())),
+        o => Ok(o),
+    }
+}
+
+/// Responsável: pessoa existente e não mesclada. Vazio = sem responsável.
+fn responsavel_departamento(conn: &Connection, p: Option<&str>) -> Result<Option<String>, Erro> {
+    let Some(p) = p.map(str::trim).filter(|p| !p.is_empty()) else { return Ok(None) };
+    conn.query_row("SELECT 1 FROM pessoa WHERE id = ?1 AND mesclada_em IS NULL", [p], |_| Ok(()))
+        .optional()?
+        .ok_or_else(|| Erro::Invalido("responsável inexistente".into()))?;
+    Ok(Some(p.to_string()))
 }
 
 pub fn departamento(conn: &Connection, id: &str) -> Result<DepartamentoVista, Erro> {
@@ -945,10 +1017,13 @@ pub fn criar_departamento(
 ) -> Result<String, Erro> {
     let nome = nome_cadastro(&n.nome, "departamento")?;
     nome_livre(tx, "departamento", &nome, None, "departamento_existente")?;
+    let ordem = ordem_departamento(n.ordem)?;
+    let responsavel = responsavel_departamento(tx, n.responsavel_pessoa_id.as_deref())?;
     let id = relogio::novo_id();
     tx.execute(
-        "INSERT INTO departamento (id, nome, criado_em, atualizado_em) VALUES (?1, ?2, ?3, ?3)",
-        params![id, nome, relogio::agora()],
+        "INSERT INTO departamento (id, nome, ordem, responsavel_pessoa_id, criado_em, atualizado_em)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
+        params![id, nome, ordem, responsavel, relogio::agora()],
     )?;
     auditoria::registrar(
         tx,
@@ -957,7 +1032,7 @@ pub fn criar_departamento(
             entidade: "departamento",
             entidade_id: &id,
             usuario_id: Some(usuario_id),
-            depois: Some(json!({ "nome": nome })),
+            depois: Some(json!({ "nome": nome, "ordem": ordem, "responsavel_pessoa_id": responsavel })),
             origem: "ui",
             ..Default::default()
         },
@@ -971,8 +1046,13 @@ pub fn alterar_departamento(
     id: &str,
     a: &AlteracaoDepartamento,
 ) -> Result<(), Erro> {
-    let (nome_antes, ativo_antes): (String, bool) = tx
-        .query_row("SELECT nome, ativo FROM departamento WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?)))
+    type Antes = (String, bool, Option<i64>, Option<String>);
+    let (nome_antes, ativo_antes, ordem_antes, resp_antes): Antes = tx
+        .query_row(
+            "SELECT nome, ativo, ordem, responsavel_pessoa_id FROM departamento WHERE id = ?1",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        )
         .optional()?
         .ok_or(Erro::NaoEncontrado)?;
     let nome = a
@@ -985,12 +1065,23 @@ pub fn alterar_departamento(
         nome_livre(tx, "departamento", &nome, Some(id), "departamento_existente")?;
     }
     let ativo = a.ativo.unwrap_or(ativo_antes);
-    if nome == nome_antes && ativo == ativo_antes {
+    let ordem = match a.ordem {
+        None => ordem_antes,
+        Some(-1) => None,
+        o => ordem_departamento(o)?,
+    };
+    let responsavel = match a.responsavel_pessoa_id.as_deref() {
+        None => resp_antes.clone(),
+        Some(p) if Some(p.trim()) == resp_antes.as_deref() => resp_antes.clone(),
+        Some(p) => responsavel_departamento(tx, Some(p))?,
+    };
+    if nome == nome_antes && ativo == ativo_antes && ordem == ordem_antes && responsavel == resp_antes {
         return Ok(());
     }
     tx.execute(
-        "UPDATE departamento SET nome = ?2, ativo = ?3, atualizado_em = ?4 WHERE id = ?1",
-        params![id, nome, ativo, relogio::agora()],
+        "UPDATE departamento SET nome = ?2, ativo = ?3, ordem = ?4, responsavel_pessoa_id = ?5, atualizado_em = ?6
+         WHERE id = ?1",
+        params![id, nome, ativo, ordem, responsavel, relogio::agora()],
     )?;
     auditoria::registrar(
         tx,
@@ -999,8 +1090,12 @@ pub fn alterar_departamento(
             entidade: "departamento",
             entidade_id: id,
             usuario_id: Some(usuario_id),
-            antes: Some(json!({ "nome": nome_antes, "ativo": ativo_antes })),
-            depois: Some(json!({ "nome": nome, "ativo": ativo })),
+            antes: Some(json!({
+                "nome": nome_antes, "ativo": ativo_antes, "ordem": ordem_antes, "responsavel_pessoa_id": resp_antes
+            })),
+            depois: Some(json!({
+                "nome": nome, "ativo": ativo, "ordem": ordem, "responsavel_pessoa_id": responsavel
+            })),
             origem: "ui",
             ..Default::default()
         },

@@ -725,7 +725,8 @@ async fn cargo_com_padroes_e_heranca_do_regime() {
     let a = ambiente();
     let padroes = json!({ "codigo": "13", "ordem": 2, "vinculo_padrao": "clt", "regime": "jornada_programada",
         "dias_trabalho": "Primeira quinta do mês", "hora_inicio": "08:00", "hora_fim": "12:00",
-        "carga_horaria": { "minutos": 240, "unidade": "mensal" }, "observacao": "Fictício" });
+        "carga_horaria": { "minutos": 240, "unidade": "mensal" }, "observacao": "Fictício",
+        "departamento_padrao_id": null });
     let c = a
         .ok(
             "direcao",
@@ -781,4 +782,178 @@ async fn cargo_com_padroes_e_heranca_do_regime() {
     let q = a.ok("consulta", "GET", "/api/v1/quadro?em=2026-11-10", None).await;
     let m = q["sem_equipe"].as_array().unwrap().iter().find(|m| m["pessoa_id"] == p["id"]).cloned().unwrap();
     assert_eq!(m["tipo_escala"], "jornada_programada");
+}
+
+#[tokio::test]
+async fn quadro_por_departamento_mover_desfazer_e_sugestao_do_cargo() {
+    let a = ambiente();
+    let depto = |nome: &str, ordem: i64| json!({ "nome": nome, "ordem": ordem });
+    let cuidado = a.ok("direcao", "POST", "/api/v1/departamentos", Some(depto("Cuidado", 2))).await;
+    let cozinha = a.ok("direcao", "POST", "/api/v1/departamentos", Some(depto("Cozinha", 1))).await;
+    let vazio = a.ok("direcao", "POST", "/api/v1/departamentos", Some(depto("Lavanderia", 3))).await;
+    let (cuidado, cozinha, vazio) =
+        (cuidado["id"].as_str().unwrap(), cozinha["id"].as_str().unwrap(), vazio["id"].as_str().unwrap());
+    // Só a Direção cadastra.
+    let (s, _) = a.pedir("administrativo", "POST", "/api/v1/departamentos", Some(depto("Outro", 4))).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+    let (s, _) = a.pedir("direcao", "POST", "/api/v1/departamentos", Some(depto("Outro", 10_000))).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // Cargo com departamento padrão: o vínculo sem departamento herda; com departamento, vale o informado.
+    let c = a
+        .ok(
+            "direcao",
+            "POST",
+            "/api/v1/cargos",
+            Some(json!({ "nome": "Cuidador Exemplo", "padroes": { "departamento_padrao_id": cuidado } })),
+        )
+        .await;
+    assert_eq!(c["padroes"]["departamento_padrao_id"], cuidado);
+    let cargo = c["id"].as_str().unwrap().to_string();
+    let (s, _) = a
+        .pedir(
+            "direcao",
+            "POST",
+            "/api/v1/cargos",
+            Some(json!({ "nome": "Cargo Ruim", "padroes": { "departamento_padrao_id": "nao-existe" } })),
+        )
+        .await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    let nova = |nome: &str, cargo: &str, departamento: Option<&str>| {
+        json!({ "nome": nome, "tipo": "informal", "inicio": "2026-11-02", "cargo_id": cargo,
+                "tipo_escala": "expediente_5x2", "departamento_id": departamento })
+    };
+    let herda =
+        a.ok("administrativo", "POST", "/api/v1/pessoas", Some(nova("Ana Herda", &cargo, None))).await;
+    let informa = a
+        .ok("administrativo", "POST", "/api/v1/pessoas", Some(nova("Bia Informa", &cargo, Some(cozinha))))
+        .await;
+    let sem = a.ok("administrativo", "POST", "/api/v1/pessoas", Some(nova("Caio Sem", &a.cargo, None))).await;
+    let sem_v = sem["vinculo_id"].as_str().unwrap().to_string();
+
+    // Responsável e ordem.
+    let d = a
+        .ok(
+            "direcao",
+            "PATCH",
+            &format!("/api/v1/departamentos/{cuidado}"),
+            Some(json!({ "responsavel_pessoa_id": herda["id"] })),
+        )
+        .await;
+    assert_eq!(
+        (d["responsavel_pessoa_id"].clone(), d["responsavel_nome"].clone()),
+        (herda["id"].clone(), json!("Ana Herda"))
+    );
+    let (s, _) = a
+        .pedir(
+            "direcao",
+            "PATCH",
+            &format!("/api/v1/departamentos/{cuidado}"),
+            Some(json!({ "responsavel_pessoa_id": "nao-existe" })),
+        )
+        .await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    let d = a
+        .ok("direcao", "PATCH", &format!("/api/v1/departamentos/{vazio}"), Some(json!({ "ordem": -1 })))
+        .await;
+    assert_eq!(d["ordem"], Value::Null);
+    let lista = a.ok("consulta", "GET", "/api/v1/departamentos", None).await;
+    let nomes_lista: Vec<&str> =
+        lista.as_array().unwrap().iter().map(|d| d["nome"].as_str().unwrap()).collect();
+    assert_eq!(nomes_lista, ["Cozinha", "Cuidado", "Lavanderia"], "pela ordem; sem ordem por último");
+
+    // Quadro por departamento: pela ordem, com o vazio e "sem departamento"; plantões ficam de fora.
+    let q = a.ok("consulta", "GET", "/api/v1/quadro?em=2026-11-20&agrupar=departamento", None).await;
+    assert_eq!(q["agrupar"], "departamento");
+    assert_eq!(q["equipes"], json!([]));
+    let col = |q: &Value, id: &str| -> Vec<String> {
+        q["departamentos"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|d| d["departamento_id"] == id)
+            .map(|d| nomes(&d["membros"]))
+            .unwrap_or_default()
+    };
+    let ordem: Vec<&str> =
+        q["departamentos"].as_array().unwrap().iter().map(|d| d["nome"].as_str().unwrap()).collect();
+    assert_eq!(ordem, ["Cozinha", "Cuidado", "Lavanderia"]);
+    assert_eq!(col(&q, cuidado), ["Ana Herda"]);
+    assert_eq!(col(&q, cozinha), ["Bia Informa"]);
+    assert!(col(&q, vazio).is_empty());
+    assert_eq!(nomes(&q["sem_departamento"]), ["Caio Sem"]);
+    assert_eq!(q["departamentos"][1]["responsavel_nome"], "Ana Herda");
+    // Por plantão (o padrão, como antes): sem departamentos.
+    let q2 = a.ok("consulta", "GET", "/api/v1/quadro?em=2026-11-20", None).await;
+    assert_eq!((q2["agrupar"].clone(), q2["departamentos"].clone()), (json!("plantao"), json!([])));
+    assert_eq!(nomes(&q2["sem_equipe"]).len(), 3);
+
+    // Mover Caio para a Cozinha a partir de 25/11: Consulta não pode; antes da data continua sem.
+    let membro = q["sem_departamento"][0].clone();
+    assert_eq!(membro["departamento_id"], Value::Null);
+    let mov = json!({ "acao": "departamento", "vinculo_id": sem_v, "departamento_id": cozinha,
+                      "a_partir_de": "2026-11-25", "tipo": "mudanca", "versao": membro["versao_departamento"] });
+    let (s, _) = a.pedir("consulta", "POST", "/api/v1/quadro/movimentos", Some(mov.clone())).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+    let (s, q) = a.pedir("administrativo", "POST", "/api/v1/quadro/movimentos", Some(mov.clone())).await;
+    assert_eq!(s, StatusCode::CREATED, "{q}");
+    assert_eq!(q["agrupar"], "departamento");
+    assert_eq!(col(&q, cozinha), ["Bia Informa", "Caio Sem"]);
+    let antes = a.ok("consulta", "GET", "/api/v1/quadro?em=2026-11-24&agrupar=departamento", None).await;
+    assert_eq!(nomes(&antes["sem_departamento"]), ["Caio Sem"]);
+    // Versão velha: conflito.
+    let (s, _) = a.pedir("administrativo", "POST", "/api/v1/quadro/movimentos", Some(mov)).await;
+    assert_eq!(s, StatusCode::CONFLICT);
+    // Desativado: recusado como destino.
+    a.ok("direcao", "PATCH", &format!("/api/v1/departamentos/{vazio}"), Some(json!({ "ativo": false })))
+        .await;
+    let caio = q["departamentos"][0]["membros"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["vinculo_id"] == sem_v.as_str())
+        .cloned()
+        .unwrap();
+    let (s, v) = a
+        .pedir(
+            "administrativo",
+            "POST",
+            "/api/v1/quadro/movimentos",
+            Some(json!({ "acao": "departamento",
+            "vinculo_id": sem_v, "departamento_id": vazio, "a_partir_de": "2026-11-26", "tipo": "mudanca",
+            "versao": caio["versao_departamento"] })),
+        )
+        .await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY, "{v}");
+
+    // Desfazer = correção na mesma data, de volta a "sem departamento".
+    let q = a
+        .ok(
+            "administrativo",
+            "POST",
+            "/api/v1/quadro/movimentos",
+            Some(json!({ "acao": "departamento",
+            "vinculo_id": sem_v, "departamento_id": null, "a_partir_de": "2026-11-25", "tipo": "correcao",
+            "versao": caio["versao_departamento"] })),
+        )
+        .await;
+    assert_eq!(nomes(&q["sem_departamento"]), ["Caio Sem"]);
+    assert_eq!(col(&q, cozinha), ["Bia Informa"]);
+    // Departamento desativado e vazio some do quadro; desativado com gente continua, marcado.
+    assert!(q["departamentos"].as_array().unwrap().iter().all(|d| d["departamento_id"] != vazio));
+    a.ok("direcao", "PATCH", &format!("/api/v1/departamentos/{cozinha}"), Some(json!({ "ativo": false })))
+        .await;
+    let q = a.ok("consulta", "GET", "/api/v1/quadro?em=2026-11-20&agrupar=departamento", None).await;
+    let coz = q["departamentos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["departamento_id"] == cozinha)
+        .cloned()
+        .unwrap();
+    assert_eq!(
+        (coz["ativo"].clone(), nomes(&coz["membros"])),
+        (json!(false), vec!["Bia Informa".to_string()])
+    );
+    let _ = informa;
 }
