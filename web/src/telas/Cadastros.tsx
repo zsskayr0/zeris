@@ -389,8 +389,7 @@ function FormNovaEquipe({ aoFechar }: { aoFechar: () => void }) {
           placeholder="19:00"
           value={horas[1]}
           erro={erros.fim}
-          dica={turno === "N" ? "No dia seguinte." : undefined}
-          onChange={(e) => setHoras([horas[0], e.target.value])}
+                    onChange={(e) => setHoras([horas[0], e.target.value])}
         />
       </div>
       <AvisoTurno turno={turno} horas={horas} aoUsar={setTurno} />
@@ -466,8 +465,7 @@ function EditarEquipe({ equipe }: { equipe: Equipe }) {
             rotulo="Saída"
             inputMode="numeric"
             value={horas[1]}
-            dica={turno === "N" ? "No dia seguinte." : undefined}
-            onChange={(e) => setHoras([horas[0], e.target.value])}
+                        onChange={(e) => setHoras([horas[0], e.target.value])}
           />
         </div>
         <div className="flex flex-col gap-1.5">

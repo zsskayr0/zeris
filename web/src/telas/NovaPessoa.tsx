@@ -96,7 +96,6 @@ function Formulario({ aoFechar, rapido }: { aoFechar: () => void; rapido: boolea
   });
   // O que a pessoa escolheu à mão não é sobrescrito pelos padrões do cargo.
   const tocado = useRef({ tipo: false, escala: false });
-  const [sugeridoPeloCargo, setSugeridoPeloCargo] = useState(false);
   const [descartados, setDescartados] = useState<string[]>([]);
   const [readmitindo, setReadmitindo] = useState<Candidato | null>(null);
   const [erros, setErros] = useState<Partial<Record<CampoComErro, string>>>({});
@@ -216,10 +215,8 @@ function Formulario({ aoFechar, rapido }: { aoFechar: () => void; rapido: boolea
             Readmissão de {readmitindo.nome}
           </p>
           <p className="text-sm text-texto-suave">
-            O vínculo novo veio do último
-            {readmitindo.ultimo_vinculo?.cargo && ` (${readmitindo.ultimo_vinculo.cargo.nome})`}: confira e ajuste. Telefone e endereço são{" "}
-            {readmitindo.ultimo_vinculo?.encerramento ? `de ${readmitindo.ultimo_vinculo.encerramento.slice(0, 4)}` : "do vínculo anterior"}: confirme
-            no perfil depois.
+            Telefone e endereço são{" "}
+            {readmitindo.ultimo_vinculo?.encerramento ? `de ${readmitindo.ultimo_vinculo.encerramento.slice(0, 4)}` : "do vínculo anterior"}.
           </p>
           <button
             type="button"
@@ -304,7 +301,6 @@ function Formulario({ aoFechar, rapido }: { aoFechar: () => void; rapido: boolea
           value={matricula ?? (sugerida && !externo ? String(sugerida) : "")}
           placeholder={externo ? "Sem matrícula" : "Próxima livre"}
           erro={erros.matricula}
-          dica={externo ? undefined : readmitindo ? "Número novo." : "Só dá para trocar agora."}
           onChange={(e) => setMatricula(e.target.value.replace(/\D/g, ""))}
         />
         {!externo && (
@@ -317,9 +313,7 @@ function Formulario({ aoFechar, rapido }: { aoFechar: () => void; rapido: boolea
             aoEscolherCargo={(c) => {
               const r = aplicarPadroes(vinculo, c, tocado.current);
               setVinculo(r.vinculo);
-              setSugeridoPeloCargo(r.mudou);
             }}
-            sugerido={sugeridoPeloCargo}
             erroCargo={erros.cargo}
           />
         )}
@@ -387,13 +381,11 @@ function CargoEquipe({
   vinculo,
   aoMudar,
   aoEscolherCargo,
-  sugerido,
   erroCargo,
 }: {
   vinculo: Vinculo;
   aoMudar: (f: (v: Vinculo) => Vinculo) => void;
   aoEscolherCargo: (c: Cargo | undefined) => void;
-  sugerido: boolean;
   erroCargo?: string | undefined;
 }) {
   const { data: cargos } = useQuery(consultaCargos);
@@ -434,7 +426,6 @@ function CargoEquipe({
           aoMudar={(escala) => aoMudar((v) => ({ ...v, escala }))}
         />
       </Rotulado>
-      {sugerido && <p className="text-sm text-texto-fraco sm:col-span-2">Preenchidos pelo cargo.</p>}
     </>
   );
 }

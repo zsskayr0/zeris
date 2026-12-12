@@ -249,7 +249,6 @@ export function Beneficios({ p, podeEditar }: { p: PerfilCompleto; podeEditar: b
             ))}
           </ul>
         )}
-        <p className="pt-2 text-xs text-texto-fraco">Só registro: o cálculo fica para o fechamento.</p>
       </Bloco>
       {antigos.length > 0 && (
         <Bloco titulo="Histórico de benefícios">
@@ -301,7 +300,6 @@ function ItemBeneficio({ b, p, podeEditar }: { b: Beneficio; p: PerfilCompleto; 
           return `Benefício encerrado em ${formatarData(fim)}.`;
         }}
       >
-        <p className="text-texto-suave">O registro continua no histórico.</p>
         <CampoData rotulo="Último dia" valor={fim} aoMudar={setFim} />
       </FormDialogo>
     </li>
@@ -371,7 +369,6 @@ export function FeriasAfastamentos({ p, podeEditar }: { p: PerfilCompleto; podeE
     <div className="grid gap-4 lg:grid-cols-2">
       <Bloco titulo="Férias" acao={pode && tipoFerias && <BotaoAdicionar onClick={() => setNovo("ferias")}>Registrar férias</BotaoAdicionar>}>
         {ferias.length === 0 ? <Vazio>Nenhuma férias registrada.</Vazio> : <ListaOcorrencias lista={ferias} p={p} hj={hj} podeEditar={podeEditar} />}
-        <p className="pt-2 text-xs text-texto-fraco">Só registro: períodos e saldo ainda não são calculados.</p>
       </Bloco>
       <Bloco titulo="Afastamentos" acao={pode && <BotaoAdicionar onClick={() => setNovo("afastamento")}>Registrar afastamento</BotaoAdicionar>}>
         {afastamentos.length === 0 ? (
@@ -426,7 +423,7 @@ function ListaOcorrencias({ lista, p, hj, podeEditar }: { lista: Ocorrencia[]; p
               <Excluir
                 rotulo={`Excluir ${nome.toLocaleLowerCase("pt-BR")} de ${formatarData(o.inicio)}`}
                 titulo={`Excluir ${nome.toLocaleLowerCase("pt-BR")}`}
-                descricao={`O registro de ${formatarData(o.inicio)} sai do perfil de ${p.nome}. A exclusão fica na auditoria.`}
+                descricao={`O registro de ${formatarData(o.inicio)} sai do perfil de ${p.nome}.`}
                 pessoaId={p.id}
                 excluir={() => excluirOcorrencia(o.id)}
                 sucesso="Registro excluído."

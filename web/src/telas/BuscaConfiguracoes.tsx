@@ -60,7 +60,7 @@ export function ResultadosBusca<S extends SecaoBuscavel & { Icone: LucideIcon }>
     return (
       <div role="status" className="flex flex-col items-center gap-2 px-3 py-8 text-center text-texto-fraco">
         <SearchX aria-hidden className="size-6" strokeWidth={1.5} />
-        Nada encontrado. Tente “tema”, “senha” ou “fonte”.
+        Nada encontrado.
       </div>
     );
   }

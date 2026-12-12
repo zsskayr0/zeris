@@ -67,9 +67,6 @@ export function TelaImportarSentinela() {
       </Link>
       <div className="flex flex-col gap-1">
         <h1 className="text-3xl font-bold tracking-tight">Importar do Sentinela</h1>
-        <p className="max-w-2xl text-texto-suave">
-          Nada é gravado até você aplicar.
-        </p>
       </div>
       <Passos atual={indice} />
       {!busca.lote ? (
@@ -157,7 +154,6 @@ function EtapaArquivo({ aoAbrir }: { aoAbrir: (id: string) => void }) {
           rotuloBotao="Escolher a planilha"
           recusa="Envie a planilha do Sentinela em .xlsx."
           textoArraste="Arraste a planilha do Sentinela para cá"
-          dica="Lê as abas de eventos interno e externo."
           desativado={enviar.isPending}
           aoEscolher={(a) => {
             enviar.reset();
@@ -264,7 +260,7 @@ function EtapaAnalise({ imp, aoSeguir }: { imp: Importacao; aoSeguir: (etapa: Et
       </div>
       {erros.length > 0 && (
         <Cartao titulo="Linhas que não entram">
-          <p className="text-sm text-texto-suave">Sem data ou sem nome na planilha. Para trazê-las, corrija a planilha e envie de novo.</p>
+          <p className="text-sm text-texto-suave">Sem data ou sem nome na planilha.</p>
           <ul className="flex flex-col gap-1 text-sm">
             {erros.map((l) => (
               <li key={l.n}>
@@ -390,7 +386,6 @@ function EtapaDecisoes({ imp, aoVoltar, aoSeguir }: { imp: Importacao; aoVoltar:
           valor={aba}
           aoMudar={setAba}
         />
-        <p className="text-sm text-texto-suave">Cada decisão é gravada na hora.</p>
       </div>
       {aba === "nomes" ? (
         <DecisoesNomes nomes={imp.nomes} gravar={gravar} />
@@ -792,7 +787,7 @@ function EtapaPrevia({ imp, aoVoltar }: { imp: Importacao; aoVoltar: () => void 
       <Dialogo aberto={confirmando} aoFechar={() => setConfirmando(false)} titulo={`Aplicar ${plural(r.novas, "ocorrência", "ocorrências")}?`} className="md:w-md">
         <div className="flex flex-col gap-4">
           <p className="text-texto-suave">
-            Entra tudo ou nada, com cópia do banco antes. Dá para desfazer pelo relatório.
+            Dá para desfazer depois.
           </p>
           {aplicar.isError && <Aviso tom="perigo">{mensagemDeErro(aplicar.error)}</Aviso>}
           <div className="flex justify-end gap-2">
@@ -903,7 +898,7 @@ function EtapaRelatorio({ imp }: { imp: Importacao }) {
       <Dialogo aberto={desfazendo} aoFechar={() => setDesfazendo(false)} titulo="Desfazer esta importação?" className="md:w-md">
         <div className="flex flex-col gap-4">
           <p className="text-texto-suave">
-            As {plural(r.importadas, "ocorrência importada sai", "ocorrências importadas saem")} da grade (fica o registro na auditoria). As pessoas
+            As {plural(r.importadas, "ocorrência importada sai", "ocorrências importadas saem")} da grade. As pessoas
             externas criadas continuam cadastradas. Depois, o mesmo arquivo pode ser enviado de novo.
           </p>
           {desfazer.isError && <Aviso tom="perigo">{mensagemDeErro(desfazer.error)}</Aviso>}

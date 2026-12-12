@@ -18,8 +18,6 @@ import {
   campoSenhaNova,
   campoUsuario,
   erroConfirmacao,
-  REGRA_SENHA,
-  REGRA_USUARIO,
   senhasConferem,
 } from "@/lib/regras";
 import { Carregando } from "@/telas/Estados";
@@ -168,8 +166,7 @@ function Formulario({ token, info, conectadoComo }: { token: string; info: InfoL
             autoComplete="username"
             autoCapitalize="none"
             spellCheck={false}
-            autoFocus
-            dica={REGRA_USUARIO}
+            autoFocus
             erro={erros.login?.message}
             {...form.register("login")}
           />
@@ -181,8 +178,7 @@ function Formulario({ token, info, conectadoComo }: { token: string; info: InfoL
           rotulo="Senha"
           type="password"
           autoComplete="new-password"
-          autoFocus={!cadastro}
-          dica={REGRA_SENHA}
+          autoFocus={!cadastro}
           erro={erros.senha?.message}
           {...form.register("senha")}
         />

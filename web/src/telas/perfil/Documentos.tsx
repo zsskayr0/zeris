@@ -47,7 +47,6 @@ export function Documentos({ p, podeEditar }: { p: PerfilCompleto; podeEditar: b
           accept={TIPOS}
           rotuloBotao="Escolher arquivo"
           recusa="Este tipo de arquivo não é aceito. Use PDF, JPEG, PNG, WebP ou DOCX."
-          dica="PDF, JPEG, PNG, WebP ou DOCX."
           textoArraste="Arraste um documento para cá ou"
           textoSoltar="Solte para anexar."
           icone={FileUp}

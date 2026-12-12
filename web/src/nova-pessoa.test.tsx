@@ -85,7 +85,6 @@ describe("nova pessoa", () => {
     await escolher(user, dlg, "Cargo", /Fisioterapeuta/);
     expect(within(dlg).getByRole("radio", { name: "Contrato" })).toHaveAttribute("aria-checked", "true");
     expect(within(dlg).getByRole("button", { name: /^Equipe:/ })).toHaveTextContent("Jornada programada");
-    expect(within(dlg).getByText("Preenchidos pelo cargo.")).toBeInTheDocument();
 
     await user.click(within(dlg).getByRole("radio", { name: "Informal" }));
     await escolher(user, dlg, "Cargo", /Cozinheiro/);

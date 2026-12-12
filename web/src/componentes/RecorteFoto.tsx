@@ -187,8 +187,8 @@ export function RecorteFoto({
         )}
         <div aria-hidden className={cn("recorte-mascara pointer-events-none absolute inset-0", imagem && "recorte-mascara-visivel")} />
       </div>
-      <p id="recorte-instrucoes" className="-mt-2 text-center text-xs text-texto-fraco">
-        Arraste para enquadrar. O círculo é como a foto aparece.
+      <p id="recorte-instrucoes" className="sr-only">
+        Arraste ou use as setas para enquadrar.
       </p>
 
       <div className="flex items-center gap-3">

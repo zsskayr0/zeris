@@ -421,7 +421,7 @@ function CorrigirMatricula({ p, v }: { p: PessoaPerfil; v: PerfilCompleto["vincu
         aberto={aberto}
         aoFechar={() => setAberto(false)}
         titulo="Corrigir matrícula"
-        descricao={`${ordinal(v.numero)} vínculo de ${p.nome}. A correção fica no histórico, com o motivo.`}
+        descricao={`${ordinal(v.numero)} vínculo de ${p.nome}.`}
         className="md:w-md"
       >
         <form

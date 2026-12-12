@@ -710,9 +710,6 @@ function FormularioCargo({ cargo, proximaOrdem, aoFechar }: { cargo: Cargo | nul
             />
           </div>
           <AreaTexto rotulo="Observação (opcional)" valor={f.observacao} aoMudar={(v) => mudar("observacao", v)} />
-          <p className="text-sm text-texto-fraco">
-            Só registro: nada é calculado com a jornada.
-          </p>
         </Secao>
 
         {!cargo && (

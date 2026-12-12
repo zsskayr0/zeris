@@ -497,7 +497,6 @@ export function TelaAClassificar() {
         <div className="anima-item flex flex-col items-center gap-2 rounded-3xl bg-superficie px-5 py-10 text-center shadow-suave">
           <CircleCheck aria-hidden className="size-8 text-sucesso" />
           <p className="text-lg font-semibold">Nada a classificar.</p>
-          <p className="text-texto-suave">O que chegar pelo celular ou pelo Compartilhar aparece aqui.</p>
         </div>
       ) : (
         <div className="grid gap-4 lg:grid-cols-12">

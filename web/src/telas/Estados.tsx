@@ -57,7 +57,7 @@ export function SemConexao() {
         <h1 className="text-xl font-semibold tracking-tight">{texto.titulo}</h1>
         <p className="text-texto-suave">{texto.detalhe}</p>
       </div>
-      <p className="text-sm text-texto-fraco">Os dados aparecem quando a conexão voltar. Nada fica guardado neste aparelho.</p>
+      <p className="text-sm text-texto-fraco">Os dados aparecem quando a conexão voltar.</p>
       <Botao
         variante="secundaria"
         onClick={() => {

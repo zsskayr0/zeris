@@ -347,7 +347,7 @@ function Sensiveis({ p, podeEditar }: { p: PerfilCompleto; podeEditar: boolean }
     <Bloco titulo="Dados sensíveis">
       <p className="flex gap-2 py-2 text-sm text-texto-suave">
         <ShieldAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-aviso" />
-        Cor/raça e deficiência são dados sensíveis: só aparecem ao revelar, e o acesso fica registrado.
+        Ao revelar, o acesso fica registrado.
       </p>
       {!s ? (
         <Vazio>Seu acesso não inclui os dados sensíveis.</Vazio>

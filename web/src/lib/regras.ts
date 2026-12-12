@@ -6,9 +6,8 @@ import { z } from "zod";
 export const SENHA_MIN = 10;
 export const NOME_MAX = 120;
 
-export const REGRA_USUARIO =
+const REGRA_USUARIO =
   "De 3 a 32 caracteres: letras minúsculas sem acento, números, ponto, hífen ou sublinhado. Começa com letra.";
-export const REGRA_SENHA = `Pelo menos ${SENHA_MIN} caracteres. Uma frase curta é mais fácil de lembrar.`;
 
 /** Nome de usuário (D24): o servidor apara e passa para minúsculas antes de gravar; aqui também. */
 export const campoUsuario = z
@@ -16,7 +15,7 @@ export const campoUsuario = z
   .trim()
   .toLowerCase()
   .min(1, "Escolha um nome de usuário.")
-  .regex(/^[a-z][a-z0-9._-]{2,31}$/, "Use só o que a regra abaixo permite.");
+  .regex(/^[a-z][a-z0-9._-]{2,31}$/, REGRA_USUARIO);
 
 export const campoNome = (vazio: string) =>
   z.string().trim().min(1, vazio).max(NOME_MAX, `Use no máximo ${NOME_MAX} caracteres.`);

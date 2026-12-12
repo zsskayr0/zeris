@@ -374,8 +374,7 @@ export function TelaCapturar() {
             rotuloBotao="Escolher arquivo"
             icone={ImagePlus}
             recusa="Esse tipo de arquivo não é aceito."
-            dica="Foto, PDF ou DOCX"
-            aoEscolher={acrescentar("arquivo")}
+                        aoEscolher={acrescentar("arquivo")}
           />
         </div>
       ) : (

@@ -50,7 +50,7 @@ test("sem rede, a casca abre e diz que o aparelho está sem internet, sem dado n
   await context.setOffline(true);
   await page.reload();
   await expect(page.getByRole("heading", { name: "Sem internet neste aparelho." })).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByText("Nada fica guardado neste aparelho.", { exact: false })).toBeVisible();
+  await expect(page.getByText("Os dados aparecem quando a conexão voltar.")).toBeVisible();
 
   await context.setOffline(false);
   await expect(page.getByRole("heading", { name: "Sem internet neste aparelho." })).toBeHidden({ timeout: 15_000 });

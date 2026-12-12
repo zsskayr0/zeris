@@ -53,7 +53,7 @@ export function TelaConta() {
       <FotoPerfil temFoto={!!eu.foto} />
 
       <Secao titulo="Conta">
-        <Linha Icone={ShieldCheck} titulo="Papel" descricao="Nome e papel: só a Direção altera.">
+        <Linha Icone={ShieldCheck} titulo="Papel">
           <span className="text-texto-suave">{ROTULO_PAPEL[eu.papel]}</span>
         </Linha>
         <Linha Icone={KeyRound} titulo="Senha" descricao="Ao trocar, os outros aparelhos saem da conta.">
@@ -135,8 +135,7 @@ function FotoPerfil({ temFoto }: { temFoto: boolean }) {
             accept={TIPOS_FOTO}
             rotuloBotao={temFoto ? "Trocar foto" : "Escolher foto"}
             recusa="Esse arquivo não serve. Use uma foto JPEG, PNG ou WebP."
-            dica="JPEG, PNG ou WebP, até 8 MB."
-            aoEscolher={escolher}
+                        aoEscolher={escolher}
             desativado={remover.isPending}
           />
           {temFoto && (

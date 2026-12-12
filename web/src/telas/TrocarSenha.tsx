@@ -9,7 +9,7 @@ import { PalcoEntrada } from "@/componentes/PalcoEntrada";
 import { Aviso } from "@/componentes/ui/aviso";
 import { Botao } from "@/componentes/ui/botao";
 import { Campo } from "@/componentes/ui/campo";
-import { campoSenhaNova, REGRA_SENHA } from "@/lib/regras";
+import { campoSenhaNova } from "@/lib/regras";
 import { useSair } from "@/telas/Casca";
 
 
@@ -84,8 +84,7 @@ export function TelaTrocarSenha() {
           <Campo
             rotulo="Senha nova"
             type="password"
-            autoComplete="new-password"
-            dica={REGRA_SENHA}
+            autoComplete="new-password"
             erro={erros.senha_nova?.message}
             {...form.register("senha_nova")}
           />

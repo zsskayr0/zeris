@@ -27,7 +27,7 @@ describe("abrir sem conexão", () => {
     abrir("/");
     expect(await screen.findByRole("heading", { name: "Não foi possível chegar ao servidor." }, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.getByText("Confira se o Tailscale está ligado neste aparelho.")).toBeInTheDocument();
-    expect(screen.getByText(/Nada fica guardado neste aparelho/)).toBeInTheDocument();
+    expect(screen.getByText("Os dados aparecem quando a conexão voltar.")).toBeInTheDocument();
     // A faixa do topo não repete a mesma mensagem enquanto a tela cheia aparece.
     expect(screen.getAllByText("Não foi possível chegar ao servidor.")).toHaveLength(1);
 

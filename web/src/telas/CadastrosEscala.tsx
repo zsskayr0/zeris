@@ -136,7 +136,6 @@ export function TelaFeriados() {
       )}
 
       <Grupo titulo="Sugestões: nacionais de data fixa">
-        <p className="px-1 text-sm text-texto-suave">Confira a norma antes de cadastrar.</p>
         {erroSugestao && <Aviso tom="perigo">{erroSugestao}</Aviso>}
         {sugestoes.isError ? (
           <ErroLista erro={sugestoes.error} />

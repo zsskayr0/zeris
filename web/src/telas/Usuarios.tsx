@@ -574,7 +574,7 @@ function SecaoSituacao({
   if (!usuario.ativo) {
     return (
       <Secao titulo="Acesso">
-        <p className="text-texto-suave">Conta desativada. Ao reativar, a pessoa volta com a senha que já tinha.</p>
+        <p className="text-texto-suave">Conta desativada.</p>
         <div aria-live="assertive" className="empty:hidden">{erro}</div>
         <Botao variante="secundaria" className="self-start" carregando={alterar.isPending} onClick={() => alterar.mutate(true)}>
           Reativar conta
@@ -584,7 +584,7 @@ function SecaoSituacao({
   }
   return (
     <Secao titulo="Acesso">
-      <p className="text-texto-suave">Tira o acesso na hora. O histórico fica guardado e a conta pode voltar.</p>
+      <p className="text-texto-suave">Tira o acesso na hora.</p>
       {souEu && <Aviso tom="aviso">Esta é a sua conta. Se desativar, você sai do ZERIS agora.</Aviso>}
       <div aria-live="assertive" className="empty:hidden">{erro}</div>
       {confirmando ? (

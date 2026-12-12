@@ -213,7 +213,6 @@ function FormTipo({ item, aoFechar }: { item?: TipoOcorrencia; aoFechar: () => v
           autoComplete="off"
           value={atalho}
           onChange={(e) => setAtalho(e.target.value.slice(0, 3))}
-          dica="Até 3 letras."
           className="font-mono uppercase"
         />
         <Rotulado rotulo="Efeito no fechamento">
@@ -361,7 +360,7 @@ function FormFornecedor({ item, aoFechar }: { item?: Fornecedor; aoFechar: () =>
       >
         <Campo rotulo="Nome" autoComplete="off" data-autofocus value={nome} erro={erros.nome} onChange={(e) => setNome(e.target.value)} />
         <Campo rotulo="CNPJ (opcional)" autoComplete="off" inputMode="numeric" value={documento} onChange={(e) => setDocumento(e.target.value)} className="font-mono" />
-        <Campo rotulo="Contato (opcional)" autoComplete="off" value={contato} onChange={(e) => setContato(e.target.value)} dica="Quem chamar na empresa." />
+        <Campo rotulo="Contato (opcional)" autoComplete="off" value={contato} onChange={(e) => setContato(e.target.value)} />
         {erros.geral && <Aviso tom="perigo">{erros.geral}</Aviso>}
         <div className="flex justify-end gap-2">
           {!item && (
@@ -399,7 +398,7 @@ export function TelaValoresExtra() {
     <div className="flex flex-col gap-6">
       <Cabecalho titulo="Valores de extra" />
       <p className="text-sm text-texto-suave">
-        Outro valor na grade pede o motivo. Um valor novo não muda os lançamentos anteriores.
+        Um valor novo não muda os lançamentos anteriores.
         {!podeAlterar && " Só a Direção altera estes valores."}
       </p>
       {consulta.isError ? (

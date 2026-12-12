@@ -46,7 +46,7 @@ describe("entrada e configuração inicial", () => {
     await u.type(screen.getByLabelText("Senha"), "frase-sintetica-longa");
     await u.type(screen.getByLabelText("Repita a senha"), "frase-sintetica-outra");
     await u.click(screen.getByRole("button", { name: "Criar conta" }));
-    expect(await screen.findByText("Use só o que a regra abaixo permite.")).toBeInTheDocument();
+    expect(await screen.findByText(/^De 3 a 32 caracteres/)).toBeInTheDocument();
     expect(screen.getByText("As senhas não conferem.")).toBeInTheDocument();
 
     await u.clear(screen.getByLabelText("Usuário"));

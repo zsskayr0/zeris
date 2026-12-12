@@ -18,8 +18,6 @@ import {
   campoSenhaNova,
   campoUsuario,
   erroConfirmacao,
-  REGRA_SENHA,
-  REGRA_USUARIO,
   senhasConferem,
 } from "@/lib/regras";
 import { cn } from "@/lib/utils";
@@ -156,16 +154,14 @@ export function TelaInstalacao() {
                   rotulo="Usuário"
                   autoComplete="username"
                   autoCapitalize="none"
-                  spellCheck={false}
-                  dica={REGRA_USUARIO}
+                  spellCheck={false}
                   erro={erros.login?.message}
                   {...form.register("login")}
                 />
                 <Campo
                   rotulo="Senha"
                   type="password"
-                  autoComplete="new-password"
-                  dica={REGRA_SENHA}
+                  autoComplete="new-password"
                   erro={erros.senha?.message}
                   {...form.register("senha")}
                 />
@@ -212,7 +208,6 @@ export function TelaInstalacao() {
                 A instituição está configurada e você já entrou como <strong>{criado.login}</strong>.
               </p>
             </Aviso>
-            <p className="text-texto-suave">Os outros entram por convite, em Ajustes › Usuários.</p>
             <Botao className="self-start" onClick={() => void navigate({ to: "/" })}>
               Ir para o Início
             </Botao>

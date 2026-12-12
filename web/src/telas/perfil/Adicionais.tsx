@@ -20,12 +20,12 @@ import { mensagemDeErro } from "@/lib/erros";
 
 export const TIPOS_ADICIONAL = Object.keys(ROTULO_ADICIONAL) as TipoAdicional[];
 
-/** Exemplo de "detalhe" por tipo: texto livre, como a casa informa. */
-const DICA_PARAMETROS: Record<TipoAdicional, string> = {
-  insalubridade: "Ex.: o grau, como consta no laudo.",
-  quinquenio: "Ex.: quantos quinquênios.",
-  salario_familia: "Ex.: quantos filhos elegíveis.",
-  adiantamento: "Ex.: o combinado com a pessoa.",
+/** Exemplo de "detalhe" por tipo (texto livre, como a casa informa), no placeholder. */
+const EXEMPLO_PARAMETROS: Record<TipoAdicional, string> = {
+  insalubridade: "Grau",
+  quinquenio: "Quantos quinquênios",
+  salario_familia: "Filhos elegíveis",
+  adiantamento: "Combinado",
 };
 
 const vigenteEm = (l: Adicional[], d: string) => l.find((x) => x.inicio <= d && (x.fim == null || d < x.fim));
@@ -41,7 +41,6 @@ export function AdicionaisDoVinculo({ pessoaId, v, podeEditar }: { pessoaId: str
       {TIPOS_ADICIONAL.map((tipo) => (
         <LinhaAdicional key={tipo} tipo={tipo} linhas={v.adicionais.filter((a) => a.tipo === tipo)} ref_={ref} pessoaId={pessoaId} vinculoId={v.id} podeEditar={podeEditar} />
       ))}
-      <p className="py-2 text-xs text-texto-fraco">Só registro: o cálculo fica para o fechamento.</p>
     </>
   );
 }
@@ -218,7 +217,7 @@ function PainelAdicional({
       />
       {tem === "sim" && (
         <>
-          <Campo rotulo="Detalhe (opcional)" dica={DICA_PARAMETROS[tipo]} autoComplete="off" data-autofocus value={parametros} onChange={(e) => setParametros(e.target.value)} />
+          <Campo rotulo="Detalhe (opcional)" placeholder={EXEMPLO_PARAMETROS[tipo]} autoComplete="off" data-autofocus value={parametros} onChange={(e) => setParametros(e.target.value)} />
           <Campo rotulo="Observação (opcional)" autoComplete="off" value={observacao} onChange={(e) => setObservacao(e.target.value)} />
         </>
       )}
