@@ -1406,6 +1406,7 @@ export function rotasPessoas(
     ...ficha,
     ...rotasEscala(b, papel),
     ...rotasLote(b, base, papel),
+    ...rotasMescla(b, base, papel),
     "POST /api/v1/pessoas/:id/revelar": async (req, params) => {
       const { campo } = (await req.clone().json()) as { campo: string };
       return (campo === "cpf" || campo === "bancario" ? base : ficha)["POST /api/v1/pessoas/:id/revelar"]!(req, params);
@@ -1515,6 +1516,15 @@ function rotasLote(b: Banco, base: Record<string, Manipulador>, papel: Papel): R
       idempotentes.set(chave, resposta);
       return resposta;
     },
+    // Exportação (fatia 4b): confere só a regra das colunas sensíveis; o arquivo é um texto qualquer.
+    "GET /api/v1/pessoas/exportar": (req) => {
+      const q = new URL(req.url).searchParams;
+      const sensiveis = q.getAll("coluna").filter((c) => !["matricula", "nome", "apelido", "situacao", "vinculo", "inicio", "cargo", "departamento", "equipe", "telefone"].includes(c));
+      if (sensiveis.length && q.get("sensiveis") !== "true")
+        return json(422, { erro: "coluna_sensivel_nao_marcada", mensagem: `marque as colunas sensíveis para exportar: ${sensiveis.join(", ")}` });
+      if (sensiveis.length && papel === "consulta") return json(403, { erro: "proibido", mensagem: "sem permissão para dados pessoais" });
+      return json(200, "nome;telefone");
+    },
     "POST /api/v1/lotes/:id/desfazer": (_req, { id }) => {
       const lote = lotes.get(id!);
       if (!lote) return json(404, { erro: "nao_encontrado", mensagem: "lote não encontrado" });
@@ -1550,4 +1560,83 @@ export function casarRota(rotas: Record<string, Manipulador>, metodo: string, ca
     }
   }
   return melhor && { manipulador: melhor.manipulador, params: melhor.params };
+}
+
+/**
+ * Mesclar (contrato da fatia 4b, só a Direção): campos simples lado a lado, vínculos movidos para a sobrevivente, a
+ * duplicada sai da lista e o perfil dela responde com o da sobrevivente (o fetch real segue o 308 sozinho).
+ */
+function rotasMescla(b: Banco, base: Record<string, Manipulador>, papel: Papel): Record<string, Manipulador> {
+  const lapides = new Map<string, string>();
+  const idempotentes = new Map<string, Resposta>();
+  const CAMPOS = [
+    ["nome", "geral"],
+    ["apelido", "geral"],
+    ["telefone", "geral"],
+    ["email", "pessoal"],
+    ["nascimento", "pessoal"],
+    ["endereco", "pessoal"],
+  ] as const;
+  const valor = (p: PessoaInterna, c: string) => ((p as unknown as Record<string, string | null | undefined>)[c] ?? null) || null;
+  const achar = (id: string) => b.pessoas.find((p) => p.id === id);
+  function previa(sId: string, dId: string) {
+    const s = achar(sId);
+    const d = achar(dId);
+    if (!s || !d) return null;
+    const resumo = (p: PessoaInterna) => ({ id: p.id, nome: p.nome, versao: p.versao, matriculas: p.vinculos.flatMap((v) => (v.matricula ? [v.matricula] : [])) });
+    const campos = CAMPOS.flatMap(([campo, classe]) => {
+      const vs = valor(s, campo);
+      const vd = valor(d, campo);
+      if (vs == null && vd == null) return [];
+      return [{ campo, classe, sobrevivente: vs, duplicada: vd, iguais: vs === vd, padrao: vs == null ? "duplicada" : "sobrevivente" }];
+    });
+    const abertos = (p: PessoaInterna) => p.vinculos.some((v) => v.encerramento == null && !v.encerramento_desconhecido);
+    return {
+      sobrevivente: resumo(s),
+      duplicada: resumo(d),
+      campos,
+      mover: { vinculos: d.vinculos.length, documentos: 0, contatos: 0, dependentes: 0, ocorrencias: 0, liderancas: 0 },
+      bloqueio: abertos(s) && abertos(d) ? "os vínculos das duas se sobrepõem no tempo; encerre um deles antes de mesclar" : null,
+    };
+  }
+  return {
+    "GET /api/v1/pessoas/:id": (req, params) => base["GET /api/v1/pessoas/:id"]!(req, { ...params, id: lapides.get(params.id!) ?? params.id! }),
+    "POST /api/v1/pessoas/mesclar/previa": async (req) => {
+      if (papel !== "direcao") return json(403, { erro: "proibido", mensagem: "só a Direção mescla cadastros" });
+      const { sobrevivente_id, duplicada_id } = (await req.json()) as { sobrevivente_id: string; duplicada_id: string };
+      const r = previa(sobrevivente_id, duplicada_id);
+      return r ? json(200, r) : json(404, { erro: "nao_encontrado", mensagem: "pessoa inexistente ou já mesclada" });
+    },
+    "POST /api/v1/pessoas/mesclar": async (req) => {
+      if (papel !== "direcao") return json(403, { erro: "proibido", mensagem: "só a Direção mescla cadastros" });
+      const chave = req.headers.get("Idempotency-Key") ?? "";
+      const repetida = idempotentes.get(chave);
+      if (repetida) return repetida;
+      const c = (await req.json()) as {
+        sobrevivente_id: string;
+        duplicada_id: string;
+        escolhas?: Array<{ campo: string; lado: "sobrevivente" | "duplicada" }>;
+        motivo: string;
+        versao_sobrevivente: number;
+        versao_duplicada: number;
+      };
+      const r = previa(c.sobrevivente_id, c.duplicada_id);
+      if (!r) return json(404, { erro: "nao_encontrado", mensagem: "pessoa inexistente ou já mesclada" });
+      if (r.bloqueio) return json(422, { erro: "vinculos_sobrepostos", mensagem: r.bloqueio });
+      if (r.sobrevivente.versao !== c.versao_sobrevivente || r.duplicada.versao !== c.versao_duplicada)
+        return json(409, { erro: "pessoa_alterada", mensagem: "uma das pessoas foi alterada depois da prévia; confira de novo" });
+      const s = achar(c.sobrevivente_id)!;
+      const d = achar(c.duplicada_id)!;
+      const lado = new Map<string, string>(r.campos.map((x) => [x.campo, x.padrao]));
+      for (const e of c.escolhas ?? []) lado.set(e.campo, e.lado);
+      for (const [campo, l] of lado) if (l === "duplicada") (s as unknown as Record<string, unknown>)[campo] = valor(d, campo);
+      s.vinculos.push(...d.vinculos);
+      s.versao += 1;
+      b.pessoas = b.pessoas.filter((p) => p.id !== d.id);
+      lapides.set(d.id, s.id);
+      const resp = json(200, { sobrevivente_id: s.id, movidos: r.mover });
+      idempotentes.set(chave, resp);
+      return resp;
+    },
+  };
 }

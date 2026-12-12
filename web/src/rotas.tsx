@@ -15,6 +15,7 @@ import { TelaInicio } from "@/telas/Inicio";
 import { TelaInstalacao } from "@/telas/Instalacao";
 import { TelaPessoa } from "@/telas/PessoaPerfil";
 import { TelaPessoas } from "@/telas/Pessoas";
+import { TelaMesclar } from "@/telas/pessoas/Mesclar";
 import { TelaTrocarSenha } from "@/telas/TrocarSenha";
 
 type Contexto = { queryClient: QueryClient };
@@ -174,12 +175,22 @@ const rotaPessoas = createRoute({
   component: TelaPessoas,
 });
 
+/** Mesclar duplicados (só a Direção; a tela avisa os outros papéis). `a` fica, `b` vira lápide. */
+const rotaMesclar = createRoute({
+  getParentRoute: () => rotaApp,
+  path: "/pessoas/mesclar",
+  validateSearch: z.object({ a: z.string().max(40).optional().catch(undefined), b: z.string().max(40).optional().catch(undefined) }),
+  component: TelaMesclar,
+});
+
 const rotaPessoa = createRoute({
   getParentRoute: () => rotaApp,
   path: "/pessoas/$id",
   validateSearch: z.object({
     aba: z.enum(["geral", "pessoais", "trabalho", "vinculo", "dependentes", "beneficios", "ferias", "documentos", "historico"]).optional().catch(undefined),
     em: data.optional().catch(undefined),
+    /** Veio de um cadastro mesclado (o servidor redirecionou para a sobrevivente). */
+    mesclada: z.boolean().optional().catch(undefined),
   }),
   component: TelaPessoa,
 });
@@ -207,5 +218,5 @@ export const arvore = raiz.addChildren([
   rotaInstalacao,
   rotaConvite,
   rotaTrocarSenha,
-  rotaApp.addChildren([rotaInicio, rotaAgora, rotaCapturar, rotaAcervo, rotaAClassificar, rotaPessoas, rotaPessoa, ...atalhos]),
+  rotaApp.addChildren([rotaInicio, rotaAgora, rotaCapturar, rotaAcervo, rotaAClassificar, rotaPessoas, rotaMesclar, rotaPessoa, ...atalhos]),
 ]);

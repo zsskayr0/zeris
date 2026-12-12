@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { ArrowDown, ArrowUp, CalendarClock, Check, ChevronRight, Columns3, Eye, History, LayoutGrid, List, ListFilter, Phone, Search, UserRoundPlus, X } from "lucide-react";
+import { ArrowDown, ArrowUp, CalendarClock, Check, ChevronRight, Columns3, Download, Eye, History, LayoutGrid, List, ListFilter, Phone, Search, UserRoundPlus, X } from "lucide-react";
 import { type CSSProperties, type KeyboardEvent, type ReactNode, useMemo, useRef, useState } from "react";
 import { consultaEu } from "@/api/consultas";
 import {
@@ -30,6 +30,7 @@ import { formatarData, formatarDataCurta, formatarDataExtenso, hoje } from "@/li
 import { mensagemDeErro } from "@/lib/erros";
 import { cn } from "@/lib/utils";
 import { NovaPessoa } from "@/telas/NovaPessoa";
+import { Exportar } from "@/telas/pessoas/Exportar";
 import { AlterarEmLote, BarraSelecao, CaixaSelecao, useSelecao } from "@/telas/pessoas/Lote";
 import { Quadro } from "@/telas/pessoas/Quadro";
 
@@ -170,6 +171,7 @@ export function TelaPessoas() {
   const idsVisiveis = useMemo(() => linhas.map((l) => l.id), [linhas]);
   const selecao = useSelecao(idsVisiveis);
   const [loteAberto, setLoteAberto] = useState(false);
+  const [exportando, setExportando] = useState(false);
   const pessoasLote = useMemo(() => linhas.filter((l) => selecao.selecionadas.includes(l.id)).map((l) => ({ id: l.id, nome: l.nome, vinculoId: l.vinculo?.id ?? null })), [linhas, selecao.selecionadas]);
 
   async function revelar(l: PessoaLinha) {
@@ -297,6 +299,15 @@ export function TelaPessoas() {
           </button>
         )}
         <EscolherColunas visiveis={colunas.map((c) => c.id)} aoMudar={(ids) => mudar({ colunas: ids })} />
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          onClick={() => setExportando(true)}
+          className="flex h-8 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-texto-suave transition-colors hover:bg-texto/6 hover:text-texto max-md:ml-auto"
+        >
+          <Download aria-hidden className="size-4" />
+          Exportar
+        </button>
       </div>
 
       {em && (
@@ -348,10 +359,25 @@ export function TelaPessoas() {
             aoSelecionarTodas={() => selecao.todas(true)}
             aoLimpar={selecao.limpar}
             aoAlterarCampo={() => setLoteAberto(true)}
+            aoMesclar={
+              eu?.capacidades.administrar_plataforma
+                ? () => {
+                    const [a, b] = selecao.selecionadas;
+                    void navigate({ to: "/pessoas/mesclar", search: { a, b } } as never);
+                  }
+                : undefined
+            }
           />
           <AlterarEmLote aberto={loteAberto} pessoas={pessoasLote} aoFechar={() => setLoteAberto(false)} aoConcluir={selecao.limpar} />
         </>
       )}
+      <Exportar
+        aberto={exportando}
+        aoFechar={() => setExportando(false)}
+        colunas={colunas.map((c) => ({ id: c.id, titulo: c.titulo }))}
+        filtros={{ ...filtros, busca: termo.trim() || undefined }}
+        quantas={linhas.length}
+      />
       <NovaPessoa aberto={!!busca.novo} aoFechar={() => mudar({ novo: undefined })} rapido={busca.aba === "quadro"} />
     </div>
   );

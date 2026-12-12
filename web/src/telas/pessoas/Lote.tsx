@@ -1,7 +1,7 @@
 // Seleção múltipla em Pessoas (ZERIS-FRONTEND §3.1, F1 fatia 4b): caixas na tabela, barra de ações flutuante e
 // "Alterar campo…" (campo → valor → vigência → prévia em tabela → gravar → Desfazer). Só no computador.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, CalendarClock, Check, CircleCheck, CircleMinus, Minus, PencilLine, TriangleAlert, Undo2, X } from "lucide-react";
+import { ArrowRight, CalendarClock, Check, CircleCheck, CircleMinus, GitMerge, Minus, PencilLine, TriangleAlert, Undo2, X } from "lucide-react";
 import { type CSSProperties, type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { eErroApi } from "@/api/cliente";
@@ -102,12 +102,15 @@ export function BarraSelecao({
   aoSelecionarTodas,
   aoLimpar,
   aoAlterarCampo,
+  aoMesclar,
 }: {
   quantas: number;
   total: number;
   aoSelecionarTodas: () => void;
   aoLimpar: () => void;
   aoAlterarCampo: () => void;
+  /** Só para quem mescla (Direção); aparece com exatamente 2 selecionadas. */
+  aoMesclar?: (() => void) | undefined;
 }) {
   return (
     <>
@@ -146,6 +149,12 @@ export function BarraSelecao({
               </button>
             )}
             <span aria-hidden className="mx-1 h-6 w-px bg-texto/12" />
+            {aoMesclar && quantas === 2 && (
+              <Botao tamanho="pequeno" variante="secundaria" onClick={aoMesclar}>
+                <GitMerge aria-hidden className="size-4" />
+                Mesclar…
+              </Botao>
+            )}
             <Botao tamanho="pequeno" onClick={aoAlterarCampo}>
               <PencilLine aria-hidden className="size-4" />
               Alterar campo…

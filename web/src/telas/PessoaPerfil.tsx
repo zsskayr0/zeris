@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { ArrowLeft, ChevronDown, Copy, Ellipsis, TriangleAlert, UserRoundMinus } from "lucide-react";
-import { type KeyboardEvent, type ReactNode, useId, useRef, useState } from "react";
+import { ArrowLeft, ChevronDown, Copy, Ellipsis, GitMerge, TriangleAlert, UserRoundMinus } from "lucide-react";
+import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { eErroApi } from "@/api/cliente";
 import { consultaEu } from "@/api/consultas";
 import {
@@ -87,11 +87,18 @@ const ordinal = (n: number) => `${n}º`;
 /** Perfil da pessoa (ZERIS-FRONTEND §3.3): cabeçalho, ações e as abas da F1. */
 export function TelaPessoa() {
   const { id } = useParams({ strict: false }) as { id: string };
-  const busca = useSearch({ strict: false }) as { aba?: Aba; em?: string };
+  const busca = useSearch({ strict: false }) as { aba?: Aba; em?: string; mesclada?: boolean };
   const navigate = useNavigate();
   const pessoa = useQuery(consultaPessoa(id));
   const { data: eu } = useQuery(consultaEu);
   const podeEditar = eu?.capacidades.editar_dados === true;
+  const podeMesclar = eu?.capacidades.administrar_plataforma === true;
+  // Cadastro mesclado: o servidor redireciona (308) para a sobrevivente e o fetch segue sozinho; o id do perfil difere
+  // do pedido. Troca o endereço para o da sobrevivente, com um aviso discreto.
+  const sobrevivente = pessoa.data && pessoa.data.id !== id ? pessoa.data.id : null;
+  useEffect(() => {
+    if (sobrevivente) void navigate({ to: "/pessoas/$id", params: { id: sobrevivente }, search: { mesclada: true }, replace: true } as never);
+  }, [sobrevivente, navigate]);
   const aba = busca.aba ?? "geral";
 
   const voltar = (
@@ -132,7 +139,13 @@ export function TelaPessoa() {
   return (
     <div className="flex flex-col gap-6">
       {voltar}
-      <Cabecalho p={p} podeEditar={podeEditar} />
+      {busca.mesclada && (
+        <p role="status" className="-mb-3 flex items-center gap-2 text-sm text-texto-suave">
+          <GitMerge aria-hidden className="size-4" />
+          O cadastro que você abriu foi mesclado a este.
+        </p>
+      )}
+      <Cabecalho p={p} podeEditar={podeEditar} podeMesclar={podeMesclar} />
       <Abas
         atual={aba}
         aoMudar={(a) =>
@@ -161,8 +174,9 @@ export function TelaPessoa() {
   );
 }
 
-function Cabecalho({ p, podeEditar }: { p: PerfilCompleto; podeEditar: boolean }) {
+function Cabecalho({ p, podeEditar, podeMesclar }: { p: PerfilCompleto; podeEditar: boolean; podeMesclar: boolean }) {
   const avisar = useAvisar();
+  const navigate = useNavigate();
   const [desligando, setDesligando] = useState(false);
   const hj = hoje();
   const v = vinculoAtual(p);
@@ -226,7 +240,7 @@ function Cabecalho({ p, podeEditar }: { p: PerfilCompleto; podeEditar: boolean }
             Copiar telefone
           </Botao>
         )}
-        {podeEditar && aberto && v && (
+        {((podeEditar && aberto && v) || podeMesclar) && (
           <Menu
             rotulo="Mais ações"
             botao={
@@ -239,9 +253,19 @@ function Cabecalho({ p, podeEditar }: { p: PerfilCompleto; podeEditar: boolean }
               </button>
             }
           >
-            <ItemMenu perigo icone={<UserRoundMinus className="size-4" />} aoEscolher={() => setDesligando(true)}>
-              Desligar
-            </ItemMenu>
+            {podeMesclar && (
+              <ItemMenu
+                icone={<GitMerge className="size-4" />}
+                aoEscolher={() => void navigate({ to: "/pessoas/mesclar", search: { a: p.id } } as never)}
+              >
+                Esta pessoa está duplicada…
+              </ItemMenu>
+            )}
+            {podeEditar && aberto && v && (
+              <ItemMenu perigo icone={<UserRoundMinus className="size-4" />} aoEscolher={() => setDesligando(true)}>
+                Desligar
+              </ItemMenu>
+            )}
           </Menu>
         )}
       </div>
