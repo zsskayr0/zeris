@@ -20,9 +20,11 @@ const membro = (id: string, nome: string, departamento: string | null, lider = f
   matricula: Number(id.slice(1)),
   cargo: "Cuidador(a)",
   departamento,
+  departamento_id: departamento ? `d-${departamento}` : null,
   lider,
   tipo_escala: "plantao_12x36",
   versao_escala: `ve-${id}-1`,
+  versao_departamento: `vd-${id}-1`,
 });
 
 const equipe = (id: string, codigo: string, membros: MembroQuadro[]) => ({
@@ -40,6 +42,9 @@ const equipe = (id: string, codigo: string, membros: MembroQuadro[]) => ({
 /** Quadro fictício: PL1D com líder e uma pessoa, PL2D vazia e uma pessoa sem equipe. */
 const quadroFicticio = (): QuadroVista => ({
   data: HOJE,
+  agrupar: "plantao",
+  departamentos: [],
+  sem_departamento: [],
   equipes: [equipe("e1", "PL1D", [membro("p2", "Ana Fictícia", "Enfermagem"), membro("p1", "Bruna Fictícia", "Cuidados", true)]), equipe("e2", "PL2D", [])],
   sem_equipe: [membro("p3", "Caio Fictício", null)],
 });

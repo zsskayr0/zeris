@@ -818,7 +818,7 @@ export function rotasPessoas(
     if (n.tipo === "externo_extra" && (n.cargo_id || n.tipo_escala)) return invalido("o vínculo externo não tem cargo, escala nem salário");
     if ((n.tipo === "clt" || n.tipo === "informal") && !n.cargo_id) return invalido("informe o cargo");
     if (n.tipo === "clt" && !n.tipo_escala) return invalido("informe a escala");
-    if (n.tipo_escala === "plantao_12x36" && !n.equipe_id) return invalido("o plantão 12x36 exige a equipe");
+    if (n.tipo_escala === "plantao_12x36" && !n.equipe_id) return invalido("a escala 12x36 exige o plantão");
     if (n.tipo === "externo_extra" && (!p.telefone || !p.bancario?.pix_chave))
       return invalido("o externo precisa de telefone e chave de pagamento (PIX)");
     for (const a of p.vinculos.filter((x) => x.tipo === n.tipo)) {
@@ -1086,7 +1086,7 @@ export function rotasPessoas(
         else mudarLinha<LinhaCargoInterna>(v.cargo, m.a_partir_de, { valor, cargo_confianca: !!(m as { confianca?: boolean }).confianca });
       } else if (campo === "escala") {
         const valor = escalaDe(b, m.valor as ValorEscala);
-        if (valor.tipo === "plantao_12x36" && !valor.equipe) return invalido("o plantão 12x36 exige a equipe");
+        if (valor.tipo === "plantao_12x36" && !valor.equipe) return invalido("a escala 12x36 exige o plantão");
         const atual = vigenteEm(v.escala, m.a_partir_de);
         if (m.tipo === "mudanca" && atual && textoEscala(atual.valor) === textoEscala(valor)) return invalido("o valor é o mesmo do vigente");
         antes = atual ? textoEscala(atual.valor) : null;
@@ -1345,8 +1345,8 @@ export function rotasPessoas(
         vigente_desde?: string | null;
       };
       const codigo = n.codigo?.trim().toUpperCase() ?? "";
-      if (!/^[A-Z0-9-]{1,16}$/.test(codigo)) return invalido("o código da equipe precisa ter de 1 a 16 letras, números ou hífen");
-      if (b.equipes.some((e) => e.codigo === codigo)) return conflito("equipe_existente", "já existe uma equipe com este código");
+      if (!/^[A-Z0-9-]{1,16}$/.test(codigo)) return invalido("o código do plantão precisa ter de 1 a 16 letras, números ou hífen");
+      if (b.equipes.some((e) => e.codigo === codigo)) return conflito("equipe_existente", "já existe um plantão com este código");
       if (![n.hora_inicio, n.hora_fim].every((h) => /^([01]\d|2[0-3]):[0-5]\d$/.test(h ?? ""))) return invalido("hora inválida (use HH:MM)");
       const e: EquipeInterna = {
         id: `e-${++b.seq}`,
@@ -1392,8 +1392,8 @@ export function rotasPessoas(
       if (a.turno != null) e.turno = a.turno;
       if (a.codigo != null) {
         const codigo = a.codigo.trim().toUpperCase();
-        if (!/^[A-Z0-9-]{1,16}$/.test(codigo)) return invalido("o código da equipe precisa ter de 1 a 16 letras, números ou hífen");
-        if (b.equipes.some((x) => x.id !== e.id && x.codigo === codigo)) return conflito("equipe_existente", "já existe uma equipe com este código");
+        if (!/^[A-Z0-9-]{1,16}$/.test(codigo)) return invalido("o código do plantão precisa ter de 1 a 16 letras, números ou hífen");
+        if (b.equipes.some((x) => x.id !== e.id && x.codigo === codigo)) return conflito("equipe_existente", "já existe um plantão com este código");
         e.codigo = codigo;
       }
       if (a.nome !== undefined) e.nome = a.nome?.trim() || null;
@@ -1508,7 +1508,7 @@ function rotasLote(b: Banco, base: Record<string, Manipulador>, papel: Papel): R
       : a.campo !== "cargo" && a.campo !== "escala"
         ? invalido("campo ainda não simulado")
         : !a.vigencia
-          ? invalido("cargo e equipe pedem a vigência")
+          ? invalido("cargo e plantão pedem a vigência")
           : null;
   return {
     "POST /api/v1/lotes/previa": async (req) => {
