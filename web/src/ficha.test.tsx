@@ -83,6 +83,39 @@ describe("dados pessoais", () => {
     expect(await screen.findByRole("button", { name: "Cidade de nascimento: Santos" })).toBeInTheDocument();
   });
 
+  it("CEP preenche o endereço; trocar o que já está preenchido pede confirmação; depois, o Número", async () => {
+    const user = userEvent.setup();
+    const { pedidos } = abrir("/pessoas/p-01?aba=pessoais");
+    await user.click(await screen.findByRole("button", { name: /^CEP: .*Editar$/ }));
+    const campo = screen.getByRole("textbox", { name: "CEP" });
+    await user.clear(campo);
+    await user.type(campo, "12345678{Enter}");
+    const dlg = await screen.findByRole("dialog", { name: "Trocar pelo endereço do CEP?" });
+    expect(within(dlg).getByText("Rua Fictícia")).toBeInTheDocument();
+    expect(within(dlg).getByText("Santos")).toBeInTheDocument();
+    expect(within(dlg).queryByText(/Bairro:/)).not.toBeInTheDocument();
+    await user.click(within(dlg).getByRole("button", { name: "Trocar" }));
+    expect(await screen.findByText("Endereço trocado pelo do CEP.")).toBeInTheDocument();
+    const patches = pedidos.filter((x) => x.chave.startsWith("PATCH")).map((x) => (x.corpo as { campo: string; valor: unknown }));
+    expect(patches.map((x) => [x.campo, x.valor])).toEqual([
+      ["cep", "12345678"],
+      ["logradouro", "Rua Fictícia"],
+      ["cidade", "Santos"],
+    ]);
+    expect(await screen.findByRole("textbox", { name: "Número" })).toHaveFocus();
+  });
+
+  it("CEP não encontrado: aviso discreto, nada mais muda", async () => {
+    const user = userEvent.setup();
+    const { pedidos } = abrir("/pessoas/p-01?aba=pessoais");
+    await user.click(await screen.findByRole("button", { name: /^CEP: .*Editar$/ }));
+    const campo = screen.getByRole("textbox", { name: "CEP" });
+    await user.clear(campo);
+    await user.type(campo, "99999999{Enter}");
+    expect(await screen.findByText("CEP não encontrado.")).toBeInTheDocument();
+    expect(pedidos.filter((x) => x.chave.startsWith("PATCH")).map((x) => (x.corpo as { campo: string }).campo)).toEqual(["cep"]);
+  });
+
   it("áreas de formação vão como lista", async () => {
     const user = userEvent.setup();
     const { banco, ultimo } = abrir("/pessoas/p-01?aba=pessoais");

@@ -1,9 +1,11 @@
 // Aba "Dados pessoais" (F1, fatia 1b, spec §5.2): identificação, formação, dados sensíveis, endereço, contato e emergência.
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Phone, ShieldAlert } from "lucide-react";
-import { useDeferredValue, useState } from "react";
+import { useDeferredValue, useRef, useState } from "react";
 import {
   alterarCampoFicha,
+  buscarCep,
+  type CampoFicha,
   consultaMunicipios,
   criarContato,
   type DadosSensiveis,
@@ -19,6 +21,7 @@ import {
   ROTULO_GENERO,
   ROTULO_UF,
 } from "@/api/ficha";
+import { eErroApi } from "@/api/cliente";
 import { chavesPessoas, revelar } from "@/api/pessoas";
 import { Calculado, CampoSimples, Linha, valorDoTexto } from "@/componentes/pessoas/edicao";
 import { Aviso } from "@/componentes/ui/aviso";
@@ -86,6 +89,100 @@ function CidadeNascimento({ p, podeEditar }: { p: PerfilCompleto; podeEditar: bo
   );
 }
 
+type CampoCep = "logradouro" | "bairro" | "cidade" | "uf";
+const ROTULO_CEP: Record<CampoCep, string> = { logradouro: "Logradouro", bairro: "Bairro", cidade: "Cidade", uf: "UF" };
+
+/**
+ * Ao gravar um CEP de 8 dígitos: busca o endereço no servidor e preenche logradouro, bairro, cidade e UF vazios. Trocar
+ * um valor já preenchido pede confirmação. Depois, o foco vai para "Número". Erro do CEP: aviso discreto, nada bloqueia.
+ */
+function usePreencherPeloCep(p: PerfilCompleto) {
+  const qc = useQueryClient();
+  const avisar = useAvisar();
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [troca, setTroca] = useState<{ campos: Array<[CampoCep, string, string]>; versao: number } | null>(null);
+  const bloco = useRef<HTMLDivElement>(null);
+
+  async function gravar(campos: Array<[CampoCep, string]>, versao: number) {
+    let v = versao;
+    for (const [campo, valor] of campos) v = (await alterarCampoFicha(p.id, campo as CampoFicha, valor, v)).versao;
+    await qc.invalidateQueries({ queryKey: chavesPessoas.perfil(p.id) });
+    return v;
+  }
+  function irParaNumero() {
+    requestAnimationFrame(() => bloco.current?.querySelector<HTMLButtonElement>('button[aria-label^="Número:"]')?.click());
+  }
+
+  async function aoGravarCep(cep: string | null, versao: number) {
+    setAviso(null);
+    const digitos = (cep ?? "").replace(/\D/g, "");
+    if (digitos.length !== 8) return;
+    try {
+      const r = await buscarCep(digitos);
+      const e = p.endereco_estruturado;
+      const novos: Array<[CampoCep, string | null | undefined]> = [
+        ["logradouro", r.logradouro],
+        ["bairro", r.bairro],
+        ["cidade", r.cidade],
+        ["uf", r.uf],
+      ];
+      const vazios = novos.filter(([c, n]) => n && !e[c]) as Array<[CampoCep, string]>;
+      const diferentes = novos.filter(([c, n]) => n && e[c] && e[c] !== n).map(([c, n]) => [c, e[c]!, n!] as [CampoCep, string, string]);
+      const v = vazios.length ? await gravar(vazios, versao) : versao;
+      if (vazios.length) avisar("Endereço preenchido pelo CEP.", "sucesso");
+      if (diferentes.length) setTroca({ campos: diferentes, versao: v });
+      else irParaNumero();
+    } catch (x) {
+      setAviso(eErroApi(x) ? (mensagemDeErro(x) ?? null) : "Não foi possível buscar o CEP.");
+    }
+  }
+
+  const dialogo = (
+    <Dialogo aberto={!!troca} aoFechar={() => setTroca(null)} titulo="Trocar pelo endereço do CEP?" className="md:w-md">
+      {troca && (
+        <div className="flex flex-col gap-4">
+          <ul className="flex flex-col gap-1.5 text-sm">
+            {troca.campos.map(([c, atual, novo]) => (
+              <li key={c}>
+                <span className="text-texto-suave">{ROTULO_CEP[c]}:</span> {atual} → <strong className="font-semibold">{novo}</strong>
+              </li>
+            ))}
+          </ul>
+          <div className="flex justify-end gap-2">
+            <Botao
+              variante="fantasma"
+              onClick={() => {
+                setTroca(null);
+                irParaNumero();
+              }}
+            >
+              Manter
+            </Botao>
+            <Botao
+              onClick={() => {
+                const t = troca;
+                setTroca(null);
+                void gravar(
+                  t.campos.map(([c, , n]) => [c, n]),
+                  t.versao,
+                )
+                  .then(() => {
+                    avisar("Endereço trocado pelo do CEP.", "sucesso");
+                    irParaNumero();
+                  })
+                  .catch((x: unknown) => avisar(mensagemDeErro(x) ?? "Não foi possível trocar o endereço.", "perigo"));
+              }}
+            >
+              Trocar
+            </Botao>
+          </div>
+        </div>
+      )}
+    </Dialogo>
+  );
+  return { aoGravarCep, aviso, dialogo, bloco };
+}
+
 export const formatarCep = (c: string) => (c.length === 8 ? `${c.slice(0, 5)}-${c.slice(5)}` : c);
 
 export function Pessoais({ p, podeEditar }: { p: PerfilCompleto; podeEditar: boolean }) {
@@ -94,6 +191,7 @@ export function Pessoais({ p, podeEditar }: { p: PerfilCompleto; podeEditar: boo
   const [cpf, setCpf] = useState<string | null>(null);
   const id = p.identificacao;
   const e = p.endereco_estruturado;
+  const cep = usePreencherPeloCep(p);
   // Atalho: campo da ficha com o valor já em texto. Sem acesso à classe pessoal, só a linha "Sem acesso".
   const f = (campo: Parameters<typeof CampoSimples>[0]["campo"], rotulo: string, valor: string | null, extra: Partial<Parameters<typeof CampoSimples>[0]> = {}, ehPessoal = true) =>
     ehPessoal && !pessoal ? (
@@ -179,14 +277,26 @@ export function Pessoais({ p, podeEditar }: { p: PerfilCompleto; podeEditar: boo
       <Sensiveis p={p} podeEditar={podeEditar} />
 
       <Bloco titulo="Endereço">
-        {f("cep", "CEP", e.cep ?? null, { inputMode: "numeric", formatar: (c) => <span className="font-mono tabular-nums">{formatarCep(c)}</span> })}
+        <div ref={cep.bloco} className="contents">
+        {f("cep", "CEP", e.cep ?? null, {
+          inputMode: "numeric",
+          formatar: (c) => <span className="font-mono tabular-nums">{formatarCep(c)}</span>,
+          aoGravar: (v, versao) => void cep.aoGravarCep(v, versao),
+        })}
+        {cep.aviso && (
+          <p role="status" className="-mt-1 pb-1 text-sm text-aviso">
+            {cep.aviso}
+          </p>
+        )}
         {f("logradouro", "Logradouro", e.logradouro ?? null)}
         {f("endereco_numero", "Número", e.endereco_numero ?? null)}
         {f("complemento", "Complemento", e.complemento ?? null)}
         {f("bairro", "Bairro", e.bairro ?? null)}
         {f("cidade", "Cidade", e.cidade ?? null)}
         {f("uf", "UF", e.uf ?? null, { tipo: "lista", opcoes: OPCOES_UF })}
+        </div>
         {pessoal && p.endereco && topo("endereco", "Endereço (texto antigo)")}
+        {cep.dialogo}
       </Bloco>
 
       <Bloco titulo="Contato">

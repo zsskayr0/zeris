@@ -912,6 +912,15 @@ export function rotasFicha(
       return perfil(a.p);
     },
     "GET /api/v1/ocorrencia-tipos": () => json(200, b.tiposOcorrencia.map((t) => ({ ...t, em_uso: emUso.tipo(t.id) }))),
+    // CEP falso: 12345-678 tem endereço; 99999-999 não existe; 88888-888 simula o ViaCEP fora do ar.
+    "GET /api/v1/cep/:cep": (_req, { cep }) => {
+      const d = (cep ?? "").replace(/\D/g, "");
+      if (d.length !== 8) return json(422, { erro: "cep_invalido", mensagem: "CEP inválido." });
+      if (d === "99999999") return json(404, { erro: "cep_nao_encontrado", mensagem: "CEP não encontrado." });
+      if (d === "88888888") return json(503, { erro: "cep_indisponivel", mensagem: "A busca de CEP não respondeu. Preencha à mão." });
+      if (d !== "12345678") return json(404, { erro: "cep_nao_encontrado", mensagem: "CEP não encontrado." });
+      return json(200, { cep: d, logradouro: "Rua Fictícia", complemento: null, bairro: "Bairro Exemplo", cidade: "Santos", uf: "SP", codigo_ibge: "3548500" });
+    },
     "GET /api/v1/municipios": (req) => {
       const u = new URL(req.url, "http://x");
       const uf = u.searchParams.get("uf") ?? "";

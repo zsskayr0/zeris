@@ -267,6 +267,9 @@ export const consultaDocumentos = (pessoaId: string) =>
     queryFn: () => chamar(api.GET("/api/v1/pessoas/{id}/documentos", { params: caminho(pessoaId) })),
   });
 export type MunicipioVista = Esquemas["MunicipioVista"];
+export type EnderecoCep = Esquemas["EnderecoCep"];
+/** Endereço pelo CEP (o servidor consulta o ViaCEP; o navegador nunca fala com ele). */
+export const buscarCep = (cep: string) => chamar(api.GET("/api/v1/cep/{cep}", { params: { path: { cep } } }));
 /** Municípios da UF (até 20), pelo nome sem acento; sem termo, os primeiros da UF. */
 export const consultaMunicipios = (uf: string, q: string) =>
   queryOptions({

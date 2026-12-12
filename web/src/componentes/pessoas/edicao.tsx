@@ -65,6 +65,7 @@ export function CampoSimples({
   tipo = "texto",
   vazio = "Adicionar",
   rotuloVazio,
+  aoGravar,
   aoBuscar,
   rotuloAtual,
   formatar: formatarDado,
@@ -84,6 +85,8 @@ export function CampoSimples({
   vazio?: string;
   /** Lista: o rótulo da opção vazia (padrão "Não informado"), também mostrado a quem só lê; ex.: um valor derivado. */
   rotuloVazio?: string;
+  /** Depois de gravar (com a versão nova), por exemplo para completar o endereço pelo CEP. */
+  aoGravar?: (valor: string | null, versao: number) => void;
   /** Lista com busca no servidor (ver `Seletor`). */
   aoBuscar?: (termo: string) => void;
   rotuloAtual?: string;
@@ -138,6 +141,7 @@ export function CampoSimples({
       const r = await gravarNoServidor(novo, versao);
       aplicar(novo, r.versao);
       atualizarTudo();
+      aoGravar?.(novo, r.versao);
       setEditando(false);
       setConflito(null);
       botao.current?.focus();
