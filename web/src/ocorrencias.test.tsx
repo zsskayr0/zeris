@@ -209,10 +209,12 @@ describe("grade de ocorrências", () => {
     expect(await within(g).findByText("Anotação")).toBeInTheDocument();
   });
 
-  it("a Consulta vê a grade sem a linha de entrada", async () => {
+  it("a Consulta vê a grade sem a linha de entrada e sem Atestados do mês", async () => {
     abrir("/ocorrencias", "consulta");
     await grade();
     expect(screen.queryByRole("row", { name: "Nova ocorrência" })).not.toBeInTheDocument();
+    // Sem documentos de saúde para a Consulta: nem a visão "Atestados do mês" (o filtro voltaria 403).
+    expect(screen.queryByRole("radio", { name: "Atestados do mês" })).not.toBeInTheDocument();
   });
 
   it("Atestados do mês: conta os que cruzam a competência e os sem anexo", async () => {

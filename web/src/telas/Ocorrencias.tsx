@@ -40,7 +40,8 @@ export function TelaOcorrencias() {
   const { data: eu } = useQuery(consultaEu);
   const podeEditar = eu?.capacidades.editar_dados === true;
   const competencia = busca.competencia ?? hoje().slice(0, 7);
-  const atestados = busca.visao === "atestados";
+  // A Consulta não vê documentos de saúde: o filtro por atestado volta 403 para ela, então a visão nem aparece.
+  const atestados = busca.visao === "atestados" && podeEditar;
   const mudar = (p: Partial<BuscaOcorrencias>) => void navigate({ to: "/ocorrencias", search: (s: BuscaOcorrencias) => ({ ...s, ...p }), replace: true } as never);
 
   const filtro: FiltroGrade = {
@@ -83,15 +84,17 @@ export function TelaOcorrencias() {
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <Segmentos
-          rotulo="Visão"
-          opcoes={[
-            { valor: "todas", rotulo: "Todas" },
-            { valor: "atestados", rotulo: "Atestados do mês" },
-          ]}
-          valor={atestados ? "atestados" : "todas"}
-          aoMudar={(v) => mudar({ visao: v === "atestados" ? "atestados" : undefined })}
-        />
+        {podeEditar && (
+          <Segmentos
+            rotulo="Visão"
+            opcoes={[
+              { valor: "todas", rotulo: "Todas" },
+              { valor: "atestados", rotulo: "Atestados do mês" },
+            ]}
+            valor={atestados ? "atestados" : "todas"}
+            aoMudar={(v) => mudar({ visao: v === "atestados" ? "atestados" : undefined })}
+          />
+        )}
         <Chips busca={busca} aoMudar={mudar} semTipo={atestados} />
       </div>
 
