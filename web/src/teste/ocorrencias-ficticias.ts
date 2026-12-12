@@ -134,9 +134,14 @@ function trabalho(b: Banco, v: VinculoB, d: string): DiaAfetado | null | undefin
 const unidade = (dias: DiaAfetado[], n: number) =>
   dias.length && dias.every((d) => d.tipo === "plantao") ? (n === 1 ? "plantão" : "plantões") : n === 1 ? "dia" : "dias";
 
+/** Como `fim_efetivo` do servidor: sem fim vale o próprio início; só o afastamento fica aberto ("sem volta"). */
+const ABERTO = "9999-12-31";
+const fimEfetivo = (efeito: EfeitoOcorrencia | undefined, d: { inicio: string; fim?: string | null }) =>
+  d.fim ?? (efeito === "afastamento" ? ABERTO : d.inicio);
+
 function impacto(b: Banco, efeito: EfeitoOcorrencia, v: VinculoB | undefined, d: DadosOcorrencia): { impacto: Impacto; avisos: AvisoOcorrencia[] } {
   const avisos: AvisoOcorrencia[] = [];
-  const aberto = d.fim == null && (efeito === "afastamento" || efeito === "ferias");
+  const aberto = fimEfetivo(efeito, d) === ABERTO;
   const fim = d.fim ?? d.inicio;
   const periodo: string[] = [];
   for (let x = d.inicio; x <= fim && periodo.length < 400; x = somarDias(x, 1)) periodo.push(x);
@@ -192,13 +197,13 @@ export function rotasOcorrencias(b: Banco, bo: BancoOcorrencias, papel: Papel): 
       r.impacto.sem_escala = false;
     }
     // Como o servidor: mesma pessoa (ou mesma empresa), mesmo efeito e alguma data em comum.
-    const fim = d.fim ?? d.inicio;
+    const fim = fimEfetivo(t.efeito, d);
     const forn = d.extra?.fornecedor_id ?? null;
     const duplicatas = bo.ocorrencias
       .filter(viva)
       .filter((o) => o.id !== propria && tipo(o.dados.tipo_id)?.efeito === t.efeito)
       .filter((o) => (d.pessoa_id ? o.pessoa_id === d.pessoa_id : !o.pessoa_id && !!forn && o.dados.extra?.fornecedor_id === forn))
-      .filter((o) => o.dados.inicio <= fim && (o.dados.fim ?? o.dados.inicio) >= d.inicio)
+      .filter((o) => o.dados.inicio <= fim && fimEfetivo(tipo(o.dados.tipo_id)?.efeito, o.dados) >= d.inicio)
       .map(ref);
     if (duplicatas.length) r.avisos.push("duplicata_provavel");
     const coberta = bo.ocorrencias.find((o) => o.id === d.cobre_ocorrencia_id);
@@ -299,7 +304,7 @@ export function rotasOcorrencias(b: Banco, bo: BancoOcorrencias, papel: Papel): 
       const [tipos, efeitos, equipes, origens] = [sep("tipo"), sep("efeito"), sep("equipe"), sep("origem")];
       const itens = bo.ocorrencias
         .filter(viva)
-        .filter((o) => o.dados.inicio <= ultimoReal && (o.dados.fim ?? o.dados.inicio) >= primeiro)
+        .filter((o) => o.dados.inicio <= ultimoReal && fimEfetivo(tipo(o.dados.tipo_id)?.efeito, o.dados) >= primeiro)
         .map(linha)
         .filter((l) => !tipos.length || tipos.includes(l.tipo_id!))
         .filter((l) => !efeitos.length || efeitos.includes(l.efeito))

@@ -899,7 +899,7 @@ function LinhaEdicao({
             aria-invalid={!!erros.ate || undefined}
             autoComplete="off"
             spellCheck={false}
-            placeholder="mesmo dia"
+            placeholder={tipo?.efeito === "afastamento" ? "sem volta" : "mesmo dia"}
             value={r.ateTexto}
             data-campo
             onChange={(e) => mudar({ ateTexto: e.target.value, dias: null })}
