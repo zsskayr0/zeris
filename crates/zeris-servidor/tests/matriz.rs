@@ -208,6 +208,10 @@ const MATRIZ: &[(&str, &str, Acesso, u16)] = &[
     ("post", "/api/v1/importacoes/{id}/aplicar", Acesso::Direcao, 200),
     ("post", "/api/v1/importacoes/{id}/cancelar", Acesso::Direcao, 200),
     ("get", "/api/v1/importacoes/{id}/relatorio.csv", Acesso::Direcao, 200),
+    // F2, fatia 2: calendário e troca de plantão (a Consulta só vê).
+    ("get", "/api/v1/escala/calendario", Acesso::Autenticado, 200),
+    ("post", "/api/v1/escala/trocas/previa", Acesso::Edicao, 200),
+    ("post", "/api/v1/escala/trocas", Acesso::Edicao, 201),
 ];
 
 /// Categoria `Certificado` (classe `geral`) da migração 0007.
@@ -388,6 +392,27 @@ fn equipe_nova(a: &Ambiente, n: usize) -> String {
             .unwrap(),
         )
     })
+}
+
+/// Duas pessoas novas na mesma equipe nova (12x36 desde 01/01/2026): A cede o primeiro dia dela
+/// em março a B. Cada chamada usa pessoas novas.
+fn troca_nova(a: &Ambiente, n: usize) -> Value {
+    let equipe = equipe_nova(a, n);
+    let cargo = a.cargo_id.clone();
+    let (pa, pb) = como_direcao(a, |tx, d| {
+        let mut ids = Vec::new();
+        for k in ["A", "B"] {
+            let nova: pessoas::NovaPessoa = serde_json::from_value(json!({
+                "nome": format!("Pessoa Troca {k} {n}"), "tipo": "informal", "inicio": "2026-01-01",
+                "cargo_id": cargo, "tipo_escala": "plantao_12x36", "equipe_id": equipe,
+            }))
+            .unwrap();
+            ids.push(pessoas::criar(tx, d, &nova, "teste")?.id);
+        }
+        Ok((ids[0].clone(), ids[1].clone()))
+    });
+    // Âncora 01/01/2026 (ver `equipe_nova`): trabalha nos dias com distância par; 01/03 é dia 59.
+    json!({ "pessoa_a": pa, "dia_x": "2026-03-02", "pessoa_b": pb })
 }
 
 /// XLSX sintético diferente a cada chamada.
@@ -1241,6 +1266,12 @@ fn preparar(a: &Ambiente, metodo: &str, caminho: &str, sessao_id: &str, n: usize
                 "/api/v1/parametros/extra_terceirizado".into(),
                 Some(json!({ "valor": 23_000, "a_partir_de": dia, "motivo": "Teste da matriz" })),
             )
+        }
+        ("get", "/api/v1/escala/calendario") => {
+            ("/api/v1/escala/calendario?competencia=2026-03".into(), None)
+        }
+        ("post", "/api/v1/escala/trocas/previa") | ("post", "/api/v1/escala/trocas") => {
+            (caminho.into(), Some(troca_nova(a, n)))
         }
         ("get", "/api/v1/importacoes/{id}")
         | ("post", "/api/v1/importacoes/{id}/cancelar")

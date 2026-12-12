@@ -4196,6 +4196,241 @@
         ]
       }
     },
+    "/api/v1/escala/calendario": {
+      "get": {
+        "tags": [
+          "escala"
+        ],
+        "operationId": "calendario",
+        "parameters": [
+          {
+            "name": "competencia",
+            "in": "query",
+            "description": "Mês `AAAA-MM`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "equipe_id",
+            "in": "query",
+            "description": "Só os plantões desta equipe.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pessoa_id",
+            "in": "query",
+            "description": "Só os dias desta pessoa (mini-calendário do perfil), com `pessoa` em cada dia.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Mês dia a dia: plantões com escalados, quem saiu e por quê, quem entrou, feriados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarioMes"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Competência inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/escala/trocas": {
+      "post": {
+        "tags": [
+          "escala"
+        ],
+        "operationId": "registrar_troca",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Chave única por tentativa",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoTroca"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "As duas pernas gravadas num lote (desfazer por `POST /lotes/{lote_id}/desfazer`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrocaGravada"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Papel sem edição",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`troca_existente`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`fora_da_escala`, `sem_vinculo`, data ou pessoa inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/escala/trocas/previa": {
+      "post": {
+        "tags": [
+          "escala"
+        ],
+        "operationId": "previa_troca",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoTroca"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "As pernas e os avisos (nada é gravado; aviso nunca bloqueia)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviaTroca"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Papel sem edição",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`troca_existente`: o dia já foi cedido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`fora_da_escala` (quem cede não está escalado no dia), `sem_vinculo` (quem assume não é funcionário no dia), data ou pessoa inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
     "/api/v1/escala/{dia}": {
       "get": {
         "tags": [
@@ -11679,7 +11914,8 @@
           "fuso",
           "em_curso",
           "a_seguir",
-          "expediente"
+          "expediente",
+          "extras_sem_plantao"
         ],
         "properties": {
           "a_seguir": {
@@ -11703,6 +11939,13 @@
           "expediente": {
             "$ref": "#/components/schemas/ExpedienteDia",
             "description": "Expediente do dia do instante."
+          },
+          "extras_sem_plantao": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntradaPlantao"
+            },
+            "description": "Extras do dia sem plantão definido (sem \"cobre\" de alguém escalado)."
           },
           "fuso": {
             "type": "string"
@@ -12658,8 +12901,30 @@
           "sem_escala",
           "cobre_outra_data",
           "duplicata_provavel",
-          "periodo_aberto"
+          "periodo_aberto",
+          "fora_da_escala"
         ]
+      },
+      "AvisoTroca": {
+        "type": "object",
+        "required": [
+          "codigo",
+          "mensagem",
+          "perna"
+        ],
+        "properties": {
+          "codigo": {
+            "$ref": "#/components/schemas/CodigoAvisoTroca"
+          },
+          "mensagem": {
+            "type": "string"
+          },
+          "perna": {
+            "type": "integer",
+            "description": "Índice da perna (0 = dia X, 1 = dia Y).",
+            "minimum": 0
+          }
+        }
       },
       "BancarioMascarado": {
         "type": "object",
@@ -12775,6 +13040,25 @@
           "busca": {
             "type": "string",
             "description": "Nome (parte dele) ou CPF."
+          }
+        }
+      },
+      "CalendarioMes": {
+        "type": "object",
+        "required": [
+          "competencia",
+          "dias"
+        ],
+        "properties": {
+          "competencia": {
+            "type": "string",
+            "description": "`AAAA-MM`."
+          },
+          "dias": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiaCalendario"
+            }
           }
         }
       },
@@ -13209,6 +13493,14 @@
             "description": "Ocorrência criada junto, se pedida."
           }
         }
+      },
+      "CodigoAvisoTroca": {
+        "type": "string",
+        "enum": [
+          "ja_trabalha",
+          "plantoes_seguidos",
+          "substituto_ausente"
+        ]
       },
       "Coincidencia": {
         "type": "string",
@@ -14367,6 +14659,111 @@
           }
         }
       },
+      "DiaCalendario": {
+        "type": "object",
+        "required": [
+          "dia",
+          "feriados",
+          "plantoes",
+          "extras_sem_plantao"
+        ],
+        "properties": {
+          "dia": {
+            "type": "string"
+          },
+          "expediente": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ExpedienteDia",
+                "description": "Expediente do dia (nulo com filtro de equipe, ou se a pessoa não está nele)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "extras_sem_plantao": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntradaPlantao"
+            },
+            "description": "Extras do dia sem plantão definido (sem filtro de equipe; com filtro de pessoa, só os dela)."
+          },
+          "feriados": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeriadoVista"
+            }
+          },
+          "pessoa": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DiaDaPessoa",
+                "description": "Só com filtro de pessoa."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "plantoes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Plantao"
+            },
+            "description": "Plantões que começam no dia (só os da equipe, ou só os da pessoa, se filtrado)."
+          }
+        }
+      },
+      "DiaDaPessoa": {
+        "type": "object",
+        "description": "Como a pessoa filtrada está no dia.",
+        "required": [
+          "escalada",
+          "trabalha",
+          "feriado_trabalhado"
+        ],
+        "properties": {
+          "entrada": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MotivoEntrada"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "equipe_codigo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Equipe do plantão em que trabalha ou estava escalada."
+          },
+          "escalada": {
+            "type": "boolean",
+            "description": "Escalada pela escala-base (plantão que começa no dia ou expediente)."
+          },
+          "feriado_trabalhado": {
+            "type": "boolean"
+          },
+          "saida": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SaidaPlantao"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "trabalha": {
+            "type": "boolean",
+            "description": "Trabalha de fato (escala + exceções)."
+          }
+        }
+      },
       "DiaDeTrabalho": {
         "type": "object",
         "description": "Um dia em que o vínculo trabalharia pela escala.",
@@ -14746,6 +15143,50 @@
           }
         }
       },
+      "EntradaPlantao": {
+        "type": "object",
+        "required": [
+          "motivo",
+          "ocorrencia_id"
+        ],
+        "properties": {
+          "fornecedor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Extra terceirizado: o fornecedor."
+          },
+          "motivo": {
+            "$ref": "#/components/schemas/MotivoEntrada"
+          },
+          "no_lugar_de": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RefPessoaEscala",
+                "description": "No lugar de quem (o \"cobre\" do extra; quem cedeu, na troca)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ocorrencia_id": {
+            "type": "string"
+          },
+          "pessoa": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PessoaNaEscala",
+                "description": "Quem entra (nulo no extra terceirizado sem pessoa)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "EquipeQuadro": {
         "type": "object",
         "required": [
@@ -14925,7 +15366,8 @@
         "required": [
           "dia",
           "plantoes",
-          "expediente"
+          "expediente",
+          "extras_sem_plantao"
         ],
         "properties": {
           "dia": {
@@ -14933,6 +15375,13 @@
           },
           "expediente": {
             "$ref": "#/components/schemas/ExpedienteDia"
+          },
+          "extras_sem_plantao": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntradaPlantao"
+            },
+            "description": "Extras do dia sem plantão definido (sem \"cobre\" de alguém escalado)."
           },
           "plantoes": {
             "type": "array",
@@ -15157,7 +15606,8 @@
           "dia",
           "dia_util",
           "feriados",
-          "membros"
+          "membros",
+          "entradas"
         ],
         "properties": {
           "dia": {
@@ -15166,6 +15616,13 @@
           "dia_util": {
             "type": "boolean",
             "description": "Segunda a sexta, fora dos feriados cadastrados."
+          },
+          "entradas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntradaPlantao"
+            },
+            "description": "Quem entrou no expediente (extra ou troca)."
           },
           "feriados": {
             "type": "array",
@@ -16618,6 +17075,17 @@
             "type": "string",
             "description": "\"Ausência\" quando o papel não vê a classe do tipo."
           },
+          "troca": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TrocaVista",
+                "description": "Troca de plantão: quem assumiu o dia e a outra perna, se houver."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "versao": {
             "type": "integer",
             "format": "int64"
@@ -17137,6 +17605,27 @@
           "externo_conhecido",
           "externo_emergencia",
           "terceirizado"
+        ]
+      },
+      "MotivoEntrada": {
+        "type": "string",
+        "description": "Motivo de quem entra num plantão em que não estava escalado.",
+        "enum": [
+          "extra",
+          "troca"
+        ]
+      },
+      "MotivoSaida": {
+        "type": "string",
+        "description": "Motivo de quem está escalado e não trabalha.",
+        "enum": [
+          "falta",
+          "atestado",
+          "afastamento",
+          "ferias",
+          "suspensao",
+          "troca",
+          "ausencia"
         ]
       },
       "MotivoSugestaoPessoa": {
@@ -18896,6 +19385,41 @@
           }
         }
       },
+      "PedidoTroca": {
+        "type": "object",
+        "required": [
+          "pessoa_a",
+          "dia_x",
+          "pessoa_b"
+        ],
+        "properties": {
+          "dia_x": {
+            "type": "string",
+            "description": "Dia de início do plantão cedido (o noturno pertence a ele)."
+          },
+          "dia_y": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Opcional: dia em que B cede o plantão para A."
+          },
+          "observacao": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pessoa_a": {
+            "type": "string",
+            "description": "Quem cede o dia X."
+          },
+          "pessoa_b": {
+            "type": "string",
+            "description": "Quem assume o dia X."
+          }
+        }
+      },
       "PedidoTrocarSenha": {
         "type": "object",
         "required": [
@@ -19003,6 +19527,53 @@
           },
           "inicio": {
             "type": "string"
+          }
+        }
+      },
+      "PernaTroca": {
+        "type": "object",
+        "required": [
+          "cedente",
+          "substituto",
+          "dia",
+          "tipo"
+        ],
+        "properties": {
+          "cedente": {
+            "$ref": "#/components/schemas/RefPessoaEscala"
+          },
+          "dia": {
+            "type": "string"
+          },
+          "equipe": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RefEquipeEscala",
+                "description": "Equipe do plantão cedido (nula no expediente)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fim": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "inicio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Hora local `YYYY-MM-DDTHH:MM` (nula no expediente)."
+          },
+          "substituto": {
+            "$ref": "#/components/schemas/RefPessoaEscala"
+          },
+          "tipo": {
+            "$ref": "#/components/schemas/TipoDiaTrabalho"
           }
         }
       },
@@ -19136,7 +19707,8 @@
         "description": "Uma pessoa na escala, com o que é preciso para ligar.",
         "required": [
           "pessoa_id",
-          "nome"
+          "nome",
+          "feriado_trabalhado"
         ],
         "properties": {
           "apelido": {
@@ -19150,7 +19722,11 @@
               "string",
               "null"
             ],
-            "description": "Férias ou afastamento registrado no dia. \"Ausência\" para quem não vê a classe do tipo."
+            "description": "Rótulo da saída do dia (férias, afastamento, falta, atestado, suspensão, troca).\n\"Ausência\" para quem não vê a classe do tipo. Igual a `saida.rotulo`."
+          },
+          "feriado_trabalhado": {
+            "type": "boolean",
+            "description": "Tem \"feriado trabalhado\" lançado no dia."
           },
           "matricula": {
             "type": [
@@ -19165,6 +19741,17 @@
           },
           "pessoa_id": {
             "type": "string"
+          },
+          "saida": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SaidaPlantao",
+                "description": "Por que não trabalha neste plantão (ou expediente), apesar de escalada."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "telefone": {
             "type": [
@@ -19462,7 +20049,9 @@
           "hora_fim",
           "paridade",
           "ancora",
-          "membros"
+          "membros",
+          "entradas",
+          "efetivo"
         ],
         "properties": {
           "ancora": {
@@ -19472,6 +20061,18 @@
           "dia": {
             "type": "string",
             "description": "Dia de início (o noturno pertence a ele)."
+          },
+          "efetivo": {
+            "type": "integer",
+            "description": "Quem trabalha de fato: escalados sem saída mais quem entrou (e não saiu).",
+            "minimum": 0
+          },
+          "entradas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntradaPlantao"
+            },
+            "description": "Quem entrou: extra que cobre alguém do plantão, ou troca."
           },
           "equipe": {
             "$ref": "#/components/schemas/RefEquipeEscala"
@@ -19513,7 +20114,7 @@
             "items": {
               "$ref": "#/components/schemas/PessoaNaEscala"
             },
-            "description": "Membros em ordem de nome, sem a líder."
+            "description": "Membros em ordem de nome, sem a líder. Quem saiu continua aqui, com `saida`."
           },
           "paridade": {
             "$ref": "#/components/schemas/ParidadeDia",
@@ -19729,6 +20330,28 @@
           },
           "impacto": {
             "$ref": "#/components/schemas/Impacto"
+          }
+        }
+      },
+      "PreviaTroca": {
+        "type": "object",
+        "required": [
+          "pernas",
+          "avisos"
+        ],
+        "properties": {
+          "avisos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AvisoTroca"
+            },
+            "description": "Só avisos: nada aqui impede gravar."
+          },
+          "pernas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PernaTroca"
+            }
           }
         }
       },
@@ -19992,6 +20615,21 @@
           }
         }
       },
+      "RefPessoaEscala": {
+        "type": "object",
+        "required": [
+          "pessoa_id",
+          "nome"
+        ],
+        "properties": {
+          "nome": {
+            "type": "string"
+          },
+          "pessoa_id": {
+            "type": "string"
+          }
+        }
+      },
       "RefSindicato": {
         "type": "object",
         "required": [
@@ -20166,6 +20804,29 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "SaidaPlantao": {
+        "type": "object",
+        "required": [
+          "motivo",
+          "rotulo"
+        ],
+        "properties": {
+          "motivo": {
+            "$ref": "#/components/schemas/MotivoSaida"
+          },
+          "ocorrencia_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Ocorrência que tira a pessoa (nula para quem não vê a classe)."
+          },
+          "rotulo": {
+            "type": "string",
+            "description": "Nome do tipo (\"Atestado\", \"Falta\"…), \"Troca com <nome>\" ou \"Ausência\"."
           }
         }
       },
@@ -20680,6 +21341,51 @@
           "completa",
           "reduzida"
         ]
+      },
+      "TrocaGravada": {
+        "type": "object",
+        "required": [
+          "ids",
+          "lote_id",
+          "previa"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Ocorrências criadas, na ordem das pernas."
+          },
+          "lote_id": {
+            "type": "string",
+            "description": "Desfazer as duas pernas: `POST /lotes/{lote_id}/desfazer`."
+          },
+          "previa": {
+            "$ref": "#/components/schemas/PreviaTroca"
+          }
+        }
+      },
+      "TrocaVista": {
+        "type": "object",
+        "required": [
+          "substituto_pessoa_id",
+          "substituto_nome"
+        ],
+        "properties": {
+          "par_ocorrencia_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "substituto_nome": {
+            "type": "string"
+          },
+          "substituto_pessoa_id": {
+            "type": "string"
+          }
+        }
       },
       "Turno": {
         "type": "string",

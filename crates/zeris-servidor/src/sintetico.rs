@@ -327,6 +327,25 @@ fn popular_ocorrencias(tx: &Transaction<'_>, autor: &str) -> Result<(), Erro> {
     )?;
     lancar(json!({ "tipo_id": extra, "inicio": d(ultimo - 1), "cobre_ocorrencia_id": atestado,
                    "extra": { "modalidade": "terceirizado", "valor_centavos": 23000, "fornecedor_id": fornecedor } }))?;
+    // Trocas de plantão fictícias (F2, fatia 2): uma de mão dupla e uma só de ida, nos primeiros
+    // dias que cada par tem plantão a partir do dia 18.
+    for (a, b, mao_dupla) in [(p(1), p(5), true), (p(3), p(7), false)] {
+        'busca: for x in 18..=ultimo.min(26) {
+            for y in (x + 1)..=(x + 4).min(ultimo) {
+                let pedido: crate::trocas::PedidoTroca = de_json(json!({
+                    "pessoa_a": a, "dia_x": d(x), "pessoa_b": b,
+                    "dia_y": if mao_dupla { Some(d(y)) } else { None },
+                    "observacao": "Troca fictícia",
+                }))?;
+                if crate::trocas::gravar(tx, autor, vis, &pedido).is_ok() {
+                    break 'busca;
+                }
+                if !mao_dupla {
+                    break;
+                }
+            }
+        }
+    }
     Ok(())
 }
 

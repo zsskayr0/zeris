@@ -356,6 +356,9 @@ pub enum AvisoOcorrencia {
     DuplicataProvavel,
     /// Período sem fim: os dias só são contados quando o fim for informado.
     PeriodoAberto,
+    /// A pessoa tem escala, mas não trabalha em nenhum dia do período (folga): a ausência não
+    /// tira ninguém do plantão (F2, fatia 2).
+    ForaDaEscala,
 }
 
 /// Referência curta a outra ocorrência.
@@ -1076,6 +1079,14 @@ pub(crate) fn avisos(
     }
     if o.fim_efetivo().is_none() && o.efeito().dias_afetados() == DiasAfetados::PelaEscala {
         a.push(AvisoOcorrencia::PeriodoAberto);
+    }
+    if o.efeito().dias_afetados() == DiasAfetados::PelaEscala
+        && !impacto.sem_escala
+        && o.dias_manuais.is_none()
+        && o.fim_efetivo().is_some()
+        && impacto.dias.is_empty()
+    {
+        a.push(AvisoOcorrencia::ForaDaEscala);
     }
     if !duplicatas.is_empty() {
         a.push(AvisoOcorrencia::DuplicataProvavel);

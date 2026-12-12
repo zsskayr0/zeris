@@ -115,6 +115,8 @@ pub struct LinhaGrade {
     pub extra: Option<ExtraVista>,
     /// Importada do Sentinela (`origem = legado_planilha`): o que a planilha dizia. Legado, sem anexo.
     pub legado: Option<LegadoVista>,
+    /// Troca de plantão: quem assumiu o dia e a outra perna, se houver.
+    pub troca: Option<TrocaVista>,
     /// Documentos ligados (📎).
     pub anexos: i64,
     /// Atestado sem documento: pendência leve.
@@ -125,6 +127,13 @@ pub struct LinhaGrade {
     /// Nulo na vista reduzida.
     pub dados: Option<DadosOcorrencia>,
     pub versao: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct TrocaVista {
+    pub substituto_pessoa_id: String,
+    pub substituto_nome: String,
+    pub par_ocorrencia_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
@@ -346,6 +355,21 @@ pub fn linha(conn: &Connection, vis: Visibilidade, id: &str) -> Result<LinhaGrad
     } else {
         None
     };
+    let troca = conn
+        .query_row(
+            "SELECT p.id, p.nome, x.par_ocorrencia_id FROM ocorrencia_troca x
+             JOIN vinculo v ON v.id = x.substituto_vinculo_id JOIN pessoa p ON p.id = v.pessoa_id
+             WHERE x.ocorrencia_id = ?1",
+            [id],
+            |r| {
+                Ok(TrocaVista {
+                    substituto_pessoa_id: r.get(0)?,
+                    substituto_nome: r.get(1)?,
+                    par_ocorrencia_id: r.get(2)?,
+                })
+            },
+        )
+        .optional()?;
     let efeito = o.efeito();
     Ok(LinhaGrade {
         id: id.to_string(),
@@ -366,6 +390,7 @@ pub fn linha(conn: &Connection, vis: Visibilidade, id: &str) -> Result<LinhaGrad
         cobre,
         extra,
         legado,
+        troca,
         anexos: if completa { anexos } else { 0 },
         sem_anexo: completa && efeito == EfeitoOcorrencia::Atestado && anexos == 0,
         impacto: imp,

@@ -31,6 +31,7 @@ pub const MIGRACOES: &[Migracao] = &[
         sql: include_str!("../migracoes/0012_usuario_pessoa.sql"),
     },
     Migracao { versao: 13, nome: "importacao", sql: include_str!("../migracoes/0013_importacao.sql") },
+    Migracao { versao: 14, nome: "troca", sql: include_str!("../migracoes/0014_troca.sql") },
 ];
 
 pub fn versao_suportada() -> i64 {
@@ -390,6 +391,7 @@ mod testes {
             conn.execute("INSERT INTO ocorrencia_ferias (ocorrencia_id) VALUES ('nao-existe')", []).is_err()
         );
         let tipos: i64 = conn.query_row("SELECT count(*) FROM ocorrencia_tipo", [], |r| r.get(0)).unwrap();
-        assert_eq!(tipos, 15);
+        // 15 até a 0011, mais a "Troca de plantão" da 0014.
+        assert_eq!(tipos, 16);
     }
 }

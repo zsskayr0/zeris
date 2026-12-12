@@ -323,3 +323,100 @@ pub async fn mover(
         .await?;
     Ok((axum::http::StatusCode::CREATED, Json(de_json(v)?)))
 }
+
+// ---------- F2, fatia 2: calendário e troca ----------
+
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ConsultaCalendario {
+    /// Mês `AAAA-MM`.
+    pub competencia: String,
+    /// Só os plantões desta equipe.
+    #[serde(default)]
+    pub equipe_id: Option<String>,
+    /// Só os dias desta pessoa (mini-calendário do perfil), com `pessoa` em cada dia.
+    #[serde(default)]
+    pub pessoa_id: Option<String>,
+}
+
+#[utoipa::path(get, path = "/api/v1/escala/calendario", tag = "escala",
+    security(("sessao" = [])),
+    params(ConsultaCalendario),
+    responses(
+        (status = 200, description = "Mês dia a dia: plantões com escalados, quem saiu e por quê, quem entrou, feriados", body = escala::CalendarioMes),
+        (status = 401, description = "Sem sessão válida", body = CorpoErro),
+        (status = 422, description = "Competência inválida", body = CorpoErro),
+    ))]
+pub async fn calendario(
+    State(estado): State<Estado>,
+    Autenticado(usuario): Autenticado,
+    Query(q): Query<ConsultaCalendario>,
+) -> Result<Json<escala::CalendarioMes>, Erro> {
+    let vis = Visibilidade::de(usuario.papel);
+    Ok(Json(
+        estado
+            .banco
+            .ler(move |c| {
+                escala::calendario(c, vis, &q.competencia, q.equipe_id.as_deref(), q.pessoa_id.as_deref())
+            })
+            .await?,
+    ))
+}
+
+#[utoipa::path(post, path = "/api/v1/escala/trocas/previa", tag = "escala",
+    security(("sessao" = [])),
+    request_body = crate::trocas::PedidoTroca,
+    responses(
+        (status = 200, description = "As pernas e os avisos (nada é gravado; aviso nunca bloqueia)", body = crate::trocas::PreviaTroca),
+        (status = 401, description = "Sem sessão válida", body = CorpoErro),
+        (status = 403, description = "Papel sem edição", body = CorpoErro),
+        (status = 409, description = "`troca_existente`: o dia já foi cedido", body = CorpoErro),
+        (status = 422, description = "`fora_da_escala` (quem cede não está escalado no dia), `sem_vinculo` (quem assume não é funcionário no dia), data ou pessoa inválida", body = CorpoErro),
+    ))]
+pub async fn previa_troca(
+    State(estado): State<Estado>,
+    Autenticado(usuario): Autenticado,
+    Json(p): Json<crate::trocas::PedidoTroca>,
+) -> Result<Json<crate::trocas::PreviaTroca>, Erro> {
+    crate::rotas_pessoas::exigir_edicao(&usuario)?;
+    let vis = Visibilidade::de(usuario.papel);
+    Ok(Json(estado.banco.ler(move |c| crate::trocas::previa(c, vis, &p)).await?))
+}
+
+#[utoipa::path(post, path = "/api/v1/escala/trocas", tag = "escala",
+    security(("sessao" = [])),
+    params(("Idempotency-Key" = String, Header, description = "Chave única por tentativa")),
+    request_body = crate::trocas::PedidoTroca,
+    responses(
+        (status = 201, description = "As duas pernas gravadas num lote (desfazer por `POST /lotes/{lote_id}/desfazer`)", body = crate::trocas::TrocaGravada),
+        (status = 401, description = "Sem sessão válida", body = CorpoErro),
+        (status = 403, description = "Papel sem edição", body = CorpoErro),
+        (status = 409, description = "`troca_existente`", body = CorpoErro),
+        (status = 422, description = "`fora_da_escala`, `sem_vinculo`, data ou pessoa inválida", body = CorpoErro),
+    ))]
+pub async fn registrar_troca(
+    State(estado): State<Estado>,
+    Autenticado(usuario): Autenticado,
+    cabecalhos: axum::http::HeaderMap,
+    Json(p): Json<crate::trocas::PedidoTroca>,
+) -> Result<(StatusCode, Json<crate::trocas::TrocaGravada>), Erro> {
+    use crate::rotas_pessoas::{chave_idempotencia, corpo_json, de_json, exigir_edicao};
+    exigir_edicao(&usuario)?;
+    let chave = chave_idempotencia(&cabecalhos)?;
+    let corpo = corpo_json(&p)?;
+    let vis = Visibilidade::de(usuario.papel);
+    let v = estado
+        .banco
+        .escrever(move |tx| {
+            crate::idempotencia::uma_vez(
+                tx,
+                &usuario.id,
+                &chave,
+                "POST /api/v1/escala/trocas",
+                &corpo,
+                |tx| corpo_json(&crate::trocas::gravar(tx, &usuario.id, vis, &p)?),
+            )
+        })
+        .await?;
+    Ok((StatusCode::CREATED, Json(de_json(v)?)))
+}

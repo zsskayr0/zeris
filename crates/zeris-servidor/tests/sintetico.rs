@@ -194,6 +194,16 @@ async fn gera_pessoas_com_historico_variado() {
         .unwrap();
     assert_eq!((modalidades, fornecedores), (5, 1));
     assert!(cruzando >= 1, "atestado cruzando a virada do mês");
+    // F2, fatia 2: trocas fictícias (uma de mão dupla, com as duas pernas ligadas).
+    let (pernas, pares): (i64, i64) = estado
+        .banco
+        .ler_sync(|c| {
+            Ok(c.query_row("SELECT count(*), count(par_ocorrencia_id) FROM ocorrencia_troca", [], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })?)
+        })
+        .unwrap();
+    assert!(pernas >= 2 && pares >= 2, "trocas fictícias: {pernas} pernas, {pares} ligadas");
     let hoje = relogio::hoje();
     assert!(
         lista.iter().any(|p| p["agendadas"].as_array().is_some_and(|a| !a.is_empty())),

@@ -45,5 +45,6 @@ pub mod sintetico;
 pub mod sistema;
 pub mod snapshot;
 pub mod triagem;
+pub mod trocas;
 pub mod verificacao;
 pub mod vigencias;

@@ -660,6 +660,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/escala/calendario": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["calendario"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/escala/trocas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["registrar_troca"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/escala/trocas/previa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["previa_troca"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/escala/{dia}": {
         parameters: {
             query?: never;
@@ -1991,6 +2039,8 @@ export interface components {
             em_curso: components["schemas"]["Plantao"][];
             /** @description Expediente do dia do instante. */
             expediente: components["schemas"]["ExpedienteDia"];
+            /** @description Extras do dia sem plantão definido (sem "cobre" de alguém escalado). */
+            extras_sem_plantao: components["schemas"]["EntradaPlantao"][];
             fuso: string;
         };
         /**
@@ -2234,7 +2284,13 @@ export interface components {
          * @description Aviso que não impede a gravação.
          * @enum {string}
          */
-        AvisoOcorrencia: "sem_escala" | "cobre_outra_data" | "duplicata_provavel" | "periodo_aberto";
+        AvisoOcorrencia: "sem_escala" | "cobre_outra_data" | "duplicata_provavel" | "periodo_aberto" | "fora_da_escala";
+        AvisoTroca: {
+            codigo: components["schemas"]["CodigoAvisoTroca"];
+            mensagem: string;
+            /** @description Índice da perna (0 = dia X, 1 = dia Y). */
+            perna: number;
+        };
         BancarioMascarado: {
             agencia?: string | null;
             banco?: string | null;
@@ -2260,6 +2316,11 @@ export interface components {
         BuscaReadmissao: {
             /** @description Nome (parte dele) ou CPF. */
             busca: string;
+        };
+        CalendarioMes: {
+            /** @description `AAAA-MM`. */
+            competencia: string;
+            dias: components["schemas"]["DiaCalendario"][];
         };
         CampoMescla: {
             campo: components["schemas"]["CampoPessoa"];
@@ -2377,6 +2438,8 @@ export interface components {
             /** @description Ocorrência criada junto, se pedida. */
             ocorrencia_criada?: string | null;
         };
+        /** @enum {string} */
+        CodigoAvisoTroca: "ja_trabalha" | "plantoes_seguidos" | "substituto_ausente";
         /** @enum {string} */
         Coincidencia: "cpf" | "nome";
         ColagemGravada: {
@@ -2747,6 +2810,28 @@ export interface components {
             origem: components["schemas"]["OrigemDia"];
             tipo?: components["schemas"]["TipoDiaTrabalho"] | null;
         };
+        DiaCalendario: {
+            dia: string;
+            expediente?: components["schemas"]["ExpedienteDia"] | null;
+            /** @description Extras do dia sem plantão definido (sem filtro de equipe; com filtro de pessoa, só os dela). */
+            extras_sem_plantao: components["schemas"]["EntradaPlantao"][];
+            feriados: components["schemas"]["FeriadoVista"][];
+            pessoa?: components["schemas"]["DiaDaPessoa"] | null;
+            /** @description Plantões que começam no dia (só os da equipe, ou só os da pessoa, se filtrado). */
+            plantoes: components["schemas"]["Plantao"][];
+        };
+        /** @description Como a pessoa filtrada está no dia. */
+        DiaDaPessoa: {
+            entrada?: components["schemas"]["MotivoEntrada"] | null;
+            /** @description Equipe do plantão em que trabalha ou estava escalada. */
+            equipe_codigo?: string | null;
+            /** @description Escalada pela escala-base (plantão que começa no dia ou expediente). */
+            escalada: boolean;
+            feriado_trabalhado: boolean;
+            saida?: components["schemas"]["SaidaPlantao"] | null;
+            /** @description Trabalha de fato (escala + exceções). */
+            trabalha: boolean;
+        };
         /** @description Um dia em que o vínculo trabalharia pela escala. */
         DiaDeTrabalho: {
             data: string;
@@ -2837,6 +2922,14 @@ export interface components {
             logradouro?: string | null;
             uf?: components["schemas"]["Uf"] | null;
         };
+        EntradaPlantao: {
+            /** @description Extra terceirizado: o fornecedor. */
+            fornecedor?: string | null;
+            motivo: components["schemas"]["MotivoEntrada"];
+            no_lugar_de?: components["schemas"]["RefPessoaEscala"] | null;
+            ocorrencia_id: string;
+            pessoa?: components["schemas"]["PessoaNaEscala"] | null;
+        };
         EquipeQuadro: {
             codigo: string;
             equipe_id: string;
@@ -2883,6 +2976,8 @@ export interface components {
         EscalaDia: {
             dia: string;
             expediente: components["schemas"]["ExpedienteDia"];
+            /** @description Extras do dia sem plantão definido (sem "cobre" de alguém escalado). */
+            extras_sem_plantao: components["schemas"]["EntradaPlantao"][];
             /** @description Plantões que começam no dia, em ordem de início. */
             plantoes: components["schemas"]["Plantao"][];
         };
@@ -2952,6 +3047,8 @@ export interface components {
             dia: string;
             /** @description Segunda a sexta, fora dos feriados cadastrados. */
             dia_util: boolean;
+            /** @description Quem entrou no expediente (extra ou troca). */
+            entradas: components["schemas"]["EntradaPlantao"][];
             feriados: components["schemas"]["FeriadoVista"][];
             /** @description Quem tem expediente 5x2 vigente no dia (vazio se não é dia útil). */
             membros: components["schemas"]["PessoaNaEscala"][];
@@ -3330,6 +3427,7 @@ export interface components {
             tipo_id?: string | null;
             /** @description "Ausência" quando o papel não vê a classe do tipo. */
             tipo_nome: string;
+            troca?: components["schemas"]["TrocaVista"] | null;
             /** Format: int64 */
             versao: number;
             vinculo_id?: string | null;
@@ -3465,6 +3563,16 @@ export interface components {
          * @enum {string}
          */
         ModalidadeExtra: "interno_holerite" | "interno_por_fora" | "externo_conhecido" | "externo_emergencia" | "terceirizado";
+        /**
+         * @description Motivo de quem entra num plantão em que não estava escalado.
+         * @enum {string}
+         */
+        MotivoEntrada: "extra" | "troca";
+        /**
+         * @description Motivo de quem está escalado e não trabalha.
+         * @enum {string}
+         */
+        MotivoSaida: "falta" | "atestado" | "afastamento" | "ferias" | "suspensao" | "troca" | "ausencia";
         /** @enum {string} */
         MotivoSugestaoPessoa: "nome_do_arquivo" | "pasta";
         /** @enum {string} */
@@ -3960,6 +4068,17 @@ export interface components {
             /** @description Só com `campo = dependente_cpf`. */
             dependente_id?: string | null;
         };
+        PedidoTroca: {
+            /** @description Dia de início do plantão cedido (o noturno pertence a ele). */
+            dia_x: string;
+            /** @description Opcional: dia em que B cede o plantão para A. */
+            dia_y?: string | null;
+            observacao?: string | null;
+            /** @description Quem cede o dia X. */
+            pessoa_a: string;
+            /** @description Quem assume o dia X. */
+            pessoa_b: string;
+        };
         PedidoTrocarSenha: {
             senha_atual: string;
             senha_nova: string;
@@ -3990,6 +4109,16 @@ export interface components {
         Periodo: {
             fim: string;
             inicio: string;
+        };
+        PernaTroca: {
+            cedente: components["schemas"]["RefPessoaEscala"];
+            dia: string;
+            equipe?: components["schemas"]["RefEquipeEscala"] | null;
+            fim?: string | null;
+            /** @description Hora local `YYYY-MM-DDTHH:MM` (nula no expediente). */
+            inicio?: string | null;
+            substituto: components["schemas"]["RefPessoaEscala"];
+            tipo: components["schemas"]["TipoDiaTrabalho"];
         };
         /** @description Pessoa vinculada a um usuário. */
         PessoaDoUsuario: {
@@ -4022,8 +4151,13 @@ export interface components {
         /** @description Uma pessoa na escala, com o que é preciso para ligar. */
         PessoaNaEscala: {
             apelido?: string | null;
-            /** @description Férias ou afastamento registrado no dia. "Ausência" para quem não vê a classe do tipo. */
+            /**
+             * @description Rótulo da saída do dia (férias, afastamento, falta, atestado, suspensão, troca).
+             *     "Ausência" para quem não vê a classe do tipo. Igual a `saida.rotulo`.
+             */
             ausencia?: string | null;
+            /** @description Tem "feriado trabalhado" lançado no dia. */
+            feriado_trabalhado: boolean;
             /**
              * Format: int64
              * @description Matrícula `#N` do vínculo.
@@ -4031,6 +4165,7 @@ export interface components {
             matricula?: number | null;
             nome: string;
             pessoa_id: string;
+            saida?: components["schemas"]["SaidaPlantao"] | null;
             /** @description Visível a todos os papéis (arquitetura §10). */
             telefone?: string | null;
             /** @description Vínculo pelo qual está na escala (`null` para a líder que não é da equipe). */
@@ -4111,6 +4246,10 @@ export interface components {
             ancora: string;
             /** @description Dia de início (o noturno pertence a ele). */
             dia: string;
+            /** @description Quem trabalha de fato: escalados sem saída mais quem entrou (e não saiu). */
+            efetivo: number;
+            /** @description Quem entrou: extra que cobre alguém do plantão, ou troca. */
+            entradas: components["schemas"]["EntradaPlantao"][];
             equipe: components["schemas"]["RefEquipeEscala"];
             /** @description Nome do feriado no dia de início, se houver. */
             feriado?: string | null;
@@ -4121,7 +4260,7 @@ export interface components {
             /** @description Hora local `YYYY-MM-DDTHH:MM`. */
             inicio: string;
             lider?: components["schemas"]["PessoaNaEscala"] | null;
-            /** @description Membros em ordem de nome, sem a líder. */
+            /** @description Membros em ordem de nome, sem a líder. Quem saiu continua aqui, com `saida`. */
             membros: components["schemas"]["PessoaNaEscala"][];
             /**
              * @description Paridade do dia de início no calendário (dia do mês), como a casa chama o plantão.
@@ -4213,6 +4352,11 @@ export interface components {
             duplicatas: components["schemas"]["RefOcorrencia"][];
             impacto: components["schemas"]["Impacto"];
         };
+        PreviaTroca: {
+            /** @description Só avisos: nada aqui impede gravar. */
+            avisos: components["schemas"]["AvisoTroca"][];
+            pernas: components["schemas"]["PernaTroca"][];
+        };
         /** @description Prontidão do servidor: banco respondendo e diretório de documentos acessível. */
         Prontidao: {
             banco: boolean;
@@ -4279,6 +4423,10 @@ export interface components {
             inicio: string;
             tipo_nome: string;
         };
+        RefPessoaEscala: {
+            nome: string;
+            pessoa_id: string;
+        };
         RefSindicato: {
             id: string;
             nome: string;
@@ -4318,6 +4466,13 @@ export interface components {
             /** @description 11 dígitos (só quando `campo = pis`). */
             pis?: string | null;
             sensivel?: components["schemas"]["DadosSensiveis"] | null;
+        };
+        SaidaPlantao: {
+            motivo: components["schemas"]["MotivoSaida"];
+            /** @description Ocorrência que tira a pessoa (nula para quem não vê a classe). */
+            ocorrencia_id?: string | null;
+            /** @description Nome do tipo ("Atestado", "Falta"…), "Troca com <nome>" ou "Ausência". */
+            rotulo: string;
         };
         SalarioEfetivoVista: {
             /** @description Data em que foi calculado (hoje, limitada ao período do vínculo). */
@@ -4494,6 +4649,18 @@ export interface components {
         TipoVinculo: "clt" | "informal" | "contrato" | "externo_extra";
         /** @enum {string} */
         Transparencia: "completa" | "reduzida";
+        TrocaGravada: {
+            /** @description Ocorrências criadas, na ordem das pernas. */
+            ids: string[];
+            /** @description Desfazer as duas pernas: `POST /lotes/{lote_id}/desfazer`. */
+            lote_id: string;
+            previa: components["schemas"]["PreviaTroca"];
+        };
+        TrocaVista: {
+            par_ocorrencia_id?: string | null;
+            substituto_nome: string;
+            substituto_pessoa_id: string;
+        };
         /**
          * @description Turno: diurno ou noturno.
          * @enum {string}
@@ -7806,6 +7973,174 @@ export interface operations {
                 };
             };
             /** @description Pessoa inexistente, data inválida ou regra de vigência */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    calendario: {
+        parameters: {
+            query: {
+                /** @description Mês `AAAA-MM`. */
+                competencia: string;
+                /** @description Só os plantões desta equipe. */
+                equipe_id?: string;
+                /** @description Só os dias desta pessoa (mini-calendário do perfil), com `pessoa` em cada dia. */
+                pessoa_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Mês dia a dia: plantões com escalados, quem saiu e por quê, quem entrou, feriados */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarioMes"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Competência inválida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    registrar_troca: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chave única por tentativa */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PedidoTroca"];
+            };
+        };
+        responses: {
+            /** @description As duas pernas gravadas num lote (desfazer por `POST /lotes/{lote_id}/desfazer`) */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrocaGravada"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Papel sem edição */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `troca_existente` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `fora_da_escala`, `sem_vinculo`, data ou pessoa inválida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    previa_troca: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PedidoTroca"];
+            };
+        };
+        responses: {
+            /** @description As pernas e os avisos (nada é gravado; aviso nunca bloqueia) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviaTroca"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Papel sem edição */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `troca_existente`: o dia já foi cedido */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `fora_da_escala` (quem cede não está escalado no dia), `sem_vinculo` (quem assume não é funcionário no dia), data ou pessoa inválida */
             422: {
                 headers: {
                     [name: string]: unknown;
