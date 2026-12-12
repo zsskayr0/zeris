@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, ChevronRight, GripVertical, Plus, Search } from "lucide-react";
 import { type CSSProperties, type KeyboardEvent, type PointerEvent as EventoPonteiro, type ReactNode, useId, useRef, useState } from "react";
 import { eErroApi } from "@/api/cliente";
+import { consultaDepartamentos } from "@/api/ficha";
 import {
   alterarCargo,
   type Cargo,
@@ -26,10 +27,9 @@ import { CampoData } from "@/componentes/ui/data";
 import { Dialogo } from "@/componentes/ui/dialogo";
 import { Interruptor } from "@/componentes/ui/interruptor";
 import { Segmentos } from "@/componentes/ui/segmentos";
-import { normalizarBusca } from "@/componentes/ui/seletor";
+import { normalizarBusca, Seletor } from "@/componentes/ui/seletor";
 import {
   type ColunaCargo,
-  DESCRICAO_REGIME,
   type ErrosCargo,
   type FormCargo,
   formDoCargo,
@@ -522,6 +522,7 @@ function FormularioCargo({ cargo, proximaOrdem, aoFechar }: { cargo: Cargo | nul
   const qc = useQueryClient();
   const avisar = useAvisar();
   const [f, setF] = useState<FormCargo>(() => formDoCargo(cargo));
+  const { data: departamentos } = useQuery(consultaDepartamentos);
   const [salario, setSalario] = useState("");
   const [desde, setDesde] = useState(primeiroDoMes(hoje()));
   const [erros, setErros] = useState<ErrosCargo & { salario?: string; geral?: string }>({});
@@ -626,6 +627,20 @@ function FormularioCargo({ cargo, proximaOrdem, aoFechar }: { cargo: Cargo | nul
             />
           </div>
           <Chips rotulo="Vínculo padrão" opcoes={VINCULOS} valor={f.vinculoPadrao} aoMudar={(v) => mudar("vinculoPadrao", v)} />
+          <div className="flex flex-col gap-1.5">
+            <span aria-hidden className="text-sm font-medium text-texto-suave">
+              Departamento padrão
+            </span>
+            <Seletor
+              rotulo="Departamento padrão"
+              opcoes={[
+                { valor: "", rotulo: "Nenhum" },
+                ...(departamentos ?? []).filter((d) => d.ativo || d.id === f.departamentoPadrao).map((d) => ({ valor: d.id, rotulo: d.nome })),
+              ]}
+              valor={f.departamentoPadrao}
+              aoMudar={(v) => mudar("departamentoPadrao", v)}
+            />
+          </div>
           {cargo?.ativo !== undefined && (
             <label className="flex items-center justify-between gap-3">
               <span className="flex flex-col">
@@ -640,7 +655,6 @@ function FormularioCargo({ cargo, proximaOrdem, aoFechar }: { cargo: Cargo | nul
         <Secao titulo="Jornada">
           <div className="flex flex-col gap-1.5">
             <Chips rotulo="Regime" opcoes={REGIMES} valor={f.regime} aoMudar={(v) => mudar("regime", v)} />
-            {f.regime && <p className="text-sm text-texto-fraco">{DESCRICAO_REGIME[f.regime]}</p>}
           </div>
           <div className="flex flex-col gap-2">
             <Campo rotulo="Dias de trabalho" autoComplete="off" placeholder="Segunda a Sexta" value={f.dias} onChange={(e) => mudar("dias", e.target.value)} />

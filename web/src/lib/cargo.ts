@@ -13,12 +13,6 @@ export const ROTULO_REGIME: Record<TipoEscala, string> = {
   plantao_12x36: "12x36",
 };
 
-export const DESCRICAO_REGIME: Record<TipoEscala, string> = {
-  expediente_5x2: "Mesmos dias e horário toda semana.",
-  jornada_programada: "Dias e horas combinados a cada mês.",
-  plantao_12x36: "O vínculo novo só herda com o plantão escolhido.",
-};
-
 /** Atalhos para os dias de trabalho (o campo é texto livre, como na planilha). */
 export const SUGESTOES_DIAS = ["Segunda a Sexta", "Segunda a Sábado", "Dias alternados", "Todos os dias"] as const;
 
@@ -44,6 +38,8 @@ export type FormCargo = {
   codigo: string;
   cbo: string;
   vinculoPadrao: TipoVinculo | null;
+  /** Id do departamento herdado pelo vínculo novo sem departamento (D35); "" = nenhum. */
+  departamentoPadrao: string;
   regime: TipoEscala | null;
   dias: string;
   horaInicio: string;
@@ -86,6 +82,7 @@ export function formDoCargo(c: Cargo | null): FormCargo {
     codigo: p?.codigo ?? "",
     cbo: c?.cbo ?? "",
     vinculoPadrao: c ? (p?.vinculo_padrao ?? null) : "clt",
+    departamentoPadrao: p?.departamento_padrao_id ?? "",
     regime: c ? (p?.regime ?? null) : "expediente_5x2",
     dias: p?.dias_trabalho ?? (c ? "" : "Segunda a Sexta"),
     horaInicio: p?.hora_inicio ?? "",
@@ -117,6 +114,7 @@ export function padroesDoForm(f: FormCargo, ordem: number | null | undefined): P
     codigo: f.codigo.trim() || null,
     ordem: ordem ?? null,
     vinculo_padrao: f.vinculoPadrao,
+    departamento_padrao_id: f.departamentoPadrao || null,
     regime: f.regime,
     dias_trabalho: f.dias.trim() || null,
     hora_inicio: normalizarHora(f.horaInicio) || null,

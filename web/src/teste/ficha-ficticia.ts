@@ -668,6 +668,7 @@ export function rotasFicha(
     !lista.some((x) => x.id !== id && x.nome.toLocaleLowerCase("pt-BR") === nome.toLocaleLowerCase("pt-BR"));
   const ate = (inicio: string, fim: string | null | undefined) => !fim || fim >= inicio;
 
+  const nomeResponsavel = (id: string | null | undefined) => (id ? (b.pessoas.find((p) => p.id === id)?.nome ?? null) : null);
   return {
     "POST /api/v1/pessoas/:id/revelar": async (req, { id }) => {
       const p = achar(id!);
@@ -992,25 +993,35 @@ export function rotasFicha(
       Object.assign(a.x, { estado: "lixeira", lixeira_em: new Date().toISOString(), versao: a.x.versao + 1 });
       return json(200, a.x);
     },
-    "GET /api/v1/departamentos": () => json(200, b.departamentos.map((d) => ({ ...d, em_uso: emUso.departamento(d.id) }))),
+    // Como o servidor (D35): pela ordem (sem ordem por último), depois pelo nome; com o nome do responsável.
+    "GET /api/v1/departamentos": () =>
+      json(
+        200,
+        [...b.departamentos]
+          .sort((x, y) => (x.ordem ?? 1e9) - (y.ordem ?? 1e9) || x.nome.localeCompare(y.nome, "pt-BR"))
+          .map((d) => ({ ...d, responsavel_nome: nomeResponsavel(d.responsavel_pessoa_id), em_uso: emUso.departamento(d.id) })),
+      ),
     "POST /api/v1/departamentos": async (req) => {
       if (!direcao) return proibido();
-      const { nome } = (await req.json()) as { nome: string };
+      const { nome, ordem, responsavel_pessoa_id } = (await req.json()) as { nome: string; ordem?: number | null; responsavel_pessoa_id?: string | null };
       if (!nome?.trim()) return invalido("informe o nome");
       if (!nomeLivre(b.departamentos, nome.trim())) return conflito("departamento_existente", "já existe um departamento com este nome");
-      const d = { id: `d-${++b.seq}`, nome: nome.trim(), ativo: true };
+      const d = { id: `d-${++b.seq}`, nome: nome.trim(), ativo: true, ordem: ordem ?? null, responsavel_pessoa_id: responsavel_pessoa_id ?? null };
       b.departamentos.push(d);
-      return json(201, { ...d, em_uso: 0 });
+      return json(201, { ...d, responsavel_nome: nomeResponsavel(d.responsavel_pessoa_id), em_uso: 0 });
     },
     "PATCH /api/v1/departamentos/:id": async (req, { id }) => {
       if (!direcao) return proibido();
       const d = b.departamentos.find((x) => x.id === id);
       if (!d) return naoEncontrado();
-      const n = (await req.json()) as { nome?: string | null; ativo?: boolean | null };
+      const n = (await req.json()) as { nome?: string | null; ativo?: boolean | null; ordem?: number | null; responsavel_pessoa_id?: string | null };
       if (n.nome != null && !nomeLivre(b.departamentos, n.nome.trim(), d.id)) return conflito("departamento_existente", "já existe um departamento com este nome");
       if (n.nome != null) d.nome = n.nome.trim();
       if (n.ativo != null) d.ativo = n.ativo;
-      return json(200, { ...d, em_uso: emUso.departamento(d.id) });
+      // Ausente mantém; -1 e texto vazio apagam.
+      if (n.ordem != null) d.ordem = n.ordem === -1 ? null : n.ordem;
+      if (n.responsavel_pessoa_id != null) d.responsavel_pessoa_id = n.responsavel_pessoa_id || null;
+      return json(200, { ...d, responsavel_nome: nomeResponsavel(d.responsavel_pessoa_id), em_uso: emUso.departamento(d.id) });
     },
     "GET /api/v1/sindicatos": () => json(200, b.sindicatos.map((s) => ({ ...s, em_uso: emUso.sindicato(s.id) }))),
     "POST /api/v1/sindicatos": async (req) => {

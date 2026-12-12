@@ -128,6 +128,7 @@ describe("cargos", () => {
           codigo: "30",
           ordem: 40,
           vinculo_padrao: "contrato",
+          departamento_padrao_id: null,
           regime: "expediente_5x2",
           dias_trabalho: "Segunda a Sábado",
           hora_inicio: "08:00",
@@ -167,6 +168,8 @@ describe("cargos", () => {
     await user.clear(carga);
     await user.type(carga, "40");
     await user.click(within(dlg).getByRole("radio", { name: "Mês" }));
+    await user.click(within(dlg).getByRole("button", { name: /^Departamento padrão/ }));
+    await user.click(await screen.findByRole("option", { name: /^Cozinha/ }));
     await user.click(within(dlg).getByRole("button", { name: "Salvar" }));
     expect(await screen.findByText("Cargo salvo.")).toBeInTheDocument();
     expect(corpos.at(-1)).toEqual({
@@ -178,6 +181,7 @@ describe("cargos", () => {
           codigo: "21",
           ordem: 30,
           vinculo_padrao: "clt",
+          departamento_padrao_id: "d-cozinha",
           regime: "expediente_5x2",
           dias_trabalho: "Segunda a Sexta",
           hora_inicio: "06:00",
@@ -320,8 +324,49 @@ describe("departamentos", () => {
     await user.type(within(dlg).getByRole("textbox", { name: "Nome" }), "Recepção");
     await user.click(within(dlg).getByRole("button", { name: "Criar" }));
     expect(await screen.findByText("Departamento criado.")).toBeInTheDocument();
-    expect(corpos.at(-1)).toEqual({ chave: "POST /api/v1/departamentos", corpo: { nome: "Recepção" } });
+    expect(corpos.at(-1)).toEqual({ chave: "POST /api/v1/departamentos", corpo: { nome: "Recepção", responsavel_pessoa_id: null } });
     expect(banco.departamentos.some((d) => d.nome === "Recepção")).toBe(true);
+  });
+
+  it("responsável com busca: entra no PATCH e aparece na lista; tirar manda texto vazio", async () => {
+    const user = userEvent.setup();
+    const { corpos } = abrir("departamentos");
+    await user.click(await screen.findByRole("button", { name: "Editar Cuidados" }));
+    const dlg = await screen.findByRole("dialog", { name: "Cuidados" });
+    await user.click(within(dlg).getByRole("button", { name: /^Responsável \(opcional\)/ }));
+    const opcoes = await screen.findAllByRole("option");
+    const escolhida = opcoes[1]!;
+    const nome = escolhida.textContent!.replace(/#\d+$/, "").trim();
+    await user.click(escolhida);
+    await user.click(within(dlg).getByRole("button", { name: "Salvar" }));
+    expect(await screen.findByText("Departamento salvo.")).toBeInTheDocument();
+    expect(corpos.at(-1)).toMatchObject({ chave: "PATCH /api/v1/departamentos/d-cuidados", corpo: { nome: "Cuidados", responsavel_pessoa_id: expect.any(String) } });
+    expect(await screen.findByRole("button", { name: "Editar Cuidados" })).toHaveTextContent(`Responsável: ${nome}`);
+
+    await user.click(screen.getByRole("button", { name: "Editar Cuidados" }));
+    const dlg2 = await screen.findByRole("dialog", { name: "Cuidados" });
+    await user.click(within(dlg2).getByRole("button", { name: /^Responsável \(opcional\)/ }));
+    await user.click(await screen.findByRole("option", { name: "Sem responsável" }));
+    await user.click(within(dlg2).getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(corpos.at(-1)).toEqual({ chave: "PATCH /api/v1/departamentos/d-cuidados", corpo: { nome: "Cuidados", responsavel_pessoa_id: "" } }));
+  });
+
+  it("ordenar: sobe e desce os ativos e grava a ordem de 10 em 10", async () => {
+    const user = userEvent.setup();
+    const { banco, corpos } = abrir("departamentos");
+    await user.click(await screen.findByRole("button", { name: "Ordenar" }));
+    const dlg = await screen.findByRole("dialog", { name: "Ordem dos departamentos" });
+    const nomes = () => within(within(dlg).getByRole("list", { name: "Ordem" })).getAllByRole("listitem").map((li) => li.textContent);
+    expect(nomes().some((t) => t?.includes("Lavanderia externa"))).toBe(false); // desativado fica de fora
+    const primeiro = nomes()[0]!.replace(/^\d+/, "");
+    await user.click(within(dlg).getByRole("button", { name: `Descer ${primeiro}` }));
+    expect(nomes()[1]).toContain(primeiro);
+    await user.click(within(dlg).getByRole("button", { name: "Salvar ordem" }));
+    expect(await screen.findByText("Ordem salva.")).toBeInTheDocument();
+    expect(corpos.filter((c) => c.chave.startsWith("PATCH")).every((c) => Object.keys(c.corpo as object).join() === "ordem")).toBe(true);
+    const ativos = banco.departamentos.filter((d) => d.ativo).sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0));
+    expect(ativos[1]!.nome).toBe(primeiro);
+    expect(ativos.map((d) => d.ordem)).toEqual(ativos.map((_, i) => (i + 1) * 10));
   });
 
   it("nome repetido aparece no campo", async () => {
