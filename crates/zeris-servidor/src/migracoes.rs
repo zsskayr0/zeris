@@ -43,7 +43,16 @@ pub const MIGRACOES: &[Migracao] = &[
         nome: "matricula_liberada",
         sql: include_str!("../migracoes/0017_matricula_liberada.sql"),
     },
+    Migracao {
+        versao: 18,
+        nome: "matricula_zero",
+        sql: include_str!("../migracoes/0018_matricula_zero.sql"),
+    },
 ];
+
+/// Migrações que recriam tabela com filhas: rodam com as chaves estrangeiras desligadas
+/// (procedimento do SQLite) e só gravam se `foreign_key_check` vier vazio.
+const SEM_CHAVES_ESTRANGEIRAS: &[i64] = &[18];
 
 pub fn versao_suportada() -> i64 {
     MIGRACOES.last().map_or(0, |m| m.versao)
@@ -111,17 +120,40 @@ pub fn migrar(conn: &mut Connection, dir_snapshots: &Path) -> Result<Relatorio, 
     }
     garantir_tabela_controle(conn)?;
     for m in pendentes {
-        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        tx.execute_batch(m.sql)
-            .map_err(|e| Erro::interno(format!("migração {:04}_{} falhou: {e}", m.versao, m.nome)))?;
-        tx.execute(
-            "INSERT INTO schema_migracao (versao, nome, aplicada_em) VALUES (?1, ?2, ?3)",
-            (m.versao, m.nome, relogio::agora()),
-        )?;
-        tx.commit()?;
+        let sem_chaves = SEM_CHAVES_ESTRANGEIRAS.contains(&m.versao);
+        if sem_chaves {
+            conn.pragma_update(None, "foreign_keys", false)?;
+        }
+        let r = aplicar(conn, m, sem_chaves);
+        if sem_chaves {
+            conn.pragma_update(None, "foreign_keys", true)?;
+        }
+        r?;
         relatorio.aplicadas.push(m.versao);
     }
     Ok(relatorio)
+}
+
+fn aplicar(conn: &mut Connection, m: &Migracao, conferir_chaves: bool) -> Result<(), Erro> {
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    tx.execute_batch(m.sql)
+        .map_err(|e| Erro::interno(format!("migração {:04}_{} falhou: {e}", m.versao, m.nome)))?;
+    if conferir_chaves {
+        let violacoes: i64 =
+            tx.query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| r.get(0))?;
+        if violacoes > 0 {
+            return Err(Erro::interno(format!(
+                "migração {:04}_{} deixaria {violacoes} chave(s) estrangeira(s) quebrada(s)",
+                m.versao, m.nome
+            )));
+        }
+    }
+    tx.execute(
+        "INSERT INTO schema_migracao (versao, nome, aplicada_em) VALUES (?1, ?2, ?3)",
+        (m.versao, m.nome, relogio::agora()),
+    )?;
+    tx.commit()?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -458,5 +490,26 @@ mod testes {
             [],
         )
         .unwrap();
+        // 0018: vínculos e atribuições copiados, chaves íntegras, #0 aceito.
+        let (vinculos, seqs, violacoes): (i64, i64, i64) = conn
+            .query_row(
+                "SELECT (SELECT count(*) FROM vinculo), (SELECT max(seq) FROM matricula_atribuicao),
+                        (SELECT count(*) FROM pragma_foreign_key_check)",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!((vinculos, seqs, violacoes), (2, 4, 0));
+        let fk: bool = conn.query_row("PRAGMA foreign_keys", [], |r| r.get(0)).unwrap();
+        assert!(fk, "as chaves estrangeiras voltam a valer depois da 0018");
+        conn.execute_batch(
+            "INSERT INTO pessoa (id, nome, nome_busca, criado_em, atualizado_em) VALUES
+                ('p0', 'Fundadora Exemplo', 'fundadora exemplo', 't', 't');
+             INSERT INTO vinculo (id, pessoa_id, tipo, inicio, matricula, criado_em, atualizado_em) VALUES
+                ('v0', 'p0', 'informal', '2000-01-01', 0, 't', 't');
+             INSERT INTO matricula_atribuicao (numero, vinculo_id, usada_em) VALUES (0, 'v0', 't');",
+        )
+        .unwrap();
+        assert!(conn.execute("UPDATE vinculo SET matricula = -1 WHERE id = 'v0'", []).is_err());
     }
 }

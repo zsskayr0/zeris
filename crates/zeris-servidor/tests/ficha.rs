@@ -1172,4 +1172,36 @@ async fn correcao_libera_a_matricula_e_desligamento_nao() {
         .await;
     assert_eq!((s, e["erro"].as_str()), (StatusCode::CONFLICT, Some("matricula_em_uso")), "{e}");
     assert_eq!(sugestao().await, 216);
+    // #0 (a fundadora): só por escolha manual; a sugestão não muda e o #0 não se repete.
+    let (funda, v_funda) = a.pessoa("Pessoa Fundadora").await; // recebe a sugestão, #216
+    let versao = a.versao_vinculo(&funda).await;
+    let perfil = a
+        .ok(
+            "direcao",
+            "PATCH",
+            &format!("/api/v1/vinculos/{v_funda}/matricula"),
+            Some(json!({ "matricula": 0, "motivo": "matrícula da fundadora", "versao": versao })),
+        )
+        .await;
+    assert_eq!(perfil["matricula"], 0);
+    // O #216 foi liberado; o maior em uso volta a ser 215.
+    assert_eq!(sugestao().await, 216);
+    let (s, e) = a
+        .pedir(
+            "administrativo",
+            "POST",
+            "/api/v1/pessoas",
+            Some(json!({ "nome": "Pessoa Zero", "tipo": "informal", "inicio": "2026-07-01", "matricula": 0, "cargo_id": a.cargo })),
+        )
+        .await;
+    assert_eq!((s, e["erro"].as_str()), (StatusCode::CONFLICT, Some("matricula_em_uso")), "{e}");
+    let (s, _) = a
+        .pedir(
+            "administrativo",
+            "POST",
+            "/api/v1/pessoas",
+            Some(json!({ "nome": "Pessoa Negativa", "tipo": "informal", "inicio": "2026-07-01", "matricula": -1, "cargo_id": a.cargo })),
+        )
+        .await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
 }

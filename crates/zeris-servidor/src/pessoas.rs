@@ -622,8 +622,9 @@ pub fn matricula_sugerida(conn: &Connection) -> Result<i64, Erro> {
 /// Recusa número inválido ou em uso (por qualquer vínculo, inclusive encerrado). Número liberado
 /// por correção volta a valer.
 fn conferir_matricula_livre(conn: &Connection, numero: i64) -> Result<(), Erro> {
-    if !(1..=9_999_999).contains(&numero) {
-        return Err(Erro::Invalido("a matrícula precisa ser um número de 1 a 9999999".into()));
+    // 0 só por escolha manual (a fundadora); a sugestão começa em 1.
+    if !(0..=9_999_999).contains(&numero) {
+        return Err(Erro::Invalido("a matrícula precisa ser um número de 0 a 9999999".into()));
     }
     let em_uso: bool =
         conn.query_row("SELECT EXISTS (SELECT 1 FROM matricula_em_uso WHERE numero = ?1)", [numero], |r| {
