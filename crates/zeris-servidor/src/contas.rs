@@ -566,14 +566,48 @@ pub struct UsuarioResumo {
     pub sessoes_ativas: i64,
     /// SHA-256 da foto de perfil (em `/api/v1/usuarios/{id}/foto`); `null` = mostrar as iniciais.
     pub foto: Option<String>,
+    /// Pessoa (cadastro de RH) vinculada a este usuário, se houver.
+    pub pessoa: Option<PessoaDoUsuario>,
+    /// Aviso para a Direção: a pessoa vinculada não tem vínculo ativo hoje (desligada), mas o
+    /// usuário segue ativo. Desligar a pessoa não desativa o usuário sozinho.
+    pub pessoa_desligada: bool,
 }
 
-const SQL_USUARIO_RESUMO: &str = "SELECT u.id, u.login, u.nome, u.papel, u.ativo, u.criado_em,
+/// Pessoa vinculada a um usuário.
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct PessoaDoUsuario {
+    pub id: String,
+    pub nome: String,
+}
+
+/// Usuário vinculado a uma pessoa (no perfil da pessoa).
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct UsuarioDaPessoa {
+    pub id: String,
+    pub login: String,
+    pub nome: String,
+    pub ativo: bool,
+    /// SHA-256 da foto do usuário (em `/api/v1/usuarios/{id}/foto`). A pessoa ainda não tem
+    /// foto própria: a do usuário pode ser mostrada como a dela.
+    pub foto: Option<String>,
+}
+
+/// Vínculo ativo hoje (`?1` é o instante atual): sem encerramento, ou encerramento a partir de hoje.
+const SQL_PESSOA_DESLIGADA: &str = "u.pessoa_id IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM vinculo v WHERE v.pessoa_id = u.pessoa_id AND v.encerramento_desconhecido = 0
+               AND (v.encerramento IS NULL OR v.encerramento >= substr(?1, 1, 10)))";
+
+static SQL_USUARIO_RESUMO: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+    format!(
+        "SELECT u.id, u.login, u.nome, u.papel, u.ativo, u.criado_em,
         (SELECT max(s.ultimo_uso_em) FROM sessao s WHERE s.usuario_id = u.id),
         (SELECT count(*) FROM sessao s
           WHERE s.usuario_id = u.id AND s.revogada_em IS NULL AND s.expira_em > ?1),
-        u.foto_sha256
-   FROM usuario u";
+        u.foto_sha256, u.pessoa_id, (SELECT p.nome FROM pessoa p WHERE p.id = u.pessoa_id),
+        {SQL_PESSOA_DESLIGADA}
+   FROM usuario u"
+    )
+});
 
 fn ler_resumo(r: &rusqlite::Row<'_>) -> rusqlite::Result<UsuarioResumo> {
     let papel: String = r.get(3)?;
@@ -590,18 +624,107 @@ fn ler_resumo(r: &rusqlite::Row<'_>) -> rusqlite::Result<UsuarioResumo> {
         ultimo_acesso_em: r.get(6)?,
         sessoes_ativas: r.get(7)?,
         foto: r.get(8)?,
+        pessoa: match (r.get::<_, Option<String>>(9)?, r.get::<_, Option<String>>(10)?) {
+            (Some(id), Some(nome)) => Some(PessoaDoUsuario { id, nome }),
+            _ => None,
+        },
+        pessoa_desligada: r.get(11)?,
     })
 }
 
+/// Pessoa vinculada ao usuário.
+pub fn pessoa_do_usuario(conn: &Connection, usuario_id: &str) -> Result<Option<PessoaDoUsuario>, Erro> {
+    Ok(conn
+        .query_row(
+            "SELECT p.id, p.nome FROM usuario u JOIN pessoa p ON p.id = u.pessoa_id WHERE u.id = ?1",
+            [usuario_id],
+            |r| Ok(PessoaDoUsuario { id: r.get(0)?, nome: r.get(1)? }),
+        )
+        .optional()?)
+}
+
+/// Usuário vinculado à pessoa.
+pub fn usuario_da_pessoa(conn: &Connection, pessoa_id: &str) -> Result<Option<UsuarioDaPessoa>, Erro> {
+    Ok(conn
+        .query_row(
+            "SELECT id, login, nome, ativo, foto_sha256 FROM usuario WHERE pessoa_id = ?1",
+            [pessoa_id],
+            |r| {
+                Ok(UsuarioDaPessoa {
+                    id: r.get(0)?,
+                    login: r.get(1)?,
+                    nome: r.get(2)?,
+                    ativo: r.get(3)?,
+                    foto: r.get(4)?,
+                })
+            },
+        )
+        .optional()?)
+}
+
+/// Vincula (ou desvincula, com `None`) a pessoa ao usuário. Só a Direção; auditado; reversível.
+/// Uma pessoa tem no máximo um usuário (409 `pessoa_com_usuario`).
+pub fn vincular_pessoa(
+    tx: &Transaction<'_>,
+    autor_id: &str,
+    usuario_id: &str,
+    pessoa_id: Option<&str>,
+) -> Result<UsuarioResumo, Erro> {
+    let atual = usuario_resumo(tx, usuario_id)?;
+    let antes = atual.pessoa.as_ref().map(|p| p.id.clone());
+    if antes.as_deref() == pessoa_id {
+        return Ok(atual);
+    }
+    if let Some(p) = pessoa_id {
+        let existe: bool = tx.query_row(
+            "SELECT EXISTS (SELECT 1 FROM pessoa WHERE id = ?1 AND mesclada_em IS NULL)",
+            [p],
+            |r| r.get(0),
+        )?;
+        if !existe {
+            return Err(Erro::Invalido("pessoa inexistente".into()));
+        }
+        let outro: Option<String> = tx
+            .query_row("SELECT login FROM usuario WHERE pessoa_id = ?1 AND id <> ?2", [p, usuario_id], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        if let Some(login) = outro {
+            return Err(Erro::ConflitoCodigo {
+                codigo: "pessoa_com_usuario",
+                mensagem: format!("esta pessoa já está vinculada ao usuário {login}; desvincule-o antes"),
+            });
+        }
+    }
+    tx.execute(
+        "UPDATE usuario SET pessoa_id = ?1, atualizado_em = ?2 WHERE id = ?3",
+        rusqlite::params![pessoa_id, relogio::agora(), usuario_id],
+    )?;
+    auditoria::registrar(
+        tx,
+        Registro {
+            acao: "mudanca",
+            entidade: "usuario",
+            entidade_id: usuario_id,
+            usuario_id: Some(autor_id),
+            antes: Some(json!({ "pessoa_id": antes })),
+            depois: Some(json!({ "pessoa_id": pessoa_id })),
+            origem: "ui",
+            ..Default::default()
+        },
+    )?;
+    usuario_resumo(tx, usuario_id)
+}
+
 pub fn listar_usuarios(conn: &Connection) -> Result<Vec<UsuarioResumo>, Erro> {
-    let sql = format!("{SQL_USUARIO_RESUMO} ORDER BY u.ativo DESC, u.nome COLLATE NOCASE, u.login");
+    let sql = format!("{} ORDER BY u.ativo DESC, u.nome COLLATE NOCASE, u.login", *SQL_USUARIO_RESUMO);
     let mut stmt = conn.prepare(&sql)?;
     let linhas = stmt.query_map([relogio::agora()], ler_resumo)?;
     Ok(linhas.collect::<Result<_, _>>()?)
 }
 
 fn usuario_resumo(conn: &Connection, id: &str) -> Result<UsuarioResumo, Erro> {
-    let sql = format!("{SQL_USUARIO_RESUMO} WHERE u.id = ?2");
+    let sql = format!("{} WHERE u.id = ?2", *SQL_USUARIO_RESUMO);
     conn.query_row(&sql, [relogio::agora(), id.to_string()], ler_resumo)
         .optional()?
         .ok_or(Erro::NaoEncontrado)

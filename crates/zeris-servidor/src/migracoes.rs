@@ -25,6 +25,11 @@ pub const MIGRACOES: &[Migracao] = &[
     Migracao { versao: 9, nome: "documentos", sql: include_str!("../migracoes/0009_documentos.sql") },
     Migracao { versao: 10, nome: "cargo_padroes", sql: include_str!("../migracoes/0010_cargo_padroes.sql") },
     Migracao { versao: 11, nome: "ocorrencias", sql: include_str!("../migracoes/0011_ocorrencias.sql") },
+    Migracao {
+        versao: 12,
+        nome: "usuario_pessoa",
+        sql: include_str!("../migracoes/0012_usuario_pessoa.sql"),
+    },
 ];
 
 pub fn versao_suportada() -> i64 {
@@ -367,7 +372,7 @@ mod testes {
         .unwrap();
 
         let r = migrar(&mut conn, &dir.path().join("snap")).unwrap();
-        assert_eq!(r.aplicadas, vec![11]);
+        assert_eq!(r.aplicadas.first(), Some(&11));
         let dias: i64 = conn
             .query_row("SELECT dias FROM ocorrencia_ferias WHERE ocorrencia_id = 'o1'", [], |r| r.get(0))
             .unwrap();

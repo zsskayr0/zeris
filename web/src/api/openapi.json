@@ -9271,6 +9271,102 @@
         ]
       }
     },
+    "/api/v1/usuarios/{id}/pessoa": {
+      "put": {
+        "tags": [
+          "usuários"
+        ],
+        "operationId": "vincular_pessoa",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id do usuário",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoVincularPessoa"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Vínculo definido (ou desfeito); auditado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsuarioResumo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção, ou troca de senha pendente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Usuário inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`pessoa_com_usuario`: a pessoa já tem outro usuário",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Pessoa inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
     "/api/v1/usuarios/{id}/redefinicao": {
       "post": {
         "tags": [
@@ -17647,6 +17743,18 @@
           }
         }
       },
+      "PedidoVincularPessoa": {
+        "type": "object",
+        "properties": {
+          "pessoa_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pessoa a vincular; `null` desvincula."
+          }
+        }
+      },
       "Pendencia": {
         "type": "object",
         "description": "Aviso na visão geral do perfil.",
@@ -17670,6 +17778,22 @@
           "tipo": {
             "type": "string",
             "description": "`experiencia_vencendo`, `experiencia_vencida` ou `documento_vencido`."
+          }
+        }
+      },
+      "PessoaDoUsuario": {
+        "type": "object",
+        "description": "Pessoa vinculada a um usuário.",
+        "required": [
+          "id",
+          "nome"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "nome": {
+            "type": "string"
           }
         }
       },
@@ -18010,6 +18134,17 @@
             "type": [
               "string",
               "null"
+            ]
+          },
+          "usuario": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UsuarioDaPessoa",
+                "description": "Usuário do ZERIS vinculado a esta pessoa (\"Usuário: fulano\"); a foto dele serve de foto\nda pessoa."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "versao": {
@@ -19334,6 +19469,37 @@
           "mensal"
         ]
       },
+      "UsuarioDaPessoa": {
+        "type": "object",
+        "description": "Usuário vinculado a uma pessoa (no perfil da pessoa).",
+        "required": [
+          "id",
+          "login",
+          "nome",
+          "ativo"
+        ],
+        "properties": {
+          "ativo": {
+            "type": "boolean"
+          },
+          "foto": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "SHA-256 da foto do usuário (em `/api/v1/usuarios/{id}/foto`). A pessoa ainda não tem\nfoto própria: a do usuário pode ser mostrada como a dela."
+          },
+          "id": {
+            "type": "string"
+          },
+          "login": {
+            "type": "string"
+          },
+          "nome": {
+            "type": "string"
+          }
+        }
+      },
       "UsuarioResumo": {
         "type": "object",
         "description": "Linha da tela Ajustes › Usuários.",
@@ -19344,7 +19510,8 @@
           "papel",
           "ativo",
           "criado_em",
-          "sessoes_ativas"
+          "sessoes_ativas",
+          "pessoa_desligada"
         ],
         "properties": {
           "ativo": {
@@ -19371,6 +19538,21 @@
           },
           "papel": {
             "$ref": "#/components/schemas/Papel"
+          },
+          "pessoa": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PessoaDoUsuario",
+                "description": "Pessoa (cadastro de RH) vinculada a este usuário, se houver."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pessoa_desligada": {
+            "type": "boolean",
+            "description": "Aviso para a Direção: a pessoa vinculada não tem vínculo ativo hoje (desligada), mas o\nusuário segue ativo. Desligar a pessoa não desativa o usuário sozinho."
           },
           "sessoes_ativas": {
             "type": "integer",
@@ -19420,6 +19602,17 @@
           },
           "papel": {
             "$ref": "#/components/schemas/Papel"
+          },
+          "pessoa": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PessoaDoUsuario",
+                "description": "Pessoa (cadastro de RH) vinculada a este usuário pela Direção, se houver."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "preferencias": {
             "$ref": "#/components/schemas/Preferencias",

@@ -536,6 +536,9 @@ pub struct PessoaPerfil {
     /// Do fato mais recente para o mais antigo.
     pub historico: Vec<EventoHistorico>,
     pub visivel: Visibilidade,
+    /// Usuário do ZERIS vinculado a esta pessoa ("Usuário: fulano"); a foto dele serve de foto
+    /// da pessoa.
+    pub usuario: Option<crate::contas::UsuarioDaPessoa>,
 }
 
 // =============================================================================================
@@ -1817,6 +1820,7 @@ pub fn perfil(conn: &Connection, papel: Papel, pessoa_id: &str) -> Result<Pessoa
         situacao,
         vinculos: vistas,
         visivel: vis,
+        usuario: crate::contas::usuario_da_pessoa(conn, pessoa_id)?,
     })
 }
 

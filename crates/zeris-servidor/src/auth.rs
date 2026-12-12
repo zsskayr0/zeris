@@ -117,6 +117,8 @@ pub struct UsuarioSessao {
     pub preferencias: Preferencias,
     /// SHA-256 da foto de perfil (em `/api/v1/usuarios/{id}/foto`); `null` = mostrar as iniciais.
     pub foto: Option<String>,
+    /// Pessoa (cadastro de RH) vinculada a este usuário pela Direção, se houver.
+    pub pessoa: Option<crate::contas::PessoaDoUsuario>,
     #[serde(skip)]
     #[schema(ignore)]
     pub sessao_id: String,
@@ -140,6 +142,7 @@ impl UsuarioSessao {
         let papel: Papel = papel.parse().map_err(|_| Erro::interno("papel inválido no banco"))?;
         let preferencias = preferencias::ler(conn, &id)?;
         let foto = foto::hash_atual(conn, &id)?;
+        let pessoa = crate::contas::pessoa_do_usuario(conn, &id)?;
         Ok(Self {
             id,
             login,
@@ -149,6 +152,7 @@ impl UsuarioSessao {
             capacidades: Capacidades::do_papel(papel),
             preferencias,
             foto,
+            pessoa,
             sessao_id,
             ultimo_uso_em,
         })

@@ -222,6 +222,7 @@ pub fn rotas(estado: Estado) -> Router {
         .route("/api/v1/convites/{id}", delete(contas::revogar_convite))
         .route("/api/v1/usuarios", get(contas::listar_usuarios))
         .route("/api/v1/usuarios/{id}", axum::routing::patch(contas::alterar_usuario))
+        .route("/api/v1/usuarios/{id}/pessoa", axum::routing::put(contas::vincular_pessoa))
         .route("/api/v1/usuarios/{id}/redefinicao", post(contas::gerar_redefinicao))
         .route("/api/v1/usuarios/{id}/sessoes", get(contas::sessoes_do_usuario))
         .route("/api/v1/usuarios/{id}/sessoes/{sid}", delete(contas::encerrar_sessao_do_usuario))

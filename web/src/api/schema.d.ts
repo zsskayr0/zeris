@@ -1524,6 +1524,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/usuarios/{id}/pessoa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["vincular_pessoa"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/usuarios/{id}/redefinicao": {
         parameters: {
             query?: never;
@@ -3688,6 +3704,10 @@ export interface components {
             senha_atual: string;
             senha_nova: string;
         };
+        PedidoVincularPessoa: {
+            /** @description Pessoa a vincular; `null` desvincula. */
+            pessoa_id?: string | null;
+        };
         /** @description Aviso na visão geral do perfil. */
         Pendencia: {
             /** @description Id da experiência ou do documento. */
@@ -3696,6 +3716,11 @@ export interface components {
             texto: string;
             /** @description `experiencia_vencendo`, `experiencia_vencida` ou `documento_vencido`. */
             tipo: string;
+        };
+        /** @description Pessoa vinculada a um usuário. */
+        PessoaDoUsuario: {
+            id: string;
+            nome: string;
         };
         /** @description Uma linha da lista de Pessoas (uma por pessoa). */
         PessoaLinha: {
@@ -3781,6 +3806,7 @@ export interface components {
             sensivel?: components["schemas"]["SensivelInformado"] | null;
             situacao?: components["schemas"]["Situacao"] | null;
             telefone?: string | null;
+            usuario?: components["schemas"]["UsuarioDaPessoa"] | null;
             /**
              * Format: int64
              * @description Mandar de volta no PATCH de campo.
@@ -4200,6 +4226,18 @@ export interface components {
         Unidade: "centavos" | "percentual";
         /** @enum {string} */
         UnidadeCarga: "semanal" | "mensal";
+        /** @description Usuário vinculado a uma pessoa (no perfil da pessoa). */
+        UsuarioDaPessoa: {
+            ativo: boolean;
+            /**
+             * @description SHA-256 da foto do usuário (em `/api/v1/usuarios/{id}/foto`). A pessoa ainda não tem
+             *     foto própria: a do usuário pode ser mostrada como a dela.
+             */
+            foto?: string | null;
+            id: string;
+            login: string;
+            nome: string;
+        };
         /** @description Linha da tela Ajustes › Usuários. */
         UsuarioResumo: {
             ativo: boolean;
@@ -4210,6 +4248,12 @@ export interface components {
             login: string;
             nome: string;
             papel: components["schemas"]["Papel"];
+            pessoa?: components["schemas"]["PessoaDoUsuario"] | null;
+            /**
+             * @description Aviso para a Direção: a pessoa vinculada não tem vínculo ativo hoje (desligada), mas o
+             *     usuário segue ativo. Desligar a pessoa não desativa o usuário sozinho.
+             */
+            pessoa_desligada: boolean;
             /**
              * Format: int64
              * @description Sessões não revogadas e não expiradas.
@@ -4227,6 +4271,7 @@ export interface components {
             login: string;
             nome: string;
             papel: components["schemas"]["Papel"];
+            pessoa?: components["schemas"]["PessoaDoUsuario"] | null;
             /** @description Preferências de interface do perfil, para a primeira pintura não precisar de outra chamada. */
             preferencias: components["schemas"]["Preferencias"];
             /** @description Enquanto for `true`, a API só aceita trocar a senha e sair. */
@@ -11218,6 +11263,78 @@ export interface operations {
             };
             /** @description Usuário sem foto ou inexistente */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    vincular_pessoa: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id do usuário */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PedidoVincularPessoa"];
+            };
+        };
+        responses: {
+            /** @description Vínculo definido (ou desfeito); auditado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsuarioResumo"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção, ou troca de senha pendente */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Usuário inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `pessoa_com_usuario`: a pessoa já tem outro usuário */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Pessoa inexistente */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

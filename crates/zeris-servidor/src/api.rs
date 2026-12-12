@@ -37,6 +37,7 @@ use crate::rotas_pessoas as pessoas;
         contas::revogar_convite,
         contas::listar_usuarios,
         contas::alterar_usuario,
+        contas::vincular_pessoa,
         contas::gerar_redefinicao,
         contas::sessoes_do_usuario,
         contas::encerrar_sessao_do_usuario,

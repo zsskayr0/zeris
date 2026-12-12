@@ -330,6 +330,39 @@ pub async fn alterar_usuario(
     Ok(Json(estado.banco.escrever(move |tx| contas::alterar_usuario(tx, &usuario.id, &id, alt)).await?))
 }
 
+#[derive(Deserialize, utoipa::ToSchema)]
+pub struct PedidoVincularPessoa {
+    /// Pessoa a vincular; `null` desvincula.
+    pub pessoa_id: Option<String>,
+}
+
+#[utoipa::path(put, path = "/api/v1/usuarios/{id}/pessoa", tag = "usuários",
+    security(("sessao" = [])),
+    params(("id" = String, Path, description = "Id do usuário")),
+    request_body = PedidoVincularPessoa,
+    responses(
+        (status = 200, description = "Vínculo definido (ou desfeito); auditado", body = UsuarioResumo),
+        (status = 401, description = "Sem sessão válida", body = CorpoErro),
+        (status = 403, description = "Só Direção, ou troca de senha pendente", body = CorpoErro),
+        (status = 404, description = "Usuário inexistente", body = CorpoErro),
+        (status = 409, description = "`pessoa_com_usuario`: a pessoa já tem outro usuário", body = CorpoErro),
+        (status = 422, description = "Pessoa inexistente", body = CorpoErro),
+    ))]
+pub async fn vincular_pessoa(
+    State(estado): State<Estado>,
+    Autenticado(usuario): Autenticado,
+    Path(id): Path<String>,
+    Json(p): Json<PedidoVincularPessoa>,
+) -> Result<Json<UsuarioResumo>, Erro> {
+    exigir_direcao(&usuario)?;
+    Ok(Json(
+        estado
+            .banco
+            .escrever(move |tx| contas::vincular_pessoa(tx, &usuario.id, &id, p.pessoa_id.as_deref()))
+            .await?,
+    ))
+}
+
 #[utoipa::path(post, path = "/api/v1/usuarios/{id}/redefinicao", tag = "usuários",
     security(("sessao" = [])),
     params(("id" = String, Path, description = "Id do usuário")),

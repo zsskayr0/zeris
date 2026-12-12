@@ -155,6 +155,18 @@ fn periodos(conn: &Connection, id: &str) -> Result<Vec<(String, String, Option<i
 }
 
 fn bloqueio(conn: &Connection, a: &str, b: &str) -> Result<Option<String>, Erro> {
+    // Uma pessoa tem no máximo um usuário: com dois, a Direção escolhe qual desvincular.
+    let usuarios: Vec<String> = {
+        let mut stmt =
+            conn.prepare("SELECT login FROM usuario WHERE pessoa_id IN (?1, ?2) ORDER BY login")?;
+        stmt.query_map([a, b], |r| r.get(0))?.collect::<Result<_, _>>()?
+    };
+    if usuarios.len() > 1 {
+        return Ok(Some(format!(
+            "as duas pessoas têm usuário ({}); desvincule um deles antes de mesclar",
+            usuarios.join(" e ")
+        )));
+    }
     let (pa, pb) = (periodos(conn, a)?, periodos(conn, b)?);
     for (ia, fa, ma) in &pa {
         for (ib, fb, mb) in &pb {

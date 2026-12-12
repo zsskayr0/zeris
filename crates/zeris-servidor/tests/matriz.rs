@@ -198,6 +198,8 @@ const MATRIZ: &[(&str, &str, Acesso, u16)] = &[
     ("patch", "/api/v1/fornecedores/{id}", Acesso::Edicao, 200),
     ("get", "/api/v1/parametros", Acesso::Edicao, 200),
     ("put", "/api/v1/parametros/{chave}", Acesso::Direcao, 200),
+    // F2: usuário vinculado a uma pessoa.
+    ("put", "/api/v1/usuarios/{id}/pessoa", Acesso::Direcao, 200),
 ];
 
 /// Categoria `Certificado` (classe `geral`) da migração 0007.
@@ -1120,6 +1122,9 @@ fn preparar(a: &Ambiente, metodo: &str, caminho: &str, sessao_id: &str, n: usize
         ),
         ("delete", "/api/v1/documento-palavras/{id}") => {
             (format!("/api/v1/documento-palavras/{}", palavra_nova(a, n)), None)
+        }
+        ("put", "/api/v1/usuarios/{id}/pessoa") => {
+            (format!("/api/v1/usuarios/{alvo}/pessoa"), Some(json!({ "pessoa_id": a.pessoa_id })))
         }
         // ---------- F2, fatia 1 ----------
         ("get", "/api/v1/ocorrencias") => ("/api/v1/ocorrencias?competencia=2026-03".into(), None),
