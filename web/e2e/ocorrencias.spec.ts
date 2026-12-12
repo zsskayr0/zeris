@@ -1,0 +1,111 @@
+// Grade de ocorrências contra o servidor real (F2, fatia 1): lançar só com teclado e o extra de emergência com pessoa nova
+// inline. Equipe, pessoas e telefones são sintéticos (ADR 0016); o telefone é montado na execução. Sem valores de VA/VT.
+import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
+import { entrarComoDirecao } from "./direcao";
+
+const sufixo = () => `${Date.now().toString(36).slice(-4)}${Math.random().toString(36).slice(2, 5)}`;
+const telefone = (final: string) => ["(", "6", "7", ") ", "9", "8", "7", "6", "5", "-", final].join("");
+
+async function postar<T>(request: APIRequestContext, base: string, caminho: string, corpo: unknown, chave?: string): Promise<T> {
+  const r = await request.post(`${base}${caminho}`, { data: corpo, headers: { Origin: base, ...(chave ? { "Idempotency-Key": chave } : {}) } });
+  expect(r.ok(), `${caminho}: ${r.status()} ${await r.text()}`).toBe(true);
+  return (await r.json()) as T;
+}
+
+const entrada = (page: Page) => page.getByRole("row", { name: "Nova ocorrência" });
+
+test("lançar atestado de 3 plantões cruzando o mês só com teclado", async ({ page, baseURL }) => {
+  const base = baseURL!;
+  const s = sufixo();
+  const nome = `Plantonista ${s} Sintética`;
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await entrarComoDirecao(page);
+
+  await test.step("uma plantonista 12x36 com plantão em 28/11, 30/11 e 02/12", async () => {
+    const equipe = await postar<{ id: string }>(page.request, base, "/api/v1/equipes", {
+      codigo: `O${s}`.toUpperCase().slice(0, 8),
+      nome: `Diurna Ocorrências ${s}`,
+      turno: "D",
+      hora_inicio: "07:00",
+      hora_fim: "19:00",
+      ancora: "2026-11-02",
+      vigente_desde: "2026-01-01",
+    });
+    const cargo = await postar<{ id: string }>(page.request, base, "/api/v1/cargos", { nome: `Cuidadora Ocorrências ${s}` });
+    await postar(
+      page.request,
+      base,
+      "/api/v1/pessoas",
+      { nome, telefone: telefone("2468"), tipo: "clt", inicio: "2026-01-05", cargo_id: cargo.id, tipo_escala: "plantao_12x36", equipe_id: equipe.id },
+      `e2e-oc-${s}`,
+    );
+  });
+
+  await test.step("data, pessoa, atalho do tipo e até, só com o teclado", async () => {
+    await page.goto("/ocorrencias?competencia=2026-11");
+    await expect(page.getByRole("grid", { name: "Ocorrências de nov/2026" })).toBeVisible();
+    await expect(entrada(page).getByLabel("Data")).toBeFocused();
+    await page.keyboard.type("28");
+    await page.keyboard.press("Enter");
+    await expect(entrada(page).getByRole("combobox", { name: "Pessoa" })).toBeFocused();
+    await page.keyboard.type(nome);
+    // A pessoa da casa vem antes de "+ Nova pessoa externa" (que só aparece quando a busca do nome inteiro voltou).
+    await expect(page.getByRole("option").first()).toContainText(nome);
+    await expect(page.getByRole("option").first()).not.toContainText("Nova pessoa externa");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("a");
+    await expect(page.getByRole("option").first()).toContainText("Atestado");
+    await page.keyboard.press("Enter");
+    await expect(entrada(page).getByLabel("Até")).toBeFocused();
+    await page.keyboard.type("02/12");
+    await expect(entrada(page)).toContainText("3 plantões: 28, 30/11, 02/12");
+    await expect(entrada(page)).toContainText("nov: 2 · dez: 1");
+  });
+
+  await test.step("Ctrl+Enter lança; o ✓ vem do servidor e a data fica na linha seguinte", async () => {
+    await page.keyboard.press("Control+Enter");
+    await expect(page.getByText("Ocorrência lançada.")).toBeVisible();
+    const linha = page.getByRole("grid", { name: "Ocorrências de nov/2026" }).getByRole("row").filter({ hasText: nome });
+    await expect(linha).toContainText("Gravada");
+    await expect(linha).toContainText("nov: 2 · dez: 1");
+    await expect(entrada(page).getByLabel("Data")).toHaveValue("28/11");
+    await expect(entrada(page).getByRole("combobox", { name: "Pessoa" })).toBeFocused();
+  });
+});
+
+test("extra externo de emergência com pessoa nova inline", async ({ page, baseURL }) => {
+  const s = sufixo();
+  const nome = `Externa ${s} Emergência`;
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await entrarComoDirecao(page);
+
+  await page.goto("/ocorrencias?competencia=2026-12");
+  await expect(entrada(page).getByLabel("Data")).toBeFocused();
+  await page.keyboard.type("10");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type(nome);
+  await page.getByRole("option", { name: `Nova pessoa externa: ${nome}` }).click();
+
+  const extra = page.getByRole("group", { name: "Dados do extra" });
+  await expect(entrada(page).getByRole("combobox", { name: "Tipo" })).toHaveValue("Extra");
+  await expect(extra.getByRole("radio", { name: "Emergência" })).toHaveAttribute("aria-checked", "true");
+  // O padrão vem do parâmetro vigente; mudar o valor pede o motivo.
+  await expect(extra.getByLabel("Valor (PIX)")).not.toHaveValue("");
+  await page.getByRole("group", { name: "Nova pessoa externa" }).getByLabel("Telefone").fill(telefone("1357"));
+  await page.getByRole("group", { name: "Nova pessoa externa" }).getByLabel("Chave PIX").fill(`chave-ficticia-${s}`);
+  await extra.getByLabel("Valor (PIX)").fill("R$ 210,00");
+  await entrada(page).getByRole("button", { name: /Lançar/ }).click();
+  await expect(page.getByText(/O valor é diferente do padrão: informe o motivo\./)).toBeVisible();
+  await extra.getByLabel("Motivo do valor diferente").fill("Chamado de madrugada");
+  await entrada(page).getByRole("button", { name: /Lançar/ }).click();
+
+  await expect(page.getByText("Ocorrência lançada.")).toBeVisible();
+  const linha = page.getByRole("grid", { name: "Ocorrências de dez/2026" }).getByRole("row").filter({ hasText: nome });
+  await expect(linha).toContainText("Emergência · R$ 210,00 · a pagar");
+  await expect(linha).toContainText("Gravada");
+
+  // A pessoa nova ficou cadastrada como externa e aparece nas sugestões da próxima linha.
+  const r = await page.request.get(`${baseURL}/api/v1/ocorrencias/sugestoes?texto=${encodeURIComponent(nome)}&data=2026-12-10`);
+  expect(r.ok()).toBe(true);
+  expect(((await r.json()) as Array<{ nome: string; tipo_vinculo: string }>).find((p) => p.nome === nome)?.tipo_vinculo).toBe("externo_extra");
+});

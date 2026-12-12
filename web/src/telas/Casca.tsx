@@ -1,6 +1,6 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
-import { ChevronDown, Clock3, FileText, FileUp, House, LogOut, UsersRound, PanelLeftClose, PanelLeftOpen, Settings, UserRound } from "lucide-react";
+import { CalendarX2, ChevronDown, Clock3, FileText, FileUp, House, LogOut, UsersRound, PanelLeftClose, PanelLeftOpen, Settings, UserRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { api, chamar, eErroApi } from "@/api/cliente";
 import { chaves, consultaEu, consultaInstalacao } from "@/api/consultas";
@@ -33,7 +33,7 @@ export function Raiz() {
   );
 }
 
-type Destino = "/" | "/agora" | "/pessoas" | "/documentos" | "/capturar";
+type Destino = "/" | "/agora" | "/pessoas" | "/ocorrencias" | "/documentos" | "/capturar";
 
 /**
  * Item de navegação. No computador: linha com ícone e nome (recolhido, só o ícone, com o nome num balão).
@@ -147,6 +147,9 @@ export function Casca() {
           <ItemNav to="/pessoas" icone={icone(UsersRound)} recolhido={recolhido}>
             Pessoas
           </ItemNav>
+          <ItemNav to="/ocorrencias" icone={icone(CalendarX2)} recolhido={recolhido}>
+            Ocorrências
+          </ItemNav>
           {eu.capacidades.editar_dados ? (
             <ItemNav to="/documentos" icone={<IconeDocumentos recolhido={recolhido} />} recolhido={recolhido}>
               Documentos
@@ -219,7 +222,7 @@ export function Casca() {
           </div>
         </header>
         <main id="conteudo" className="min-w-0 flex-1 px-4 pt-4 pb-28 md:px-10 md:pt-6 md:pb-10">
-          <div key={caminho} className={cn("anima-rota mx-auto w-full", caminho.startsWith("/pessoas") ? "max-w-7xl" : "max-w-5xl")}>
+          <div key={caminho} className={cn("anima-rota mx-auto w-full", caminho.startsWith("/pessoas") || caminho.startsWith("/ocorrencias") ? "max-w-7xl" : "max-w-5xl")}>
             <Outlet />
           </div>
         </main>
