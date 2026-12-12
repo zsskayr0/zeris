@@ -57,7 +57,8 @@ export function AreaArquivo({
   function receber(arquivos: FileList | File[] | null | undefined) {
     const lista = [...(arquivos ?? [])].slice(0, multiplo ? undefined : 1);
     if (lista.length === 0) return;
-    const aceitos = lista.filter((a) => tipos.includes(a.type));
+    // MIME ou extensão (".xlsx"): há navegadores que mandam o tipo vazio para planilhas.
+    const aceitos = lista.filter((a) => tipos.includes(a.type) || tipos.some((t) => t.startsWith(".") && a.name.toLowerCase().endsWith(t.toLowerCase())));
     setRecusado(aceitos.length < lista.length);
     for (const a of aceitos) aoEscolher(a);
   }

@@ -14,6 +14,7 @@ import { NaoEncontrada } from "@/telas/Estados";
 import { TelaInicio } from "@/telas/Inicio";
 import { TelaInstalacao } from "@/telas/Instalacao";
 import { TelaPessoa } from "@/telas/PessoaPerfil";
+import { TelaImportarSentinela } from "@/telas/importacao/Sentinela";
 import { TelaOcorrencias } from "@/telas/Ocorrencias";
 import { TelaPessoas } from "@/telas/Pessoas";
 import { TelaMesclar } from "@/telas/pessoas/Mesclar";
@@ -190,6 +191,17 @@ const rotaOcorrencias = createRoute({
   component: TelaOcorrencias,
 });
 
+/** Importação do Sentinela (F2, fatia 1b): o lote fica na URL, para parar e voltar. */
+const rotaImportar = createRoute({
+  getParentRoute: () => rotaApp,
+  path: "/ocorrencias/importar",
+  validateSearch: z.object({
+    lote: z.string().optional().catch(undefined),
+    etapa: z.enum(["decisoes", "previa"]).optional().catch(undefined),
+  }),
+  component: TelaImportarSentinela,
+});
+
 /** Mesclar duplicados (só a Direção; a tela avisa os outros papéis). `a` fica, `b` vira lápide. */
 const rotaMesclar = createRoute({
   getParentRoute: () => rotaApp,
@@ -233,5 +245,5 @@ export const arvore = raiz.addChildren([
   rotaInstalacao,
   rotaConvite,
   rotaTrocarSenha,
-  rotaApp.addChildren([rotaInicio, rotaAgora, rotaCapturar, rotaAcervo, rotaAClassificar, rotaPessoas, rotaMesclar, rotaPessoa, rotaOcorrencias, ...atalhos]),
+  rotaApp.addChildren([rotaInicio, rotaAgora, rotaCapturar, rotaAcervo, rotaAClassificar, rotaPessoas, rotaMesclar, rotaPessoa, rotaOcorrencias, rotaImportar, ...atalhos]),
 ]);

@@ -2,7 +2,7 @@
 // grade com a linha de entrada sempre no fim. No celular, cartões e "Lançar ocorrência" simples. Sem valores de VA/VT.
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { ClipboardPaste, Download, ShieldAlert } from "lucide-react";
+import { ClipboardPaste, Download, FileSpreadsheet, ShieldAlert } from "lucide-react";
 import { useState } from "react";
 import { consultaEu } from "@/api/consultas";
 import { salvarArquivo } from "@/api/exportacao";
@@ -81,10 +81,16 @@ export function TelaOcorrencias() {
         )}
         <Chips busca={busca} aoMudar={mudar} semTipo={atestados} />
         {podeEditar && (
-          <Botao variante="secundaria" tamanho="pequeno" onClick={() => setColando(true)} className="ml-auto max-md:hidden">
-            <ClipboardPaste aria-hidden className="size-4" />
-            Colar linhas
-          </Botao>
+          <div className="ml-auto flex gap-2 max-md:hidden">
+            <Botao variante="fantasma" tamanho="pequeno" onClick={() => void navigate({ to: "/ocorrencias/importar" } as never)}>
+              <FileSpreadsheet aria-hidden className="size-4" />
+              Importar do Sentinela
+            </Botao>
+            <Botao variante="secundaria" tamanho="pequeno" onClick={() => setColando(true)}>
+              <ClipboardPaste aria-hidden className="size-4" />
+              Colar linhas
+            </Botao>
+          </div>
         )}
       </div>
       <ColarLinhas aberto={colando} aoFechar={() => setColando(false)} competencia={competencia} />
