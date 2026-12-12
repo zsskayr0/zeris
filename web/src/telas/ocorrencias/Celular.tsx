@@ -17,6 +17,7 @@ import {
 import { Aviso } from "@/componentes/ui/aviso";
 import { useAvisar } from "@/componentes/ui/avisos";
 import { Botao } from "@/componentes/ui/botao";
+import { Campo } from "@/componentes/ui/campo";
 import { CampoData } from "@/componentes/ui/data";
 import { Dialogo } from "@/componentes/ui/dialogo";
 import { Seletor } from "@/componentes/ui/seletor";
@@ -157,7 +158,7 @@ function FormSimples({ aoFechar, competencia, pessoaFixa }: { aoFechar: () => vo
         e.preventDefault();
         void lancar();
       }}
-      className="flex flex-col gap-4 px-6 pt-2 pb-6"
+      className="flex flex-col gap-4"
     >
       <CampoData rotulo="Data" valor={inicio} aoMudar={setInicio} />
       {!pessoaFixa && (
@@ -194,16 +195,7 @@ function FormSimples({ aoFechar, competencia, pessoaFixa }: { aoFechar: () => vo
         <span className="text-xs text-texto-fraco">Extra se lança na grade, no computador.</span>
       </div>
       <CampoData rotulo="Até (opcional)" valor={fim} aoMudar={setFim} erro={fimValido ? null : "Antes do início."} />
-      <label className="flex flex-col gap-1.5">
-        <span className="text-sm font-medium text-texto-suave">Observação (opcional)</span>
-        <input
-          type="text"
-          autoComplete="off"
-          value={obs}
-          onChange={(e) => setObs(e.target.value)}
-          className="h-11 rounded-xl border border-borda-controle bg-campo px-3.5 text-base outline-none focus-visible:border-primaria focus-visible:ring-3 focus-visible:ring-primaria/25"
-        />
-      </label>
+      <Campo rotulo="Observação (opcional)" autoComplete="off" value={obs} onChange={(e) => setObs(e.target.value)} />
       {previa.data && (
         <p aria-live="polite" className="rounded-xl bg-texto/6 px-3.5 py-2.5 text-sm">
           {[resumoDias(previa.data.impacto), textoImpacto(previa.data.impacto)].filter(Boolean).join(" · ")}
