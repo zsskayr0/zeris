@@ -232,6 +232,7 @@ export function fichaVazia(): FichaInterna {
       nascimento_pais: null,
       nascimento_uf: null,
       nascimento_cidade: null,
+      nascimento_municipio: null,
     },
     formacao: { escolaridade: null, formacao_conclusao: null, formacao_areas: [] },
     trabalho: {
@@ -366,6 +367,7 @@ export function preencherFichas(b: BancoFicha) {
       nascimento_pais: "Brasil",
       nascimento_uf: uf,
       nascimento_cidade: "Cidade Exemplo",
+      nascimento_municipio: null,
     };
     const cargo = p.vinculos[0]?.cargo[0]?.valor.id ?? "";
     const tecnico = cargo === "c-tecnico" || cargo === "c-enfermeiro";
@@ -587,6 +589,20 @@ export function completarPerfil(b: BancoFicha, p: PessoaBase, base: PerfilBase, 
       };
     }),
   };
+}
+
+/** Alguns municípios para a busca falsa (o servidor tem a lista do IBGE). */
+export const MUNICIPIOS_FICTICIOS = [
+  { codigo_ibge: "3550308", nome: "São Paulo", uf: "SP" },
+  { codigo_ibge: "3548500", nome: "Santos", uf: "SP" },
+  { codigo_ibge: "3509502", nome: "Campinas", uf: "SP" },
+  { codigo_ibge: "2927408", nome: "Salvador", uf: "BA" },
+] as const;
+const semAcento = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+export function buscarMunicipiosFalso(uf: string, q: string) {
+  const t = semAcento(q.trim());
+  const daUf = MUNICIPIOS_FICTICIOS.filter((m) => m.uf === uf && semAcento(m.nome).includes(t));
+  return [...daUf.filter((m) => semAcento(m.nome).startsWith(t)), ...daUf.filter((m) => !semAcento(m.nome).startsWith(t))].slice(0, 20);
 }
 
 /** Onde mora um campo da ficha no PATCH de pessoa (`null`: não é da ficha). */
@@ -896,6 +912,12 @@ export function rotasFicha(
       return perfil(a.p);
     },
     "GET /api/v1/ocorrencia-tipos": () => json(200, b.tiposOcorrencia.map((t) => ({ ...t, em_uso: emUso.tipo(t.id) }))),
+    "GET /api/v1/municipios": (req) => {
+      const u = new URL(req.url, "http://x");
+      const uf = u.searchParams.get("uf") ?? "";
+      if (!/^[A-Z]{2}$/.test(uf)) return json(422, { erro: "uf_desconhecida", mensagem: "UF desconhecida" });
+      return json(200, buscarMunicipiosFalso(uf, u.searchParams.get("q") ?? ""));
+    },
     "GET /api/v1/documento-categorias": () => json(200, b.categorias.map((c) => ({ ...c, em_uso: emUso.categoria(c.id) }))),
     "GET /api/v1/pessoas/:id/documentos": (req, { id }) => {
       const p = achar(id!);

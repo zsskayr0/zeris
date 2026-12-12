@@ -1,9 +1,10 @@
 // Aba "Dados pessoais" (F1, fatia 1b, spec §5.2): identificação, formação, dados sensíveis, endereço, contato e emergência.
-import { useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Phone, ShieldAlert } from "lucide-react";
-import { useState } from "react";
+import { useDeferredValue, useState } from "react";
 import {
   alterarCampoFicha,
+  consultaMunicipios,
   criarContato,
   type DadosSensiveis,
   excluirContato,
@@ -48,6 +49,43 @@ export function nacionalidadeDerivada(gravada: string | null, pais: string | nul
   return { valor, opcoes, rotuloVazio: pais ? `${pais} · automático` : "Não informado" };
 }
 
+/**
+ * Cidade de nascimento: no Brasil, um município da UF pela busca do servidor (código do IBGE). O texto antigo
+ * (`nascimento_cidade`) sem município ligado aparece "a revisar" até a escolha. Fora do Brasil, continua texto livre.
+ */
+function CidadeNascimento({ p, podeEditar }: { p: PerfilCompleto; podeEditar: boolean }) {
+  const id = p.identificacao;
+  const uf = id.nascimento_uf ?? null;
+  const m = id.nascimento_municipio ?? null;
+  const [termo, setTermo] = useState("");
+  const adiado = useDeferredValue(termo);
+  const busca = useQuery({ ...consultaMunicipios(uf ?? "", adiado), enabled: !!uf && podeEditar, placeholderData: keepPreviousData });
+  if (id.nascimento_pais && id.nascimento_pais !== "Brasil")
+    return <CampoSimples pessoa={p} campo="nascimento_cidade" rotulo="Cidade de nascimento" podeEditar={podeEditar} valor={id.nascimento_cidade ?? null} />;
+  if (!uf)
+    return (
+      <Linha rotulo="Cidade de nascimento">
+        <span className="text-texto-fraco">{id.nascimento_cidade ? `${id.nascimento_cidade} · a revisar` : "Informe a UF"}</span>
+      </Linha>
+    );
+  const legado = !m && id.nascimento_cidade ? `${id.nascimento_cidade} · a revisar` : undefined;
+  return (
+    <CampoSimples
+      pessoa={p}
+      campo="nascimento_municipio_ibge"
+      rotulo="Cidade de nascimento"
+      podeEditar={podeEditar}
+      tipo="lista"
+      valor={m?.codigo_ibge ?? null}
+      opcoes={(busca.data ?? []).map((x) => ({ valor: x.codigo_ibge, rotulo: x.nome }))}
+      rotuloAtual={m?.nome}
+      rotuloVazio={legado}
+      formatar={() => m?.nome ?? ""}
+      aoBuscar={setTermo}
+    />
+  );
+}
+
 export const formatarCep = (c: string) => (c.length === 8 ? `${c.slice(0, 5)}-${c.slice(5)}` : c);
 
 export function Pessoais({ p, podeEditar }: { p: PerfilCompleto; podeEditar: boolean }) {
@@ -89,7 +127,7 @@ export function Pessoais({ p, podeEditar }: { p: PerfilCompleto; podeEditar: boo
           return f("nacionalidade", "Nacionalidade", n.valor, { tipo: "lista", opcoes: n.opcoes, rotuloVazio: n.rotuloVazio }, false);
         })()}
         {f("nascimento_uf", "UF de nascimento", id.nascimento_uf ?? null, { tipo: "lista", opcoes: OPCOES_UF })}
-        {f("nascimento_cidade", "Cidade de nascimento", id.nascimento_cidade ?? null)}
+        {pessoal ? <CidadeNascimento p={p} podeEditar={podeEditar} /> : <SemAcesso rotulo="Cidade de nascimento" />}
         {!pessoal ? (
           <SemAcesso rotulo="CPF" />
         ) : (

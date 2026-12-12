@@ -266,6 +266,14 @@ export const consultaDocumentos = (pessoaId: string) =>
     queryKey: chavesFicha.documentos(pessoaId),
     queryFn: () => chamar(api.GET("/api/v1/pessoas/{id}/documentos", { params: caminho(pessoaId) })),
   });
+export type MunicipioVista = Esquemas["MunicipioVista"];
+/** Municípios da UF (até 20), pelo nome sem acento; sem termo, os primeiros da UF. */
+export const consultaMunicipios = (uf: string, q: string) =>
+  queryOptions({
+    queryKey: ["municipios", uf, q.trim()] as const,
+    queryFn: () => chamar(api.GET("/api/v1/municipios", { params: { query: { uf, ...(q.trim() ? { q: q.trim() } : {}) } } })),
+    staleTime: 5 * 60_000,
+  });
 export const consultaCategorias = queryOptions({
   queryKey: chavesFicha.categorias,
   queryFn: () => chamar(api.GET("/api/v1/documento-categorias")),

@@ -30,6 +30,7 @@ export const ROTULO_CAMPO_PESSOA: Record<CampoPessoa, string> = {
   nascimento_pais: "País de nascimento",
   nascimento_uf: "UF de nascimento",
   nascimento_cidade: "Cidade de nascimento",
+  nascimento_municipio_ibge: "Município de nascimento",
   escolaridade: "Escolaridade",
   formacao_conclusao: "Conclusão da formação",
   formacao_areas: "Áreas de formação",

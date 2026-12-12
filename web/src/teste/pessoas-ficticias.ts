@@ -35,6 +35,7 @@ import {
   fichaVinculoVazia,
   type LinhaCargoInterna,
   lerValorFicha,
+  MUNICIPIOS_FICTICIOS,
   type PerfilBase,
   preencherFichas,
   rotasFicha,
@@ -978,6 +979,17 @@ export function rotasPessoas(
         versao: number;
       };
       if (versao > p.versao || versao < 1) return invalido("versão inválida");
+      if (campo === "nascimento_municipio_ibge") {
+        const ident = (p.ficha ??= fichaVazia()).identificacao;
+        const m = valor == null ? null : MUNICIPIOS_FICTICIOS.find((x) => x.codigo_ibge === valor);
+        if (valor != null && !m) return json(422, { erro: "municipio_desconhecido", mensagem: "município desconhecido" });
+        if (m && ident.nascimento_uf && m.uf !== ident.nascimento_uf)
+          return json(422, { erro: "municipio_fora_da_uf", mensagem: `${m.nome} não fica em ${ident.nascimento_uf}` });
+        ident.nascimento_municipio = m ? { ...m } : null;
+        p.versao++;
+        return json(200, { versao: p.versao });
+      }
+      if (campo === "nascimento_uf" && p.ficha && valor !== p.ficha.identificacao.nascimento_uf) p.ficha.identificacao.nascimento_municipio = null;
       const alvo = alvoFicha(p, campo);
       const registro = (alvo?.obj ?? p) as Record<string, unknown>;
       const ultima = p.ultimas[campo];

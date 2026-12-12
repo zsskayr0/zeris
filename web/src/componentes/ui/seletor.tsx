@@ -48,13 +48,19 @@ export function Seletor<V extends string>({
   opcoes,
   valor,
   aoMudar,
-  busca = opcoes.length > 8,
+  aoBuscar,
+  rotuloAtual,
+  busca = !!aoBuscar || opcoes.length > 8,
   className,
 }: {
   rotulo: string;
   opcoes: readonly OpcaoSeletor<V>[];
   valor: V;
   aoMudar: (v: V) => void;
+  /** Busca no servidor: as opções já vêm filtradas pelo termo (sem filtro local). */
+  aoBuscar?: (termo: string) => void;
+  /** Rótulo do valor atual quando ele não está entre as opções (busca no servidor). */
+  rotuloAtual?: string;
   busca?: boolean;
   className?: string;
 }) {
@@ -66,15 +72,18 @@ export function Seletor<V extends string>({
   const campoBusca = useRef<HTMLInputElement>(null);
   const id = useId();
   const pos = usePosicao(botao, aberto, "abaixo-inicio", 6);
-  const atual = opcoes.find((o) => o.valor === valor);
+  const atual = opcoes.find((o) => o.valor === valor) ?? (rotuloAtual ? { valor, rotulo: rotuloAtual } : undefined);
 
   const visiveis = useMemo(() => {
     const t = normalizarBusca(termo.trim());
+    // Busca no servidor: as opções já vêm filtradas; só a opção vazia ("nenhum") sai enquanto há termo.
+    if (aoBuscar) return t ? opcoes.filter((o) => o.valor !== "") : opcoes;
     return t ? opcoes.filter((o) => normalizarBusca(`${o.rotulo} ${o.descricao ?? ""}`).includes(t)) : opcoes;
-  }, [opcoes, termo]);
+  }, [opcoes, termo, aoBuscar]);
 
   function abrir() {
     setTermo("");
+    aoBuscar?.("");
     setAtivo(Math.max(0, opcoes.findIndex((o) => o.valor === valor)));
     setAberto(true);
   }
@@ -177,6 +186,7 @@ export function Seletor<V extends string>({
                     value={termo}
                     onChange={(e) => {
                       setTermo(e.target.value);
+                      aoBuscar?.(e.target.value);
                       setAtivo(0);
                     }}
                     onKeyDown={teclas}

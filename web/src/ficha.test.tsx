@@ -73,6 +73,16 @@ describe("dados pessoais", () => {
     await waitFor(() => expect(ultimo("PATCH")?.corpo).toMatchObject({ campo: "nacionalidade", valor: null }));
   });
 
+  it("cidade de nascimento: o texto antigo fica a revisar; a busca do servidor grava o código do IBGE", async () => {
+    const user = userEvent.setup();
+    const { ultimo } = abrir("/pessoas/p-01?aba=pessoais");
+    await user.click(await screen.findByRole("button", { name: "Cidade de nascimento: Cidade Exemplo · a revisar" }));
+    await user.type(screen.getByRole("combobox", { name: "Buscar em Cidade de nascimento" }), "sant");
+    await user.click(await screen.findByRole("option", { name: "Santos" }));
+    await waitFor(() => expect(ultimo("PATCH")?.corpo).toEqual({ campo: "nascimento_municipio_ibge", valor: "3548500", versao: 1 }));
+    expect(await screen.findByRole("button", { name: "Cidade de nascimento: Santos" })).toBeInTheDocument();
+  });
+
   it("áreas de formação vão como lista", async () => {
     const user = userEvent.setup();
     const { banco, ultimo } = abrir("/pessoas/p-01?aba=pessoais");
