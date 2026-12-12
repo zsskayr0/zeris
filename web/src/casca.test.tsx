@@ -91,11 +91,14 @@ describe("casca", () => {
     expect(await within(janela).findByRole("heading", { name: "Aparência" })).toBeInTheDocument();
     // A tela de baixo continua lá.
     expect(screen.getByRole("heading", { name: "Início", hidden: true })).toBeInTheDocument();
-    // Perfil no topo; abaixo, as configurações (Instituição porque esta pessoa administra).
+    // Perfil no topo; abaixo, as configurações (Ocorrências porque edita dados; Instituição porque administra).
     const secoes = within(janela).getByRole("navigation", { name: "Seções das configurações" });
     expect(within(secoes).getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual([
       "Perfil",
       "Aparência",
+      "Tipos de ocorrência",
+      "Fornecedores",
+      "Valores de extra",
       "Usuários",
       "Cargos",
       "Equipes",

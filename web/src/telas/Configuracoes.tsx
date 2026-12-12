@@ -8,11 +8,14 @@ import {
   CalendarSync,
   ChevronLeft,
   ChevronRight,
+  Coins,
+  Handshake,
   Landmark,
   type LucideIcon,
   Palette,
   ServerCog,
   Settings,
+  Tags,
   UserRound,
   UsersRound,
   X,
@@ -29,9 +32,23 @@ import { TelaDepartamentos, TelaSindicatos } from "@/telas/CadastrosVinculo";
 import { CampoBusca, ResultadosBusca } from "@/telas/BuscaConfiguracoes";
 import { TelaConta } from "@/telas/Conta";
 import { TelaEstadoSistema } from "@/telas/EstadoSistema";
+import { TelaFornecedores, TelaTiposOcorrencia, TelaValoresExtra } from "@/telas/ocorrencias/Configuracoes";
 import { TelaUsuarios } from "@/telas/Usuarios";
 
-export const SECOES = ["perfil", "aparencia", "usuarios", "cargos", "equipes", "feriados", "departamentos", "sindicatos", "sistema"] as const;
+export const SECOES = [
+  "perfil",
+  "aparencia",
+  "usuarios",
+  "cargos",
+  "equipes",
+  "feriados",
+  "departamentos",
+  "sindicatos",
+  "tipos-ocorrencia",
+  "fornecedores",
+  "valores-extra",
+  "sistema",
+] as const;
 export type Secao = (typeof SECOES)[number];
 /** `indice` é a lista de seções, a primeira tela no celular; no computador, abre a Aparência. */
 export type Destino = Secao | "indice";
@@ -40,10 +57,10 @@ type Item = { id: Secao; rotulo: string; grupo: string; Icone: LucideIcon; Tela:
 type Grupo = { titulo: string; itens: Item[] };
 
 /**
- * O Perfil no topo (quem eu sou) e, abaixo, as configurações. Instituição (usuários, cadastros, sistema) só para quem
- * administra (`capacidades.administrar_plataforma`, nunca o papel).
+ * O Perfil no topo (quem eu sou) e, abaixo, as configurações. Ocorrências (tipos, fornecedores, valores de extra) para
+ * quem edita dados; Instituição (usuários, cadastros, sistema) só para quem administra. Sempre pelas capacidades.
  */
-function montarGrupos(administra: boolean): Grupo[] {
+function montarGrupos(administra: boolean, edita: boolean): Grupo[] {
   const item = (id: Secao, rotulo: string, grupo: string, Icone: LucideIcon, Tela: Item["Tela"]): Item => ({
     id,
     rotulo,
@@ -54,6 +71,18 @@ function montarGrupos(administra: boolean): Grupo[] {
   return [
     { titulo: "", itens: [item("perfil", "Perfil", "", UserRound, TelaConta)] },
     { titulo: "Preferências", itens: [item("aparencia", "Aparência", "Preferências", Palette, TelaAparencia)] },
+    ...(edita
+      ? [
+          {
+            titulo: "Ocorrências",
+            itens: [
+              item("tipos-ocorrencia", "Tipos de ocorrência", "Ocorrências", Tags, TelaTiposOcorrencia),
+              item("fornecedores", "Fornecedores", "Ocorrências", Handshake, TelaFornecedores),
+              item("valores-extra", "Valores de extra", "Ocorrências", Coins, TelaValoresExtra),
+            ],
+          },
+        ]
+      : []),
     ...(administra
       ? [
           {
@@ -139,11 +168,12 @@ export function JanelaConfiguracoes() {
   const [conteudo, setConteudo] = useState<HTMLDivElement | null>(null);
 
   const administra = eu?.capacidades.administrar_plataforma === true;
-  const grupos = useMemo(() => montarGrupos(administra), [administra]);
+  const edita = eu?.capacidades.editar_dados === true;
+  const grupos = useMemo(() => montarGrupos(administra, edita), [administra, edita]);
   const resultados = useMemo(() => buscarConfiguracoes(consulta, grupos.flatMap((g) => g.itens)), [consulta, grupos]);
   // Link direto para uma seção fora do menu desta pessoa: a seção abre e mostra a recusa do servidor (a interface
   // não deduz permissão). Nome desconhecido (inclusive o antigo `conta`): abre no Perfil.
-  const todas = montarGrupos(true).flatMap((g) => g.itens);
+  const todas = montarGrupos(true, true).flatMap((g) => g.itens);
   const atual = todas.find((i) => i.id === (destino === "indice" ? "aparencia" : destino)) ?? todas[0]!;
   const naLista = destino === "indice";
 

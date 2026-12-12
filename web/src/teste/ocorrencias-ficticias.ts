@@ -81,10 +81,10 @@ function parametros(): Parametro[] {
     return { chave, rotulo, unidade, vigente: linha, historico: [linha, antes] };
   };
   return [
-    p("extra_interno_por_fora", "extra interno por fora", "centavos", 15000),
-    p("extra_externo_conhecido", "extra externo conhecido", "centavos", 15000),
-    p("extra_externo_emergencia", "extra externo na emergência", "centavos", 15000),
-    p("extra_terceirizado", "extra terceirizado", "centavos", 23000),
+    p("extra_interno_por_fora", "valor do extra interno por fora", "centavos", 15000),
+    p("extra_externo_conhecido", "valor do extra externo conhecido", "centavos", 15000),
+    p("extra_externo_emergencia", "valor do extra externo na emergência", "centavos", 15000),
+    p("extra_terceirizado", "valor do extra terceirizado", "centavos", 23000),
     p("extra_interno_holerite_percentual", "percentual do extra no contracheque", "percentual", 6067),
   ];
 }
@@ -507,8 +507,59 @@ export function rotasOcorrencias(b: Banco, bo: BancoOcorrencias, papel: Papel): 
       const o = bo.ocorrencias[i]!;
       return json(200, { id, desfeita: passo.acao, linha: viva(o) ? linha(o) : null });
     },
-    "GET /api/v1/fornecedores": () => json(200, bo.fornecedores),
+    "GET /api/v1/fornecedores": () =>
+      json(200, bo.fornecedores.map((f) => ({ ...f, em_uso: bo.ocorrencias.filter((o) => viva(o) && o.dados.extra?.fornecedor_id === f.id).length }))),
+    "POST /api/v1/fornecedores": async (req) => {
+      if (!podeEditar) return json(403, { erro: "proibido", mensagem: "só quem edita dados" });
+      const d = (await req.json()) as { nome: string; documento?: string | null; contato?: string | null };
+      if (bo.fornecedores.some((f) => semAcento(f.nome) === semAcento(d.nome))) return json(409, { erro: "fornecedor_existente", mensagem: "já existe um fornecedor com este nome" });
+      const f = { id: `fo-${++bo.seq}`, nome: d.nome, documento: d.documento ?? null, contato: d.contato ?? null, ativo: true, versao: 1, em_uso: 0 };
+      bo.fornecedores.push(f);
+      return json(201, f);
+    },
+    "PATCH /api/v1/fornecedores/:id": async (req, { id }) => {
+      if (!podeEditar) return json(403, { erro: "proibido", mensagem: "só quem edita dados" });
+      const f = bo.fornecedores.find((x) => x.id === id);
+      if (!f) return json(404, { erro: "nao_encontrado", mensagem: "fornecedor inexistente" });
+      const d = (await req.json()) as Partial<Fornecedor> & { versao: number };
+      if (d.versao !== f.versao) return json(409, { erro: "registro_alterado", mensagem: "outra pessoa alterou este fornecedor; recarregue" });
+      Object.assign(f, Object.fromEntries(Object.entries(d).filter(([k, v]) => k !== "versao" && v !== undefined)), { versao: f.versao + 1 });
+      return json(200, f);
+    },
     "GET /api/v1/parametros": () => json(200, bo.parametros),
+    "PUT /api/v1/parametros/:chave": async (req, { chave }) => {
+      if (papel !== "direcao") return json(403, { erro: "proibido", mensagem: "só a Direção altera os valores" });
+      const p = bo.parametros.find((x) => x.chave === chave);
+      if (!p) return json(404, { erro: "nao_encontrado", mensagem: "parâmetro inexistente" });
+      const d = (await req.json()) as { valor: number; a_partir_de: string; motivo?: string | null };
+      if (p.vigente && d.a_partir_de <= p.vigente.inicio)
+        return json(422, { erro: "vigencia_anterior", mensagem: "a data é anterior ao início do valor vigente" });
+      if (p.vigente) p.historico = p.historico.map((l) => (l.id === p.vigente!.id ? { ...l, fim: d.a_partir_de } : l));
+      const linha = { id: `pa-${++bo.seq}`, valor: d.valor, inicio: d.a_partir_de, fim: null, motivo: d.motivo ?? null, criado_em: `${b.hoje}T12:00:00.000Z` };
+      p.historico = [linha, ...p.historico];
+      p.vigente = linha;
+      return json(200, p);
+    },
+    "GET /api/v1/ocorrencia-tipos": () =>
+      json(200, b.tiposOcorrencia.map((t) => ({ ...t, em_uso: bo.ocorrencias.filter((o) => viva(o) && o.dados.tipo_id === t.id).length }))),
+    "POST /api/v1/ocorrencia-tipos": async (req) => {
+      if (!podeEditar) return json(403, { erro: "proibido", mensagem: "só quem edita dados" });
+      const d = (await req.json()) as { nome: string; efeito: EfeitoOcorrencia; classe_sensibilidade: string; atalho?: string | null };
+      if (b.tiposOcorrencia.some((t) => semAcento(t.nome) === semAcento(d.nome))) return json(409, { erro: "tipo_existente", mensagem: "já existe um tipo com este nome" });
+      const t = { id: `to-${++bo.seq}`, nome: d.nome, efeito: d.efeito, classe_sensibilidade: d.classe_sensibilidade, atalho: d.atalho ?? null, ativo: true };
+      b.tiposOcorrencia.push(t as never);
+      return json(201, { ...t, em_uso: 0 });
+    },
+    "PATCH /api/v1/ocorrencia-tipos/:id": async (req, { id }) => {
+      if (!podeEditar) return json(403, { erro: "proibido", mensagem: "só quem edita dados" });
+      const t = b.tiposOcorrencia.find((x) => x.id === id);
+      if (!t) return json(404, { erro: "nao_encontrado", mensagem: "tipo inexistente" });
+      const d = (await req.json()) as { nome?: string; efeito?: EfeitoOcorrencia; atalho?: string | null; ativo?: boolean; classe_sensibilidade?: string };
+      const emUso = bo.ocorrencias.some((o) => o.dados.tipo_id === id);
+      if (d.efeito && d.efeito !== t.efeito && emUso) return json(409, { erro: "efeito_travado", mensagem: "o efeito não muda depois do primeiro uso" });
+      Object.assign(t, Object.fromEntries(Object.entries(d).filter(([, v]) => v !== undefined && v !== null)), d.atalho === "" ? { atalho: null } : {});
+      return json(200, { ...t, em_uso: bo.ocorrencias.filter((o) => viva(o) && o.dados.tipo_id === id).length });
+    },
   };
 }
 

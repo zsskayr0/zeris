@@ -158,3 +158,37 @@ export const gravarColagem = (linhas: DadosOcorrencia[], chave: string) =>
 /** Liga arquivos já enviados (`POST /arquivos`) à ocorrência: o documento nasce classificado. */
 export const anexarOcorrencia = (id: string, arquivos: Array<{ sha256: string; nome_original: string }>, chave: string) =>
   chamar(api.POST("/api/v1/ocorrencias/{id}/anexos", { params: { path: { id }, header: { "Idempotency-Key": chave } }, body: { arquivos } }));
+
+// ---------- configurações: tipos, fornecedores e valores de extra ----------
+
+export type NovoTipoOcorrencia = Esquemas["NovoOcorrenciaTipo"];
+export type AlteracaoTipoOcorrencia = Esquemas["AlteracaoOcorrenciaTipo"];
+export type ClasseSensibilidade = Esquemas["ClasseSensibilidade"];
+
+export const criarTipoOcorrencia = (d: NovoTipoOcorrencia) => chamar(api.POST("/api/v1/ocorrencia-tipos", { body: d }));
+/** O efeito só muda enquanto o tipo não tem uso (o servidor recusa depois). */
+export const alterarTipoOcorrencia = (id: string, d: AlteracaoTipoOcorrencia) => chamar(api.PATCH("/api/v1/ocorrencia-tipos/{id}", { params: { path: { id } }, body: d }));
+
+export const criarFornecedor = (d: Esquemas["NovoFornecedor"]) => chamar(api.POST("/api/v1/fornecedores", { body: d }));
+export const alterarFornecedor = (id: string, d: Esquemas["AlteracaoFornecedor"]) => chamar(api.PATCH("/api/v1/fornecedores/{id}", { params: { path: { id } }, body: d }));
+
+/** Novo valor a partir de uma data (fecha a linha vigente e abre outra); só a Direção. */
+export const alterarParametro = (chave: ChaveParametro, d: Esquemas["NovoValorParametro"]) =>
+  chamar(api.PUT("/api/v1/parametros/{chave}", { params: { path: { chave } }, body: d }));
+
+/** Rótulos dos efeitos (o que o tipo faz no fechamento). */
+export const ROTULO_EFEITO: Record<EfeitoOcorrencia, string> = {
+  falta: "Falta",
+  falta_parcial: "Falta parcial",
+  atestado: "Atestado",
+  afastamento: "Afastamento",
+  ferias: "Férias",
+  extra: "Extra",
+  extra_externo: "Extra externo",
+  feriado_trabalhado: "Feriado trabalhado",
+  troca: "Troca de plantão",
+  aviso_previo: "Aviso prévio",
+  advertencia: "Advertência",
+  suspensao: "Suspensão",
+  anotacao: "Anotação (sem efeito)",
+};

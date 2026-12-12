@@ -22,6 +22,7 @@ export function AreaArquivo({
   captura,
   multiplo = false,
   compacto = false,
+  soIcone = false,
   variante = "secundaria",
 }: {
   /** Tipos MIME aceitos, separados por vírgula. Arquivos de outro tipo soltos na área são ignorados com aviso. */
@@ -44,6 +45,8 @@ export function AreaArquivo({
   multiplo?: boolean;
   /** Só o botão, sem a área de arrastar (ex.: "+ página"). */
   compacto?: boolean;
+  /** Botão redondo só com o ícone (ex.: 📎 na linha da grade); `rotuloBotao` vira o nome acessível. */
+  soIcone?: boolean;
   variante?: "primaria" | "secundaria";
 }) {
   const input = useRef<HTMLInputElement>(null);
@@ -81,6 +84,22 @@ export function AreaArquivo({
       }}
     />
   );
+
+  if (soIcone)
+    return (
+      <>
+        <button
+          type="button"
+          aria-label={rotuloBotao}
+          disabled={desativado}
+          onClick={() => input.current?.click()}
+          className="grid size-8 place-items-center rounded-full text-texto-suave transition-colors hover:bg-texto/8 hover:text-texto disabled:opacity-50"
+        >
+          <Icone aria-hidden className="size-4" />
+        </button>
+        {entrada}
+      </>
+    );
 
   if (compacto)
     return (

@@ -40,6 +40,9 @@ const INDICE: Record<string, Entrada[]> = {
   ],
   departamentos: [["Departamentos da instituição", "departamento setor área lotação desativar"]],
   sindicatos: [["Sindicatos cadastrados", "sindicato cnpj contribuição sindical categoria desativar"]],
+  "tipos-ocorrencia": [["Tipos lançados na grade", "tipo ocorrência falta atestado extra anotação atalho efeito desativar"]],
+  fornecedores: [["Empresas do extra terceirizado", "fornecedor empresa terceirizado cnpj contato"]],
+  "valores-extra": [["Valores padrão dos extras", "valor extra plantão pix padrão reajuste histórico percentual contracheque"]],
   sistema: [
     ["Proteção dos dados", "backup cópia de segurança restaurar"],
     ["Banco de dados", "integridade snapshot versão"],

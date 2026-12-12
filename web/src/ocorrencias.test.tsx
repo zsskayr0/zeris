@@ -1,7 +1,7 @@
 // Ocorrências (F2, fatia 1): grade com a linha de entrada no fim, teclado (Tab/Enter, Ctrl+Enter, ↑/↓, Esc), prévia de
 // impacto, extras (D31) e desfazer. Só dados fictícios; nunca valores de VA/VT/folha.
 import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App, criarApp } from "@/app";
@@ -245,6 +245,25 @@ describe("grade de ocorrências", () => {
     expect(bo.ocorrencias.filter((o) => !o.excluida).length).toBe(antes);
   });
 
+  it("anexo por linha: o 📎 envia o arquivo e liga à ocorrência; arrastar para a linha também", async () => {
+    const user = userEvent.setup();
+    const { bo } = abrir();
+    const g = await grade();
+    const linha = within(g).getAllByText("sem anexo")[0]!.closest("tr")!;
+    const id = linha.dataset.id!;
+    const pdf = new File(["%PDF-1.4 ficticio"], "atestado-ficticio.pdf", { type: "application/pdf" });
+    await user.upload(within(linha).getByTestId("entrada-arquivo"), pdf);
+    await screen.findByText(/^Anexo ligado a Atestado de .*: atestado-ficticio\.pdf\.$/);
+    expect(bo.ocorrencias.find((o) => o.id === id)!.anexos).toBe(1);
+    await waitFor(() => expect(within(g).getByRole("row", { name: (_n, el) => el.getAttribute("data-id") === id })).not.toHaveTextContent("sem anexo"));
+
+    // Arrastar um arquivo para a linha da anotação.
+    const anotacao = within(g).getByText("Anotação").closest("tr")!;
+    const outro = new File(["%PDF-1.4"], "anotacao.pdf", { type: "application/pdf" });
+    fireEvent.drop(anotacao, { dataTransfer: { files: [outro], types: ["Files"] } });
+    await screen.findByText(/^Anexo ligado a Anotação de .*: anotacao\.pdf\.$/);
+  });
+
   it("a Consulta vê a grade sem a linha de entrada e sem Atestados do mês", async () => {
     abrir("/ocorrencias", "consulta");
     await grade();
@@ -259,5 +278,71 @@ describe("grade de ocorrências", () => {
     expect(within(g).getAllByText("Atestado").length).toBe(2);
     expect(screen.getByText(/1 sem anexo/)).toBeInTheDocument();
     expect(screen.getByText("Documento de saúde: o acesso fica registrado.")).toBeInTheDocument();
+  });
+});
+
+describe("Configurações › Ocorrências", () => {
+  const janela = () => screen.findByRole("dialog", { name: /Configurações/ });
+
+  it("tipos: o efeito trava depois do primeiro uso; tipo novo com atalho", async () => {
+    const user = userEvent.setup();
+    abrir("/ocorrencias?config=tipos-ocorrencia", "direcao");
+    const j = await janela();
+    await user.click(await within(j).findByRole("button", { name: "Editar Falta" }));
+    const falta = await screen.findByRole("dialog", { name: "Falta" });
+    expect(within(falta).getByText(/Travado: já usado em/)).toBeInTheDocument();
+    expect(within(falta).queryByRole("button", { name: /Efeito no fechamento/ })).not.toBeInTheDocument();
+    await user.click(within(falta).getByRole("button", { name: "Fechar" }));
+
+    await user.click(within(j).getByRole("button", { name: "Novo tipo" }));
+    const novo = await screen.findByRole("dialog", { name: "Novo tipo de ocorrência" });
+    await user.type(within(novo).getByLabelText("Nome"), "Troca combinada");
+    await user.type(within(novo).getByLabelText("Atalho (opcional)"), "tc");
+    // Sem uso, o efeito se escolhe.
+    expect(within(novo).getByRole("button", { name: /Efeito no fechamento/ })).toBeInTheDocument();
+    await user.click(within(novo).getByRole("button", { name: "Criar" }));
+    await screen.findByText("Tipo criado.");
+    expect(await within(j).findByRole("button", { name: "Editar Troca combinada" })).toHaveTextContent("TC");
+  });
+
+  it("fornecedores: cria a empresa do extra terceirizado", async () => {
+    const user = userEvent.setup();
+    abrir("/ocorrencias?config=fornecedores", "administrativo");
+    const j = await janela();
+    expect(await within(j).findByRole("button", { name: "Editar Cuidados Fictícios Ltda." })).toBeInTheDocument();
+    await user.click(within(j).getByRole("button", { name: "Novo fornecedor" }));
+    const novo = await screen.findByRole("dialog", { name: "Novo fornecedor" });
+    await user.type(within(novo).getByLabelText("Nome"), "Apoio Fictício Ltda.");
+    await user.click(within(novo).getByRole("button", { name: "Criar" }));
+    await screen.findByText("Fornecedor criado.");
+    expect(await within(j).findByRole("button", { name: "Editar Apoio Fictício Ltda." })).toBeInTheDocument();
+  });
+
+  it("valores de extra: a Direção grava um valor novo a partir de uma data; o histórico mostra os dois", async () => {
+    const user = userEvent.setup();
+    abrir("/ocorrencias?config=valores-extra", "direcao");
+    const j = await janela();
+    const linha = (await within(j).findByText("Externo na emergência")).closest("li")!;
+    await user.click(within(linha).getByRole("button", { name: "Novo valor…" }));
+    const dlg = await screen.findByRole("dialog", { name: /^Novo valor: Externo na emergência/ });
+    await user.type(within(dlg).getByLabelText("Valor"), "160");
+    const data = within(dlg).getByLabelText("A partir de");
+    await user.clear(data);
+    await user.type(data, "15/12/2026");
+    await user.type(within(dlg).getByLabelText("Motivo (opcional)"), "Reajuste fictício");
+    await user.click(within(dlg).getByRole("button", { name: "Salvar" }));
+    await screen.findByText(/^Externo na emergência: R\$\s160,00 a partir de 15\/12\/2026\.$/);
+    await user.click(within(linha).getByRole("button", { name: "Histórico" }));
+    const hist = within(linha).getByRole("list", { name: "Histórico de Externo na emergência" });
+    expect(within(hist).getAllByRole("listitem")).toHaveLength(3);
+    expect(within(hist).getAllByRole("listitem")[0]).toHaveTextContent("Reajuste fictício");
+  });
+
+  it("valores de extra: quem não administra só lê", async () => {
+    abrir("/ocorrencias?config=valores-extra", "administrativo");
+    const j = await janela();
+    await within(j).findByText("Externo na emergência");
+    expect(within(j).getByText(/Só a Direção altera estes valores\./)).toBeInTheDocument();
+    expect(within(j).queryByRole("button", { name: "Novo valor…" })).not.toBeInTheDocument();
   });
 });

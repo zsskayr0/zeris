@@ -17,9 +17,10 @@ import {
   X,
 } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { consultaTiposOcorrencia } from "@/api/ficha";
+import { consultaTiposOcorrencia, enviarArquivo } from "@/api/ficha";
 import {
   alterarOcorrencia,
+  anexarOcorrencia,
   type AvisoOcorrencia,
   COBRIVEIS,
   consultaFornecedores,
@@ -46,6 +47,7 @@ import {
 import { formatarReais, lerReais } from "@/componentes/pessoas/edicao";
 import { useAvisar } from "@/componentes/ui/avisos";
 import { Balao } from "@/componentes/ui/balao";
+import { AreaArquivo } from "@/componentes/ui/arquivo";
 import { Botao } from "@/componentes/ui/botao";
 import { CampoData } from "@/componentes/ui/data";
 import { Segmentos } from "@/componentes/ui/segmentos";
@@ -54,6 +56,7 @@ import { normalizarBusca } from "@/componentes/ui/seletor";
 import { type DataIso, hoje, somarDias } from "@/lib/datas";
 import { mensagemDeErro } from "@/lib/erros";
 import { cn } from "@/lib/utils";
+import { TIPOS_CAPTURA } from "@/telas/Capturar";
 import { Combo, type ControleCombo, type OpcaoCombo } from "@/telas/ocorrencias/Combo";
 import { ddmm, diaSemanaCurto, formatarPercentual, lerAte, lerDataLinha, lerPercentual, resumoDias, rotuloCompetencia, textoImpacto } from "@/telas/ocorrencias/entrada";
 
@@ -496,6 +499,26 @@ function LinhaLida({
   const editavel = podeEditar && l.completa;
   const extra = rotuloExtra(l);
   const nome = l.pessoa_nome ?? l.extra?.fornecedor_nome ?? "—";
+  const qc = useQueryClient();
+  const avisar = useAvisar();
+  const [enviando, setEnviando] = useState(0);
+  const [sobre, setSobre] = useState(false);
+  const aceitos = TIPOS_CAPTURA.split(",");
+
+  /** Anexo por linha (arrastar ou 📎): os bytes vão para `/arquivos` e o documento nasce classificado e ligado. */
+  async function anexar(arquivo: File) {
+    setEnviando((n) => n + 1);
+    try {
+      const enviado = await enviarArquivo(arquivo);
+      await anexarOcorrencia(l.id, [{ sha256: enviado.sha256, nome_original: arquivo.name }], crypto.randomUUID());
+      await qc.invalidateQueries({ queryKey: ["ocorrencias", "grade"] });
+      avisar(`Anexo ligado a ${l.tipo_nome} de ${nome}: ${arquivo.name}.`, "sucesso");
+    } catch (e) {
+      avisar(mensagemDeErro(e) ?? "Não foi possível anexar.", "perigo");
+    } finally {
+      setEnviando((n) => n - 1);
+    }
+  }
   function teclas(e: KeyboardEvent<HTMLTableRowElement>) {
     if (!editavel || (e.target as HTMLElement).tagName !== "TD") return;
     const coluna = Number((e.target as HTMLElement).dataset.coluna ?? 0);
@@ -508,7 +531,29 @@ function LinhaLida({
     }
   }
   return (
-    <tr data-linha={indice} data-id={l.id} aria-rowindex={indice + 2} onKeyDown={teclas} onDoubleClick={() => editavel && aoEditar(0)} className="anima-item">
+    <tr
+      data-linha={indice}
+      data-id={l.id}
+      aria-rowindex={indice + 2}
+      onKeyDown={teclas}
+      onDoubleClick={() => editavel && aoEditar(0)}
+      onDragOver={(e) => {
+        if (!editavel || !e.dataTransfer.types.includes("Files")) return;
+        e.preventDefault();
+        setSobre(true);
+      }}
+      onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setSobre(false)}
+      onDrop={(e) => {
+        if (!editavel) return;
+        e.preventDefault();
+        setSobre(false);
+        const arquivos = [...e.dataTransfer.files];
+        const bons = arquivos.filter((a) => aceitos.includes(a.type));
+        if (bons.length < arquivos.length) avisar("Só fotos, PDF ou Word podem ser anexados.", "perigo");
+        for (const a of bons) void anexar(a);
+      }}
+      className={cn("anima-item", sobre && "bg-primaria-fundo outline-2 -outline-offset-2 outline-primaria")}
+    >
       <Celula coluna={0} className="whitespace-nowrap tabular-nums">
         {ddmm(l.inicio)} <span className="text-texto-fraco">{diaSemanaCurto(l.inicio)}</span>
       </Celula>
@@ -541,15 +586,33 @@ function LinhaLida({
         )}
       </Celula>
       <Celula coluna={5}>
-        {l.anexos > 0 ? (
-          <span className="flex items-center gap-1 text-texto-suave">
-            <Paperclip aria-hidden className="size-3.5" />
-            <span className="tabular-nums">{l.anexos}</span>
-            <span className="sr-only">{l.anexos === 1 ? "anexo" : "anexos"}</span>
-          </span>
-        ) : l.sem_anexo ? (
-          <span className="text-xs whitespace-nowrap text-aviso">sem anexo</span>
-        ) : null}
+        <span className="flex items-center gap-0.5">
+          {enviando > 0 ? (
+            <span className="flex items-center gap-1 text-xs text-texto-suave">
+              <LoaderCircle aria-hidden className="size-4 animate-spin" />
+              Enviando…
+            </span>
+          ) : l.anexos > 0 ? (
+            <span className="flex items-center gap-1 text-texto-suave">
+              <Paperclip aria-hidden className="size-3.5" />
+              <span className="tabular-nums">{l.anexos}</span>
+              <span className="sr-only">{l.anexos === 1 ? "anexo" : "anexos"}</span>
+            </span>
+          ) : l.sem_anexo ? (
+            <span className="text-xs whitespace-nowrap text-aviso">sem anexo</span>
+          ) : null}
+          {editavel && enviando === 0 && (
+            <AreaArquivo
+              soIcone
+              multiplo
+              icone={Paperclip}
+              accept={TIPOS_CAPTURA}
+              rotuloBotao={`Anexar arquivo a ${l.tipo_nome} de ${nome}`}
+              recusa="Só fotos, PDF ou Word."
+              aoEscolher={(a) => void anexar(a)}
+            />
+          )}
+        </span>
       </Celula>
       <Celula coluna={6}>
         <Impacto texto={textoImpacto(l.impacto)} avisos={l.avisos} />
