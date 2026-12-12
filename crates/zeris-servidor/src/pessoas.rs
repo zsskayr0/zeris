@@ -613,30 +613,37 @@ fn conferir_cpf_livre(conn: &Connection, cpf: &Cpf, exceto: Option<&str>) -> Res
     }
 }
 
-/// Próximo número de matrícula: um depois do maior já usado (nunca reaproveita).
+/// Próximo número de matrícula: um depois do maior em uso. Desligamento, mescla e readmissão
+/// não liberam número; só a correção libera ([`corrigir_matricula`]).
 pub fn matricula_sugerida(conn: &Connection) -> Result<i64, Erro> {
-    Ok(conn.query_row("SELECT coalesce(max(numero), 0) + 1 FROM matricula_usada", [], |r| r.get(0))?)
+    Ok(conn.query_row("SELECT coalesce(max(numero), 0) + 1 FROM matricula_em_uso", [], |r| r.get(0))?)
 }
 
-/// Recusa número inválido ou já usado (por outro vínculo, ou antes, pelo mesmo).
-fn conferir_matricula_livre(conn: &Connection, numero: i64, dono: Option<&str>) -> Result<(), Erro> {
+/// Recusa número inválido ou em uso (por qualquer vínculo, inclusive encerrado). Número liberado
+/// por correção volta a valer.
+fn conferir_matricula_livre(conn: &Connection, numero: i64) -> Result<(), Erro> {
     if !(1..=9_999_999).contains(&numero) {
         return Err(Erro::Invalido("a matrícula precisa ser um número de 1 a 9999999".into()));
     }
-    let usada: Option<String> = conn
-        .query_row("SELECT vinculo_id FROM matricula_usada WHERE numero = ?1", [numero], |r| r.get(0))
-        .optional()?;
-    match usada {
-        None => Ok(()),
-        Some(p) if dono == Some(p.as_str()) => Err(Erro::ConflitoCodigo {
-            codigo: "matricula_ja_usada",
-            mensagem: format!("a matrícula #{numero} já foi deste vínculo; números não voltam a ser usados"),
-        }),
-        Some(_) => Err(Erro::ConflitoCodigo {
+    let em_uso: bool =
+        conn.query_row("SELECT EXISTS (SELECT 1 FROM matricula_em_uso WHERE numero = ?1)", [numero], |r| {
+            r.get(0)
+        })?;
+    if em_uso {
+        return Err(Erro::ConflitoCodigo {
             codigo: "matricula_em_uso",
-            mensagem: format!("a matrícula #{numero} já foi usada; sugestão: a próxima livre"),
-        }),
+            mensagem: format!("a matrícula #{numero} já é de outro vínculo; sugestão: a próxima livre"),
+        });
     }
+    Ok(())
+}
+
+fn atribuir_matricula(tx: &Transaction<'_>, numero: i64, vinculo_id: &str, agora: &str) -> Result<(), Erro> {
+    tx.execute(
+        "INSERT INTO matricula_atribuicao (numero, vinculo_id, usada_em) VALUES (?1, ?2, ?3)",
+        params![numero, vinculo_id, agora],
+    )?;
+    Ok(())
 }
 
 pub(crate) fn mascarar_texto(s: &str) -> String {
@@ -2026,7 +2033,7 @@ fn criar_vinculo(
     let codigo_contabilidade = opcional(n.codigo_contabilidade.as_deref(), 40, "o código da contabilidade")?;
     let matricula = match n.matricula {
         Some(m) => {
-            conferir_matricula_livre(tx, m, None)?;
+            conferir_matricula_livre(tx, m)?;
             Some(m)
         }
         None if tipo == TipoVinculo::ExternoExtra => None,
@@ -2132,10 +2139,7 @@ fn criar_vinculo(
         ],
     )?;
     if let Some(m) = matricula {
-        tx.execute(
-            "INSERT INTO matricula_usada (numero, vinculo_id, usada_em) VALUES (?1, ?2, ?3)",
-            params![m, id, agora],
-        )?;
+        atribuir_matricula(tx, m, &id, &agora)?;
     }
     if let Some(i) = inicio {
         if let Some(v) = valor_cargo_v {
@@ -3123,12 +3127,15 @@ pub fn corrigir_matricula(
     if Some(c.matricula) == v.matricula {
         return Ok(v.pessoa_id);
     }
-    conferir_matricula_livre(tx, c.matricula, Some(vinculo_id))?;
+    conferir_matricula_livre(tx, c.matricula)?;
     let agora = relogio::agora();
+    // Correção: o número anterior nunca foi válido e fica livre para outro vínculo.
     tx.execute(
-        "INSERT INTO matricula_usada (numero, vinculo_id, usada_em) VALUES (?1, ?2, ?3)",
-        params![c.matricula, vinculo_id, agora],
+        "INSERT INTO matricula_liberacao (atribuicao_seq, liberada_em)
+         SELECT seq, ?2 FROM matricula_em_uso WHERE vinculo_id = ?1",
+        params![vinculo_id, agora],
     )?;
+    atribuir_matricula(tx, c.matricula, vinculo_id, &agora)?;
     let versao = v.versao + 1;
     tx.execute(
         "UPDATE vinculo SET matricula = ?2, versao = ?3, atualizado_em = ?4 WHERE id = ?1",

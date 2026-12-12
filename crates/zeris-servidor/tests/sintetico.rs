@@ -255,7 +255,7 @@ async fn gera_a_ficha_completa_com_documentos() {
         ),
         1
     );
-    assert_eq!(contar("SELECT count(*) FROM matricula_usada"), 30);
+    assert_eq!(contar("SELECT count(*) FROM matricula_em_uso"), 30);
 
     // Campos novos e tabelas filhas.
     assert!(contar("SELECT count(*) FROM pessoa WHERE pis IS NOT NULL") >= 15);

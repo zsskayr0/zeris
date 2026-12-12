@@ -165,7 +165,7 @@ fn pdf(n: u32) -> Vec<u8> {
 }
 
 #[tokio::test]
-async fn matricula_do_vinculo_sugerida_unica_e_nunca_reaproveitada() {
+async fn matricula_do_vinculo_sugerida_unica_e_liberada_so_na_correcao() {
     let a = ambiente();
     let sugestao =
         || async { a.ok("consulta", "GET", "/api/v1/matriculas/sugestao", None).await["matricula"].clone() };
@@ -227,7 +227,7 @@ async fn matricula_do_vinculo_sugerida_unica_e_nunca_reaproveitada() {
         assert_eq!(achadas, [("Pessoa Um", 11)], "busca {termo}");
     }
 
-    // Correção: só Direção, com motivo e a versão do vínculo; o número antigo não volta.
+    // Correção: só Direção, com motivo e a versão do vínculo; o número antigo fica livre.
     let versao =
         perfil["vinculos"].as_array().unwrap().iter().find(|v| v["id"] == json!(v1)).unwrap()["versao"]
             .clone();
@@ -248,11 +248,19 @@ async fn matricula_do_vinculo_sugerida_unica_e_nunca_reaproveitada() {
     let versao =
         perfil["vinculos"].as_array().unwrap().iter().find(|v| v["id"] == json!(v1)).unwrap()["versao"]
             .clone();
-    for (numero, erro) in [(1, "matricula_ja_usada"), (10, "matricula_em_uso")] {
-        let corpo = json!({ "matricula": numero, "motivo": "voltar", "versao": versao });
-        let (s, v) = a.pedir("direcao", "PATCH", &rota, Some(corpo)).await;
-        assert_eq!((s, v["erro"].as_str()), (StatusCode::CONFLICT, Some(erro)), "{v}");
-    }
+    let corpo = json!({ "matricula": 10, "motivo": "voltar", "versao": versao });
+    let (s, v) = a.pedir("direcao", "PATCH", &rota, Some(corpo)).await;
+    assert_eq!((s, v["erro"].as_str()), (StatusCode::CONFLICT, Some("matricula_em_uso")), "{v}");
+    // Em uso: 10, 11 e 20.
+    assert_eq!(sugestao().await, 21);
+    // De volta ao próprio número antigo: permitido (ele foi liberado na correção).
+    let perfil = a
+        .ok("direcao", "PATCH", &rota, Some(json!({ "matricula": 1, "motivo": "voltar", "versao": versao })))
+        .await;
+    assert_eq!(perfil["matriculas"][1]["matricula"], 1);
+    let versao =
+        perfil["vinculos"].as_array().unwrap().iter().find(|v| v["id"] == json!(v1)).unwrap()["versao"]
+            .clone();
     let sem_motivo = json!({ "matricula": 30, "motivo": " ", "versao": versao });
     let (s, _) =
         a.pedir("direcao", "PATCH", &format!("/api/v1/vinculos/{v2}/matricula"), Some(sem_motivo)).await;
@@ -1103,4 +1111,65 @@ async fn endereco_pelo_cep_com_cache_erros_e_limite() {
     assert_eq!((s, e["erro"].as_str()), (StatusCode::TOO_MANY_REQUESTS, Some("muitas_tentativas")));
     // Outro usuário segue consultando.
     a.ok("administrativo", "GET", "/api/v1/cep/00000001", None).await;
+}
+
+/// Matrícula histórica: quem foi cadastrado primeiro recebe a real depois, e o número que ele
+/// tinha fica para o funcionário antigo que era de fato dono dele.
+#[tokio::test]
+async fn correcao_libera_a_matricula_e_desligamento_nao() {
+    let a = ambiente();
+    let sugestao = || async {
+        a.ok("consulta", "GET", "/api/v1/matriculas/sugestao", None).await["matricula"].as_i64().unwrap()
+    };
+    let (_, _) = a.pessoa("Pessoa Primeira").await; // #1
+    let (pedro, v_pedro) = a.pessoa("Pessoa Segunda").await; // #2
+    assert_eq!(sugestao().await, 3);
+
+    let versao = a.versao_vinculo(&pedro).await;
+    a.ok(
+        "direcao",
+        "PATCH",
+        &format!("/api/v1/vinculos/{v_pedro}/matricula"),
+        Some(json!({ "matricula": 215, "motivo": "matrícula histórica", "versao": versao })),
+    )
+    .await;
+    // A sugestão segue o maior em uso + 1.
+    assert_eq!(sugestao().await, 216);
+    // O #2 ficou livre: o funcionário antigo o recebe no cadastro.
+    let antigo = a
+        .ok(
+            "administrativo",
+            "POST",
+            "/api/v1/pessoas",
+            Some(json!({ "nome": "Pessoa Antiga", "tipo": "informal", "inicio": "2026-01-05", "matricula": 2, "cargo_id": a.cargo })),
+        )
+        .await;
+    assert_eq!(a.perfil("direcao", antigo["id"].as_str().unwrap()).await["matricula"], 2);
+    // A auditoria guarda o número antigo.
+    assert_eq!(
+        a.contar(
+            "SELECT count(*) FROM auditoria WHERE entidade = 'vinculo' AND acao = 'correcao'
+             AND json_extract(antes, '$.valor') = 2 AND json_extract(depois, '$.valor') = 215"
+        ),
+        1
+    );
+
+    // Desligar não libera: o #215 continua do Pedro.
+    a.ok(
+        "administrativo",
+        "POST",
+        &format!("/api/v1/vinculos/{v_pedro}/desligar"),
+        Some(json!({ "data": "2026-06-30", "motivo": "pedido de demissão" })),
+    )
+    .await;
+    let (s, e) = a
+        .pedir(
+            "administrativo",
+            "POST",
+            "/api/v1/pessoas",
+            Some(json!({ "nome": "Pessoa Nova", "tipo": "informal", "inicio": "2026-07-01", "matricula": 215, "cargo_id": a.cargo })),
+        )
+        .await;
+    assert_eq!((s, e["erro"].as_str()), (StatusCode::CONFLICT, Some("matricula_em_uso")), "{e}");
+    assert_eq!(sugestao().await, 216);
 }

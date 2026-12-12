@@ -13640,7 +13640,7 @@ export interface operations {
                     "application/json": components["schemas"]["CorpoErro"];
                 };
             };
-            /** @description `conflito_campo`, `matricula_em_uso` ou `matricula_ja_usada` */
+            /** @description `conflito_campo` ou `matricula_em_uso` (o número anterior fica livre: a correção diz que ele nunca valeu) */
             409: {
                 headers: {
                     [name: string]: unknown;

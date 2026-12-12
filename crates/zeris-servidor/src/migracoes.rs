@@ -38,6 +38,11 @@ pub const MIGRACOES: &[Migracao] = &[
         nome: "municipios_ibge",
         sql: include_str!("../migracoes/0016_municipios_ibge.sql"),
     },
+    Migracao {
+        versao: 17,
+        nome: "matricula_liberada",
+        sql: include_str!("../migracoes/0017_matricula_liberada.sql"),
+    },
 ];
 
 pub fn versao_suportada() -> i64 {
@@ -399,5 +404,59 @@ mod testes {
         let tipos: i64 = conn.query_row("SELECT count(*) FROM ocorrencia_tipo", [], |r| r.get(0)).unwrap();
         // 15 até a 0011, mais a "Troca de plantão" da 0014.
         assert_eq!(tipos, 16);
+    }
+
+    /// Banco parado na 0016 com uma matrícula corrigida antes da regra nova (#2 → #215): a 0017
+    /// libera o #2 e mantém o resto em uso.
+    #[test]
+    fn migra_da_0016_liberando_a_matricula_corrigida() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut conn = abrir_conexao(&dir.path().join("z.db"), false).unwrap();
+        garantir_tabela_controle(&conn).unwrap();
+        for m in &MIGRACOES[..16] {
+            conn.execute_batch(m.sql).unwrap();
+            conn.execute(
+                "INSERT INTO schema_migracao VALUES (?1, ?2, '2026-12-01T00:00:00.000Z')",
+                (m.versao, m.nome),
+            )
+            .unwrap();
+        }
+        conn.execute_batch(
+            "INSERT INTO pessoa (id, nome, nome_busca, criado_em, atualizado_em) VALUES
+                ('p1', 'Ana Exemplo', 'ana exemplo', 't', 't'),
+                ('p2', 'Bruna Exemplo', 'bruna exemplo', 't', 't');
+             INSERT INTO vinculo (id, pessoa_id, tipo, inicio, matricula, criado_em, atualizado_em) VALUES
+                ('v1', 'p1', 'informal', '2025-01-01', 1, 't', 't'),
+                ('v2', 'p2', 'informal', '2025-01-01', 215, 't', 't');
+             INSERT INTO matricula_usada (numero, vinculo_id, usada_em) VALUES
+                (1, 'v1', '2026-01-01T00:00:00.000Z'),
+                (2, 'v2', '2026-01-02T00:00:00.000Z'),
+                (215, 'v2', '2026-01-03T00:00:00.000Z');",
+        )
+        .unwrap();
+        migrar(&mut conn, &dir.path().join("snap")).unwrap();
+        let em_uso: Vec<i64> = conn
+            .prepare("SELECT numero FROM matricula_em_uso ORDER BY numero")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(em_uso, [1, 215]);
+        // Append-only e sem número em uso duas vezes.
+        assert!(conn.execute("DELETE FROM matricula_atribuicao", []).is_err());
+        assert!(conn.execute("DELETE FROM matricula_liberacao", []).is_err());
+        assert!(
+            conn.execute(
+                "INSERT INTO matricula_atribuicao (numero, vinculo_id, usada_em) VALUES (1, 'v2', 't')",
+                []
+            )
+            .is_err()
+        );
+        conn.execute(
+            "INSERT INTO matricula_atribuicao (numero, vinculo_id, usada_em) VALUES (2, 'v1', 't')",
+            [],
+        )
+        .unwrap();
     }
 }

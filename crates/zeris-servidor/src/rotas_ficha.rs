@@ -168,7 +168,7 @@ pub async fn sugerir_matricula(
         (status = 401, description = "Sem sessão válida", body = CorpoErro),
         (status = 403, description = "Só Direção", body = CorpoErro),
         (status = 404, description = "Vínculo inexistente", body = CorpoErro),
-        (status = 409, description = "`conflito_campo`, `matricula_em_uso` ou `matricula_ja_usada`", body = ConflitoCampo),
+        (status = 409, description = "`conflito_campo` ou `matricula_em_uso` (o número anterior fica livre: a correção diz que ele nunca valeu)", body = ConflitoCampo),
         (status = 422, description = "Sem motivo ou número fora da faixa", body = CorpoErro),
     ))]
 pub async fn corrigir_matricula(
