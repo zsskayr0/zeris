@@ -40,6 +40,7 @@ import { Interruptor } from "@/componentes/ui/interruptor";
 import { ItemMenu, Menu } from "@/componentes/ui/menu";
 import { formatarData, formatarDataCurta, hoje, tempoEntre } from "@/lib/datas";
 import { mensagemDeErro } from "@/lib/erros";
+import { urlFoto } from "@/lib/foto";
 import { formatarDataHora } from "@/lib/formato";
 import { cn } from "@/lib/utils";
 import { type PerfilCompleto, ROTULO_ADICIONAL } from "@/api/ficha";
@@ -189,7 +190,15 @@ function Cabecalho({ p, podeEditar, podeMesclar }: { p: PerfilCompleto; podeEdit
   const inicio = v?.inicio;
   return (
     <header className="flex flex-wrap items-start gap-x-4 gap-y-3">
-      <Avatar nome={p.nome} login={p.id} matiz={null} simbolo={null} className="size-12 shrink-0 text-base sm:size-16 sm:text-xl" />
+      {/* A pessoa ainda não tem foto própria: com usuário ligado, vale a foto dele. */}
+      <Avatar
+        nome={p.nome}
+        login={p.id}
+        matiz={null}
+        simbolo={null}
+        foto={p.usuario ? urlFoto(p.usuario.id, p.usuario.foto) : null}
+        className="size-12 shrink-0 text-base sm:size-16 sm:text-xl"
+      />
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
           {p.matricula != null && (
@@ -222,6 +231,13 @@ function Cabecalho({ p, podeEditar, podeMesclar }: { p: PerfilCompleto; podeEdit
               {" · "}
               {ordinal(v.numero)} vínculo
               {v.inicio && ` (readmissão em ${v.inicio.slice(5, 7)}/${v.inicio.slice(0, 4)})`}
+            </>
+          )}
+          {p.usuario && (
+            <>
+              {" · "}
+              Usuário: <span className="font-mono">{p.usuario.login}</span>
+              {!p.usuario.ativo && " (desativado)"}
             </>
           )}
         </p>

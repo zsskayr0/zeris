@@ -44,6 +44,26 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("perfil", () => {
+  it("com usuário ligado, o cabeçalho mostra o login e usa a foto dele", async () => {
+    const banco = criarBanco(HOJE);
+    const rotas = rotasPessoas(banco, { papel: "administrativo" });
+    servidorFalso({
+      "GET /health/ready": pronto,
+      "GET /api/v1/eu": () => ({ status: 200, corpo: { ...usuario("administrativo"), foto: null } }),
+      "GET /api/v1/sistema/protecao": () => ({ status: 200, corpo: { situacao: "em_dia", protegido_ate: null } }),
+      ...rotas,
+      "GET /api/v1/pessoas/:id": async (req, params) => {
+        const r = await rotas["GET /api/v1/pessoas/:id"]!(req, params);
+        return { ...r, corpo: { ...(r.corpo as object), usuario: { id: "u-alice", login: "alice.f", nome: "Alice", ativo: true, foto: "f1" } } };
+      },
+    });
+    render(<App app={criarApp(createMemoryHistory({ initialEntries: ["/pessoas/p-01"] }))} />);
+    await screen.findByRole("heading", { level: 1, name: "Alice Fictícia" });
+    expect(screen.getByText("alice.f")).toBeInTheDocument();
+    expect(screen.getByText(/Usuário:/)).toBeInTheDocument();
+    expect(document.querySelector('img[src*="/api/v1/usuarios/u-alice/foto"]')).not.toBeNull();
+  });
+
   it("cabeçalho com situação, vínculo em texto, cargo e equipe; abas da F1", async () => {
     abrir("/pessoas/p-01");
     expect(await screen.findByRole("heading", { level: 1, name: "Alice Fictícia" })).toBeInTheDocument();

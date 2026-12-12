@@ -288,6 +288,21 @@ function servidorDeUsuarios() {
       status: 200,
       corpo: { id: "r1", link: "http://127.0.0.1:8480/convite/token-redefinir", expira_em: AMANHA },
     }),
+    "GET /api/v1/pessoas": () => ({
+      status: 200,
+      corpo: [
+        { id: "p-bruno", nome: "Bruno Fictício", apelido: null },
+        { id: "p-ocupada", nome: "Carla Fictícia", apelido: null },
+      ],
+    }),
+    "PUT /api/v1/usuarios/u-bruno/pessoa": async (req) => {
+      const { pessoa_id } = (await req.json()) as { pessoa_id: string | null };
+      if (pessoa_id === "p-ocupada") return erro(409, "pessoa_com_usuario", "Esta pessoa já tem outro usuário.")();
+      const b = estado.usuarios[1] as Record<string, unknown>;
+      b.pessoa = pessoa_id ? { id: pessoa_id, nome: "Bruno Fictício" } : null;
+      b.pessoa_desligada = false;
+      return { status: 200, corpo: b };
+    },
     "GET /api/v1/usuarios/u-bruno/sessoes": () => ({ status: 200, corpo: estado.sessoesBruno }),
     "GET /api/v1/usuarios/u-direcao/sessoes": () => ({ status: 200, corpo: [] }),
     "DELETE /api/v1/usuarios/u-bruno/sessoes/s1": () => {
@@ -370,6 +385,31 @@ describe("Ajustes › Usuários", () => {
     expect(await within(dialogo).findByRole("button", { name: "Reativar conta" })).toBeInTheDocument();
     expect(estado.patches[1]).toEqual({ ativo: false });
     expect(within(dialogo).queryByText("Aparelhos conectados")).not.toBeInTheDocument();
+  });
+
+  it("liga o acesso à ficha da pessoa; recusa pessoa com outro usuário; avisa pessoa desligada com acesso ativo", async () => {
+    const { estado } = servidorDeUsuarios();
+    Object.assign(estado.usuarios[0]!, { pessoa: { id: "p-ana", nome: "Ana Fictícia" }, pessoa_desligada: true });
+    abrir("/ajustes/usuarios");
+    const u = userEvent.setup();
+
+    const ana = await screen.findByRole("button", { name: "Gerenciar Pessoa Sintética" });
+    expect(within(ana).getByText("Pessoa desligada")).toBeInTheDocument();
+
+    await u.click(screen.getByRole("button", { name: "Gerenciar Bruno Sintético" }));
+    const dialogo = await screen.findByRole("dialog", { name: "Bruno Sintético" });
+    const ligar = within(dialogo).getByRole("button", { name: "Desligar da ficha" });
+    expect(ligar).toBeDisabled();
+    await u.click(within(dialogo).getByRole("button", { name: /^Pessoa/ }));
+    await u.click(await screen.findByRole("option", { name: "Carla Fictícia" }));
+    await u.click(within(dialogo).getByRole("button", { name: "Ligar" }));
+    expect(await within(dialogo).findByText("Esta pessoa já tem outro usuário.")).toBeInTheDocument();
+
+    await u.click(within(dialogo).getByRole("button", { name: /^Pessoa/ }));
+    await u.click(await screen.findByRole("option", { name: "Bruno Fictício" }));
+    await u.click(within(dialogo).getByRole("button", { name: "Ligar" }));
+    expect(await within(dialogo).findByText("Ligado à ficha de Bruno Fictício.")).toBeInTheDocument();
+    expect(await screen.findByText(/ficha de Bruno Fictício/, { selector: "span" })).toBeInTheDocument();
   });
 
   it("última Direção: o servidor recusa e a tela explica", async () => {

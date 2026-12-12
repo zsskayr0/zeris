@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, CircleCheck, CircleMinus, Mail, MailCheck, Trash2, UserPlus } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { ChevronRight, CircleCheck, CircleMinus, Mail, MailCheck, Trash2, TriangleAlert, UserPlus } from "lucide-react";
+import { type ReactNode, useId, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import {
@@ -25,6 +25,8 @@ import { Dialogo } from "@/componentes/ui/dialogo";
 import { Dica } from "@/componentes/ui/dica";
 import { type Filtro, ItemLista, Lista } from "@/componentes/ui/lista";
 import { Opcoes } from "@/componentes/ui/opcoes";
+import { Seletor } from "@/componentes/ui/seletor";
+import { consultaPessoas } from "@/api/pessoas";
 import { ancoraDe } from "@/lib/busca-config";
 import { mensagemDeErro } from "@/lib/erros";
 import { formatarDataHora, formatarQuando } from "@/lib/formato";
@@ -153,6 +155,8 @@ function ListaUsuarios({
                   <span id={`${idDetalhe}-${u.id}`}>
                     {u.login} · {ROTULO_PAPEL[u.papel]}
                     {!u.ativo && " · Desativado"}
+                    {u.pessoa && <span className="max-md:hidden"> · ficha de {u.pessoa.nome}</span>}
+                    {u.pessoa_desligada && u.ativo && <PessoaDesligada />}
                     <span className="max-md:hidden">
                       {" · "}
                       {u.ultimo_acesso_em ? `último acesso ${formatarQuando(u.ultimo_acesso_em)}` : "nunca entrou"}
@@ -369,6 +373,7 @@ function GerenciarUsuario({ usuario }: { usuario: UsuarioResumo }) {
         <span className="text-sm text-texto-suave">Desde {formatarDataHora(usuario.criado_em)}</span>
       </div>
       <SecaoDados usuario={usuario} aoAlterar={atualizar} />
+      <SecaoPessoa usuario={usuario} aoAlterar={atualizar} />
       {usuario.ativo && <SecaoRedefinicao usuario={usuario} />}
       {usuario.ativo && <SecaoAparelhos usuario={usuario} />}
       <SecaoSituacao usuario={usuario} souEu={souEu} aoAlterar={atualizar} />
@@ -420,6 +425,64 @@ function SecaoDados({ usuario, aoAlterar }: { usuario: UsuarioResumo; aoAlterar:
           Salvar alterações
         </Botao>
       </form>
+    </Secao>
+  );
+}
+
+/** Aviso para a Direção: a pessoa da ficha foi desligada, mas o acesso continua (desligar não desativa o usuário). */
+function PessoaDesligada() {
+  return (
+    <span className="ml-1.5 inline-flex items-center gap-1 rounded-full bg-aviso/12 px-2 text-xs font-medium text-aviso">
+      <TriangleAlert aria-hidden className="size-3" />
+      Pessoa desligada
+    </span>
+  );
+}
+
+/** Ficha de pessoa ligada a este acesso (só a Direção muda; o servidor confere). */
+function SecaoPessoa({ usuario, aoAlterar }: { usuario: UsuarioResumo; aoAlterar: (u: UsuarioResumo) => Promise<void> }) {
+  const atual = usuario.pessoa?.id ?? "";
+  const [escolha, setEscolha] = useState(atual);
+  const pessoas = useQuery(consultaPessoas({ visao: "todos" }));
+  const opcoes = useMemo(() => {
+    const lista = (pessoas.data ?? []).map((p) => ({ valor: p.id, rotulo: p.apelido ? `${p.nome} (${p.apelido})` : p.nome }));
+    if (usuario.pessoa && !lista.some((o) => o.valor === usuario.pessoa!.id)) lista.unshift({ valor: usuario.pessoa.id, rotulo: usuario.pessoa.nome });
+    return [{ valor: "", rotulo: "Sem ficha ligada" }, ...lista.sort((a, b) => a.rotulo.localeCompare(b.rotulo, "pt-BR"))];
+  }, [pessoas.data, usuario.pessoa]);
+  const salvar = useMutation({
+    mutationFn: (pessoa_id: string | null) =>
+      chamar(api.PUT("/api/v1/usuarios/{id}/pessoa", { params: { path: { id: usuario.id } }, body: { pessoa_id } })),
+    onSuccess: aoAlterar,
+  });
+  return (
+    <Secao titulo="Ficha da pessoa">
+      <p className="text-sm text-texto-suave">
+        Liga este acesso à ficha de uma pessoa do quadro. A foto do acesso passa a ser a foto da pessoa.
+      </p>
+      {usuario.pessoa_desligada && (
+        <Aviso tom="aviso" titulo="Pessoa desligada, acesso ativo">
+          <p>Desligar a pessoa não desativa o acesso. Se ela não deve mais entrar, desative o acesso abaixo.</p>
+        </Aviso>
+      )}
+      <div className="flex flex-wrap items-end gap-2">
+        <Seletor rotulo="Pessoa" opcoes={opcoes} valor={escolha} aoMudar={setEscolha} busca className="min-w-0 flex-1" />
+        <Botao
+          variante="secundaria"
+          carregando={salvar.isPending}
+          disabled={escolha === atual}
+          onClick={() => {
+            salvar.reset();
+            salvar.mutate(escolha || null);
+          }}
+        >
+          {escolha ? "Ligar" : "Desligar da ficha"}
+        </Botao>
+      </div>
+      <div aria-live="polite" className="empty:hidden">
+        {pessoas.isError && <Aviso tom="perigo">{mensagemDeErro(pessoas.error)}</Aviso>}
+        {salvar.isError && <Aviso tom="perigo">{mensagemDeErro(salvar.error)}</Aviso>}
+        {salvar.isSuccess && escolha === atual && <Aviso tom="sucesso">{atual ? `Ligado à ficha de ${usuario.pessoa?.nome}.` : "Sem ficha ligada."}</Aviso>}
+      </div>
     </Secao>
   );
 }
