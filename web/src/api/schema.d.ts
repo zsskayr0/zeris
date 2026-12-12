@@ -1108,6 +1108,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/municipios": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["buscar_municipios"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ocorrencia-tipos": {
         parameters: {
             query?: never;
@@ -2336,7 +2352,7 @@ export interface components {
          * @description Campos da pessoa editáveis um a um (classe A: sem vigência, conflito por campo).
          * @enum {string}
          */
-        CampoPessoa: "nome" | "nome_social" | "apelido" | "telefone" | "email" | "endereco" | "rg" | "nascimento" | "observacao" | "cpf" | "banco" | "agencia" | "conta" | "pix_chave" | "conta_situacao" | "rg_orgao" | "rg_uf" | "genero" | "estado_civil" | "cnh_numero" | "cnh_categoria" | "nacionalidade" | "cor_raca" | "nome_mae" | "nome_pai" | "nascimento_pais" | "nascimento_uf" | "nascimento_cidade" | "escolaridade" | "formacao_conclusao" | "formacao_areas" | "pcd" | "pcd_tipo" | "pcd_observacao" | "pis" | "ctps_numero" | "ctps_serie" | "ctps_uf" | "registro_numero" | "registro_conselho" | "registro_uf" | "aposentado" | "seguro_desemprego" | "cep" | "logradouro" | "endereco_numero" | "complemento" | "bairro" | "cidade" | "uf" | "whatsapp" | "whatsapp_mesmo_telefone" | "telefone_alternativo" | "tipo_conta" | "pix_tipo";
+        CampoPessoa: "nome" | "nome_social" | "apelido" | "telefone" | "email" | "endereco" | "rg" | "nascimento" | "observacao" | "cpf" | "banco" | "agencia" | "conta" | "pix_chave" | "conta_situacao" | "rg_orgao" | "rg_uf" | "genero" | "estado_civil" | "cnh_numero" | "cnh_categoria" | "nacionalidade" | "cor_raca" | "nome_mae" | "nome_pai" | "nascimento_pais" | "nascimento_uf" | "nascimento_cidade" | "nascimento_municipio_ibge" | "escolaridade" | "formacao_conclusao" | "formacao_areas" | "pcd" | "pcd_tipo" | "pcd_observacao" | "pis" | "ctps_numero" | "ctps_serie" | "ctps_uf" | "registro_numero" | "registro_conselho" | "registro_uf" | "aposentado" | "seguro_desemprego" | "cep" | "logradouro" | "endereco_numero" | "complemento" | "bairro" | "cidade" | "uf" | "whatsapp" | "whatsapp_mesmo_telefone" | "telefone_alternativo" | "tipo_conta" | "pix_tipo";
         /** @enum {string} */
         CampoRevelar: "cpf" | "pis" | "bancario" | "sensivel" | "dependente_cpf";
         /**
@@ -3161,7 +3177,9 @@ export interface components {
             estado_civil?: components["schemas"]["EstadoCivil"] | null;
             genero?: components["schemas"]["Genero"] | null;
             nacionalidade?: string | null;
+            /** @description Texto livre antigo; fica para revisão quando não há município ligado. */
             nascimento_cidade?: string | null;
+            nascimento_municipio?: components["schemas"]["MunicipioVista"] | null;
             nascimento_pais?: string | null;
             nascimento_uf?: components["schemas"]["Uf"] | null;
             nome_mae?: string | null;
@@ -3599,6 +3617,12 @@ export interface components {
             pessoa_id?: string | null;
             tipo: components["schemas"]["TipoAlteracao"];
             versao?: string | null;
+        };
+        MunicipioVista: {
+            /** @description Código IBGE, 7 dígitos. */
+            codigo_ibge: string;
+            nome: string;
+            uf: components["schemas"]["Uf"];
         };
         NomeImportado: {
             decisao?: components["schemas"]["DecisaoNome"] | null;
@@ -9714,6 +9738,49 @@ export interface operations {
             };
             /** @description Sem sessão válida */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    buscar_municipios: {
+        parameters: {
+            query: {
+                /** @description UF (sigla), obrigatória. */
+                uf: string;
+                /** @description Parte do nome, sem diferenciar acento nem maiúsculas. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Até 20 municípios da UF; os que começam pelo termo vêm primeiro */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MunicipioVista"][];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `uf_desconhecida` */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

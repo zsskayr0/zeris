@@ -229,6 +229,11 @@ fn migrar(banco: &Banco, config: &Config) -> anyhow::Result<()> {
     if n > 0 {
         tracing::info!(ocorrencias = n, "dias afetados derivados das ocorrências antigas");
     }
+    // Cidade de nascimento em texto livre que bate com um município da UF.
+    let n = banco.escrever_sync(zeris_servidor::municipios::ligar_texto_livre)?;
+    if n > 0 {
+        tracing::info!(pessoas = n, "cidade de nascimento ligada ao município");
+    }
     Ok(())
 }
 

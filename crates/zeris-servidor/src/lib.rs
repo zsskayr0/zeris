@@ -25,6 +25,7 @@ pub mod importacao_cargos;
 pub mod lote;
 pub mod mesclagem;
 pub mod migracoes;
+pub mod municipios;
 pub mod ocorrencias;
 pub mod paginas;
 pub mod parametros;

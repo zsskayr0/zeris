@@ -172,6 +172,7 @@ pub fn rotas(estado: Estado) -> Router {
         .route("/api/v1/ocorrencia-tipos/{id}", patch(ficha::alterar_tipo_ocorrencia))
         .route("/api/v1/departamentos", get(ficha::listar_departamentos).post(ficha::criar_departamento))
         .route("/api/v1/departamentos/{id}", patch(ficha::alterar_departamento))
+        .route("/api/v1/municipios", get(ficha::buscar_municipios))
         .route("/api/v1/sindicatos", get(ficha::listar_sindicatos).post(ficha::criar_sindicato))
         .route("/api/v1/sindicatos/{id}", patch(ficha::alterar_sindicato))
         .route("/api/v1/documento-categorias", get(ficha::listar_categorias).post(ficha::criar_categoria))

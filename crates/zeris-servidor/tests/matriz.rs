@@ -118,6 +118,7 @@ const MATRIZ: &[(&str, &str, Acesso, u16)] = &[
     ("post", "/api/v1/departamentos", Acesso::Direcao, 201),
     ("patch", "/api/v1/departamentos/{id}", Acesso::Direcao, 200),
     ("get", "/api/v1/sindicatos", Acesso::Autenticado, 200),
+    ("get", "/api/v1/municipios", Acesso::Autenticado, 200),
     ("post", "/api/v1/sindicatos", Acesso::Direcao, 201),
     ("patch", "/api/v1/sindicatos/{id}", Acesso::Direcao, 200),
     ("post", "/api/v1/pessoas/{id}/contatos-emergencia", Acesso::Edicao, 201),
@@ -848,6 +849,7 @@ fn preparar(a: &Ambiente, metodo: &str, caminho: &str, sessao_id: &str, n: usize
         ("get", "/api/v1/agora") => ("/api/v1/agora?em=2026-12-08T02:00".into(), None),
         ("get", "/api/v1/escala/{dia}") => ("/api/v1/escala/2026-12-08".into(), None),
         ("get", "/api/v1/feriados/sugestoes") => ("/api/v1/feriados/sugestoes?ano=2026".into(), None),
+        ("get", "/api/v1/municipios") => ("/api/v1/municipios?uf=ES&q=vi".into(), None),
         ("post", "/api/v1/feriados") => (
             caminho.into(),
             Some(

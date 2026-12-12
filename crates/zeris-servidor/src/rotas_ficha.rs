@@ -37,6 +37,7 @@ use crate::ficha::{
 };
 use crate::http::{Autenticado, Estado};
 use crate::idempotencia;
+use crate::municipios::{self, MunicipioVista};
 use crate::ocorrencias::{
     self, AlteracaoOcorrenciaTipo, DadosOcorrencia, NovoOcorrenciaTipo, OcorrenciaTipoVista,
 };
@@ -1315,4 +1316,30 @@ mod testes {
         assert!(!d.contains('\r') && !d.contains('\n'));
         assert!(d.contains("filename*=UTF-8''ASO%20%22novo%22%0D%0Aa%C3%A7%C3%A3o.pdf"), "{d}");
     }
+}
+
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ConsultaMunicipios {
+    /// UF (sigla), obrigatória.
+    pub uf: String,
+    /// Parte do nome, sem diferenciar acento nem maiúsculas.
+    #[serde(default)]
+    pub q: Option<String>,
+}
+
+#[utoipa::path(get, path = "/api/v1/municipios", tag = "cadastros",
+    security(("sessao" = [])),
+    params(ConsultaMunicipios),
+    responses(
+        (status = 200, description = "Até 20 municípios da UF; os que começam pelo termo vêm primeiro", body = [MunicipioVista]),
+        (status = 401, description = "Sem sessão válida", body = CorpoErro),
+        (status = 422, description = "`uf_desconhecida`", body = CorpoErro),
+    ))]
+pub async fn buscar_municipios(
+    State(estado): State<Estado>,
+    _: Autenticado,
+    Query(q): Query<ConsultaMunicipios>,
+) -> Result<Json<Vec<MunicipioVista>>, Erro> {
+    Ok(Json(estado.banco.ler(move |c| municipios::buscar(c, &q.uf, q.q.as_deref())).await?))
 }

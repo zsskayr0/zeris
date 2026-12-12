@@ -6464,6 +6464,74 @@
         ]
       }
     },
+    "/api/v1/municipios": {
+      "get": {
+        "tags": [
+          "cadastros"
+        ],
+        "operationId": "buscar_municipios",
+        "parameters": [
+          {
+            "name": "uf",
+            "in": "query",
+            "description": "UF (sigla), obrigatória.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Parte do nome, sem diferenciar acento nem maiúsculas.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Até 20 municípios da UF; os que começam pelo termo vêm primeiro",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MunicipioVista"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`uf_desconhecida`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
     "/api/v1/ocorrencia-tipos": {
       "get": {
         "tags": [
@@ -13131,6 +13199,7 @@
           "nascimento_pais",
           "nascimento_uf",
           "nascimento_cidade",
+          "nascimento_municipio_ibge",
           "escolaridade",
           "formacao_conclusao",
           "formacao_areas",
@@ -16015,6 +16084,18 @@
             "type": [
               "string",
               "null"
+            ],
+            "description": "Texto livre antigo; fica para revisão quando não há município ligado."
+          },
+          "nascimento_municipio": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MunicipioVista",
+                "description": "Município de nascimento (campo `nascimento_municipio_ibge`)."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "nascimento_pais": {
@@ -17735,6 +17816,26 @@
           }
         ],
         "description": "Arrastar no quadro: mudar a escala (e a equipe) de um vínculo, ou a líder de uma equipe,\nsempre com \"a partir de\" e mudança × correção."
+      },
+      "MunicipioVista": {
+        "type": "object",
+        "required": [
+          "codigo_ibge",
+          "nome",
+          "uf"
+        ],
+        "properties": {
+          "codigo_ibge": {
+            "type": "string",
+            "description": "Código IBGE, 7 dígitos."
+          },
+          "nome": {
+            "type": "string"
+          },
+          "uf": {
+            "$ref": "#/components/schemas/Uf"
+          }
+        }
       },
       "NomeImportado": {
         "type": "object",

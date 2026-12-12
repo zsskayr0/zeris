@@ -30,6 +30,7 @@ use crate::erro::{ConflitoCampo, Erro};
 use crate::ficha::{
     self as filhas, AdicionalVista, BeneficioVista, ContatoEmergencia, Dependente, ExperienciaVista,
 };
+use crate::municipios::{self, MunicipioVista};
 use crate::ocorrencias::{self, OcorrenciaVista};
 use crate::relogio;
 use crate::vigencias::{self, Limite, LinhaSerie, Pedido, Serie, Valor, inteiro, texto};
@@ -380,7 +381,10 @@ pub struct Identificacao {
     pub nome_pai: Option<String>,
     pub nascimento_pais: Option<String>,
     pub nascimento_uf: Option<Uf>,
+    /// Texto livre antigo; fica para revisão quando não há município ligado.
     pub nascimento_cidade: Option<String>,
+    /// Município de nascimento (campo `nascimento_municipio_ibge`).
+    pub nascimento_municipio: Option<MunicipioVista>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, utoipa::ToSchema)]
@@ -1751,6 +1755,10 @@ pub fn perfil(conn: &Connection, papel: Papel, pessoa_id: &str) -> Result<Pessoa
         nascimento_pais: tp(C::NascimentoPais),
         nascimento_uf: uf(C::NascimentoUf),
         nascimento_cidade: tp(C::NascimentoCidade),
+        nascimento_municipio: match tp(C::NascimentoMunicipio) {
+            Some(c) => municipios::vista(conn, &c)?,
+            None => None,
+        },
     };
     let formacao = Formacao {
         escolaridade: p.lista(C::Escolaridade, Escolaridade::de_codigo),
@@ -2572,6 +2580,7 @@ campos_pessoa! {
     NascimentoPais = "nascimento_pais", "nascimento_pais", Pessoal, TipoCampo::Texto(60);
     NascimentoUf = "nascimento_uf", "nascimento_uf", Pessoal, TipoCampo::Uf;
     NascimentoCidade = "nascimento_cidade", "nascimento_cidade", Pessoal, TipoCampo::Texto(80);
+    NascimentoMunicipio = "nascimento_municipio_ibge", "municipio_nascimento_ibge", Pessoal, TipoCampo::Digitos(7);
     Escolaridade = "escolaridade", "escolaridade", Geral,
         TipoCampo::Lista(|s| Escolaridade::de_codigo(s).map(Escolaridade::rotulo));
     FormacaoConclusao = "formacao_conclusao", "formacao_conclusao", Geral, TipoCampo::Data;
@@ -2848,6 +2857,9 @@ pub fn alterar_campo(
             conferir_cpf_livre(tx, &Cpf::ler(c).map_err(|e| Erro::Invalido(e.to_string()))?, Some(pessoa_id))?
         }
         (CampoPessoa::Pis, Sql::Text(c)) => conferir_pis_livre(tx, c, pessoa_id)?,
+        (CampoPessoa::NascimentoMunicipio, Sql::Text(c)) => {
+            municipios::conferir(tx, c, p.texto(CampoPessoa::NascimentoUf).as_deref())?
+        }
         _ => {}
     }
     let versao = p.versao + 1;
@@ -2855,6 +2867,32 @@ pub fn alterar_campo(
         &format!("UPDATE pessoa SET {} = ?2, versao = ?3, atualizado_em = ?4 WHERE id = ?1", campo.coluna()),
         params![pessoa_id, novo, versao, relogio::agora()],
     )?;
+    // Trocou a UF de nascimento: o município de outra UF deixa de valer (o texto livre fica).
+    if let (CampoPessoa::NascimentoUf, Some(m)) = (campo, p.texto(CampoPessoa::NascimentoMunicipio)) {
+        let outra_uf = match &novo {
+            Sql::Text(uf) => municipios::vista(tx, &m)?.is_none_or(|v| v.uf.codigo() != uf),
+            _ => false,
+        };
+        if outra_uf {
+            tx.execute("UPDATE pessoa SET municipio_nascimento_ibge = NULL WHERE id = ?1", [pessoa_id])?;
+            auditoria::registrar(
+                tx,
+                Registro {
+                    acao: "mudanca",
+                    entidade: "pessoa",
+                    entidade_id: pessoa_id,
+                    usuario_id: Some(usuario_id),
+                    antes: Some(json!({ "campo": "nascimento_municipio_ibge", "valor": m })),
+                    depois: Some(
+                        json!({ "campo": "nascimento_municipio_ibge", "valor": null, "versao": versao }),
+                    ),
+                    motivo: Some("a UF de nascimento mudou"),
+                    origem: "ui",
+                    ..Default::default()
+                },
+            )?;
+        }
+    }
     if matches!(campo, CampoPessoa::Nome | CampoPessoa::NomeSocial | CampoPessoa::Apelido) {
         let (nome, social, apelido): (String, Option<String>, Option<String>) =
             tx.query_row("SELECT nome, nome_social, apelido FROM pessoa WHERE id = ?1", [pessoa_id], |r| {
