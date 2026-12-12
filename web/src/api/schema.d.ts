@@ -987,9 +987,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["listar"];
+        get: operations["listar_ocorrencias"];
         put?: never;
-        post: operations["criar"];
+        post: operations["lancar_ocorrencia"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1067,7 +1067,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["sugestoes"];
+        get: operations["sugerir_pessoa_ocorrencia"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8787,7 +8787,7 @@ export interface operations {
             };
         };
     };
-    listar: {
+    listar_ocorrencias: {
         parameters: {
             query: {
                 /** @description `YYYY-MM`: ocorrências cujo período se sobrepõe ao mês. */
@@ -8851,7 +8851,7 @@ export interface operations {
             };
         };
     };
-    criar: {
+    lancar_ocorrencia: {
         parameters: {
             query?: never;
             header: {
@@ -9129,7 +9129,7 @@ export interface operations {
             };
         };
     };
-    sugestoes: {
+    sugerir_pessoa_ocorrencia: {
         parameters: {
             query?: {
                 /** @description Parte do nome, apelido ou nome social (sem acento). Vazio = só quem estava escalado. */

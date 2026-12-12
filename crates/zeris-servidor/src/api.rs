@@ -217,6 +217,24 @@ mod testes {
         assert!(errados.is_empty(), "parâmetros de caminho fora do caminho: {errados:?}");
     }
 
+    /// `operationId` repetido faz o `openapi-typescript` sobrescrever uma operação com a outra
+    /// (handlers de módulos diferentes com o mesmo nome de função): use `operation_id = "..."`.
+    #[test]
+    fn operation_ids_sao_unicos() {
+        let c: serde_json::Value = serde_json::from_str(&super::json()).unwrap();
+        let mut vistos = std::collections::HashMap::<String, String>::new();
+        let mut repetidos = Vec::new();
+        for (caminho, operacoes) in c["paths"].as_object().unwrap() {
+            for (metodo, op) in operacoes.as_object().unwrap() {
+                let Some(id) = op["operationId"].as_str() else { continue };
+                if let Some(outro) = vistos.insert(id.to_string(), format!("{metodo} {caminho}")) {
+                    repetidos.push(format!("{id}: {outro} e {metodo} {caminho}"));
+                }
+            }
+        }
+        assert!(repetidos.is_empty(), "operationId repetido: {repetidos:?}");
+    }
+
     /// Enums feitos por macro: o contrato precisa trazer o código do fio (o `serde(rename)`),
     /// não o nome da variante.
     #[test]

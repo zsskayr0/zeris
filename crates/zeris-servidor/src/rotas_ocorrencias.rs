@@ -51,7 +51,7 @@ where
 
 // ---------- grade ----------
 
-#[utoipa::path(get, path = "/api/v1/ocorrencias", tag = "ocorrencias",
+#[utoipa::path(get, path = "/api/v1/ocorrencias", tag = "ocorrencias", operation_id = "listar_ocorrencias",
     security(("sessao" = [])),
     params(FiltroGrade),
     responses(
@@ -69,7 +69,7 @@ pub async fn listar(
     Ok(Json(estado.banco.ler(move |c| grade::listar(c, vis, &f)).await?))
 }
 
-#[utoipa::path(post, path = "/api/v1/ocorrencias", tag = "ocorrencias",
+#[utoipa::path(post, path = "/api/v1/ocorrencias", tag = "ocorrencias", operation_id = "lancar_ocorrencia",
     security(("sessao" = [])),
     params(("Idempotency-Key" = String, Header, description = "Chave única por tentativa")),
     request_body = NovaLinha,
@@ -203,7 +203,7 @@ pub async fn uma(
     Ok(Json(estado.banco.ler(move |c| grade::linha(c, vis, &id)).await?))
 }
 
-#[utoipa::path(get, path = "/api/v1/ocorrencias/sugestoes", tag = "ocorrencias",
+#[utoipa::path(get, path = "/api/v1/ocorrencias/sugestoes", tag = "ocorrencias", operation_id = "sugerir_pessoa_ocorrencia",
     security(("sessao" = [])),
     params(PedidoSugestao),
     responses(

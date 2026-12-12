@@ -5866,7 +5866,7 @@
         "tags": [
           "ocorrencias"
         ],
-        "operationId": "listar",
+        "operationId": "listar_ocorrencias",
         "parameters": [
           {
             "name": "competencia",
@@ -6004,7 +6004,7 @@
         "tags": [
           "ocorrencias"
         ],
-        "operationId": "criar",
+        "operationId": "lancar_ocorrencia",
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -6377,7 +6377,7 @@
         "tags": [
           "ocorrencias"
         ],
-        "operationId": "sugestoes",
+        "operationId": "sugerir_pessoa_ocorrencia",
         "parameters": [
           {
             "name": "texto",
