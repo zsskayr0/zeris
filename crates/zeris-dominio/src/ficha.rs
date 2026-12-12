@@ -247,6 +247,12 @@ impl EfeitoOcorrencia {
         }
     }
 
+    /// [HIPÓTESE] Só o afastamento pode ficar sem fim ("sem volta"). Nos outros efeitos, o fim
+    /// vazio é o próprio dia do início.
+    pub fn aceita_periodo_aberto(self) -> bool {
+        matches!(self, EfeitoOcorrencia::Afastamento)
+    }
+
     /// Efeitos de extra (pedem a modalidade, D31).
     pub fn e_extra(self) -> bool {
         matches!(self, EfeitoOcorrencia::Extra | EfeitoOcorrencia::ExtraExterno)

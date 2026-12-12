@@ -662,3 +662,33 @@ async fn anexo_na_linha_e_zip_dos_atestados_registrado() {
     assert_eq!(alvo["documentos"][0], v["documento_id"]);
     assert_eq!(alvo["competencia"], "2026-12");
 }
+
+#[tokio::test]
+async fn fim_vazio_e_o_proprio_dia_salvo_afastamento_sem_volta() {
+    let a = ambiente();
+    let p = a.pessoa("Fim Vazio Exemplo", Escala::Expediente).await;
+    // Falta em 03/11 (terça) sem fim: um dia, sem aviso de período aberto.
+    let g = a.lancar(json!({ "pessoa_id": p, "tipo_id": FALTA, "inicio": "2026-11-03" })).await;
+    assert_eq!(g["impacto"]["resumo"], "1 dia: 03/11", "{g}");
+    assert!(g["avisos"].as_array().unwrap().is_empty(), "{g}");
+    // Outra falta dias depois não é duplicata, e a de 03/11 não aparece em dezembro.
+    let g = a.lancar(json!({ "pessoa_id": p, "tipo_id": FALTA, "inicio": "2026-11-10" })).await;
+    assert!(g["duplicatas"].as_array().unwrap().is_empty(), "{g}");
+    let dez = a.ok("direcao", "GET", "/api/v1/ocorrencias?competencia=2026-12", None).await;
+    assert_eq!(dez["total"], 0, "{dez}");
+
+    // Afastamento sem volta: aberto, sem dias contados, e aparece nos meses seguintes.
+    let t = a
+        .ok(
+            "direcao",
+            "POST",
+            "/api/v1/ocorrencia-tipos",
+            Some(json!({ "nome": "Afastamento Exemplo", "efeito": "afastamento", "classe_sensibilidade": "geral" })),
+        )
+        .await;
+    let g = a.lancar(json!({ "pessoa_id": p, "tipo_id": t["id"], "inicio": "2026-11-20" })).await;
+    assert!(g["avisos"].as_array().unwrap().contains(&json!("periodo_aberto")), "{g}");
+    assert_eq!(g["impacto"]["dias"], json!([]));
+    let dez = a.ok("direcao", "GET", "/api/v1/ocorrencias?competencia=2026-12", None).await;
+    assert_eq!(dez["total"], 1, "{dez}");
+}

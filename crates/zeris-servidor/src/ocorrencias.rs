@@ -507,6 +507,16 @@ impl OcorrenciaValida {
         self.tipo.efeito
     }
 
+    /// Último dia do período: o fim; sem fim, o próprio início, salvo o afastamento sem volta
+    /// (`None`: período aberto). Mesma regra de [`FIM_EFETIVO_SQL`].
+    pub(crate) fn fim_efetivo(&self) -> Option<&str> {
+        match self.fim.as_deref() {
+            Some(f) => Some(f),
+            None if self.efeito().aceita_periodo_aberto() => None,
+            None => Some(&self.inicio),
+        }
+    }
+
     pub(crate) fn pessoa_id(&self) -> Option<&str> {
         self.pessoa_id.as_deref()
     }
@@ -885,7 +895,7 @@ pub(crate) fn calcular_dias(
             Ok((dias, false))
         }
         DiasAfetados::PelaEscala => {
-            let (Some(v), Some(fim)) = (o.vinculo_id.as_deref(), o.fim.as_deref()) else {
+            let (Some(v), Some(fim)) = (o.vinculo_id.as_deref(), o.fim_efetivo()) else {
                 return Ok((Vec::new(), o.vinculo_id.is_none()));
             };
             let fim = ler_data(fim).map_err(|e| Erro::interno(e.to_string()))?;
@@ -1037,16 +1047,16 @@ pub(crate) fn duplicatas(
     o: &OcorrenciaValida,
     exceto: Option<&str>,
 ) -> Result<Vec<RefOcorrencia>, Erro> {
-    let fim = o.fim.clone().unwrap_or_else(|| o.inicio.clone());
-    let mut stmt = conn.prepare_cached(
+    let fim = o.fim_efetivo().unwrap_or("9999-12-31");
+    let mut stmt = conn.prepare_cached(&format!(
         "SELECT o.id, t.nome, o.inicio, o.fim FROM ocorrencia o
          JOIN ocorrencia_tipo t ON t.id = o.tipo_id
          LEFT JOIN vinculo v ON v.id = o.vinculo_id
          WHERE o.excluida_em IS NULL AND t.efeito = ?1 AND o.id <> ?2
            AND ((?3 IS NOT NULL AND v.pessoa_id = ?3) OR (?3 IS NULL AND o.vinculo_id IS NULL AND o.fornecedor_id = ?4))
-           AND o.inicio <= ?6 AND coalesce(o.fim, '9999-12-31') >= ?5
-         ORDER BY o.inicio LIMIT 5",
-    )?;
+           AND o.inicio <= ?6 AND {FIM_EFETIVO_SQL} >= ?5
+         ORDER BY o.inicio LIMIT 5"
+    ))?;
     let linhas = stmt.query_map(
         params![o.efeito().codigo(), exceto.unwrap_or(""), o.pessoa_id, o.fornecedor_id, o.inicio, fim],
         |r| Ok(RefOcorrencia { id: r.get(0)?, tipo_nome: r.get(1)?, inicio: r.get(2)?, fim: r.get(3)? }),
@@ -1064,18 +1074,21 @@ pub(crate) fn avisos(
     if impacto.sem_escala && o.dias_manuais.is_none() {
         a.push(AvisoOcorrencia::SemEscala);
     }
-    if o.fim.is_none() && o.efeito().dias_afetados() == DiasAfetados::PelaEscala {
+    if o.fim_efetivo().is_none() && o.efeito().dias_afetados() == DiasAfetados::PelaEscala {
         a.push(AvisoOcorrencia::PeriodoAberto);
     }
     if !duplicatas.is_empty() {
         a.push(AvisoOcorrencia::DuplicataProvavel);
     }
     if let Some(c) = &o.cobre_ocorrencia_id {
-        let (ci, cf): (String, Option<String>) =
-            conn.query_row("SELECT inicio, fim FROM ocorrencia WHERE id = ?1", [c], |r| {
-                Ok((r.get(0)?, r.get(1)?))
-            })?;
-        let cf = cf.unwrap_or_else(|| "9999-12-31".into());
+        let (ci, cf): (String, String) = conn.query_row(
+            &format!(
+                "SELECT o.inicio, {FIM_EFETIVO_SQL} FROM ocorrencia o JOIN ocorrencia_tipo t ON t.id = o.tipo_id
+                 WHERE o.id = ?1"
+            ),
+            [c],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
         if o.inicio < ci || o.inicio > cf {
             a.push(AvisoOcorrencia::CobreOutraData);
         }
@@ -1105,8 +1118,13 @@ pub fn previa(
 
 // ---------- gravação ----------
 
+/// Último dia da ocorrência `o` (com `t` = o tipo) em SQL: sem fim, o próprio início, salvo o
+/// afastamento sem volta, que fica aberto. Mesma regra de `OcorrenciaValida::fim_efetivo`.
+pub(crate) const FIM_EFETIVO_SQL: &str =
+    "coalesce(o.fim, CASE WHEN t.efeito = 'afastamento' THEN '9999-12-31' ELSE o.inicio END)";
+
 fn resumo(o: &OcorrenciaValida, impacto: &Impacto, versao: i64, operacao: Option<&str>) -> Value {
-    let periodo = match o.fim.as_deref() {
+    let periodo = match o.fim_efetivo() {
         Some(f) if f == o.inicio => format!("em {}", data_br(&o.inicio)),
         Some(f) => format!("de {} a {}", data_br(&o.inicio), data_br(f)),
         None => format!("desde {}", data_br(&o.inicio)),

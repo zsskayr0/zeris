@@ -172,11 +172,12 @@ pub fn listar(conn: &Connection, vis: Visibilidade, f: &FiltroGrade) -> Result<P
     }
     let por_pagina = f.por_pagina.unwrap_or(POR_PAGINA_PADRAO).clamp(1, POR_PAGINA_MAXIMO);
     let pagina = f.pagina.unwrap_or(1).max(1);
-    let filtro = "FROM ocorrencia o JOIN ocorrencia_tipo t ON t.id = o.tipo_id
+    let filtro = format!(
+        "FROM ocorrencia o JOIN ocorrencia_tipo t ON t.id = o.tipo_id
          LEFT JOIN vinculo v ON v.id = o.vinculo_id
          LEFT JOIN pessoa p ON p.id = v.pessoa_id
          LEFT JOIN fornecedor f ON f.id = o.fornecedor_id
-         WHERE o.excluida_em IS NULL AND o.inicio <= ?2 AND coalesce(o.fim, '9999-12-31') >= ?1
+         WHERE o.excluida_em IS NULL AND o.inicio <= ?2 AND {fim} >= ?1
            AND (?3 IS NULL OR o.tipo_id IN (SELECT value FROM json_each(?3)))
            AND (?4 IS NULL OR t.efeito IN (SELECT value FROM json_each(?4)))
            AND (?5 IS NULL OR EXISTS (SELECT 1 FROM vinculo_escala e WHERE e.vinculo_id = o.vinculo_id
@@ -186,7 +187,9 @@ pub fn listar(conn: &Connection, vis: Visibilidade, f: &FiltroGrade) -> Result<P
            AND (?7 IS NULL OR v.pessoa_id = ?7)
            AND (?8 = 0 OR (t.efeito = 'atestado' AND NOT EXISTS (
                   SELECT 1 FROM documento_ligacao l JOIN documento d ON d.id = l.documento_id
-                  WHERE l.alvo_tipo = 'ocorrencia' AND l.alvo_id = o.id AND d.estado = 'ativo')))";
+                  WHERE l.alvo_tipo = 'ocorrencia' AND l.alvo_id = o.id AND d.estado = 'ativo')))",
+        fim = ocorrencias::FIM_EFETIVO_SQL
+    );
     let j = |v: &Option<Vec<String>>| v.as_ref().map(|l| json!(l).to_string());
     let (pt, pe, pq) = (j(&tipos), j(&efeitos), j(&equipes));
     let total: i64 = conn.query_row(
@@ -1021,7 +1024,7 @@ pub fn preparar_zip(
     let c = competencia(comp)?;
     let ini = formatar_data(c.primeiro_dia());
     let fim = formatar_data(c.fim_exclusivo().previous_day().unwrap_or(c.primeiro_dia()));
-    let mut stmt = tx.prepare(
+    let mut stmt = tx.prepare(&format!(
         "SELECT DISTINCT d.id, d.titulo, d.classe_sensibilidade, p.nome, o.inicio,
                 (SELECT x.blob_sha256 FROM documento_versao x WHERE x.documento_id = d.id ORDER BY x.n DESC LIMIT 1)
          FROM ocorrencia o JOIN ocorrencia_tipo t ON t.id = o.tipo_id
@@ -1029,9 +1032,10 @@ pub fn preparar_zip(
          JOIN documento d ON d.id = l.documento_id
          LEFT JOIN pessoa p ON p.id = d.pessoa_id
          WHERE o.excluida_em IS NULL AND t.efeito = 'atestado' AND d.estado = 'ativo'
-           AND o.inicio <= ?2 AND coalesce(o.fim, '9999-12-31') >= ?1
+           AND o.inicio <= ?2 AND {fim} >= ?1
          ORDER BY p.nome COLLATE NOCASE, o.inicio",
-    )?;
+        fim = ocorrencias::FIM_EFETIVO_SQL
+    ))?;
     type Bruto = (String, String, String, Option<String>, String, Option<String>);
     let brutos: Vec<Bruto> = stmt
         .query_map(params![ini, fim], |r| {
