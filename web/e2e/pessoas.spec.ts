@@ -49,7 +49,7 @@ test("criar pessoa, mudar o cargo a partir de uma data e ver a situação no pas
     await dlg.getByRole("textbox", { name: "Nome" }).fill("Helena Fictícia");
     await digitarData(dlg.getByRole("textbox", { name: "Admissão" }), ADMISSAO);
     await escolher(page, dlg, "Cargo", "Auxiliar Sintético");
-    await escolher(page, dlg, "Equipe", "Sem equipe");
+    await escolher(page, dlg, "Plantão", "Sem plantão");
     await dlg.getByRole("button", { name: "Cadastrar" }).click();
     await expect(page.getByText("Pessoa cadastrada.")).toBeVisible();
     await expect(page).toHaveURL(/\/pessoas\/[^/?]+/);

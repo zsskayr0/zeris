@@ -69,7 +69,7 @@ export function montarQuadro(q: QuadroVista): ColunaQuadro[] {
   });
   colunas.push({
     equipeId: null,
-    codigo: "Sem equipe",
+    codigo: "Sem plantão",
     nome: null,
     turno: null,
     horario: null,

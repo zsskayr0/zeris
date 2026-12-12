@@ -244,7 +244,7 @@ export const ROTULO_SITUACAO: Record<Situacao, string> = {
 };
 
 export const ROTULO_VISAO: Record<Visao, string> = {
-  equipe_atual: "Equipe atual",
+  equipe_atual: "Ativos",
   externos: "Externos",
   desligados: "Desligados",
   todos: "Todos",

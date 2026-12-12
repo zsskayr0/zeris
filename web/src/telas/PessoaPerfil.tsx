@@ -5,6 +5,7 @@ import { type KeyboardEvent, type ReactNode, useContext, useEffect, useId, useRe
 import { eErroApi } from "@/api/cliente";
 import { consultaEu } from "@/api/consultas";
 import {
+  type Cargo,
   chavesPessoas,
   consultaCargos,
   consultaEquipes,
@@ -12,6 +13,7 @@ import {
   corrigirAdmissao,
   corrigirMatricula,
   desligar,
+  type Equipe,
   type Escala,
   type EventoHistorico,
   type PessoaPerfil,
@@ -45,7 +47,7 @@ import { mensagemDeErro } from "@/lib/erros";
 import { urlFoto } from "@/lib/foto";
 import { formatarDataHora } from "@/lib/formato";
 import { cn } from "@/lib/utils";
-import { type PerfilCompleto, ROTULO_ADICIONAL } from "@/api/ficha";
+import { consultaDepartamentos, type PerfilCompleto, ROTULO_ADICIONAL } from "@/api/ficha";
 import { Bloco } from "./perfil/comum";
 import { AdicionaisDoVinculo, textoAdicional } from "./perfil/Adicionais";
 import { CamposContrato, ExperienciaDoVinculo } from "./perfil/Contrato";
@@ -83,10 +85,28 @@ function vinculoAtual(p: PessoaPerfil): Vinculo | undefined {
   return p.vinculos.find(emAberto) ?? p.vinculos[0];
 }
 
-/** "PL2D · Plantão 12x36", "Expediente 5x2 · diurno". */
+/** "PL2D · Plantão 12x36", "Expediente 5x2 · diurno" (trilhas e agendamentos). */
 export function textoEscala(e: Escala): string {
   if (e.equipe) return `${e.equipe.codigo} · ${ROTULO_ESCALA[e.tipo]}`;
   return e.turno ? `${ROTULO_ESCALA[e.tipo]} · ${ROTULO_TURNO[e.turno]}` : ROTULO_ESCALA[e.tipo];
+}
+
+/** "07:00" → "07"; "07:30" fica. */
+const horaCurta = (h: string) => (h.endsWith(":00") ? h.slice(0, 2) : h);
+
+/** Linha "Escala" da ficha: "Plantão PLD1 · 07–19" ou "Expediente · Segunda a Sexta 08–17" (dias e horário do cargo). */
+export function linhaEscala(e: Escala, equipes: Equipe[] | undefined, cargo: Cargo | undefined): string {
+  if (e.equipe) {
+    const q = equipes?.find((x) => x.id === e.equipe!.id);
+    return q ? `Plantão ${e.equipe.codigo} · ${horaCurta(q.hora_inicio)}–${horaCurta(q.hora_fim)}` : `Plantão ${e.equipe.codigo}`;
+  }
+  if (e.tipo === "expediente_5x2") {
+    const pc = cargo?.padroes;
+    const horas = pc?.hora_inicio && pc.hora_fim ? `${horaCurta(pc.hora_inicio)}–${horaCurta(pc.hora_fim)}` : null;
+    const partes = [pc?.dias_trabalho, horas].filter(Boolean).join(" ");
+    return partes ? `Expediente · ${partes}` : "Expediente";
+  }
+  return textoEscala(e);
 }
 
 const ordinal = (n: number) => `${n}º`;
@@ -463,7 +483,7 @@ export function previaAdmissao(v: VinculoDoPerfil, nova: string): string | null 
   if (!v.inicio || nova === v.inicio) return null;
   const series: Array<[string, Array<{ inicio: string }>]> = [
     ["Cargo", v.cargo],
-    ["equipe", v.escala],
+    ["escala", v.escala],
     ["salário", v.salario_excecao],
     ["departamento", v.departamento],
   ];
@@ -611,10 +631,11 @@ function Abas({ atual, aoMudar, children }: { atual: Aba; aoMudar: (a: Aba) => v
   );
 }
 
-/** Cargo, equipe e salário do vínculo (classe B), com as mudanças agendadas. */
+/** Cargo, departamento, escala e salário do vínculo (classe B), com as mudanças agendadas. */
 function CamposDoVinculo({ p, v, podeEditar }: { p: PerfilCompleto; v: Vinculo; podeEditar: boolean }) {
   const { data: cargos } = useQuery(consultaCargos);
   const { data: equipes } = useQuery(consultaEquipes);
+  const { data: departamentos } = useQuery(consultaDepartamentos);
   const hj = hoje();
   const ref = v.encerramento && v.encerramento < hj ? v.encerramento : hj;
   const editavel = podeEditar && emAberto(v);
@@ -623,6 +644,9 @@ function CamposDoVinculo({ p, v, podeEditar }: { p: PerfilCompleto; v: Vinculo; 
   const cargo = vigenteEm(v.cargo, ref);
   const escala = vigenteEm(v.escala, ref);
   const salario = vigenteEm(v.salario_excecao, ref);
+  const vc = p.vinculos.find((x) => x.id === v.id);
+  const dep = vc && vigenteEm(vc.departamento, ref);
+  const agDep: Agendamento[] = (vc?.departamento ?? []).filter((x) => x.inicio > hj).map((x) => ({ rotulo: x.valor.nome, a_partir_de: x.inicio }));
   const agCargo: Agendamento[] = futuras(v.cargo, hj).map((x) => ({
     rotulo: x.valor.nome,
     a_partir_de: x.inicio,
@@ -647,8 +671,8 @@ function CamposDoVinculo({ p, v, podeEditar }: { p: PerfilCompleto; v: Vinculo; 
       })),
     {
       valor: "expediente_5x2:",
-      rotulo: "Sem equipe",
-      descricao: ROTULO_ESCALA.expediente_5x2,
+      rotulo: "Expediente",
+      descricao: "5x2",
     },
     {
       valor: "jornada_programada:",
@@ -677,9 +701,24 @@ function CamposDoVinculo({ p, v, podeEditar }: { p: PerfilCompleto; v: Vinculo; 
         agendadas={agCargo}
         opcoes={opcoesCargo}
       />
+      {vc && (
+        <CampoVigencia
+          rotulo="Departamento"
+          campo="departamento"
+          versao={vc.versoes.departamento}
+          vinculoId={v.id}
+          pessoaId={p.id}
+          podeEditar={editavel}
+          padrao="proximo_mes"
+          atual={dep ? { valor: dep.valor.id, rotulo: dep.valor.nome } : null}
+          desde={dep?.inicio ?? null}
+          agendadas={agDep}
+          opcoes={(departamentos ?? []).filter((d) => d.ativo || d.id === dep?.valor.id).map((d) => ({ valor: d.id, rotulo: d.nome }))}
+        />
+      )}
       <CampoVigencia
-        rotulo="Equipe"
-        rotuloNovo="Nova equipe"
+        rotulo="Escala"
+        rotuloNovo="Nova escala"
         campo="escala"
         versao={v.versoes.escala}
         vinculoId={v.id}
@@ -690,14 +729,8 @@ function CamposDoVinculo({ p, v, podeEditar }: { p: PerfilCompleto; v: Vinculo; 
           escala
             ? {
                 valor: opcaoDeEscala(escala.valor),
-                rotulo: escala.valor.equipe ? (
-                  <>
-                    <span className="font-mono">{escala.valor.equipe.codigo}</span>
-                    <span className="font-normal text-texto-suave"> · {ROTULO_ESCALA[escala.valor.tipo]}</span>
-                  </>
-                ) : (
-                  textoEscala(escala.valor)
-                ),
+                texto: linhaEscala(escala.valor, equipes, cargos?.find((c) => c.id === cargo?.valor.id)),
+                rotulo: linhaEscala(escala.valor, equipes, cargos?.find((c) => c.id === cargo?.valor.id)),
               }
             : null
         }
@@ -744,8 +777,6 @@ function VisaoGeral({ p, podeEditar }: { p: PerfilCompleto; podeEditar: boolean 
   const v = vinculoAtual(p);
   const hj = hoje();
   const recentes = p.historico.filter((h) => h.acao !== "correcao" && h.data <= hj).slice(0, 4);
-  const vc = v && p.vinculos.find((x) => x.id === v.id);
-  const dep = vc && vigenteEm(vc.departamento, vc.encerramento ?? hj);
   return (
     <div className="grid gap-4 lg:grid-cols-5">
       {p.pendencias.length > 0 && (
@@ -769,11 +800,6 @@ function VisaoGeral({ p, podeEditar }: { p: PerfilCompleto; podeEditar: boolean 
           <Matricula n={p.matricula} className="font-semibold" />
         </Linha>
         {v && <CamposDoVinculo p={p} v={v} podeEditar={podeEditar} />}
-        {v && v.tipo !== "externo_extra" && (
-          <Linha rotulo="Departamento">
-            <span className={dep ? "font-medium" : "text-texto-fraco"}>{dep?.valor.nome ?? "—"}</span>
-          </Linha>
-        )}
         {v?.inicio && emAberto(v) && (
           <Calculado
             rotulo="Tempo de casa"
@@ -915,7 +941,7 @@ function Vinculos({ p, podeEditar, podeCorrigirMatricula }: { p: PerfilCompleto;
                     }))}
                   />
                   <Trilha
-                    titulo="Escala e equipe"
+                    titulo="Escala"
                     fimVinculo={v.encerramento}
                     itens={v.escala.map((x) => ({
                       id: x.id,
@@ -1012,7 +1038,7 @@ function diaAnterior(d: string): string {
 
 const ROTULO_CAMPO: Record<string, string> = {
   cargo: "Cargo",
-  escala: "Equipe",
+  escala: "Escala",
   salario_individual: "Salário individual",
   cpf: "CPF",
   banco: "Banco",

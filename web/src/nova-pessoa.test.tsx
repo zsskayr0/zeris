@@ -84,12 +84,12 @@ describe("nova pessoa", () => {
     const dlg = await janela();
     await escolher(user, dlg, "Cargo", /Fisioterapeuta/);
     expect(within(dlg).getByRole("radio", { name: "Contrato" })).toHaveAttribute("aria-checked", "true");
-    expect(within(dlg).getByRole("button", { name: /^Equipe:/ })).toHaveTextContent("Jornada programada");
+    expect(within(dlg).getByRole("button", { name: /^Plantão:/ })).toHaveTextContent("Jornada programada");
 
     await user.click(within(dlg).getByRole("radio", { name: "Informal" }));
     await escolher(user, dlg, "Cargo", /Cozinheiro/);
     expect(within(dlg).getByRole("radio", { name: "Informal" })).toHaveAttribute("aria-checked", "true");
-    expect(within(dlg).getByRole("button", { name: /^Equipe:/ })).toHaveTextContent("Sem equipe");
+    expect(within(dlg).getByRole("button", { name: /^Plantão:/ })).toHaveTextContent("Sem plantão");
   });
 
   it("no quadro, o cadastro rápido fica onde está e oferece Abrir ficha completa", async () => {
@@ -98,7 +98,7 @@ describe("nova pessoa", () => {
     const dlg = await screen.findByRole("dialog", { name: "Novo funcionário" });
     await user.type(within(dlg).getByRole("textbox", { name: "Nome" }), "Renata Inventada");
     await escolher(user, dlg, "Cargo", /Cuidador\(a\) de idosos/);
-    await escolher(user, dlg, "Equipe", /PL2D/);
+    await escolher(user, dlg, "Plantão", /PL2D/);
     await user.click(within(dlg).getByRole("button", { name: "Cadastrar" }));
     await screen.findByText("Pessoa cadastrada.");
     expect(app.router.state.location.pathname).toBe("/pessoas");
@@ -116,7 +116,7 @@ describe("nova pessoa", () => {
     const cpf = cpfSintetico("123456789");
     await user.type(within(dlg).getByRole("textbox", { name: "CPF (opcional)" }), cpf);
     await escolher(user, dlg, "Cargo", /Cuidador\(a\) de idosos/);
-    await escolher(user, dlg, "Equipe", /PL2D/);
+    await escolher(user, dlg, "Plantão", /PL2D/);
     await user.click(within(dlg).getByRole("button", { name: "Cadastrar" }));
     await waitFor(() => expect(app.router.state.location.pathname).toBe("/pessoas/p-101"));
     expect(await screen.findByText("Pessoa cadastrada.")).toBeInTheDocument();
@@ -270,7 +270,7 @@ describe("readmissão", () => {
     abrir();
     const dlg = await janela();
     await user.type(within(dlg).getByRole("textbox", { name: "Nome" }), "Alice");
-    expect(await within(dlg).findByText(/já está na equipe/)).toBeInTheDocument();
+    expect(await within(dlg).findByText(/já está na casa/)).toBeInTheDocument();
     expect(within(dlg).getByRole("link", { name: "Abrir perfil" })).toHaveAttribute("href", "/pessoas/p-01");
     expect(within(dlg).queryByRole("button", { name: "Readmitir" })).not.toBeInTheDocument();
   });

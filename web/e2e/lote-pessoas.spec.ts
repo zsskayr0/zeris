@@ -63,8 +63,8 @@ test("alterar a equipe de 3 pessoas a partir de uma data → prévia → gravar 
   let data = "";
   await test.step("equipe nova a partir do 1º do próximo mês", async () => {
     await dlg.getByRole("button", { name: /^Campo/ }).click();
-    await page.getByRole("option", { name: /^Equipe/ }).click();
-    await dlg.getByRole("button", { name: /^Nova equipe/ }).click();
+    await page.getByRole("option", { name: /^Plantão/ }).click();
+    await dlg.getByRole("button", { name: /^Novo plantão/ }).click();
     await page.getByRole("option", { name: new RegExp(`^${destino}`) }).click();
     data = await dlg.getByRole("textbox", { name: "A partir de" }).inputValue();
     expect(data).toMatch(/^01\/\d{2}\/\d{4}$/);
@@ -73,7 +73,7 @@ test("alterar a equipe de 3 pessoas a partir de uma data → prévia → gravar 
 
   const prev = page.getByRole("dialog", { name: "Prévia das alterações" });
   await test.step("a prévia mostra as 3 mudando e não grava nada", async () => {
-    await expect(prev).toContainText(`Mudança de equipe agendada para ${data}`);
+    await expect(prev).toContainText(`Mudança de plantão agendada para ${data}`);
     const tabela = prev.getByRole("table", { name: "Prévia" });
     for (const nome of nomes) {
       const linha = tabela.getByRole("row").filter({ hasText: nome });

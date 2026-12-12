@@ -16,7 +16,7 @@ export const ROTULO_REGIME: Record<TipoEscala, string> = {
 export const DESCRICAO_REGIME: Record<TipoEscala, string> = {
   expediente_5x2: "Mesmos dias e horário toda semana.",
   jornada_programada: "Dias e horas combinados a cada mês.",
-  plantao_12x36: "Em equipe de plantão: o vínculo novo só herda com a equipe escolhida.",
+  plantao_12x36: "O vínculo novo só herda com o plantão escolhido.",
 };
 
 /** Atalhos para os dias de trabalho (o campo é texto livre, como na planilha). */

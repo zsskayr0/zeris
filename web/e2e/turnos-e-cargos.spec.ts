@@ -77,7 +77,7 @@ test("equipe com turno errado: avisa na hora e corrige turno e horário juntos",
   await expect(dlg.getByText("19:00–07:00 atravessa a meia-noite: o turno é noturno, não diurno.")).toBeVisible();
   await dlg.getByRole("button", { name: "Usar noturno" }).click();
   await dlg.getByRole("button", { name: "Salvar" }).click();
-  await expect(page.getByText("Equipe salva.")).toBeVisible();
+  await expect(page.getByText("Plantão salvo.")).toBeVisible();
 
   const equipes = (await (await page.request.get(`${base}/api/v1/equipes`, { headers: { Origin: base } })).json()) as Array<{
     codigo: string;

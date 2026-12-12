@@ -144,7 +144,7 @@ describe("calendário da escala", () => {
 
   it("Agora: quem tem atestado sai da lista e vai para \"Fora deste plantão\"; o extra que cobre entra com o selo", async () => {
     const { diurno, doente, cobre } = abrir("administrativo", "/agora", HOJE);
-    const equipe = await screen.findByRole("list", { name: `Equipe ${diurno.equipe.codigo}` });
+    const equipe = await screen.findByRole("list", { name: `Plantão ${diurno.equipe.codigo}` });
     expect(within(equipe).queryByText(doente.nome)).not.toBeInTheDocument();
     expect(within(equipe).getByText(cobre.nome).closest("li")).toHaveTextContent(`extra · cobrindo ${doente.nome}`);
     const fora = screen.getByRole("list", { name: "Fora deste plantão" });

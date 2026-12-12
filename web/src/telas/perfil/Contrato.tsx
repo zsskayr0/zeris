@@ -6,7 +6,6 @@ import { useState } from "react";
 import {
   alterarCampoVinculo,
   type CampoVinculo,
-  consultaDepartamentos,
   consultaSindicatos,
   definirExperiencia,
   type Experiencia,
@@ -19,7 +18,7 @@ import {
   type VinculoCompleto,
 } from "@/api/ficha";
 import { chavesPessoas } from "@/api/pessoas";
-import { type Agendamento, Calculado, CampoSimples, CampoVigencia, formatarReais, Linha, lerReais, valorDoTexto } from "@/componentes/pessoas/edicao";
+import { Calculado, CampoSimples, formatarReais, Linha, lerReais, valorDoTexto } from "@/componentes/pessoas/edicao";
 import { Aviso } from "@/componentes/ui/aviso";
 import { useAvisar } from "@/componentes/ui/avisos";
 import { Botao } from "@/componentes/ui/botao";
@@ -39,17 +38,14 @@ function diasEntre(a: string, b: string): number {
   return Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86_400_000);
 }
 
-/** Linhas da fatia 1b dentro da lista do vínculo (as de cargo, equipe e salário vêm antes). */
+/** Linhas da fatia 1b dentro da lista do vínculo (cargo, departamento, escala e salário vêm antes). */
 export function CamposContrato({ p, v, podeEditar }: { p: PerfilCompleto; v: VinculoCompleto; podeEditar: boolean }) {
-  const { data: departamentos } = useQuery(consultaDepartamentos);
   const { data: sindicatos } = useQuery(consultaSindicatos);
   const hj = hoje();
   const aberto = v.encerramento == null && !v.encerramento_desconhecido;
   const editavel = podeEditar && aberto;
   if (v.tipo === "externo_extra") return null;
   const ref = v.encerramento && v.encerramento < hj ? v.encerramento : hj;
-  const dep = vigente(v.departamento, ref);
-  const agDep: Agendamento[] = v.departamento.filter((x) => x.inicio > hj).map((x) => ({ rotulo: x.valor.nome, a_partir_de: x.inicio }));
   // O PATCH do vínculo devolve o perfil: a versão nova é a do vínculo.
   const gravar = (c: CampoVinculo, valor: ValorCampo | null, versao: number) =>
     alterarCampoVinculo(v.id, c, valor, versao).then((r) => ({ versao: r.vinculos.find((x) => x.id === v.id)?.versao ?? versao + 1 }));
@@ -84,19 +80,6 @@ export function CamposContrato({ p, v, podeEditar }: { p: PerfilCompleto; v: Vin
           </span>
         </Linha>
       )}
-      <CampoVigencia
-        rotulo="Departamento"
-        campo="departamento"
-        versao={v.versoes.departamento}
-        vinculoId={v.id}
-        pessoaId={p.id}
-        podeEditar={editavel}
-        padrao="proximo_mes"
-        atual={dep ? { valor: dep.valor.id, rotulo: dep.valor.nome } : null}
-        desde={dep?.inicio ?? null}
-        agendadas={agDep}
-        opcoes={(departamentos ?? []).filter((d) => d.ativo || d.id === dep?.valor.id).map((d) => ({ valor: d.id, rotulo: d.nome }))}
-      />
       {p.visivel.pessoal && (
         <>
           {campo("sindicato_id", "Sindicato", v.sindicato?.id ?? null, {

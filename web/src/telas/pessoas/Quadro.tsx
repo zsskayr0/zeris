@@ -275,7 +275,7 @@ function VagaLider({ c, alvo, children }: { c: ColunaQuadro; alvo: Alvo | null; 
 function VisaoColunas({ colunas, todas, arraste, alvo, aoMover }: { colunas: ColunaQuadro[]; todas: ColunaQuadro[]; arraste: Arraste; alvo: Alvo | null; aoMover: (m: Movimento) => void }) {
   return (
     <div className="-mx-4 overflow-x-auto px-4 pb-3 md:-mx-8 md:px-8">
-      <ol aria-label="Equipes" className="flex items-start gap-4">
+      <ol aria-label="Plantões" className="flex items-start gap-4">
         {colunas.map((c) => {
           const sobre = alvo?.tipo === "equipe" && alvo.equipeId === c.equipeId;
           return (
@@ -466,8 +466,8 @@ function VisaoOrganograma({ colunas, todas, arraste, alvo, aoMover }: { colunas:
             })}
           </ol>
           {sem && sem.membros.length > 0 && (
-            <section aria-label="Sem equipe" className="mt-10 flex max-w-5xl flex-col gap-3 rounded-3xl bg-texto/4 p-4">
-              <p className="text-sm font-semibold text-texto-suave">Sem equipe · {sem.membros.length}</p>
+            <section aria-label="Sem plantão" className="mt-10 flex max-w-5xl flex-col gap-3 rounded-3xl bg-texto/4 p-4">
+              <p className="text-sm font-semibold text-texto-suave">Sem plantão · {sem.membros.length}</p>
               <ul className="flex flex-wrap gap-2">
                 {sem.membros.map((m) => (
                   <li key={m.pessoaId}>
@@ -599,7 +599,7 @@ function Confirmacao({ m, em, todas, aoFechar }: { m: Movimento | null; em: Data
             </>
           ) : (
             <>
-              Mover <strong>{m.cartao.nome}</strong> de <strong>{todas.find((c) => c.equipeId === m.cartao.equipeId)?.codigo ?? "Sem equipe"}</strong> para{" "}
+              Mover <strong>{m.cartao.nome}</strong> de <strong>{todas.find((c) => c.equipeId === m.cartao.equipeId)?.codigo ?? "Sem plantão"}</strong> para{" "}
               <strong>{m.destino.codigo}</strong> a partir de:
             </>
           )}

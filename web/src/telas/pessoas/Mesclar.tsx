@@ -26,7 +26,7 @@ const ROTULO_MOVER: Record<keyof Contagem, [string, string]> = {
   contatos: ["contato", "contatos"],
   dependentes: ["dependente", "dependentes"],
   ocorrencias: ["ocorrência", "ocorrências"],
-  liderancas: ["liderança de equipe", "lideranças de equipe"],
+  liderancas: ["liderança de plantão", "lideranças de plantão"],
 };
 
 /** `/pessoas/mesclar?a=<fica>&b=<duplicada>`; sem `b`, primeiro escolhe a outra pessoa. */

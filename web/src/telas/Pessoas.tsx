@@ -97,7 +97,7 @@ const COLUNAS: Coluna[] = [
   },
   {
     id: "equipe",
-    titulo: "Equipe",
+    titulo: "Plantão",
     padrao: true,
     ordenar: (l) => l.equipe?.codigo ?? "",
     celula: (l) =>
@@ -439,7 +439,7 @@ function Chips({ busca, aoMudar }: { busca: BuscaPessoas; aoMudar: (p: Partial<B
   const opcoes: Record<CampoFiltro, { titulo: string; itens: Array<{ valor: string; rotulo: string }> }> = {
     vinculo: { titulo: "Vínculo", itens: (Object.keys(ROTULO_VINCULO) as TipoVinculo[]).map((v) => ({ valor: v, rotulo: ROTULO_VINCULO[v] })) },
     situacao: { titulo: "Situação", itens: (Object.keys(ROTULO_SITUACAO) as Situacao[]).map((v) => ({ valor: v, rotulo: ROTULO_SITUACAO[v] })) },
-    equipe: { titulo: "Equipe", itens: (equipes ?? []).map((e) => ({ valor: e.id, rotulo: e.codigo })) },
+    equipe: { titulo: "Plantão", itens: (equipes ?? []).map((e) => ({ valor: e.id, rotulo: e.codigo })) },
   };
   const ativos = (["vinculo", "situacao", "equipe"] as const).filter((c) => busca[c]?.length);
   return (

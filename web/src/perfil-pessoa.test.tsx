@@ -296,11 +296,11 @@ describe("classe B", () => {
   it("valor + Enter + Enter: data futura vira mudança agendada, com chip", async () => {
     const user = userEvent.setup();
     abrir("/pessoas/p-05");
-    await user.click(await screen.findByRole("button", { name: "Mudar equipe" }));
-    const balao = await screen.findByRole("dialog", { name: "Mudar equipe" });
+    await user.click(await screen.findByRole("button", { name: "Mudar escala" }));
+    const balao = await screen.findByRole("dialog", { name: "Mudar escala" });
     // Equipe: o padrão é o 1º do mês seguinte (futuro).
     expect(within(balao).getByText("Fica agendada: até lá, vale o atual.")).toBeInTheDocument();
-    within(balao).getByRole("button", { name: /^Nova equipe:/ }).focus();
+    within(balao).getByRole("button", { name: /^Nova escala:/ }).focus();
     await user.keyboard("{Enter}");
     expect(await screen.findByText("Mudança agendada para 01/01/2027.")).toBeInTheDocument();
     expect(await screen.findByText(/Mudança agendada:/)).toBeInTheDocument();

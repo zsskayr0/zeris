@@ -52,7 +52,7 @@ const quadroFicticio = (): QuadroVista => ({
 describe("montarQuadro", () => {
   it("uma coluna por equipe, a líder no topo, equipe vazia e Sem equipe no fim", () => {
     const q = montarQuadro(quadroFicticio());
-    expect(q.map((c) => c.codigo)).toEqual(["PL1D", "PL2D", "Sem equipe"]);
+    expect(q.map((c) => c.codigo)).toEqual(["PL1D", "PL2D", "Sem plantão"]);
     expect(q[0]!.lider?.nome).toBe("Bruna Fictícia");
     expect(q[0]!.membros.map((m) => m.nome)).toEqual(["Ana Fictícia"]);
     expect(q[1]!.membros).toEqual([]); // equipe vazia continua, para servir de destino
@@ -125,7 +125,7 @@ describe("tela do quadro", () => {
   it("Lista e Quadro trocam pela aba, e o organograma tem zoom", async () => {
     const user = userEvent.setup();
     const { app } = abrir("/pessoas?aba=quadro");
-    await screen.findByRole("list", { name: "Equipes" });
+    await screen.findByRole("list", { name: "Plantões" });
     await user.click(screen.getByRole("radio", { name: "Organograma" }));
     await waitFor(() => expect(app.router.state.location.search).toMatchObject({ aba: "quadro", quadro: "organograma" }));
     const zoom = await screen.findByText(/^\d+%$/);
@@ -139,7 +139,7 @@ describe("tela do quadro", () => {
   it("move pelo teclado: Mover para…, confirma a data e o tipo, e Desfazer volta como correção", async () => {
     const user = userEvent.setup();
     const { envios } = abrir("/pessoas?aba=quadro");
-    const lista = await screen.findByRole("list", { name: "Equipes" });
+    const lista = await screen.findByRole("list", { name: "Plantões" });
     const pl1d = within(lista).getByRole("listitem", { name: "PL1D" });
     within(pl1d).getByRole("button", { name: "Mover Ana Fictícia para…" }).focus();
     await user.keyboard("{Enter}");
@@ -175,7 +175,7 @@ describe("tela do quadro", () => {
   it("pelo mesmo menu, \"Trocar um plantão…\" abre a troca já com a pessoa", async () => {
     const user = userEvent.setup();
     abrir("/pessoas?aba=quadro");
-    const lista = await screen.findByRole("list", { name: "Equipes" });
+    const lista = await screen.findByRole("list", { name: "Plantões" });
     within(within(lista).getByRole("listitem", { name: "PL1D" })).getByRole("button", { name: "Mover Ana Fictícia para…" }).focus();
     await user.keyboard("{Enter}");
     await user.click(await screen.findByRole("menuitem", { name: "Trocar um plantão…" }));

@@ -111,13 +111,13 @@ describe("alterar campo em lote", () => {
     expect(within(dlg).getByText("3 pessoas selecionadas")).toBeInTheDocument();
     for (const n of nomes) expect(within(dlg).getByText(n)).toBeInTheDocument();
     await user.click(within(dlg).getByRole("button", { name: /^Campo/ }));
-    await user.click(await screen.findByRole("option", { name: /^Equipe/ }));
+    await user.click(await screen.findByRole("option", { name: /^Plantão/ }));
     expect(within(dlg).getByRole("textbox", { name: "A partir de" })).toHaveValue("01/01/2027"); // equipe: 1º do mês seguinte
     expect(within(dlg).getByText("Fica agendada: até lá, vale o atual.")).toBeInTheDocument();
 
     await user.click(within(dlg).getByRole("button", { name: "Ver prévia" }));
-    expect(within(dlg).getByText("Escolha a nova equipe.")).toBeInTheDocument();
-    await user.click(within(dlg).getByRole("button", { name: /^Nova equipe/ }));
+    expect(within(dlg).getByText("Escolha o novo plantão.")).toBeInTheDocument();
+    await user.click(within(dlg).getByRole("button", { name: /^Novo plantão/ }));
     await user.click(await screen.findByRole("option", { name: new RegExp(`^${destino.codigo}`) }));
     await user.click(within(dlg).getByRole("button", { name: "Ver prévia" }));
 

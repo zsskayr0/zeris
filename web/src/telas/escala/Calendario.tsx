@@ -222,7 +222,7 @@ function GradeMes({ cal, blocos, aoAbrir }: { cal: CalendarioMes; blocos: Bloco[
         <thead>
           <tr className="text-xs text-texto-fraco">
             <th scope="col" className="sticky left-0 z-10 w-40 border-b border-texto/6 bg-superficie px-4 py-2 text-left font-semibold">
-              Equipe e pessoas
+              Plantão e pessoas
             </th>
             {cal.dias.map(({ dia, feriados }) => (
               <th key={dia} scope="col" className={cn(colunaDia(dia), "min-w-6.5 py-2 font-normal")}>

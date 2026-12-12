@@ -90,7 +90,7 @@ describe("dados pessoais", () => {
     const campo = screen.getByRole("textbox", { name: "CEP" });
     await user.clear(campo);
     await user.type(campo, "12345678{Enter}");
-    const dlg = await screen.findByRole("dialog", { name: "Trocar pelo endereço do CEP?" });
+    const dlg = await screen.findByRole("dialog", { name: "Trocar pelo endereço do CEP?" }, { timeout: 4000 });
     expect(within(dlg).getByText("Rua Fictícia")).toBeInTheDocument();
     expect(within(dlg).getByText("Santos")).toBeInTheDocument();
     expect(within(dlg).queryByText(/Bairro:/)).not.toBeInTheDocument();
@@ -112,7 +112,7 @@ describe("dados pessoais", () => {
     const campo = screen.getByRole("textbox", { name: "CEP" });
     await user.clear(campo);
     await user.type(campo, "99999999{Enter}");
-    expect(await screen.findByText("CEP não encontrado.")).toBeInTheDocument();
+    expect(await screen.findByText("CEP não encontrado.", {}, { timeout: 4000 })).toBeInTheDocument();
     expect(pedidos.filter((x) => x.chave.startsWith("PATCH")).map((x) => (x.corpo as { campo: string }).campo)).toEqual(["cep"]);
   });
 

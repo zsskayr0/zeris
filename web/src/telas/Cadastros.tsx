@@ -245,24 +245,24 @@ export function TelaEquipes() {
 
   return (
     <div className="flex flex-col gap-6">
-      <Cabecalho titulo="Equipes">
+      <Cabecalho titulo="Plantões">
         <Botao tamanho="pequeno" onClick={() => setNova(true)}>
           <Plus aria-hidden className="size-3.5" />
-          Nova equipe
+          Novo plantão
         </Botao>
       </Cabecalho>
       {equipes.isError ? (
         <ErroLista erro={equipes.error} />
       ) : (
-        <Grupo titulo="Equipes de plantão">
+        <Grupo titulo="12x36">
           <Lista
-            rotulo="Equipes"
+            rotulo="Plantões"
             itens={equipes.data}
             carregando={equipes.isPending}
             chave={(e) => e.id}
             textoBusca={(e) => `${e.codigo} ${e.nome ?? ""}`}
             filtros={FILTROS_EQUIPE}
-            vazio={<p>Nenhuma equipe ainda. Comece por “Nova equipe”.</p>}
+            vazio={<p>Nenhum plantão ainda.</p>}
           >
             {(e) => (
               <button
@@ -301,17 +301,16 @@ export function TelaEquipes() {
           </Lista>
         </Grupo>
       )}
-      <Dialogo aberto={nova} aoFechar={() => setNova(false)} titulo="Nova equipe" className="md:w-lg">
+      <Dialogo aberto={nova} aoFechar={() => setNova(false)} titulo="Novo plantão" className="md:w-lg">
         {nova && <FormNovaEquipe aoFechar={() => setNova(false)} />}
       </Dialogo>
-      <Dialogo aberto={equipe !== null} aoFechar={() => setAberta(null)} titulo={equipe?.codigo ?? ""} descricao="Equipe de plantão" className="md:w-lg">
+      <Dialogo aberto={equipe !== null} aoFechar={() => setAberta(null)} titulo={equipe?.codigo ?? ""} descricao="Plantão 12x36" className="md:w-lg">
         {equipe && <EditarEquipe equipe={equipe} />}
       </Dialogo>
     </div>
   );
 }
 
-const DICA_ANCORA = "Um dia de trabalho desta equipe: a alternância do 12x36 conta a partir dele.";
 
 function FormNovaEquipe({ aoFechar }: { aoFechar: () => void }) {
   const qc = useQueryClient();
@@ -337,9 +336,9 @@ function FormNovaEquipe({ aoFechar }: { aoFechar: () => void }) {
       await criarEquipe({ codigo: codigo.trim().toUpperCase(), nome: nome.trim() || null, turno, hora_inicio: horas[0], hora_fim: horas[1], ancora });
       void qc.invalidateQueries({ queryKey: chavesPessoas.equipes });
       aoFechar();
-      avisar("Equipe criada.");
+      avisar("Plantão criado.");
     } catch (x) {
-      if (eErroApi(x, 409, "equipe_existente")) setErros({ codigo: "Já existe uma equipe com este código." });
+      if (eErroApi(x, 409, "equipe_existente")) setErros({ codigo: "Já existe um plantão com este código." });
       else setErros({ geral: mensagemDeErro(x) ?? undefined });
     } finally {
       setSalvando(false);
@@ -393,17 +392,14 @@ function FormNovaEquipe({ aoFechar }: { aoFechar: () => void }) {
         />
       </div>
       <AvisoTurno turno={turno} horas={horas} aoUsar={setTurno} />
-      <div className="flex flex-col gap-1.5">
-        <CampoData rotulo="Âncora" valor={ancora} aoMudar={setAncora} atalhos={[{ rotulo: "Hoje", data: hoje() }]} />
-        <p className="text-sm text-texto-suave">{DICA_ANCORA}</p>
-      </div>
+      <CampoData rotulo="Um dia de trabalho" valor={ancora} aoMudar={setAncora} atalhos={[{ rotulo: "Hoje", data: hoje() }]} />
       {erros.geral && <Aviso tom="perigo">{erros.geral}</Aviso>}
       <div className="flex justify-end gap-2">
         <Botao variante="fantasma" onClick={aoFechar}>
           Cancelar
         </Botao>
         <Botao type="submit" carregando={salvando}>
-          Criar equipe
+          Criar plantão
         </Botao>
       </div>
     </form>
@@ -437,7 +433,7 @@ function EditarEquipe({ equipe }: { equipe: Equipe }) {
       atualizar(await alterarEquipe(equipe.id, a));
       avisar(aviso);
     } catch (x) {
-      setErro(eErroApi(x, 409, "equipe_existente") ? "Já existe uma equipe com este código." : mensagemDeErro(x));
+      setErro(eErroApi(x, 409, "equipe_existente") ? "Já existe um plantão com este código." : mensagemDeErro(x));
     }
   }
 
@@ -452,7 +448,7 @@ function EditarEquipe({ equipe }: { equipe: Equipe }) {
           // Turno e horários vão juntos: o servidor confere a coerência entre eles.
           void gravar(
             { codigo: codigo.trim().toUpperCase(), nome: nome.trim() || null, turno, hora_inicio: horas[0], hora_fim: horas[1] },
-            "Equipe salva.",
+            "Plantão salvo.",
           );
         }}
         className="flex flex-col gap-4"
@@ -496,7 +492,7 @@ function EditarEquipe({ equipe }: { equipe: Equipe }) {
         <Interruptor
           rotulo="Ativa"
           ligado={equipe.ativa}
-          aoMudar={(ativa) => void gravar({ ativa }, ativa ? "Equipe reativada." : "Equipe desativada.")}
+          aoMudar={(ativa) => void gravar({ ativa }, ativa ? "Plantão reativado." : "Plantão desativado.")}
         />
       </label>
       {erro && <Aviso tom="perigo">{erro}</Aviso>}
@@ -509,7 +505,6 @@ function EditarEquipe({ equipe }: { equipe: Equipe }) {
             </Botao>
           )}
         </div>
-        <p className="text-sm text-texto-suave">{DICA_ANCORA}</p>
         <Trilha itens={equipe.ancoras.map((l) => ({ ...l, texto: formatarData(l.data_ancora) }))} />
         {mudandoAncora && (
           <AlterarPorData<string>
@@ -543,11 +538,11 @@ function LiderPorVigencia({ equipe, atualizar }: { equipe: Equipe; atualizar: (e
   const [mudando, setMudando] = useState(false);
   const pessoas = useQuery({ ...consultaPessoas({ visao: "equipe_atual" }), enabled: mudando });
   const opcoes: OpcaoSeletor<string>[] = [
-    { valor: SEM_LIDER, rotulo: "Sem líder", descricao: "A equipe fica sem líder a partir da data" },
+    { valor: SEM_LIDER, rotulo: "Sem líder", descricao: "O plantão fica sem líder a partir da data" },
     ...(pessoas.data ?? []).map((p) => ({
       valor: p.id,
       rotulo: p.nome,
-      descricao: [p.matricula != null ? `#${p.matricula}` : null, p.equipe?.codigo === equipe.codigo ? `equipe ${equipe.codigo}` : null]
+      descricao: [p.matricula != null ? `#${p.matricula}` : null, p.equipe?.codigo === equipe.codigo ? `plantão ${equipe.codigo}` : null]
         .filter(Boolean)
         .join(" · "),
     })),

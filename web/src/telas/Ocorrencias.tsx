@@ -106,7 +106,7 @@ function Chips({ busca, aoMudar, semTipo }: { busca: BuscaOcorrencias; aoMudar: 
   const { data: equipes = [] } = useQuery(consultaEquipes);
   const opcoes: Record<CampoFiltro, { titulo: string; itens: Array<{ valor: string; rotulo: string }> }> = {
     tipo: { titulo: "Tipo", itens: tipos.filter((t) => t.ativo).map((t) => ({ valor: t.id, rotulo: t.nome })) },
-    equipe: { titulo: "Equipe", itens: equipes.map((e) => ({ valor: e.id, rotulo: e.codigo })) },
+    equipe: { titulo: "Plantão", itens: equipes.map((e) => ({ valor: e.id, rotulo: e.codigo })) },
     origem: { titulo: "Origem", itens: ORIGENS },
   };
   const campos = semTipo ? (["equipe", "origem"] as const) : (["tipo", "equipe", "origem"] as const);

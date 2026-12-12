@@ -241,13 +241,13 @@ describe("equipes", () => {
     const user = userEvent.setup();
     const { corpos } = abrir("equipes");
     expect(await screen.findByRole("button", { name: "Editar PL1D" })).toHaveTextContent("07:00–19:00");
-    await user.click(screen.getByRole("button", { name: "Nova equipe" }));
-    const dlg = await screen.findByRole("dialog", { name: "Nova equipe" });
+    await user.click(screen.getByRole("button", { name: "Novo plantão" }));
+    const dlg = await screen.findByRole("dialog", { name: "Novo plantão" });
     await user.type(within(dlg).getByRole("textbox", { name: "Código" }), "pl3n");
     await user.click(within(dlg).getByRole("radio", { name: "Noturno" }));
     expect(within(dlg).getByRole("textbox", { name: "Entrada" })).toHaveValue("19:00");
-    await user.click(within(dlg).getByRole("button", { name: "Criar equipe" }));
-    expect(await screen.findByText("Equipe criada.")).toBeInTheDocument();
+    await user.click(within(dlg).getByRole("button", { name: "Criar plantão" }));
+    expect(await screen.findByText("Plantão criado.")).toBeInTheDocument();
     expect(corpos.at(-1)).toEqual({
       chave: "POST /api/v1/equipes",
       corpo: { codigo: "PL3N", nome: null, turno: "N", hora_inicio: "19:00", hora_fim: "07:00", ancora: HOJE },
@@ -272,7 +272,7 @@ describe("equipes", () => {
     await user.click(within(dlg).getByRole("button", { name: "Usar noturno" }));
     expect(within(dlg).getByRole("radio", { name: "Noturno" })).toHaveAttribute("aria-checked", "true");
     await user.click(within(dlg).getByRole("button", { name: "Salvar" }));
-    expect(await screen.findByText("Equipe salva.")).toBeInTheDocument();
+    expect(await screen.findByText("Plantão salvo.")).toBeInTheDocument();
     expect(corpos.at(-1)).toEqual({
       chave: "PATCH /api/v1/equipes/e-pl1d",
       corpo: { codigo: "PL1D", nome: null, turno: "N", hora_inicio: "19:00", hora_fim: "07:00" },
@@ -283,12 +283,12 @@ describe("equipes", () => {
   it("horário inválido não sai do formulário", async () => {
     const user = userEvent.setup();
     const { corpos } = abrir("equipes");
-    await user.click(await screen.findByRole("button", { name: "Nova equipe" }));
-    const dlg = await screen.findByRole("dialog", { name: "Nova equipe" });
+    await user.click(await screen.findByRole("button", { name: "Novo plantão" }));
+    const dlg = await screen.findByRole("dialog", { name: "Novo plantão" });
     await user.type(within(dlg).getByRole("textbox", { name: "Código" }), "PL3D");
     await user.clear(within(dlg).getByRole("textbox", { name: "Entrada" }));
     await user.type(within(dlg).getByRole("textbox", { name: "Entrada" }), "7h");
-    await user.click(within(dlg).getByRole("button", { name: "Criar equipe" }));
+    await user.click(within(dlg).getByRole("button", { name: "Criar plantão" }));
     expect(within(dlg).getByText("Use HH:MM.")).toBeInTheDocument();
     expect(corpos).toEqual([]);
   });

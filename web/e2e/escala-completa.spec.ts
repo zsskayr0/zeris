@@ -82,7 +82,7 @@ test("lançar atestado → some do Agora e do calendário; extra que cobre → a
     await expect(linha.getByText("Atestado até 18/06")).toHaveCount(1); // em 18/06, o último dia, só "Atestado"
     await page.goto("/agora");
     const plantao = page.getByRole("region", { name: "Em plantão agora" }).getByRole("region", { name: new RegExp(diurna.codigo) });
-    await expect(plantao.getByRole("list", { name: `Equipe ${diurna.codigo}` }).getByText(ana)).toHaveCount(0);
+    await expect(plantao.getByRole("list", { name: `Plantão ${diurna.codigo}` }).getByText(ana)).toHaveCount(0);
     await expect(plantao.getByRole("list", { name: "Fora deste plantão" })).toContainText(`${ana}Atestado até 18/06`);
   });
 
@@ -105,7 +105,7 @@ test("lançar atestado → some do Agora e do calendário; extra que cobre → a
     );
     await page.goto("/agora");
     const plantao = page.getByRole("region", { name: "Em plantão agora" }).getByRole("region", { name: new RegExp(diurna.codigo) });
-    await expect(plantao.getByRole("list", { name: `Equipe ${diurna.codigo}` }).getByRole("listitem").filter({ hasText: caio })).toContainText(`extra · cobrindo ${ana}`);
+    await expect(plantao.getByRole("list", { name: `Plantão ${diurna.codigo}` }).getByRole("listitem").filter({ hasText: caio })).toContainText(`extra · cobrindo ${ana}`);
     await page.goto("/escala?mes=2026-06");
     await expect(page.getByRole("button", { name: new RegExp(`^${diurna.codigo}, 16/06: 2 pessoas, 1 ausência, 1 extra$`) })).toBeVisible();
   });
@@ -140,7 +140,7 @@ test("troca no noturno: o plantão de 19:00 de 16/06 é o dia 16, mesmo de madru
   await test.step("às 02:00 de 17/06, o Agora mostra Elisa no lugar de Davi no noturno de 16", async () => {
     await page.goto("/agora");
     const plantao = page.getByRole("region", { name: "Em plantão agora" }).getByRole("region", { name: new RegExp(noturna.codigo) });
-    await expect(plantao.getByRole("list", { name: `Equipe ${noturna.codigo}` }).getByRole("listitem").filter({ hasText: elisa })).toContainText(
+    await expect(plantao.getByRole("list", { name: `Plantão ${noturna.codigo}` }).getByRole("listitem").filter({ hasText: elisa })).toContainText(
       `troca · no lugar de ${davi}`,
     );
     await expect(plantao.getByRole("list", { name: "Fora deste plantão" })).toContainText(`${davi}Troca com ${elisa}`);

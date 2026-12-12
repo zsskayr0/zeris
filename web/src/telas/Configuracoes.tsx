@@ -90,7 +90,7 @@ function montarGrupos(administra: boolean, edita: boolean): Grupo[] {
             itens: [
               item("usuarios", "Usuários", "Instituição", UsersRound, TelaUsuarios),
               item("cargos", "Cargos", "Instituição", BriefcaseBusiness, TelaCargos),
-              item("equipes", "Equipes", "Instituição", CalendarSync, TelaEquipes),
+              item("equipes", "Plantões", "Instituição", CalendarSync, TelaEquipes),
               item("feriados", "Feriados", "Instituição", CalendarOff, TelaFeriados),
               item("departamentos", "Departamentos", "Instituição", Building2, TelaDepartamentos),
               item("sindicatos", "Sindicatos", "Instituição", Landmark, TelaSindicatos),

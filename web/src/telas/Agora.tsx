@@ -250,11 +250,11 @@ function CartaoPlantao({ p, referencia, destaque }: { p: Plantao; referencia: Da
       ) : (
         <p className="flex items-center gap-2 rounded-2xl bg-texto/5 px-3 py-3 text-sm text-texto-suave">
           <UserRoundX aria-hidden className="size-5 text-aviso" />
-          Equipe sem líder cadastrada.
+          Sem líder cadastrada.
         </p>
       )}
 
-      <ListaTrabalham membros={p.membros} entradas={p.entradas} rotulo={`Equipe ${p.equipe.codigo}`} vazio="Ninguém mais escalado neste plantão." />
+      <ListaTrabalham membros={p.membros} entradas={p.entradas} rotulo={`Plantão ${p.equipe.codigo}`} vazio="Ninguém mais escalado neste plantão." />
       <Fora membros={p.membros} dia={p.dia} />
     </section>
   );

@@ -172,7 +172,7 @@ export function BarraSelecao({
 type CampoTela = "cargo" | "escala";
 const CAMPOS: ReadonlyArray<OpcaoSeletor<CampoTela> & { vigencia: "hoje" | "proximo_mes" }> = [
   { valor: "cargo", rotulo: "Cargo", descricao: "Com vigência", vigencia: "hoje" },
-  { valor: "escala", rotulo: "Equipe", descricao: "Com vigência", vigencia: "proximo_mes" },
+  { valor: "escala", rotulo: "Plantão", descricao: "Com vigência", vigencia: "proximo_mes" },
 ];
 
 /** Cargo e equipe valem para o vínculo: quem não tem vínculo (só cadastro) não entra no lote. */
@@ -244,8 +244,8 @@ function useOpcoesValor(campo: CampoTela): readonly OpcaoSeletor<string>[] {
   return [
     ...(equipes ?? [])
       .filter((e) => e.ativa)
-      .map((e) => ({ valor: `equipe:${e.id}`, rotulo: e.codigo, descricao: `Plantão 12x36 · ${e.turno === "N" ? "noturno" : "diurno"}` })),
-    { valor: "expediente_5x2:", rotulo: "Sem equipe", descricao: ROTULO_ESCALA.expediente_5x2 },
+      .map((e) => ({ valor: `equipe:${e.id}`, rotulo: e.codigo, descricao: `12x36 · ${e.turno === "N" ? "noturno" : "diurno"}` })),
+    { valor: "expediente_5x2:", rotulo: "Sem plantão", descricao: ROTULO_ESCALA.expediente_5x2 },
     { valor: "jornada_programada:", rotulo: ROTULO_ESCALA.jornada_programada, descricao: "Dias e horários combinados" },
   ];
 }
@@ -306,7 +306,7 @@ function Editar({
   useEffect(() => setErro(null), [campo, valor, data, tipo, motivo]);
 
   async function verPrevia() {
-    if (!valor) return setErro(`Escolha ${campo === "cargo" ? "o novo cargo" : "a nova equipe"}.`);
+    if (!valor) return setErro(`Escolha ${campo === "cargo" ? "o novo cargo" : "o novo plantão"}.`);
     const alvos = pessoas.flatMap((p) => (p.vinculoId ? [p.vinculoId] : []));
     if (alvos.length === 0) return setErro("Ninguém selecionado tem vínculo.");
     const vigencia = { a_partir_de: data, tipo, motivo: motivo.trim() || null };
@@ -348,10 +348,10 @@ function Editar({
         </div>
         <div className="flex flex-col gap-1.5">
           <span aria-hidden className="text-sm font-medium text-texto-suave">
-            {campo === "cargo" ? "Novo cargo" : "Nova equipe"}
+            {campo === "cargo" ? "Novo cargo" : "Novo plantão"}
           </span>
           <Seletor
-            rotulo={campo === "cargo" ? "Novo cargo" : "Nova equipe"}
+            rotulo={campo === "cargo" ? "Novo cargo" : "Novo plantão"}
             opcoes={[{ valor: "", rotulo: "Escolher…" }, ...opcoes]}
             valor={valor}
             aoMudar={setValor}
@@ -409,7 +409,7 @@ function Editar({
   );
 }
 
-const ROTULO_CAMPO: Record<CampoTela, string> = { cargo: "cargo", escala: "equipe" };
+const ROTULO_CAMPO: Record<CampoTela, string> = { cargo: "cargo", escala: "plantão" };
 
 /** O item fica de fora quando o servidor já diz que não dá para gravar (`erro`). */
 const foraDoLote = (i: ItemPrevia) => !!i.erro;

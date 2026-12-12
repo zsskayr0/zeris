@@ -51,7 +51,7 @@ describe("Agora", () => {
     const emCurso = await screen.findByRole("region", { name: "Em plantão agora" });
     const noturno = await within(emCurso).findByRole("region", { name: /PL2N/ });
     expect(within(noturno).getByText("Começou ontem às 19:00 · termina hoje às 07:00")).toBeInTheDocument();
-    expect(within(noturno).getByText("Equipe sem líder cadastrada.")).toBeInTheDocument();
+    expect(within(noturno).getByText("Sem líder cadastrada.")).toBeInTheDocument();
 
     const aSeguir = screen.getByRole("region", { name: "A seguir" });
     const diurno = within(aSeguir).getByRole("region", { name: /PL1D/ });
@@ -73,7 +73,7 @@ describe("Agora", () => {
     // A líder vem antes de todos os membros, e não se repete entre eles.
     const links = within(card).getAllByRole("link", { name: /^Ligar para / });
     expect(links[0]).toBe(ligar);
-    expect(within(within(card).getByRole("list", { name: "Equipe PL1D" })).queryByText("Alice Fictícia")).not.toBeInTheDocument();
+    expect(within(within(card).getByRole("list", { name: "Plantão PL1D" })).queryByText("Alice Fictícia")).not.toBeInTheDocument();
   });
 
   it("Amanhã e Escolher data mostram a escala do dia, com o calendário próprio", async () => {

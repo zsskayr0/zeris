@@ -58,7 +58,7 @@ test("arrastar para outra equipe e conferir no Agora", async ({ page, baseURL })
 
   await test.step("no Quadro, arrasta a Lia para a equipe de hoje e confirma a partir de hoje", async () => {
     await page.goto("/pessoas?aba=quadro");
-    const equipes = page.getByRole("list", { name: "Equipes" });
+    const equipes = page.getByRole("list", { name: "Plantões" });
     const destino = equipes.getByRole("listitem", { name: hoje, exact: true });
     const cartao = equipes.getByRole("listitem", { name: amanha, exact: true }).locator("[data-cartao]").filter({ hasText: nome });
     await expect(cartao).toBeVisible();

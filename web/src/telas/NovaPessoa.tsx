@@ -400,20 +400,20 @@ function CargoEquipe({
           aoMudar={(id) => aoEscolherCargo(cargos?.find((c) => c.id === id))}
         />
       </Rotulado>
-      <Rotulado rotulo="Equipe">
+      <Rotulado rotulo="Plantão">
         <Seletor
-          rotulo="Equipe"
+          rotulo="Plantão"
           opcoes={[
             ...(equipes ?? [])
               .filter((e) => e.ativa)
               .map((e) => ({
                 valor: `equipe:${e.id}`,
                 rotulo: e.codigo,
-                descricao: `Plantão 12x36 · ${ROTULO_TURNO[e.turno]}`,
+                descricao: `12x36 · ${ROTULO_TURNO[e.turno]}`,
               })),
             {
               valor: SEM_EQUIPE,
-              rotulo: "Sem equipe",
+              rotulo: "Sem plantão",
               descricao: ROTULO_ESCALA.expediente_5x2,
             },
             {
@@ -442,7 +442,7 @@ function Achado({ c, aoReadmitir, aoDescartar }: { c: Candidato; aoReadmitir: ()
         <span>
           {ativo ? (
             <>
-              <strong className="font-semibold">{c.nome}</strong> já está na equipe{u?.cargo && ` · ${u.cargo.nome}`}
+              <strong className="font-semibold">{c.nome}</strong> já está na casa{u?.cargo && ` · ${u.cargo.nome}`}
             </>
           ) : (
             <>

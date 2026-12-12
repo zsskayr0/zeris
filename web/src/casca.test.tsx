@@ -101,7 +101,7 @@ describe("casca", () => {
       "Valores de extra",
       "Usuários",
       "Cargos",
-      "Equipes",
+      "Plantões",
       "Feriados",
       "Departamentos",
       "Sindicatos",
