@@ -84,6 +84,7 @@ const MATRIZ: &[(&str, &str, Acesso, u16)] = &[
     ("post", "/api/v1/pessoas/{id}/revelar", Acesso::Edicao, 200),
     ("post", "/api/v1/pessoas/{id}/readmitir", Acesso::Edicao, 201),
     ("post", "/api/v1/vinculos/{id}/desligar", Acesso::Edicao, 200),
+    ("post", "/api/v1/vinculos/{id}/admissao", Acesso::Edicao, 200),
     ("post", "/api/v1/vinculos/{id}/cargo", Acesso::Edicao, 200),
     ("post", "/api/v1/vinculos/{id}/escala", Acesso::Edicao, 200),
     ("post", "/api/v1/vinculos/{id}/salario", Acesso::Edicao, 200),
@@ -712,6 +713,10 @@ fn preparar(a: &Ambiente, metodo: &str, caminho: &str, sessao_id: &str, n: usize
         ("post", "/api/v1/vinculos/{id}/desligar") => (
             format!("/api/v1/vinculos/{}/desligar", vinculo_novo(a, n).1),
             Some(json!({ "data": "2026-03-31", "motivo": "pedido de demissão" })),
+        ),
+        ("post", "/api/v1/vinculos/{id}/admissao") => (
+            format!("/api/v1/vinculos/{}/admissao", vinculo_novo(a, n).1),
+            Some(json!({ "inicio": "2025-06-01", "versao": 1 })),
         ),
         ("post", "/api/v1/vinculos/{id}/cargo") => (
             format!("/api/v1/vinculos/{}/cargo", vinculo_novo(a, n).1),

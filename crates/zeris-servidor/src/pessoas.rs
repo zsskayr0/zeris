@@ -2340,6 +2340,176 @@ pub fn desligar(
     Ok(v.pessoa_id)
 }
 
+/// Correção da data de admissão (ex.: cadastro rápido com a data de hoje, ajustada depois).
+#[derive(Debug, Clone, Deserialize, Serialize, utoipa::ToSchema)]
+pub struct CorrecaoAdmissao {
+    /// Nova data de admissão (`AAAA-MM-DD`).
+    pub inicio: String,
+    pub motivo: Option<String>,
+    /// Versão do vínculo que o cliente leu.
+    pub versao: i64,
+}
+
+/// Corrige a admissão numa transação: as primeiras linhas de cargo, escala, salário e
+/// departamento acompanham ([`vigencias::mover_inicio`]); a experiência que começava na admissão
+/// antiga anda junto, com a mesma duração; os dias afetados das ocorrências são refeitos.
+/// Para depois, recusa se engolir uma linha inteira ou deixar ocorrência antes da admissão.
+/// Devolve o id da pessoa.
+pub fn corrigir_admissao(
+    tx: &Transaction<'_>,
+    usuario_id: &str,
+    vinculo_id: &str,
+    c: &CorrecaoAdmissao,
+) -> Result<String, Erro> {
+    let v = carregar_vinculo(tx, vinculo_id)?;
+    let Some(antigo) = v.datas.inicio else {
+        return Err(Erro::Invalido("o vínculo externo não tem data de admissão".into()));
+    };
+    let novo = data_obrigatoria(&c.inicio, "data de admissão")?;
+    let motivo = opcional(c.motivo.as_deref(), 500, "o motivo")?;
+    conferir_conflito(
+        tx,
+        "vinculo",
+        vinculo_id,
+        "inicio",
+        c.versao,
+        v.versao,
+        &json!(formatar_data(antigo)),
+    )?;
+    if novo == antigo {
+        return Ok(v.pessoa_id);
+    }
+    let ultimo_dia = v.datas.encerramento.or(v.datas.ultima_informacao);
+    if let Some(u) = ultimo_dia.filter(|u| novo > *u) {
+        return Err(Erro::Invalido(format!("a admissão não pode ser depois do encerramento ({})", br(u))));
+    }
+    // Vínculo anterior do mesmo tipo: o novo início continua depois do fim dele.
+    let anteriores: Vec<(Option<String>, Option<String>)> = tx
+        .prepare_cached(
+            "SELECT encerramento, ultima_informacao FROM vinculo
+             WHERE pessoa_id = ?1 AND tipo = ?2 AND id <> ?3 AND inicio < ?4",
+        )?
+        .query_map(params![v.pessoa_id, v.tipo.como_str(), vinculo_id, formatar_data(antigo)], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })?
+        .collect::<Result<_, _>>()?;
+    for (enc, ultima) in anteriores {
+        if let Some(fim) = enc.or(ultima).as_deref().and_then(|f| ler_data(f).ok())
+            && novo <= fim
+        {
+            return Err(Erro::Invalido(format!(
+                "o vínculo anterior deste tipo vai até {}; a admissão precisa ser depois",
+                br(fim)
+            )));
+        }
+    }
+    if novo > antigo {
+        let antes_da_admissao: Option<String> = tx
+            .query_row(
+                "SELECT inicio FROM ocorrencia WHERE vinculo_id = ?1 AND excluida_em IS NULL AND inicio < ?2
+                 ORDER BY inicio LIMIT 1",
+                params![vinculo_id, formatar_data(novo)],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if let Some(d) = antes_da_admissao {
+            let d = ler_data(&d).map(br).unwrap_or(d);
+            return Err(Erro::ConflitoCodigo {
+                codigo: "ocorrencia_antes_da_admissao",
+                mensagem: format!(
+                    "há ocorrência em {d}, antes da nova admissão; corrija ou exclua a ocorrência antes"
+                ),
+            });
+        }
+    }
+    for serie in
+        [Serie::VinculoCargo, Serie::VinculoEscala, Serie::VinculoSalarioExcecao, Serie::VinculoDepartamento]
+    {
+        vigencias::mover_inicio(tx, serie, vinculo_id, antigo, novo, usuario_id, motivo.as_deref())?;
+    }
+    // [HIPÓTESE] A experiência que começava na admissão antiga anda junto, com a mesma duração.
+    let dias = (novo - antigo).whole_days();
+    let desloca = format!("{dias:+} days");
+    let experiencia: Option<(String, String)> = tx
+        .query_row(
+            "SELECT id, termino FROM vinculo_experiencia WHERE vinculo_id = ?1 AND inicio = ?2",
+            params![vinculo_id, formatar_data(antigo)],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?;
+    if let Some((id, termino)) = experiencia {
+        tx.execute(
+            "UPDATE vinculo_experiencia SET inicio = ?2, termino = date(termino, ?3), versao = versao + 1,
+                    atualizado_em = ?4 WHERE id = ?1",
+            params![id, formatar_data(novo), desloca, relogio::agora()],
+        )?;
+        tx.execute(
+            "UPDATE vinculo_experiencia_prorrogacao SET novo_termino = date(novo_termino, ?2) WHERE experiencia_id = ?1",
+            params![id, desloca],
+        )?;
+        let novo_termino: String =
+            tx.query_row("SELECT termino FROM vinculo_experiencia WHERE id = ?1", [&id], |r| r.get(0))?;
+        auditoria::registrar(
+            tx,
+            Registro {
+                acao: "correcao",
+                entidade: "vinculo_experiencia",
+                entidade_id: &id,
+                usuario_id: Some(usuario_id),
+                antes: Some(json!({ "inicio": formatar_data(antigo), "termino": termino })),
+                depois: Some(
+                    json!({ "inicio": formatar_data(novo), "termino": novo_termino, "evento": "admissao_corrigida" }),
+                ),
+                motivo: motivo.as_deref(),
+                origem: "ui",
+                ..Default::default()
+            },
+        )?;
+    } else if novo > antigo {
+        let exp: Option<String> = tx
+            .query_row(
+                "SELECT inicio FROM vinculo_experiencia WHERE vinculo_id = ?1 AND inicio < ?2",
+                params![vinculo_id, formatar_data(novo)],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if exp.is_some() {
+            return Err(Erro::ConflitoCodigo {
+                codigo: "experiencia_antes_da_admissao",
+                mensagem: "a experiência começaria antes da nova admissão; corrija a experiência antes"
+                    .into(),
+            });
+        }
+    }
+    let versao = v.versao + 1;
+    tx.execute(
+        "UPDATE vinculo SET inicio = ?2, versao = ?3, atualizado_em = ?4 WHERE id = ?1",
+        params![vinculo_id, formatar_data(novo), versao, relogio::agora()],
+    )?;
+    auditoria::registrar(
+        tx,
+        Registro {
+            acao: "correcao",
+            entidade: "vinculo",
+            entidade_id: vinculo_id,
+            usuario_id: Some(usuario_id),
+            antes: Some(json!({ "campo": "inicio", "valor": formatar_data(antigo) })),
+            depois: Some(json!({ "campo": "inicio", "valor": formatar_data(novo), "versao": versao })),
+            motivo: motivo.as_deref(),
+            origem: "ui",
+            ..Default::default()
+        },
+    )?;
+    // A escala mudou no começo do vínculo: os dias afetados das ocorrências são refeitos.
+    tx.execute(
+        "UPDATE ocorrencia SET dias_derivados_em = NULL
+         WHERE vinculo_id = ?1 AND excluida_em IS NULL AND dias_manuais = 0",
+        [vinculo_id],
+    )?;
+    ocorrencias::derivar_faltantes(tx)?;
+    Ok(v.pessoa_id)
+}
+
 // =============================================================================================
 // Escrita: campos com vigência (classe B)
 // =============================================================================================

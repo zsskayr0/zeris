@@ -10757,6 +10757,102 @@
         ]
       }
     },
+    "/api/v1/vinculos/{id}/admissao": {
+      "post": {
+        "tags": [
+          "vínculos"
+        ],
+        "operationId": "corrigir_admissao",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id do vínculo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrecaoAdmissao"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Admissão corrigida; as primeiras linhas de cargo, escala, salário e departamento acompanham. Devolve o perfil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PessoaPerfil"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vínculo inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`conflito_campo`, `linha_engolida`, `ocorrencia_antes_da_admissao` ou `experiencia_antes_da_admissao`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Data inválida, vínculo externo, depois do encerramento ou antes do fim do vínculo anterior",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
     "/api/v1/vinculos/{id}/beneficios": {
       "post": {
         "tags": [
@@ -13895,6 +13991,31 @@
           "mensagem": {
             "type": "string",
             "description": "Texto para mostrar ao usuário."
+          }
+        }
+      },
+      "CorrecaoAdmissao": {
+        "type": "object",
+        "description": "Correção da data de admissão (ex.: cadastro rápido com a data de hoje, ajustada depois).",
+        "required": [
+          "inicio",
+          "versao"
+        ],
+        "properties": {
+          "inicio": {
+            "type": "string",
+            "description": "Nova data de admissão (`AAAA-MM-DD`)."
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "versao": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Versão do vínculo que o cliente leu."
           }
         }
       },

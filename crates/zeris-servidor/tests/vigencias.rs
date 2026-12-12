@@ -195,7 +195,7 @@ fn cobertura_do_vinculo_recusa_buraco_e_inicio_fora() {
     assert!(matches!(e, Erro::Invalido(ref m) if m.contains("01/01/2026")), "{e:?}");
     // Mover a primeira para antes da admissão sai do período.
     let e = alterar(&a, Alteracao::MoverInicio { id: primeira, inicio: date!(2025 - 12 - 01) }).unwrap_err();
-    assert!(matches!(e, Erro::Invalido(_)), "{e:?}");
+    assert!(matches!(e, Erro::InvalidoCodigo { codigo: "antes_da_admissao", .. }), "{e:?}");
     // Mudança no mesmo dia da linha vigente: é correção.
     let e = alterar(&a, Alteracao::Mudanca { data: MAR, valor: cargo(CUIDADOR) }).unwrap_err();
     assert!(matches!(e, Erro::Invalido(ref m) if m.contains("use correção")), "{e:?}");

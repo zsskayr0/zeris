@@ -1812,6 +1812,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vinculos/{id}/admissao": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["corrigir_admissao"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/vinculos/{id}/beneficios": {
         parameters: {
             query?: never;
@@ -2569,6 +2585,17 @@ export interface components {
             erro: string;
             /** @description Texto para mostrar ao usuário. */
             mensagem: string;
+        };
+        /** @description Correção da data de admissão (ex.: cadastro rápido com a data de hoje, ajustada depois). */
+        CorrecaoAdmissao: {
+            /** @description Nova data de admissão (`AAAA-MM-DD`). */
+            inicio: string;
+            motivo?: string | null;
+            /**
+             * Format: int64
+             * @description Versão do vínculo que o cliente leu.
+             */
+            versao: number;
         };
         /**
          * @description Correção da matrícula do vínculo pela Direção, com motivo (D29). O número antigo não volta
@@ -12831,6 +12858,78 @@ export interface operations {
                 };
             };
             /** @description Datas inválidas ou fora do vínculo */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    corrigir_admissao: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id do vínculo */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrecaoAdmissao"];
+            };
+        };
+        responses: {
+            /** @description Admissão corrigida; as primeiras linhas de cargo, escala, salário e departamento acompanham. Devolve o perfil */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PessoaPerfil"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Vínculo inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `conflito_campo`, `linha_engolida`, `ocorrencia_antes_da_admissao` ou `experiencia_antes_da_admissao` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Data inválida, vínculo externo, depois do encerramento ou antes do fim do vínculo anterior */
             422: {
                 headers: {
                     [name: string]: unknown;

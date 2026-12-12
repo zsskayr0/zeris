@@ -49,6 +49,7 @@ use crate::rotas_pessoas as pessoas;
         pessoas::revelar,
         pessoas::readmitir,
         pessoas::desligar,
+        pessoas::corrigir_admissao,
         pessoas::alterar_cargo_vinculo,
         pessoas::alterar_escala_vinculo,
         pessoas::alterar_salario_vinculo,

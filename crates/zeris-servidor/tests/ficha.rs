@@ -805,3 +805,163 @@ async fn cidade_de_nascimento_pela_lista_de_municipios() {
         1
     );
 }
+
+const TIPO_FALTA: &str = "01a25104-d198-7018-8018-000000000018";
+
+impl Ambiente {
+    fn linhas(&self, tabela: &str, vinculo: &str) -> Vec<(String, Option<String>)> {
+        let sql = format!("SELECT inicio, fim FROM {tabela} WHERE vinculo_id = ?1 ORDER BY inicio");
+        let v = vinculo.to_string();
+        self.estado
+            .banco
+            .ler_sync(move |c| {
+                let mut st = c.prepare(&sql)?;
+                let l = st.query_map([&v], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
+                Ok(l)
+            })
+            .unwrap()
+    }
+
+    async fn versao_vinculo(&self, pessoa: &str) -> i64 {
+        self.perfil("direcao", pessoa).await["vinculos"][0]["versao"].as_i64().unwrap()
+    }
+}
+
+/// Cadastro rápido com a data de hoje e a admissão corrigida depois (erro visto em produção).
+#[tokio::test]
+async fn admissao_corrigida_leva_as_primeiras_linhas_junto() {
+    let a = ambiente();
+    let c = a
+        .ok(
+            "administrativo",
+            "POST",
+            "/api/v1/pessoas",
+            Some(json!({ "nome": "Pessoa Admissão", "tipo": "clt", "inicio": "2026-12-12", "cargo_id": a.cargo, "tipo_escala": "expediente_5x2" })),
+        )
+        .await;
+    let (p, v) = (c["id"].as_str().unwrap().to_string(), c["vinculo_id"].as_str().unwrap().to_string());
+    let adm = format!("/api/v1/vinculos/{v}/admissao");
+
+    // (a) Antes: a mensagem dizia a data digitada; agora diz onde o vínculo começa e o que fazer.
+    let (s, e) = a
+        .pedir(
+            "administrativo",
+            "POST",
+            &format!("/api/v1/vinculos/{v}/cargo"),
+            Some(json!({ "valor": a.cargo, "a_partir_de": "2024-01-15", "tipo": "correcao" })),
+        )
+        .await;
+    assert_eq!((s, e["erro"].as_str()), (StatusCode::UNPROCESSABLE_ENTITY, Some("antes_da_admissao")), "{e}");
+    let msg = e["mensagem"].as_str().unwrap();
+    assert!(msg.contains("12/12/2026") && msg.contains("data de admissão"), "{msg}");
+
+    // Experiência que começava na admissão anda junto.
+    a.ok(
+        "administrativo",
+        "PUT",
+        &format!("/api/v1/vinculos/{v}/experiencia"),
+        Some(json!({ "inicio": "2026-12-12", "duracao_dias": 45 })),
+    )
+    .await;
+
+    let versao = a.versao_vinculo(&p).await;
+    let (s, _) =
+        a.pedir("consulta", "POST", &adm, Some(json!({ "inicio": "2024-01-15", "versao": versao }))).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+
+    // (b) Para antes: cargo e escala passam a começar na admissão nova.
+    let perfil = a
+        .ok(
+            "administrativo",
+            "POST",
+            &adm,
+            Some(json!({ "inicio": "2024-01-15", "motivo": "cadastro rápido", "versao": versao })),
+        )
+        .await;
+    assert_eq!(perfil["vinculos"][0]["inicio"], "2024-01-15");
+    // Quem leu a versão anterior e tenta de novo: conflito no campo.
+    let (s, e) = a
+        .pedir("administrativo", "POST", &adm, Some(json!({ "inicio": "2024-01-10", "versao": versao })))
+        .await;
+    assert_eq!((s, e["erro"].as_str()), (StatusCode::CONFLICT, Some("conflito_campo")), "{e}");
+    assert_eq!(a.linhas("vinculo_cargo", &v), [("2024-01-15".to_string(), None)]);
+    assert_eq!(a.linhas("vinculo_escala", &v), [("2024-01-15".to_string(), None)]);
+    let exp: (String, String) = {
+        let v = v.clone();
+        a.estado
+            .banco
+            .ler_sync(move |c| {
+                Ok(c.query_row(
+                    "SELECT inicio, termino FROM vinculo_experiencia WHERE vinculo_id = ?1",
+                    [&v],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )?)
+            })
+            .unwrap()
+    };
+    assert_eq!(exp, ("2024-01-15".to_string(), "2024-02-28".to_string()), "45 dias, contando o primeiro");
+    // Auditoria: a admissão, o cargo e a escala, com o mesmo motivo.
+    assert_eq!(
+        a.contar(
+            "SELECT count(*) FROM auditoria WHERE acao = 'correcao' AND motivo = 'cadastro rápido'
+             AND json_extract(depois, '$.campo') IN ('inicio', 'cargo', 'escala')"
+        ),
+        3
+    );
+
+    // Agora a correção do cargo a partir de 15/01/2024 passa.
+    let outro =
+        a.ok("direcao", "POST", "/api/v1/cargos", Some(json!({ "nome": "Cargo Exemplo Dois" }))).await;
+    let outro = outro["id"].as_str().unwrap().to_string();
+    a.ok(
+        "administrativo",
+        "POST",
+        &format!("/api/v1/vinculos/{v}/cargo"),
+        Some(json!({ "valor": outro, "a_partir_de": "2024-01-15", "tipo": "correcao" })),
+    )
+    .await;
+
+    // Para depois: a primeira linha encolhe.
+    let versao = a.versao_vinculo(&p).await;
+    a.ok("administrativo", "POST", &adm, Some(json!({ "inicio": "2024-02-01", "versao": versao }))).await;
+    assert_eq!(a.linhas("vinculo_cargo", &v), [("2024-02-01".to_string(), None)]);
+
+    // Para depois, engolindo uma linha inteira: recusa e nada muda.
+    a.ok(
+        "administrativo",
+        "POST",
+        &format!("/api/v1/vinculos/{v}/cargo"),
+        Some(json!({ "valor": a.cargo, "a_partir_de": "2024-03-01", "tipo": "mudanca" })),
+    )
+    .await;
+    let versao = a.versao_vinculo(&p).await;
+    let (s, e) = a
+        .pedir("administrativo", "POST", &adm, Some(json!({ "inicio": "2024-03-01", "versao": versao })))
+        .await;
+    assert_eq!((s, e["erro"].as_str()), (StatusCode::CONFLICT, Some("linha_engolida")), "{e}");
+    assert_eq!(
+        e["mensagem"],
+        "O cargo de 01/02/2024 a 29/02/2024 ficaria inteiro antes da nova admissão (01/03/2024); corrija essa linha antes."
+    );
+    assert_eq!(a.linhas("vinculo_cargo", &v)[0], ("2024-02-01".to_string(), Some("2024-03-01".to_string())));
+    assert_eq!(a.versao_vinculo(&p).await, versao, "a transação inteira volta");
+    // Um dia antes da mudança ainda cabe.
+    a.ok("administrativo", "POST", &adm, Some(json!({ "inicio": "2024-02-29", "versao": versao }))).await;
+    assert_eq!(a.linhas("vinculo_cargo", &v)[0], ("2024-02-29".to_string(), Some("2024-03-01".to_string())));
+
+    // Ocorrência antes da nova admissão: recusa.
+    let (s, o) = a
+        .pedir(
+            "administrativo",
+            "POST",
+            "/api/v1/ocorrencias",
+            Some(json!({ "pessoa_id": p, "tipo_id": TIPO_FALTA, "inicio": "2024-03-04" })),
+        )
+        .await;
+    assert_eq!(s, StatusCode::CREATED, "{o}");
+    let versao = a.versao_vinculo(&p).await;
+    let (s, e) = a
+        .pedir("administrativo", "POST", &adm, Some(json!({ "inicio": "2024-03-05", "versao": versao })))
+        .await;
+    assert_eq!((s, e["erro"].as_str()), (StatusCode::CONFLICT, Some("ocorrencia_antes_da_admissao")), "{e}");
+}

@@ -21,7 +21,7 @@ use crate::pessoas::{
     NovaVersao, PedidoRevelar, PessoaLinha, PessoaPerfil, Readmissao, Revelado, TipoAlteracao, TipoEscala,
     Turno, ValorVinculo,
 };
-use crate::pessoas::{Ajuste, ComoAlterar};
+use crate::pessoas::{Ajuste, ComoAlterar, CorrecaoAdmissao};
 use crate::vigencias::Serie;
 
 pub(crate) fn exigir_edicao(u: &UsuarioSessao) -> Result<(), Erro> {
@@ -257,6 +257,37 @@ pub async fn desligar(
             .banco
             .escrever(move |tx| {
                 let pessoa = pessoas::desligar(tx, &usuario.id, &id, &d, "ui")?;
+                pessoas::perfil(tx, papel, &pessoa)
+            })
+            .await?,
+    ))
+}
+
+#[utoipa::path(post, path = "/api/v1/vinculos/{id}/admissao", tag = "vínculos",
+    security(("sessao" = [])),
+    params(("id" = String, Path, description = "Id do vínculo")),
+    request_body = CorrecaoAdmissao,
+    responses(
+        (status = 200, description = "Admissão corrigida; as primeiras linhas de cargo, escala, salário e departamento acompanham. Devolve o perfil", body = PessoaPerfil),
+        (status = 401, description = "Sem sessão válida", body = CorpoErro),
+        (status = 403, description = "Só Direção e Administrativo", body = CorpoErro),
+        (status = 404, description = "Vínculo inexistente", body = CorpoErro),
+        (status = 409, description = "`conflito_campo`, `linha_engolida`, `ocorrencia_antes_da_admissao` ou `experiencia_antes_da_admissao`", body = CorpoErro),
+        (status = 422, description = "Data inválida, vínculo externo, depois do encerramento ou antes do fim do vínculo anterior", body = CorpoErro),
+    ))]
+pub async fn corrigir_admissao(
+    State(estado): State<Estado>,
+    Autenticado(usuario): Autenticado,
+    Path(id): Path<String>,
+    Json(c): Json<CorrecaoAdmissao>,
+) -> Result<Json<PessoaPerfil>, Erro> {
+    exigir_edicao(&usuario)?;
+    let papel = usuario.papel;
+    Ok(Json(
+        estado
+            .banco
+            .escrever(move |tx| {
+                let pessoa = pessoas::corrigir_admissao(tx, &usuario.id, &id, &c)?;
                 pessoas::perfil(tx, papel, &pessoa)
             })
             .await?,

@@ -44,6 +44,8 @@ pub enum ErroVigencia {
     Buraco { de: Date, ate: Option<Date> },
     #[error("há valor fora do período permitido (a partir de {})", br(*data))]
     ForaDoPeriodo { data: Date },
+    #[error("o período começa em {}; não pode haver valor a partir de {}", br(*inicio), br(*data))]
+    AntesDoInicio { data: Date, inicio: Date },
     #[error("é preciso ter um valor desde {}", br(*inicio))]
     SemValor { inicio: Date },
 }
@@ -368,7 +370,7 @@ where
         return Err(ErroVigencia::SemValor { inicio });
     };
     if primeira.vigencia.inicio < inicio {
-        return Err(ErroVigencia::ForaDoPeriodo { data: primeira.vigencia.inicio });
+        return Err(ErroVigencia::AntesDoInicio { data: primeira.vigencia.inicio, inicio });
     }
     if primeira.vigencia.inicio > inicio {
         return Err(ErroVigencia::Buraco { de: inicio, ate: Some(primeira.vigencia.inicio) });
@@ -404,6 +406,9 @@ pub fn validar_dentro<K, T>(
 ) -> Result<(), ErroVigencia> {
     let periodo = Vigencia { inicio, fim };
     for l in linhas {
+        if l.vigencia.inicio < inicio {
+            return Err(ErroVigencia::AntesDoInicio { data: l.vigencia.inicio, inicio });
+        }
         if !l.vigencia.dentro_de(&periodo) {
             let data = if l.vigencia.inicio < inicio { l.vigencia.inicio } else { fim.unwrap_or(inicio) };
             return Err(ErroVigencia::ForaDoPeriodo { data });
@@ -627,7 +632,10 @@ mod testes {
     fn cobertura_detecta_buraco_fronteira_e_excesso() {
         let ok = [l(1, JAN, Some(MAR), "a"), l(2, MAR, None, "b")];
         assert!(validar_cobertura(&ok, JAN, None).is_ok());
-        assert_eq!(validar_cobertura(&ok, FEV, None), Err(ErroVigencia::ForaDoPeriodo { data: JAN }));
+        assert_eq!(
+            validar_cobertura(&ok, FEV, None),
+            Err(ErroVigencia::AntesDoInicio { data: JAN, inicio: FEV })
+        );
         assert_eq!(validar_cobertura(&ok, JAN, Some(ABR)), Err(ErroVigencia::ForaDoPeriodo { data: MAR }));
 
         let buraco = [l(1, JAN, Some(FEV), "a"), l(2, MAR, None, "b")];

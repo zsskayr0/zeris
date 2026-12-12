@@ -209,6 +209,7 @@ pub fn rotas(estado: Estado) -> Router {
         .route("/api/v1/documento-ligacoes/{id}", delete(ficha::desligar_documento))
         .route("/api/v1/documentos/{id}/arquivo", get(ficha::abrir_arquivo))
         .route("/api/v1/vinculos/{id}/desligar", post(pessoas::desligar))
+        .route("/api/v1/vinculos/{id}/admissao", post(pessoas::corrigir_admissao))
         .route("/api/v1/vinculos/{id}/cargo", post(pessoas::alterar_cargo_vinculo))
         .route("/api/v1/vinculos/{id}/escala", post(pessoas::alterar_escala_vinculo))
         .route("/api/v1/vinculos/{id}/salario", post(pessoas::alterar_salario_vinculo))

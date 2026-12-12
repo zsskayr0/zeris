@@ -277,8 +277,90 @@ impl Limite {
             Limite::Dentro { inicio, fim } => vigencia::validar_dentro(linhas, inicio, fim),
             Limite::Livre => Ok(()),
         };
-        r.map_err(|e| Erro::Invalido(e.to_string()))
+        r.map_err(|e| match e {
+            // Séries do vínculo: o limite é a admissão.
+            vigencia::ErroVigencia::AntesDoInicio { data, inicio } => Erro::InvalidoCodigo {
+                codigo: "antes_da_admissao",
+                mensagem: format!(
+                    "o vínculo começa em {}; para valer a partir de {}, corrija primeiro a data de admissão",
+                    vigencia::br(inicio),
+                    vigencia::br(data)
+                ),
+            },
+            e => Erro::Invalido(e.to_string()),
+        })
     }
+}
+
+/// Correção da data de admissão de `antigo` para `novo`: as linhas que começavam em `antigo`
+/// (para antes) ou antes de `novo` (para depois) passam a começar em `novo`. Recusa
+/// (`linha_engolida`) se a admissão para depois engolir uma linha inteira. Audita como correção;
+/// devolve se mudou algo.
+pub fn mover_inicio(
+    tx: &Transaction<'_>,
+    serie: Serie,
+    dono_id: &str,
+    antigo: Date,
+    novo: Date,
+    usuario_id: &str,
+    motivo: Option<&str>,
+) -> Result<bool, Erro> {
+    let antes = carregar(tx, serie, dono_id)?;
+    if novo > antigo
+        && let Some(l) = antes.iter().find(|l| l.vigencia.fim.is_some_and(|f| f <= novo))
+    {
+        let ultimo = l.vigencia.fim.and_then(Date::previous_day).unwrap_or(l.vigencia.inicio);
+        return Err(Erro::ConflitoCodigo {
+            codigo: "linha_engolida",
+            mensagem: format!(
+                "{} de {} a {} ficaria inteiro antes da nova admissão ({}); corrija essa linha antes",
+                match serie {
+                    Serie::VinculoEscala => "a linha de escala",
+                    Serie::VinculoSalarioExcecao => "o salário individual",
+                    Serie::VinculoDepartamento => "o departamento",
+                    _ => "o cargo",
+                },
+                vigencia::br(l.vigencia.inicio),
+                vigencia::br(ultimo),
+                vigencia::br(novo)
+            ),
+        });
+    }
+    let passos: Vec<Passo<String, Valor>> = antes
+        .iter()
+        .filter(|l| if novo < antigo { l.vigencia.inicio == antigo } else { l.vigencia.inicio < novo })
+        .filter_map(|l| {
+            Some(Passo::Ajustar {
+                id: l.id.clone()?,
+                vigencia: Vigencia { inicio: novo, fim: l.vigencia.fim },
+                valor: l.valor.clone(),
+            })
+        })
+        .collect();
+    if passos.is_empty() {
+        return Ok(false);
+    }
+    gravar(tx, serie, dono_id, &passos, None)?;
+    let depois = carregar(tx, serie, dono_id)?;
+    auditoria::registrar(
+        tx,
+        Registro {
+            acao: "correcao",
+            entidade: serie.entidade(),
+            entidade_id: dono_id,
+            usuario_id: Some(usuario_id),
+            antes: Some(json!({ "campo": serie.campo(), "linhas": linhas_json(serie, &antes) })),
+            depois: Some(json!({
+                "campo": serie.campo(),
+                "operacao": { "tipo": "admissao", "de": formatar_data(antigo), "para": formatar_data(novo) },
+                "linhas": linhas_json(serie, &depois),
+            })),
+            motivo,
+            origem: "ui",
+            ..Default::default()
+        },
+    )?;
+    Ok(true)
 }
 
 /// Pedido de alteração de uma série.
