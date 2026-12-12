@@ -338,6 +338,61 @@ pub fn alterar(tx: &Transaction<'_>, p: Pedido<'_>) -> Result<Vec<LinhaSerie>, E
     Ok(depois)
 }
 
+/// Volta a série às linhas de um "antes" auditado (desfazer lote). As linhas atuais saem e
+/// as antigas voltam com os mesmos ids; a auditoria registra como correção.
+pub fn restaurar(
+    tx: &Transaction<'_>,
+    serie: Serie,
+    dono_id: &str,
+    linhas: &Value,
+    usuario_id: &str,
+) -> Result<Vec<LinhaSerie>, Erro> {
+    let antes = carregar(tx, serie, dono_id)?;
+    let (tabela, dono, colunas) = (serie.tabela(), serie.dono(), serie.colunas());
+    tx.execute(&format!("DELETE FROM {tabela} WHERE {dono} = ?1"), [dono_id])?;
+    for l in linhas.as_array().map(Vec::as_slice).unwrap_or_default() {
+        let mut nomes = vec!["id", dono, "inicio", "fim"];
+        nomes.extend_from_slice(colunas);
+        let texto = |v: &Value| v.as_str().map_or(Sql::Null, |s| Sql::Text(s.to_string()));
+        let mut params: Vec<Sql> = vec![
+            l["id"].as_str().map_or_else(|| Sql::Text(relogio::novo_id()), |s| Sql::Text(s.to_string())),
+            Sql::Text(dono_id.to_string()),
+            texto(&l["inicio"]),
+            texto(&l["fim"]),
+        ];
+        for c in colunas {
+            params.push(match &l[*c] {
+                Value::Number(n) => n.as_i64().map_or(Sql::Null, Sql::Integer),
+                v => texto(v),
+            });
+        }
+        let marcadores: Vec<String> = (1..=nomes.len()).map(|i| format!("?{i}")).collect();
+        tx.execute(
+            &format!("INSERT INTO {tabela} ({}) VALUES ({})", nomes.join(", "), marcadores.join(", ")),
+            rusqlite::params_from_iter(params),
+        )?;
+    }
+    let depois = carregar(tx, serie, dono_id)?;
+    auditoria::registrar(
+        tx,
+        Registro {
+            acao: "correcao",
+            entidade: serie.entidade(),
+            entidade_id: dono_id,
+            usuario_id: Some(usuario_id),
+            antes: Some(json!({ "campo": serie.campo(), "linhas": linhas_json(serie, &antes) })),
+            depois: Some(json!({
+                "campo": serie.campo(),
+                "operacao": { "tipo": "desfazer_lote" },
+                "linhas": linhas_json(serie, &depois),
+            })),
+            origem: "ui",
+            ..Default::default()
+        },
+    )?;
+    Ok(depois)
+}
+
 fn descrever(a: &Alteracao<String, Valor>) -> Value {
     match a {
         Alteracao::Mudanca { data, .. } => json!({ "tipo": "mudanca", "a_partir_de": formatar_data(*data) }),

@@ -5185,6 +5185,233 @@
         ]
       }
     },
+    "/api/v1/lotes": {
+      "post": {
+        "tags": [
+          "pessoas"
+        ],
+        "operationId": "aplicar_lote",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Chave única por tentativa",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoLote"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Resultado por item; item inválido ou alterado desde a prévia é pulado e listado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultadoLote"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo; ou campo de classe que o papel não vê",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`chave_reutilizada`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`campo_fora_do_lote`, data inválida ou lista vazia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/lotes/previa": {
+      "post": {
+        "tags": [
+          "pessoas"
+        ],
+        "operationId": "previa_lote",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoPrevia"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Item a item: atual → novo, se muda, avisos e erro. Nada é gravado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Previa"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo; ou campo de classe que o papel não vê",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`campo_fora_do_lote` (nome, CPF, PIS, sensível, bancário), data inválida ou lista vazia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/lotes/{id}/desfazer": {
+      "post": {
+        "tags": [
+          "pessoas"
+        ],
+        "operationId": "desfazer_lote",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "`lote_id` devolvido na aplicação",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tudo revertido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Desfeito"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Lote inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`lote_editado_depois`: algum item foi alterado depois (D17); a mensagem diz quais",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
     "/api/v1/matriculas/sugestao": {
       "get": {
         "tags": [
@@ -5797,6 +6024,336 @@
         ]
       }
     },
+    "/api/v1/pessoas/exportar": {
+      "get": {
+        "tags": [
+          "pessoas"
+        ],
+        "operationId": "exportar",
+        "parameters": [
+          {
+            "name": "formato",
+            "in": "query",
+            "description": "`csv` (padrão; `;`, UTF-8 com BOM) ou `xlsx`",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Formato"
+            }
+          },
+          {
+            "name": "coluna",
+            "in": "query",
+            "description": "Colunas na ordem (repita a chave): matricula, nome, apelido, situacao, vinculo, inicio, cargo, departamento, equipe, ou um campo da pessoa (telefone, email, cpf…). Padrão: as da lista e telefone",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "explode": true
+          },
+          {
+            "name": "sensiveis",
+            "in": "query",
+            "description": "`true` para incluir colunas de classe não-geral; o acesso fica registrado",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "visao",
+            "in": "query",
+            "description": "Mesmos filtros da lista",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Visao"
+            }
+          },
+          {
+            "name": "em",
+            "in": "query",
+            "description": "Situação em (AAAA-MM-DD)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "busca",
+            "in": "query",
+            "description": "Parte do nome",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vinculo",
+            "in": "query",
+            "description": "Tipo do vínculo",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/TipoVinculo"
+              }
+            },
+            "explode": true
+          },
+          {
+            "name": "equipe",
+            "in": "query",
+            "description": "Id da equipe",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "explode": true
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "description": "Situação",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Situacao"
+              }
+            },
+            "explode": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Arquivo (`text/csv` ou planilha XLSX), com fórmulas neutralizadas",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Coluna de classe que o papel não vê",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`coluna_sensivel_nao_marcada`, coluna ou filtro desconhecido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/pessoas/mesclar": {
+      "post": {
+        "tags": [
+          "pessoas"
+        ],
+        "operationId": "mesclar",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Chave única por tentativa",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoMescla"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Mesclado: a duplicada virou lápide e abre a sobrevivente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Mesclado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Pessoa inexistente ou já mesclada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`pessoa_alterada` desde a prévia ou `chave_reutilizada`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`vinculos_sobrepostos`, motivo vazio ou a mesma pessoa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/pessoas/mesclar/previa": {
+      "post": {
+        "tags": [
+          "pessoas"
+        ],
+        "operationId": "previa_mescla",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoPreviaMescla"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Campos lado a lado, padrão por campo, contagem do que será movido e bloqueio",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviaMescla"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Pessoa inexistente ou já mesclada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A mesma pessoa dos dois lados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
     "/api/v1/pessoas/readmissao/busca": {
       "post": {
         "tags": [
@@ -5882,6 +6439,9 @@
                 }
               }
             }
+          },
+          "308": {
+            "description": "Pessoa mesclada: `Location` aponta a sobrevivente (o `id` do perfil difere do pedido)"
           },
           "401": {
             "description": "Sem sessão válida",
@@ -9617,6 +10177,168 @@
           }
         }
       },
+      "AlteracaoLote": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Campo da pessoa (classe A). Fora: nome, CPF, PIS, sensível e bancário.",
+            "required": [
+              "nome",
+              "campo"
+            ],
+            "properties": {
+              "campo": {
+                "type": "string",
+                "enum": [
+                  "pessoa"
+                ]
+              },
+              "nome": {
+                "$ref": "#/components/schemas/CampoPessoa"
+              },
+              "valor": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ValorCampo"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Campo do vínculo sem vigência.",
+            "required": [
+              "nome",
+              "campo"
+            ],
+            "properties": {
+              "campo": {
+                "type": "string",
+                "enum": [
+                  "vinculo"
+                ]
+              },
+              "nome": {
+                "$ref": "#/components/schemas/CampoVinculo"
+              },
+              "valor": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ValorCampo"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "vigencia",
+              "campo"
+            ],
+            "properties": {
+              "campo": {
+                "type": "string",
+                "enum": [
+                  "cargo"
+                ]
+              },
+              "cargo_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "confianca": {
+                "type": "boolean"
+              },
+              "vigencia": {
+                "$ref": "#/components/schemas/VigenciaLote"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Equipe/escala. `valor` nulo = sem escala desde a data.",
+            "required": [
+              "vigencia",
+              "campo"
+            ],
+            "properties": {
+              "campo": {
+                "type": "string",
+                "enum": [
+                  "escala"
+                ]
+              },
+              "valor": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ValorEscala"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "vigencia": {
+                "$ref": "#/components/schemas/VigenciaLote"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "vigencia",
+              "campo"
+            ],
+            "properties": {
+              "campo": {
+                "type": "string",
+                "enum": [
+                  "departamento"
+                ]
+              },
+              "departamento_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "vigencia": {
+                "$ref": "#/components/schemas/VigenciaLote"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Adicional novo desde `dados.inicio` (o aberto do mesmo tipo fecha na véspera).",
+            "required": [
+              "dados",
+              "campo"
+            ],
+            "properties": {
+              "campo": {
+                "type": "string",
+                "enum": [
+                  "adicional"
+                ]
+              },
+              "dados": {
+                "$ref": "#/components/schemas/DadosAdicional"
+              }
+            }
+          }
+        ],
+        "description": "O campo e o valor novo. `pessoa` age sobre pessoas; os demais, sobre vínculos."
+      },
       "AlteracaoOcorrenciaTipo": {
         "type": "object",
         "properties": {
@@ -9841,6 +10563,14 @@
           }
         }
       },
+      "Aviso": {
+        "type": "string",
+        "enum": [
+          "desligado",
+          "agendada_depois",
+          "campo_sensivel"
+        ]
+      },
       "BancarioMascarado": {
         "type": "object",
         "properties": {
@@ -9955,6 +10685,43 @@
           "busca": {
             "type": "string",
             "description": "Nome (parte dele) ou CPF."
+          }
+        }
+      },
+      "CampoMescla": {
+        "type": "object",
+        "required": [
+          "campo",
+          "classe",
+          "iguais",
+          "padrao"
+        ],
+        "properties": {
+          "campo": {
+            "$ref": "#/components/schemas/CampoPessoa"
+          },
+          "classe": {
+            "$ref": "#/components/schemas/ClasseSensibilidade"
+          },
+          "duplicada": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "iguais": {
+            "type": "boolean"
+          },
+          "padrao": {
+            "$ref": "#/components/schemas/Lado",
+            "description": "O mais recente não vazio."
+          },
+          "sobrevivente": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pronto para mostrar; CPF, PIS e bancário mascarados, dado sensível nunca aparece."
           }
         }
       },
@@ -10393,6 +11160,44 @@
             "type": "integer",
             "format": "int64",
             "description": "Versão atual da pessoa; reenviar com ela grava por cima."
+          }
+        }
+      },
+      "Contagem": {
+        "type": "object",
+        "required": [
+          "vinculos",
+          "documentos",
+          "contatos",
+          "dependentes",
+          "ocorrencias",
+          "liderancas"
+        ],
+        "properties": {
+          "contatos": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "dependentes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "documentos": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "liderancas": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Linhas de liderança de equipe."
+          },
+          "ocorrencias": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "vinculos": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -11050,6 +11855,23 @@
           }
         }
       },
+      "Desfeito": {
+        "type": "object",
+        "required": [
+          "lote_id",
+          "revertidos"
+        ],
+        "properties": {
+          "lote_id": {
+            "type": "string",
+            "description": "Lote do desfazer (as linhas de auditoria da reversão levam este id)."
+          },
+          "revertidos": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
       "Desligamento": {
         "type": "object",
         "properties": {
@@ -11701,6 +12523,21 @@
           "12"
         ]
       },
+      "Escolha": {
+        "type": "object",
+        "required": [
+          "campo",
+          "lado"
+        ],
+        "properties": {
+          "campo": {
+            "$ref": "#/components/schemas/CampoPessoa"
+          },
+          "lado": {
+            "$ref": "#/components/schemas/Lado"
+          }
+        }
+      },
       "EstadoCivil": {
         "type": "string",
         "description": "Estado civil como no eSocial (`estCiv`). [HIPÓTESE: conferir no leiaute vigente.]",
@@ -12039,6 +12876,13 @@
           }
         }
       },
+      "Formato": {
+        "type": "string",
+        "enum": [
+          "csv",
+          "xlsx"
+        ]
+      },
       "FotoPerfil": {
         "type": "object",
         "description": "Foto atual do próprio usuário, devolvida depois do envio.",
@@ -12287,6 +13131,177 @@
           },
           "rotulo": {
             "type": "string"
+          }
+        }
+      },
+      "ItemPedido": {
+        "type": "object",
+        "required": [
+          "id",
+          "versao"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "versao": {
+            "type": "integer",
+            "format": "int64",
+            "description": "`versao` do item na prévia: se o campo mudou desde então, o item volta `conflito` (409)."
+          }
+        }
+      },
+      "ItemPrevia": {
+        "type": "object",
+        "required": [
+          "id",
+          "muda",
+          "avisos",
+          "versao"
+        ],
+        "properties": {
+          "atual": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Valor na data, pronto para mostrar (sem dado sensível)."
+          },
+          "avisos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Aviso"
+            }
+          },
+          "erro": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Motivo de o item não poder ser gravado (ele será pulado)."
+          },
+          "id": {
+            "type": "string"
+          },
+          "matricula": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "muda": {
+            "type": "boolean"
+          },
+          "nome": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "novo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pessoa_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "versao": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ItemResultado": {
+        "type": "object",
+        "required": [
+          "id",
+          "situacao",
+          "status"
+        ],
+        "properties": {
+          "atual": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "codigo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "mensagem": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nome": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "novo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "situacao": {
+            "$ref": "#/components/schemas/SituacaoItem"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Status HTTP equivalente do item (200, 409, 422…).",
+            "minimum": 0
+          }
+        }
+      },
+      "Lado": {
+        "type": "string",
+        "enum": [
+          "sobrevivente",
+          "duplicada"
+        ]
+      },
+      "LadoResumo": {
+        "type": "object",
+        "required": [
+          "id",
+          "nome",
+          "versao",
+          "matriculas"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "matriculas": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "nome": {
+            "type": "string"
+          },
+          "versao": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Versão lida (mande de volta na aplicação)."
           }
         }
       },
@@ -12819,6 +13834,21 @@
             "description": "Versão da série de escala (`versao_escala`), para mandar no movimento."
           },
           "vinculo_id": {
+            "type": "string"
+          }
+        }
+      },
+      "Mesclado": {
+        "type": "object",
+        "required": [
+          "sobrevivente_id",
+          "movidos"
+        ],
+        "properties": {
+          "movidos": {
+            "$ref": "#/components/schemas/Contagem"
+          },
+          "sobrevivente_id": {
             "type": "string"
           }
         }
@@ -14050,6 +15080,96 @@
           }
         }
       },
+      "PedidoLote": {
+        "type": "object",
+        "required": [
+          "alteracao",
+          "itens"
+        ],
+        "properties": {
+          "alteracao": {
+            "$ref": "#/components/schemas/AlteracaoLote"
+          },
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemPedido"
+            }
+          }
+        }
+      },
+      "PedidoMescla": {
+        "type": "object",
+        "required": [
+          "sobrevivente_id",
+          "duplicada_id",
+          "motivo",
+          "versao_sobrevivente",
+          "versao_duplicada"
+        ],
+        "properties": {
+          "duplicada_id": {
+            "type": "string"
+          },
+          "escolhas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Escolha"
+            },
+            "description": "Só os campos em que a escolha difere do padrão da prévia (os demais seguem o padrão)."
+          },
+          "motivo": {
+            "type": "string"
+          },
+          "sobrevivente_id": {
+            "type": "string"
+          },
+          "versao_duplicada": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "versao_sobrevivente": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PedidoPrevia": {
+        "type": "object",
+        "required": [
+          "alteracao",
+          "alvos"
+        ],
+        "properties": {
+          "alteracao": {
+            "$ref": "#/components/schemas/AlteracaoLote"
+          },
+          "alvos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Ids das pessoas (campo `pessoa`) ou dos vínculos (os demais). Até 500."
+          }
+        }
+      },
+      "PedidoPreviaMescla": {
+        "type": "object",
+        "required": [
+          "sobrevivente_id",
+          "duplicada_id"
+        ],
+        "properties": {
+          "duplicada_id": {
+            "type": "string",
+            "description": "Cadastro duplicado, que vira lápide."
+          },
+          "sobrevivente_id": {
+            "type": "string",
+            "description": "Cadastro que fica."
+          }
+        }
+      },
       "PedidoRenomearInstituicao": {
         "type": "object",
         "required": [
@@ -14658,6 +15778,61 @@
           }
         }
       },
+      "Previa": {
+        "type": "object",
+        "required": [
+          "itens",
+          "mudam"
+        ],
+        "properties": {
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemPrevia"
+            }
+          },
+          "mudam": {
+            "type": "integer",
+            "description": "Itens que vão mudar.",
+            "minimum": 0
+          }
+        }
+      },
+      "PreviaMescla": {
+        "type": "object",
+        "required": [
+          "sobrevivente",
+          "duplicada",
+          "campos",
+          "mover"
+        ],
+        "properties": {
+          "bloqueio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Motivo de não poder mesclar (ex.: vínculos sobrepostos). `null` = pode."
+          },
+          "campos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CampoMescla"
+            },
+            "description": "Só os campos preenchidos em ao menos uma das duas."
+          },
+          "duplicada": {
+            "$ref": "#/components/schemas/LadoResumo"
+          },
+          "mover": {
+            "$ref": "#/components/schemas/Contagem",
+            "description": "O que passa da duplicada para a sobrevivente."
+          },
+          "sobrevivente": {
+            "$ref": "#/components/schemas/LadoResumo"
+          }
+        }
+      },
       "Prontidao": {
         "type": "object",
         "description": "Prontidão do servidor: banco respondendo e diretório de documentos acessível.",
@@ -14948,6 +16123,32 @@
           }
         }
       },
+      "ResultadoLote": {
+        "type": "object",
+        "required": [
+          "gravados",
+          "itens"
+        ],
+        "properties": {
+          "gravados": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemResultado"
+            }
+          },
+          "lote_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Para desfazer (`POST /lotes/{id}/desfazer`). Nulo se nada foi gravado."
+          }
+        }
+      },
       "Revelado": {
         "type": "object",
         "properties": {
@@ -15099,6 +16300,15 @@
           "autorizada",
           "nao_autorizada",
           "nao_informado"
+        ]
+      },
+      "SituacaoItem": {
+        "type": "string",
+        "enum": [
+          "gravado",
+          "sem_mudanca",
+          "conflito",
+          "invalido"
         ]
       },
       "SituacaoPessoaFiltro": {
@@ -15781,6 +16991,28 @@
           },
           "salario": {
             "type": "string"
+          }
+        }
+      },
+      "VigenciaLote": {
+        "type": "object",
+        "description": "Data e tipo de uma alteração com vigência (classe B).",
+        "required": [
+          "a_partir_de",
+          "tipo"
+        ],
+        "properties": {
+          "a_partir_de": {
+            "type": "string"
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tipo": {
+            "$ref": "#/components/schemas/TipoAlteracao"
           }
         }
       },

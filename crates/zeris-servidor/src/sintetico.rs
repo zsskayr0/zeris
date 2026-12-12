@@ -215,7 +215,8 @@ pub fn popular(tx: &Transaction<'_>, o: &Opcoes) -> Result<Resumo, Erro> {
     let extras = popular_cadastros_ficha(tx, &direcao)?;
     let mut anexos = Anexos { blobs: o.blobs.as_ref(), criados: 0 };
     let pessoas =
-        popular_pessoas(tx, &direcao, &mut sorteio, o.pessoas, &cargos, &equipes, &extras, &mut anexos)?;
+        popular_pessoas(tx, &direcao, &mut sorteio, o.pessoas, &cargos, &equipes, &extras, &mut anexos)?
+            + popular_duplicada(tx, &direcao, &cargos)?;
     popular_escala(tx, &direcao, &equipes)?;
     let a_classificar = match o.blobs.as_ref() {
         Some(b) => popular_a_classificar(tx, &ids[2], b)?,
@@ -407,6 +408,63 @@ fn roteiro(i: usize) -> Roteiro {
         i if i % 6 == 0 => Roteiro::Expediente,
         _ => Roteiro::Plantao,
     }
+}
+
+/// Um cadastro duplicado de propósito (F1, fatia 4b): a mesma pessoa fictícia cadastrada duas
+/// vezes, com grafias diferentes e vínculos em períodos que não se sobrepõem, para treinar a
+/// mescla. Devolve quantas pessoas criou.
+fn popular_duplicada(tx: &Transaction<'_>, autor: &str, cargos: &[String]) -> Result<usize, Erro> {
+    let data = |a, m, d| Date::from_calendar_date(a, m, d).expect("data fixa");
+    let mut antigo = vinculo(TipoVinculo::Informal, Some(data(2020, Month::March, 2)));
+    antigo.cargo_id = Some(cargos[2].clone());
+    antigo.tipo_escala = Some(TipoEscala::Expediente5x2);
+    let primeira = pessoas::criar(
+        tx,
+        autor,
+        &NovaPessoa {
+            nome: "Duplicada Exemplo da Silva".into(),
+            nome_social: None,
+            apelido: Some("Dupla".into()),
+            cpf: None,
+            telefone: Some("(00) 0000-0098".into()),
+            email: None,
+            nascimento: Some("1990-05-17".into()),
+            pix_chave: None,
+            vinculo: antigo,
+        },
+        "sintetico",
+    )?;
+    pessoas::desligar(
+        tx,
+        autor,
+        &primeira.vinculo_id,
+        &pessoas::Desligamento {
+            data: Some("2021-08-31".into()),
+            desconhecida: false,
+            motivo: Some("fim do contrato (fictício)".into()),
+        },
+        "sintetico",
+    )?;
+    let mut atual = vinculo(TipoVinculo::Clt, Some(data(2023, Month::February, 1)));
+    atual.cargo_id = Some(cargos[2].clone());
+    atual.tipo_escala = Some(TipoEscala::Expediente5x2);
+    pessoas::criar(
+        tx,
+        autor,
+        &NovaPessoa {
+            nome: "Duplicada Exemplo Silva".into(),
+            nome_social: None,
+            apelido: None,
+            cpf: None,
+            telefone: None,
+            email: Some("duplicada@exemplo.invalid".into()),
+            nascimento: Some("1990-05-17".into()),
+            pix_chave: None,
+            vinculo: atual,
+        },
+        "sintetico",
+    )?;
+    Ok(2)
 }
 
 fn vinculo(tipo: TipoVinculo, inicio: Option<Date>) -> NovoVinculo {

@@ -22,7 +22,7 @@ use zeris_servidor::db::Banco;
 use zeris_servidor::erro::Erro;
 use zeris_servidor::http::{Estado, rotas};
 use zeris_servidor::{
-    auth, cadastros, contas, documentos, escala, ficha, foto, migracoes, ocorrencias, pessoas, triagem,
+    auth, cadastros, contas, documentos, escala, ficha, foto, lote, migracoes, ocorrencias, pessoas, triagem,
 };
 
 const ORIGEM: &str = "http://127.0.0.1:8480";
@@ -172,6 +172,13 @@ const MATRIZ: &[(&str, &str, Acesso, u16)] = &[
     // F1, fatia 4a: quadro de equipes (o movimento de líder é só da Direção; ver tests/escala.rs).
     ("get", "/api/v1/quadro", Acesso::Autenticado, 200),
     ("post", "/api/v1/quadro/movimentos", Acesso::Edicao, 201),
+    // F1, fatia 4b: lote, exportação e mesclar.
+    ("post", "/api/v1/lotes/previa", Acesso::Edicao, 200),
+    ("post", "/api/v1/lotes", Acesso::Edicao, 200),
+    ("post", "/api/v1/lotes/{id}/desfazer", Acesso::Edicao, 200),
+    ("get", "/api/v1/pessoas/exportar", Acesso::Autenticado, 200),
+    ("post", "/api/v1/pessoas/mesclar/previa", Acesso::Direcao, 200),
+    ("post", "/api/v1/pessoas/mesclar", Acesso::Direcao, 200),
 ];
 
 /// Categoria `Certificado` (classe `geral`) da migração 0007.
@@ -660,6 +667,63 @@ fn preparar(a: &Ambiente, metodo: &str, caminho: &str, sessao_id: &str, n: usize
                              "valor": { "tipo": "plantao_12x36", "equipe_id": equipe_nova(a, n) } }),
                 ),
             )
+        }
+        ("post", "/api/v1/lotes/previa") => {
+            let (pessoa, _) = vinculo_novo(a, n);
+            let alteracao = json!({ "campo": "pessoa", "nome": "nacionalidade", "valor": "Brasileira" });
+            (caminho.into(), Some(json!({ "alteracao": alteracao, "alvos": [pessoa] })))
+        }
+        ("post", "/api/v1/lotes") => {
+            let (pessoa, _) = vinculo_novo(a, n);
+            let alteracao = json!({ "campo": "pessoa", "nome": "nacionalidade", "valor": "Brasileira" });
+            (
+                caminho.into(),
+                Some(json!({ "alteracao": alteracao, "itens": [{ "id": pessoa, "versao": 0 }] })),
+            )
+        }
+        ("post", "/api/v1/lotes/{id}/desfazer") => {
+            let (pessoa, _) = vinculo_novo(a, n);
+            let lote = como_direcao(a, |tx, d| {
+                let p = serde_json::from_value(json!({
+                    "alteracao": { "campo": "pessoa", "nome": "nacionalidade", "valor": "Brasileira" },
+                    "itens": [{ "id": pessoa, "versao": 0 }],
+                }))
+                .unwrap();
+                lote::aplicar(tx, d, Papel::Direcao, &p)
+            });
+            (format!("/api/v1/lotes/{}/desfazer", lote.lote_id.unwrap()), None)
+        }
+        ("post", "/api/v1/pessoas/mesclar/previa" | "/api/v1/pessoas/mesclar") => {
+            let cargo = a.cargo_id.clone();
+            let (s, d) = como_direcao(a, |tx, u| {
+                let antiga =
+                    pessoas::criar(tx, u, &nova_pessoa(&format!("Mescla Antiga {n}"), &cargo), "teste")?;
+                pessoas::desligar(
+                    tx,
+                    u,
+                    &antiga.vinculo_id,
+                    &serde_json::from_value(json!({ "data": "2026-03-31", "motivo": "fim (fictício)" }))
+                        .unwrap(),
+                    "teste",
+                )?;
+                let mut nova = nova_pessoa(&format!("Mescla Nova {n}"), &cargo);
+                nova.vinculo.inicio = Some("2026-06-01".into());
+                let nova = pessoas::criar(tx, u, &nova, "teste")?;
+                Ok((nova.id, antiga.id))
+            });
+            let versao = |id: &str| -> i64 {
+                let id = id.to_string();
+                como_direcao(a, move |tx, _| {
+                    Ok(tx.query_row("SELECT versao FROM pessoa WHERE id = ?1", [&id], |r| r.get(0))?)
+                })
+            };
+            let corpo = if caminho.ends_with("previa") {
+                json!({ "sobrevivente_id": s, "duplicada_id": d })
+            } else {
+                json!({ "sobrevivente_id": s, "duplicada_id": d, "motivo": "duplicado (teste)",
+                        "versao_sobrevivente": versao(&s), "versao_duplicada": versao(&d) })
+            };
+            (caminho.into(), Some(corpo))
         }
         ("get", "/api/v1/agora") => ("/api/v1/agora?em=2026-12-08T02:00".into(), None),
         ("get", "/api/v1/escala/{dia}") => ("/api/v1/escala/2026-12-08".into(), None),

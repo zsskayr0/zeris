@@ -97,7 +97,7 @@ impl Erro {
         Erro::Interno(msg.into())
     }
 
-    fn status_e_codigo(&self) -> (StatusCode, &'static str) {
+    pub(crate) fn status_e_codigo(&self) -> (StatusCode, &'static str) {
         match self {
             Erro::NaoAutenticado => (StatusCode::UNAUTHORIZED, "nao_autenticado"),
             Erro::Proibido => (StatusCode::FORBIDDEN, "proibido"),

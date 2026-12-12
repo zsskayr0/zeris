@@ -562,7 +562,7 @@ pub fn normalizar_busca(s: &str) -> String {
         .join(" ")
 }
 
-fn nome_busca(nome: &str, nome_social: Option<&str>, apelido: Option<&str>) -> String {
+pub(crate) fn nome_busca(nome: &str, nome_social: Option<&str>, apelido: Option<&str>) -> String {
     let partes: Vec<&str> = [Some(nome), nome_social, apelido].into_iter().flatten().collect();
     normalizar_busca(&partes.join(" "))
 }
@@ -1101,7 +1101,7 @@ pub struct FiltroLista {
 }
 
 /// Decodifica `a=1&b=2&b=3` (com `%XX` e `+`). As listas usam a chave repetida.
-fn decodificar(s: &str) -> String {
+pub(crate) fn decodificar(s: &str) -> String {
     let b = s.as_bytes();
     let mut saida = Vec::with_capacity(b.len());
     let mut i = 0;
@@ -1397,7 +1397,7 @@ fn classe_do_campo(campo: &str) -> ClasseSensibilidade {
 }
 
 /// Valor de uma série (linhas da auditoria, em JSON) vigente em `d`, como texto.
-fn valor_em_json(serie: Serie, linhas: &Value, d: Date, cat: &Catalogo) -> Option<String> {
+pub(crate) fn valor_em_json(serie: Serie, linhas: &Value, d: Date, cat: &Catalogo) -> Option<String> {
     let alvo = formatar_data(d);
     let linha = linhas.as_array()?.iter().find(|l| {
         let inicio = l["inicio"].as_str().unwrap_or("");
@@ -1416,7 +1416,7 @@ fn valor_em_json(serie: Serie, linhas: &Value, d: Date, cat: &Catalogo) -> Optio
     Some(cat.texto_valor(serie, &valor))
 }
 
-fn serie_do_campo(campo: &str) -> Option<Serie> {
+pub(crate) fn serie_do_campo(campo: &str) -> Option<Serie> {
     match campo {
         "cargo" => Some(Serie::VinculoCargo),
         "escala" => Some(Serie::VinculoEscala),
@@ -2712,7 +2712,7 @@ fn tipo_do_campo(campo: &str) -> Option<TipoCampo> {
 
 /// Valor de um campo para mostrar no histórico ou no conflito: CPF, PIS e bancário
 /// mascarados, dado sensível nunca aparece.
-fn mostrar_campo(campo: &str, valor: &Value) -> Option<String> {
+pub(crate) fn mostrar_campo(campo: &str, valor: &Value) -> Option<String> {
     if valor.is_null() {
         return None;
     }
@@ -3325,6 +3325,81 @@ pub fn buscar_readmissao(conn: &Connection, busca: &str) -> Result<Vec<Candidato
         });
     }
     Ok(saida)
+}
+
+/// Situação do vínculo numa data (lote e mescla).
+pub(crate) fn situacao_do_vinculo(conn: &Connection, id: &str, d: Date) -> Result<Option<Situacao>, Erro> {
+    Ok(carregar_vinculo(conn, id)?.situacao(d))
+}
+
+/// Situação da pessoa numa data: a do vínculo principal.
+pub(crate) fn situacao_da_pessoa(conn: &Connection, id: &str, d: Date) -> Result<Option<Situacao>, Erro> {
+    let vs = carregar_vinculos(conn, Some(id))?;
+    let refs: Vec<&VinculoBd> = vs.iter().collect();
+    Ok(principal(&refs, d).and_then(|(_, s)| s))
+}
+
+/// Valores dos campos da pessoa por extenso, sem máscara (exportação, com o acesso registrado).
+pub(crate) fn valores_exportacao(
+    conn: &Connection,
+    pessoa_id: &str,
+    campos: &[CampoPessoa],
+) -> Result<Vec<Option<String>>, Erro> {
+    let p = carregar_pessoa(conn, pessoa_id)?;
+    Ok(campos
+        .iter()
+        .map(|c| {
+            let v = json_valor(c.tipo(), &c.atual(&p));
+            match (&v, c.tipo()) {
+                (Value::Null, _) => None,
+                (Value::Bool(b), _) => Some((if *b { "Sim" } else { "Não" }).to_string()),
+                (Value::Array(xs), _) => {
+                    Some(xs.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", "))
+                }
+                (Value::String(s), TipoCampo::Data) => {
+                    Some(ler_data(s).map(br).unwrap_or_else(|_| s.clone()))
+                }
+                (Value::String(s), TipoCampo::Lista(rotulo_de)) => {
+                    Some(rotulo_de(s).unwrap_or(s).to_string())
+                }
+                (Value::String(s), _) => Some(s.clone()),
+                (outro, _) => Some(outro.to_string()),
+            }
+        })
+        .collect())
+}
+
+/// Todos os campos da pessoa em JSON, como a auditoria guarda (mescla).
+pub(crate) fn valores_json(conn: &Connection, pessoa_id: &str) -> Result<Vec<(CampoPessoa, Value)>, Erro> {
+    let p = carregar_pessoa(conn, pessoa_id)?;
+    Ok(CampoPessoa::TODOS.iter().map(|c| (*c, json_valor(c.tipo(), &c.atual(&p)))).collect())
+}
+
+/// Copia campos de uma pessoa para outra no banco (mescla) e refaz o nome de busca.
+pub(crate) fn copiar_campos(
+    tx: &Transaction<'_>,
+    de: &str,
+    para: &str,
+    campos: &[CampoPessoa],
+) -> Result<(), Erro> {
+    for c in campos {
+        tx.execute(
+            &format!(
+                "UPDATE pessoa SET {0} = (SELECT {0} FROM pessoa WHERE id = ?1) WHERE id = ?2",
+                c.coluna()
+            ),
+            params![de, para],
+        )?;
+    }
+    let (nome, social, apelido): (String, Option<String>, Option<String>) =
+        tx.query_row("SELECT nome, nome_social, apelido FROM pessoa WHERE id = ?1", [para], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+        })?;
+    tx.execute(
+        "UPDATE pessoa SET nome_busca = ?2, versao = versao + 1, atualizado_em = ?3 WHERE id = ?1",
+        params![para, nome_busca(&nome, social.as_deref(), apelido.as_deref()), relogio::agora()],
+    )?;
+    Ok(())
 }
 
 #[cfg(test)]

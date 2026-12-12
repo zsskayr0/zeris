@@ -130,15 +130,20 @@ pub async fn buscar_readmissao(
         (status = 200, description = "Dados, vínculos com vigências (inclusive agendadas) e histórico", body = PessoaPerfil),
         (status = 401, description = "Sem sessão válida", body = CorpoErro),
         (status = 403, description = "Troca de senha pendente", body = CorpoErro),
+        (status = 308, description = "Pessoa mesclada: `Location` aponta a sobrevivente (o `id` do perfil difere do pedido)"),
         (status = 404, description = "Pessoa inexistente", body = CorpoErro),
     ))]
 pub async fn perfil(
     State(estado): State<Estado>,
     Autenticado(usuario): Autenticado,
     Path(id): Path<String>,
-) -> Result<Json<PessoaPerfil>, Erro> {
+) -> Result<axum::response::Response, Erro> {
+    use axum::response::IntoResponse;
+    if let Some(r) = crate::rotas_lote::redirecionar_mesclada(&estado, &id).await? {
+        return Ok(r);
+    }
     let papel = usuario.papel;
-    Ok(Json(estado.banco.ler(move |c| pessoas::perfil(c, papel, &id)).await?))
+    Ok(Json(estado.banco.ler(move |c| pessoas::perfil(c, papel, &id)).await?).into_response())
 }
 
 #[utoipa::path(patch, path = "/api/v1/pessoas/{id}", tag = "pessoas",

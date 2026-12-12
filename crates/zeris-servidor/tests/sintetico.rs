@@ -118,19 +118,21 @@ async fn get(estado: &Estado, login: &str, caminho: &str) -> (StatusCode, Value)
 async fn gera_pessoas_com_historico_variado() {
     let (_dir, estado) = estado();
     let r = estado.banco.escrever_sync(|tx| sintetico::popular(tx, &sintetico::Opcoes::default())).unwrap();
-    assert_eq!((r.pessoas, r.cargos, r.equipes), (30, 5, 4));
+    // 30 do roteiro + 2 cadastros duplicados de propósito (mescla, fatia 4b).
+    assert_eq!((r.pessoas, r.cargos, r.equipes), (32, 5, 4));
 
     let contar = |sql: &'static str| -> i64 {
         estado.banco.ler_sync(move |c| Ok(c.query_row(sql, [], |r| r.get(0))?)).unwrap()
     };
-    assert_eq!(contar("SELECT count(*) FROM pessoa"), 30);
+    assert_eq!(contar("SELECT count(*) FROM pessoa"), 32);
     assert!(contar("SELECT count(*) FROM pessoa WHERE cpf IS NULL") > 0, "há quem ainda não tenha CPF");
     assert_eq!(contar("SELECT count(*) FROM vinculo WHERE tipo = 'externo_extra'"), 3);
     assert_eq!(
         contar("SELECT count(*) FROM vinculo WHERE tipo = 'contrato' AND especialidade IS NOT NULL"),
         2
     );
-    assert_eq!(contar("SELECT count(*) FROM vinculo WHERE tipo = 'informal'"), 3);
+    // 3 do roteiro + o vínculo antigo da pessoa duplicada de propósito.
+    assert_eq!(contar("SELECT count(*) FROM vinculo WHERE tipo = 'informal'"), 4);
     assert_eq!(contar("SELECT count(*) FROM vinculo WHERE encerramento_desconhecido = 1"), 1);
     assert!(
         contar(
@@ -169,7 +171,12 @@ async fn gera_pessoas_com_historico_variado() {
     let (s, lista) = get(&estado, "consulta", "/api/v1/pessoas?visao=todos").await;
     assert_eq!(s, StatusCode::OK, "{lista}");
     let lista = lista.as_array().unwrap();
-    assert_eq!(lista.len(), 30);
+    assert_eq!(lista.len(), 32);
+    let duplicadas = lista
+        .iter()
+        .filter(|p| p["nome"].as_str().is_some_and(|n| n.starts_with("Duplicada Exemplo")))
+        .count();
+    assert_eq!(duplicadas, 2, "par duplicado de propósito para a mescla");
     let hoje = relogio::hoje();
     assert!(
         lista.iter().any(|p| p["agendadas"].as_array().is_some_and(|a| !a.is_empty())),
@@ -213,7 +220,7 @@ async fn gera_a_ficha_completa_com_documentos() {
 
     // Matrículas: uma por vínculo não externo, únicas; a readmitida tem duas.
     assert_eq!(contar("SELECT count(*) FROM vinculo WHERE matricula IS NULL AND tipo <> 'externo_extra'"), 0);
-    assert_eq!(contar("SELECT count(*) FROM vinculo WHERE matricula IS NOT NULL"), 28);
+    assert_eq!(contar("SELECT count(*) FROM vinculo WHERE matricula IS NOT NULL"), 30);
     assert_eq!(
         contar(
             "SELECT count(*) FROM (SELECT pessoa_id FROM vinculo WHERE matricula IS NOT NULL
@@ -221,7 +228,7 @@ async fn gera_a_ficha_completa_com_documentos() {
         ),
         1
     );
-    assert_eq!(contar("SELECT count(*) FROM matricula_usada"), 28);
+    assert_eq!(contar("SELECT count(*) FROM matricula_usada"), 30);
 
     // Campos novos e tabelas filhas.
     assert!(contar("SELECT count(*) FROM pessoa WHERE pis IS NOT NULL") >= 15);

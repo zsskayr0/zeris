@@ -852,6 +852,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lotes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["aplicar_lote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lotes/previa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["previa_lote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lotes/{id}/desfazer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["desfazer_lote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/matriculas/sugestao": {
         parameters: {
             query?: never;
@@ -926,6 +974,54 @@ export interface paths {
         get: operations["listar"];
         put?: never;
         post: operations["criar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pessoas/exportar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["exportar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pessoas/mesclar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["mesclar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pessoas/mesclar/previa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["previa_mescla"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1684,6 +1780,38 @@ export interface components {
             /** @description `versao_lideres` lida. */
             versao?: string | null;
         };
+        /** @description O campo e o valor novo. `pessoa` age sobre pessoas; os demais, sobre vínculos. */
+        AlteracaoLote: {
+            /** @enum {string} */
+            campo: "pessoa";
+            nome: components["schemas"]["CampoPessoa"];
+            valor?: components["schemas"]["ValorCampo"] | null;
+        } | {
+            /** @enum {string} */
+            campo: "vinculo";
+            nome: components["schemas"]["CampoVinculo"];
+            valor?: components["schemas"]["ValorCampo"] | null;
+        } | {
+            /** @enum {string} */
+            campo: "cargo";
+            cargo_id?: string | null;
+            confianca?: boolean;
+            vigencia: components["schemas"]["VigenciaLote"];
+        } | {
+            /** @enum {string} */
+            campo: "escala";
+            valor?: components["schemas"]["ValorEscala"] | null;
+            vigencia: components["schemas"]["VigenciaLote"];
+        } | {
+            /** @enum {string} */
+            campo: "departamento";
+            departamento_id?: string | null;
+            vigencia: components["schemas"]["VigenciaLote"];
+        } | {
+            /** @enum {string} */
+            campo: "adicional";
+            dados: components["schemas"]["DadosAdicional"];
+        };
         AlteracaoOcorrenciaTipo: {
             /** @description Texto vazio apaga. */
             atalho?: string | null;
@@ -1742,6 +1870,8 @@ export interface components {
             duplicata_de: components["schemas"]["RefDuplicata"][];
             ocorrencia_id: string;
         };
+        /** @enum {string} */
+        Aviso: "desligado" | "agendada_depois" | "campo_sensivel";
         BancarioMascarado: {
             agencia?: string | null;
             banco?: string | null;
@@ -1767,6 +1897,16 @@ export interface components {
         BuscaReadmissao: {
             /** @description Nome (parte dele) ou CPF. */
             busca: string;
+        };
+        CampoMescla: {
+            campo: components["schemas"]["CampoPessoa"];
+            classe: components["schemas"]["ClasseSensibilidade"];
+            duplicada?: string | null;
+            iguais: boolean;
+            /** @description O mais recente não vazio. */
+            padrao: components["schemas"]["Lado"];
+            /** @description Pronto para mostrar; CPF, PIS e bancário mascarados, dado sensível nunca aparece. */
+            sobrevivente?: string | null;
         };
         /**
          * @description Campos da pessoa editáveis um a um (classe A: sem vigência, conflito por campo).
@@ -1891,6 +2031,23 @@ export interface components {
              * @description Versão atual da pessoa; reenviar com ela grava por cima.
              */
             versao: number;
+        };
+        Contagem: {
+            /** Format: int64 */
+            contatos: number;
+            /** Format: int64 */
+            dependentes: number;
+            /** Format: int64 */
+            documentos: number;
+            /**
+             * Format: int64
+             * @description Linhas de liderança de equipe.
+             */
+            liderancas: number;
+            /** Format: int64 */
+            ocorrencias: number;
+            /** Format: int64 */
+            vinculos: number;
         };
         ContatoEmergencia: {
             celular: string;
@@ -2099,6 +2256,11 @@ export interface components {
             por?: string | null;
             tipo: components["schemas"]["TipoDescarte"];
         };
+        Desfeito: {
+            /** @description Lote do desfazer (as linhas de auditoria da reversão levam este id). */
+            lote_id: string;
+            revertidos: number;
+        };
         Desligamento: {
             /** @description Último dia do vínculo (inclusive). Pode ser futuro (desligamento agendado). */
             data?: string | null;
@@ -2261,6 +2423,10 @@ export interface components {
          * @enum {string}
          */
         Escolaridade: "01" | "02" | "03" | "04" | "05" | "06" | "07" | "08" | "09" | "10" | "11" | "12";
+        Escolha: {
+            campo: components["schemas"]["CampoPessoa"];
+            lado: components["schemas"]["Lado"];
+        };
         /**
          * @description Estado civil como no eSocial (`estCiv`). [HIPÓTESE: conferir no leiaute vigente.]
          * @enum {string}
@@ -2359,6 +2525,8 @@ export interface components {
             formacao_areas: string[];
             formacao_conclusao?: string | null;
         };
+        /** @enum {string} */
+        Formato: "csv" | "xlsx";
         /** @description Foto atual do próprio usuário, devolvida depois do envio. */
         FotoPerfil: {
             /** @description SHA-256 da imagem guardada; muda quando a foto muda. */
@@ -2420,6 +2588,56 @@ export interface components {
         ItemLista: {
             codigo: string;
             rotulo: string;
+        };
+        ItemPedido: {
+            id: string;
+            /**
+             * Format: int64
+             * @description `versao` do item na prévia: se o campo mudou desde então, o item volta `conflito` (409).
+             */
+            versao: number;
+        };
+        ItemPrevia: {
+            /** @description Valor na data, pronto para mostrar (sem dado sensível). */
+            atual?: string | null;
+            avisos: components["schemas"]["Aviso"][];
+            /** @description Motivo de o item não poder ser gravado (ele será pulado). */
+            erro?: string | null;
+            id: string;
+            /** Format: int64 */
+            matricula?: number | null;
+            muda: boolean;
+            nome?: string | null;
+            novo?: string | null;
+            pessoa_id?: string | null;
+            /** Format: int64 */
+            versao: number;
+        };
+        ItemResultado: {
+            atual?: string | null;
+            codigo?: string | null;
+            id: string;
+            mensagem?: string | null;
+            nome?: string | null;
+            novo?: string | null;
+            situacao: components["schemas"]["SituacaoItem"];
+            /**
+             * Format: int32
+             * @description Status HTTP equivalente do item (200, 409, 422…).
+             */
+            status: number;
+        };
+        /** @enum {string} */
+        Lado: "sobrevivente" | "duplicada";
+        LadoResumo: {
+            id: string;
+            matriculas: number[];
+            nome: string;
+            /**
+             * Format: int64
+             * @description Versão lida (mande de volta na aplicação).
+             */
+            versao: number;
         };
         /** @description O que ligar ao classificar. */
         LigacaoClassificacao: {
@@ -2555,6 +2773,10 @@ export interface components {
             /** @description Versão da série de escala (`versao_escala`), para mandar no movimento. */
             versao_escala: string;
             vinculo_id: string;
+        };
+        Mesclado: {
+            movidos: components["schemas"]["Contagem"];
+            sobrevivente_id: string;
         };
         /** @enum {string} */
         MotivoSugestaoPessoa: "nome_do_arquivo" | "pasta";
@@ -2901,6 +3123,32 @@ export interface components {
             nome_instituicao: string;
             senha: string;
         };
+        PedidoLote: {
+            alteracao: components["schemas"]["AlteracaoLote"];
+            itens: components["schemas"]["ItemPedido"][];
+        };
+        PedidoMescla: {
+            duplicada_id: string;
+            /** @description Só os campos em que a escolha difere do padrão da prévia (os demais seguem o padrão). */
+            escolhas?: components["schemas"]["Escolha"][];
+            motivo: string;
+            sobrevivente_id: string;
+            /** Format: int64 */
+            versao_duplicada: number;
+            /** Format: int64 */
+            versao_sobrevivente: number;
+        };
+        PedidoPrevia: {
+            alteracao: components["schemas"]["AlteracaoLote"];
+            /** @description Ids das pessoas (campo `pessoa`) ou dos vínculos (os demais). Até 500. */
+            alvos: string[];
+        };
+        PedidoPreviaMescla: {
+            /** @description Cadastro duplicado, que vira lápide. */
+            duplicada_id: string;
+            /** @description Cadastro que fica. */
+            sobrevivente_id: string;
+        };
         PedidoRenomearInstituicao: {
             nome_instituicao: string;
         };
@@ -3098,6 +3346,21 @@ export interface components {
             tema?: components["schemas"]["Tema"];
             transparencia?: components["schemas"]["Transparencia"];
         };
+        Previa: {
+            itens: components["schemas"]["ItemPrevia"][];
+            /** @description Itens que vão mudar. */
+            mudam: number;
+        };
+        PreviaMescla: {
+            /** @description Motivo de não poder mesclar (ex.: vínculos sobrepostos). `null` = pode. */
+            bloqueio?: string | null;
+            /** @description Só os campos preenchidos em ao menos uma das duas. */
+            campos: components["schemas"]["CampoMescla"][];
+            duplicada: components["schemas"]["LadoResumo"];
+            /** @description O que passa da duplicada para a sobrevivente. */
+            mover: components["schemas"]["Contagem"];
+            sobrevivente: components["schemas"]["LadoResumo"];
+        };
         /** @description Prontidão do servidor: banco respondendo e diretório de documentos acessível. */
         Prontidao: {
             banco: boolean;
@@ -3170,6 +3433,12 @@ export interface components {
             id: string;
             ok: boolean;
         };
+        ResultadoLote: {
+            gravados: number;
+            itens: components["schemas"]["ItemResultado"][];
+            /** @description Para desfazer (`POST /lotes/{id}/desfazer`). Nulo se nada foi gravado. */
+            lote_id?: string | null;
+        };
         Revelado: {
             bancario?: components["schemas"]["DadosBancarios"] | null;
             /** @description 11 dígitos, sem pontuação (só quando `campo = cpf` ou `dependente_cpf`). */
@@ -3222,6 +3491,8 @@ export interface components {
          * @enum {string}
          */
         SituacaoContribuicao: "autorizada" | "nao_autorizada" | "nao_informado";
+        /** @enum {string} */
+        SituacaoItem: "gravado" | "sem_mudanca" | "conflito" | "invalido";
         /** @enum {string} */
         SituacaoPessoaFiltro: "ativo" | "desligado";
         /** @enum {string} */
@@ -3427,6 +3698,12 @@ export interface components {
             departamento: string;
             escala: string;
             salario: string;
+        };
+        /** @description Data e tipo de uma alteração com vigência (classe B). */
+        VigenciaLote: {
+            a_partir_de: string;
+            motivo?: string | null;
+            tipo: components["schemas"]["TipoAlteracao"];
         };
         VinculoResumo: {
             /** @description Último dia do vínculo (inclusive). */
@@ -7421,6 +7698,179 @@ export interface operations {
             };
         };
     };
+    aplicar_lote: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chave única por tentativa */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PedidoLote"];
+            };
+        };
+        responses: {
+            /** @description Resultado por item; item inválido ou alterado desde a prévia é pulado e listado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResultadoLote"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo; ou campo de classe que o papel não vê */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `chave_reutilizada` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `campo_fora_do_lote`, data inválida ou lista vazia */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    previa_lote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PedidoPrevia"];
+            };
+        };
+        responses: {
+            /** @description Item a item: atual → novo, se muda, avisos e erro. Nada é gravado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Previa"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo; ou campo de classe que o papel não vê */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `campo_fora_do_lote` (nome, CPF, PIS, sensível, bancário), data inválida ou lista vazia */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    desfazer_lote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `lote_id` devolvido na aplicação */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tudo revertido */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Desfeito"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Lote inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `lote_editado_depois`: algum item foi alterado depois (D17); a mensagem diz quais */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
     sugerir_matricula: {
         parameters: {
             query?: never;
@@ -7856,6 +8306,204 @@ export interface operations {
             };
         };
     };
+    exportar: {
+        parameters: {
+            query?: {
+                /** @description `csv` (padrão; `;`, UTF-8 com BOM) ou `xlsx` */
+                formato?: components["schemas"]["Formato"];
+                /** @description Colunas na ordem (repita a chave): matricula, nome, apelido, situacao, vinculo, inicio, cargo, departamento, equipe, ou um campo da pessoa (telefone, email, cpf…). Padrão: as da lista e telefone */
+                coluna?: string[];
+                /** @description `true` para incluir colunas de classe não-geral; o acesso fica registrado */
+                sensiveis?: boolean;
+                /** @description Mesmos filtros da lista */
+                visao?: components["schemas"]["Visao"];
+                /** @description Situação em (AAAA-MM-DD) */
+                em?: string;
+                /** @description Parte do nome */
+                busca?: string;
+                /** @description Tipo do vínculo */
+                vinculo?: components["schemas"]["TipoVinculo"][];
+                /** @description Id da equipe */
+                equipe?: string[];
+                /** @description Situação */
+                situacao?: components["schemas"]["Situacao"][];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Arquivo (`text/csv` ou planilha XLSX), com fórmulas neutralizadas */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": number[];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Coluna de classe que o papel não vê */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `coluna_sensivel_nao_marcada`, coluna ou filtro desconhecido */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    mesclar: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chave única por tentativa */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PedidoMescla"];
+            };
+        };
+        responses: {
+            /** @description Mesclado: a duplicada virou lápide e abre a sobrevivente */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Mesclado"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Pessoa inexistente ou já mesclada */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `pessoa_alterada` desde a prévia ou `chave_reutilizada` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `vinculos_sobrepostos`, motivo vazio ou a mesma pessoa */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    previa_mescla: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PedidoPreviaMescla"];
+            };
+        };
+        responses: {
+            /** @description Campos lado a lado, padrão por campo, contagem do que será movido e bloqueio */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviaMescla"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Pessoa inexistente ou já mesclada */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description A mesma pessoa dos dois lados */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
     buscar_readmissao: {
         parameters: {
             query?: never;
@@ -7918,6 +8566,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PessoaPerfil"];
                 };
+            };
+            /** @description Pessoa mesclada: `Location` aponta a sobrevivente (o `id` do perfil difere do pedido) */
+            308: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Sem sessão válida */
             401: {

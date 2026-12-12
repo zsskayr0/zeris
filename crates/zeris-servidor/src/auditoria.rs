@@ -22,8 +22,31 @@ pub struct Registro<'a> {
     pub request_id: Option<&'a str>,
 }
 
+thread_local! {
+    /// Lote em curso nesta thread de escrita (alteração em lote ou desfazer).
+    static LOTE: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Enquanto existir, todo registro gravado nesta thread leva o `lote_id`. As escritas rodam
+/// numa thread só, dentro da transação, então o lote não vaza para outra escrita.
+pub struct EmLote(());
+
+impl EmLote {
+    pub fn iniciar(lote_id: &str) -> Self {
+        LOTE.with(|l| *l.borrow_mut() = Some(lote_id.to_string()));
+        EmLote(())
+    }
+}
+
+impl Drop for EmLote {
+    fn drop(&mut self) {
+        LOTE.with(|l| *l.borrow_mut() = None);
+    }
+}
+
 /// Grava o registro e devolve o `seq` (cursor de mudanças).
 pub fn registrar(tx: &Transaction<'_>, r: Registro<'_>) -> Result<i64, Erro> {
+    let lote = LOTE.with(|l| l.borrow().clone());
     tx.execute(
         "INSERT INTO auditoria
             (ocorrido_em, usuario_id, acao, entidade, entidade_id, antes, depois, motivo, origem, lote_id, request_id)
@@ -38,7 +61,7 @@ pub fn registrar(tx: &Transaction<'_>, r: Registro<'_>) -> Result<i64, Erro> {
             r.depois.map(|v| v.to_string()),
             r.motivo,
             r.origem,
-            r.lote_id,
+            r.lote_id.map(str::to_string).or(lote),
             r.request_id,
         ],
     )?;
