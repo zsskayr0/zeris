@@ -84,7 +84,7 @@ const MATRIZ: &[(&str, &str, Acesso, u16)] = &[
     ("post", "/api/v1/pessoas/{id}/revelar", Acesso::Edicao, 200),
     ("post", "/api/v1/pessoas/{id}/readmitir", Acesso::Edicao, 201),
     ("post", "/api/v1/vinculos/{id}/desligar", Acesso::Edicao, 200),
-    ("post", "/api/v1/vinculos/{id}/admissao", Acesso::Edicao, 200),
+    ("post", "/api/v1/vinculos/{id}/admissao", Acesso::Direcao, 200),
     ("post", "/api/v1/vinculos/{id}/cargo", Acesso::Edicao, 200),
     ("post", "/api/v1/vinculos/{id}/escala", Acesso::Edicao, 200),
     ("post", "/api/v1/vinculos/{id}/salario", Acesso::Edicao, 200),

@@ -268,9 +268,9 @@ pub async fn desligar(
     params(("id" = String, Path, description = "Id do vínculo")),
     request_body = CorrecaoAdmissao,
     responses(
-        (status = 200, description = "Admissão corrigida; as primeiras linhas de cargo, escala, salário e departamento acompanham. Devolve o perfil", body = PessoaPerfil),
+        (status = 200, description = "Admissão corrigida; as primeiras linhas de cargo, escala, salário e departamento acompanham; a matrícula não muda. Devolve o perfil", body = PessoaPerfil),
         (status = 401, description = "Sem sessão válida", body = CorpoErro),
-        (status = 403, description = "Só Direção e Administrativo", body = CorpoErro),
+        (status = 403, description = "Só Direção", body = CorpoErro),
         (status = 404, description = "Vínculo inexistente", body = CorpoErro),
         (status = 409, description = "`conflito_campo`, `linha_engolida`, `ocorrencia_antes_da_admissao` ou `experiencia_antes_da_admissao`", body = CorpoErro),
         (status = 422, description = "Data inválida, vínculo externo, depois do encerramento ou antes do fim do vínculo anterior", body = CorpoErro),
@@ -281,7 +281,7 @@ pub async fn corrigir_admissao(
     Path(id): Path<String>,
     Json(c): Json<CorrecaoAdmissao>,
 ) -> Result<Json<PessoaPerfil>, Erro> {
-    exigir_edicao(&usuario)?;
+    exigir_direcao(&usuario)?;
     let papel = usuario.papel;
     Ok(Json(
         estado

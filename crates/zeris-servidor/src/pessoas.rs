@@ -2404,20 +2404,28 @@ pub fn corrigir_admissao(
         }
     }
     if novo > antigo {
-        let antes_da_admissao: Option<String> = tx
-            .query_row(
-                "SELECT inicio FROM ocorrencia WHERE vinculo_id = ?1 AND excluida_em IS NULL AND inicio < ?2
-                 ORDER BY inicio LIMIT 1",
-                params![vinculo_id, formatar_data(novo)],
-                |r| r.get(0),
-            )
-            .optional()?;
-        if let Some(d) = antes_da_admissao {
-            let d = ler_data(&d).map(br).unwrap_or(d);
+        let antes_da_admissao: Vec<(String, String)> = tx
+            .prepare_cached(
+                "SELECT t.nome, o.inicio FROM ocorrencia o JOIN ocorrencia_tipo t ON t.id = o.tipo_id
+                 WHERE o.vinculo_id = ?1 AND o.excluida_em IS NULL AND o.inicio < ?2
+                 ORDER BY o.inicio, o.id",
+            )?
+            .query_map(params![vinculo_id, formatar_data(novo)], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<Result<_, _>>()?;
+        if !antes_da_admissao.is_empty() {
+            let mut itens: Vec<String> = antes_da_admissao
+                .iter()
+                .take(10)
+                .map(|(t, d)| format!("{t} em {}", ler_data(d).map(br).unwrap_or_else(|_| d.clone())))
+                .collect();
+            if antes_da_admissao.len() > 10 {
+                itens.push(format!("e mais {}", antes_da_admissao.len() - 10));
+            }
             return Err(Erro::ConflitoCodigo {
                 codigo: "ocorrencia_antes_da_admissao",
                 mensagem: format!(
-                    "há ocorrência em {d}, antes da nova admissão; corrija ou exclua a ocorrência antes"
+                    "há ocorrências antes da nova admissão ({}); corrija ou exclua essas ocorrências antes",
+                    itens.join(", ")
                 ),
             });
         }

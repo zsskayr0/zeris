@@ -12884,7 +12884,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Admissão corrigida; as primeiras linhas de cargo, escala, salário e departamento acompanham. Devolve o perfil */
+            /** @description Admissão corrigida; as primeiras linhas de cargo, escala, salário e departamento acompanham; a matrícula não muda. Devolve o perfil */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -12902,7 +12902,7 @@ export interface operations {
                     "application/json": components["schemas"]["CorpoErro"];
                 };
             };
-            /** @description Só Direção e Administrativo */
+            /** @description Só Direção */
             403: {
                 headers: {
                     [name: string]: unknown;

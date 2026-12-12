@@ -10786,7 +10786,7 @@
         },
         "responses": {
           "200": {
-            "description": "Admissão corrigida; as primeiras linhas de cargo, escala, salário e departamento acompanham. Devolve o perfil",
+            "description": "Admissão corrigida; as primeiras linhas de cargo, escala, salário e departamento acompanham; a matrícula não muda. Devolve o perfil",
             "content": {
               "application/json": {
                 "schema": {
@@ -10806,7 +10806,7 @@
             }
           },
           "403": {
-            "description": "Só Direção e Administrativo",
+            "description": "Só Direção",
             "content": {
               "application/json": {
                 "schema": {

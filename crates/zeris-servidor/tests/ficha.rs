@@ -866,13 +866,13 @@ async fn admissao_corrigida_leva_as_primeiras_linhas_junto() {
 
     let versao = a.versao_vinculo(&p).await;
     let (s, _) =
-        a.pedir("consulta", "POST", &adm, Some(json!({ "inicio": "2024-01-15", "versao": versao }))).await;
+        a.pedir("administrativo", "POST", &adm, Some(json!({ "inicio": "2024-01-15", "versao": versao }))).await;
     assert_eq!(s, StatusCode::FORBIDDEN);
 
     // (b) Para antes: cargo e escala passam a começar na admissão nova.
     let perfil = a
         .ok(
-            "administrativo",
+            "direcao",
             "POST",
             &adm,
             Some(json!({ "inicio": "2024-01-15", "motivo": "cadastro rápido", "versao": versao })),
@@ -880,9 +880,8 @@ async fn admissao_corrigida_leva_as_primeiras_linhas_junto() {
         .await;
     assert_eq!(perfil["vinculos"][0]["inicio"], "2024-01-15");
     // Quem leu a versão anterior e tenta de novo: conflito no campo.
-    let (s, e) = a
-        .pedir("administrativo", "POST", &adm, Some(json!({ "inicio": "2024-01-10", "versao": versao })))
-        .await;
+    let (s, e) =
+        a.pedir("direcao", "POST", &adm, Some(json!({ "inicio": "2024-01-10", "versao": versao }))).await;
     assert_eq!((s, e["erro"].as_str()), (StatusCode::CONFLICT, Some("conflito_campo")), "{e}");
     assert_eq!(a.linhas("vinculo_cargo", &v), [("2024-01-15".to_string(), None)]);
     assert_eq!(a.linhas("vinculo_escala", &v), [("2024-01-15".to_string(), None)]);
@@ -923,7 +922,7 @@ async fn admissao_corrigida_leva_as_primeiras_linhas_junto() {
 
     // Para depois: a primeira linha encolhe.
     let versao = a.versao_vinculo(&p).await;
-    a.ok("administrativo", "POST", &adm, Some(json!({ "inicio": "2024-02-01", "versao": versao }))).await;
+    a.ok("direcao", "POST", &adm, Some(json!({ "inicio": "2024-02-01", "versao": versao }))).await;
     assert_eq!(a.linhas("vinculo_cargo", &v), [("2024-02-01".to_string(), None)]);
 
     // Para depois, engolindo uma linha inteira: recusa e nada muda.
@@ -935,9 +934,8 @@ async fn admissao_corrigida_leva_as_primeiras_linhas_junto() {
     )
     .await;
     let versao = a.versao_vinculo(&p).await;
-    let (s, e) = a
-        .pedir("administrativo", "POST", &adm, Some(json!({ "inicio": "2024-03-01", "versao": versao })))
-        .await;
+    let (s, e) =
+        a.pedir("direcao", "POST", &adm, Some(json!({ "inicio": "2024-03-01", "versao": versao }))).await;
     assert_eq!((s, e["erro"].as_str()), (StatusCode::CONFLICT, Some("linha_engolida")), "{e}");
     assert_eq!(
         e["mensagem"],
@@ -946,7 +944,7 @@ async fn admissao_corrigida_leva_as_primeiras_linhas_junto() {
     assert_eq!(a.linhas("vinculo_cargo", &v)[0], ("2024-02-01".to_string(), Some("2024-03-01".to_string())));
     assert_eq!(a.versao_vinculo(&p).await, versao, "a transação inteira volta");
     // Um dia antes da mudança ainda cabe.
-    a.ok("administrativo", "POST", &adm, Some(json!({ "inicio": "2024-02-29", "versao": versao }))).await;
+    a.ok("direcao", "POST", &adm, Some(json!({ "inicio": "2024-02-29", "versao": versao }))).await;
     assert_eq!(a.linhas("vinculo_cargo", &v)[0], ("2024-02-29".to_string(), Some("2024-03-01".to_string())));
 
     // Ocorrência antes da nova admissão: recusa.
@@ -960,8 +958,72 @@ async fn admissao_corrigida_leva_as_primeiras_linhas_junto() {
         .await;
     assert_eq!(s, StatusCode::CREATED, "{o}");
     let versao = a.versao_vinculo(&p).await;
-    let (s, e) = a
-        .pedir("administrativo", "POST", &adm, Some(json!({ "inicio": "2024-03-05", "versao": versao })))
-        .await;
+    let (s, e) =
+        a.pedir("direcao", "POST", &adm, Some(json!({ "inicio": "2024-03-05", "versao": versao }))).await;
     assert_eq!((s, e["erro"].as_str()), (StatusCode::CONFLICT, Some("ocorrencia_antes_da_admissao")), "{e}");
+    assert!(e["mensagem"].as_str().unwrap().contains("Falta em 04/03/2024"), "{e}");
+}
+
+/// Readmissão: a admissão corrigida não pode cair no vínculo anterior nem depois do desligamento.
+#[tokio::test]
+async fn admissao_corrigida_respeita_o_vinculo_anterior_e_o_desligamento() {
+    let a = ambiente();
+    let c = a
+        .ok(
+            "administrativo",
+            "POST",
+            "/api/v1/pessoas",
+            Some(json!({ "nome": "Pessoa Readmitida", "tipo": "clt", "inicio": "2025-01-02", "cargo_id": a.cargo, "tipo_escala": "expediente_5x2" })),
+        )
+        .await;
+    let (p, antigo) = (c["id"].as_str().unwrap().to_string(), c["vinculo_id"].as_str().unwrap().to_string());
+    a.ok(
+        "administrativo",
+        "POST",
+        &format!("/api/v1/vinculos/{antigo}/desligar"),
+        Some(json!({ "data": "2025-06-30", "motivo": "pedido de demissão" })),
+    )
+    .await;
+    // Depois do desligamento: recusa.
+    let versao = a.versao_vinculo(&p).await;
+    let (s, e) = a
+        .pedir(
+            "direcao",
+            "POST",
+            &format!("/api/v1/vinculos/{antigo}/admissao"),
+            Some(json!({ "inicio": "2025-07-15", "versao": versao })),
+        )
+        .await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY, "{e}");
+    assert!(e["mensagem"].as_str().unwrap().contains("30/06/2025"), "{e}");
+
+    let r = a
+        .ok(
+            "administrativo",
+            "POST",
+            &format!("/api/v1/pessoas/{p}/readmitir"),
+            Some(json!({ "tipo": "clt", "inicio": "2026-12-12", "cargo_id": a.cargo, "tipo_escala": "expediente_5x2" })),
+        )
+        .await;
+    let novo = r["vinculo_id"].as_str().unwrap().to_string();
+    let adm = format!("/api/v1/vinculos/{novo}/admissao");
+    let versao = a.perfil("direcao", &p).await["vinculos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["id"] == novo.as_str())
+        .unwrap()["versao"]
+        .as_i64()
+        .unwrap();
+    // Sobre o vínculo anterior: recusa.
+    let (s, e) =
+        a.pedir("direcao", "POST", &adm, Some(json!({ "inicio": "2025-06-30", "versao": versao }))).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY, "{e}");
+    assert!(e["mensagem"].as_str().unwrap().contains("vínculo anterior"), "{e}");
+    // Logo depois dele: aceita; a matrícula não muda.
+    let antes = a.perfil("direcao", &p).await["matricula"].clone();
+    let perfil =
+        a.ok("direcao", "POST", &adm, Some(json!({ "inicio": "2025-07-01", "versao": versao }))).await;
+    assert_eq!(perfil["matricula"], antes);
+    assert_eq!(a.linhas("vinculo_cargo", &novo), [("2025-07-01".to_string(), None)]);
 }
