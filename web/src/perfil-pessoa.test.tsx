@@ -80,6 +80,7 @@ describe("perfil", () => {
       "Dependentes",
       "Benefícios",
       "Férias e afastamentos",
+      "Escala",
       "Ocorrências",
       "Documentos",
       "Histórico",

@@ -167,6 +167,17 @@ describe("tela do quadro", () => {
     expect(envios[1]!.chave).not.toBe(envios[0]!.chave);
   });
 
+  it("pelo mesmo menu, \"Trocar um plantão…\" abre a troca já com a pessoa", async () => {
+    const user = userEvent.setup();
+    abrir("/pessoas?aba=quadro");
+    const lista = await screen.findByRole("list", { name: "Equipes" });
+    within(within(lista).getByRole("listitem", { name: "PL1D" })).getByRole("button", { name: "Mover Ana Fictícia para…" }).focus();
+    await user.keyboard("{Enter}");
+    await user.click(await screen.findByRole("menuitem", { name: "Trocar um plantão…" }));
+    const form = await screen.findByRole("form", { name: "Registrar troca" });
+    expect(within(form).getByRole("button", { name: /^Quem cede o plantão/ })).toHaveTextContent("Ana Fictícia");
+  });
+
   it("quem vem de Sem equipe é avisado de que a escala vira plantão, e cancelar não envia nada", async () => {
     const user = userEvent.setup();
     const { envios } = abrir("/pessoas?aba=quadro");

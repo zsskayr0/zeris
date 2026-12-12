@@ -20,10 +20,20 @@ const hora = (instante: string | null | undefined) => instante?.slice(11, 16) ??
 
 export type PessoaTroca = { pessoa_id: string; nome: string };
 
-export function FormTroca({ pessoas, diaInicial, aoFechar }: { pessoas: PessoaTroca[]; diaInicial: DataIso; aoFechar: () => void }) {
+export function FormTroca({
+  pessoas,
+  pessoaInicial = "",
+  diaInicial,
+  aoFechar,
+}: {
+  pessoas: PessoaTroca[];
+  pessoaInicial?: string;
+  diaInicial: DataIso;
+  aoFechar: () => void;
+}) {
   const qc = useQueryClient();
   const avisar = useAvisar();
-  const [a, setA] = useState("");
+  const [a, setA] = useState(pessoaInicial);
   const [diaX, setDiaX] = useState<DataIso | null>(diaInicial);
   const [b, setB] = useState("");
   const [devolve, setDevolve] = useState(false);

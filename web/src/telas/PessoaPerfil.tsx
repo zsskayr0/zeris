@@ -50,10 +50,11 @@ import { CamposContrato, ExperienciaDoVinculo } from "./perfil/Contrato";
 import { Documentos } from "./perfil/Documentos";
 import { Beneficios, Dependentes, FeriasAfastamentos } from "./perfil/Listas";
 import { Pessoais } from "./perfil/Pessoais";
+import { EscalaDaPessoa } from "./perfil/Escala";
 import { OcorrenciasDaPessoa } from "./perfil/Ocorrencias";
 import { Trabalho } from "./perfil/Trabalho";
 
-type Aba = "geral" | "pessoais" | "trabalho" | "vinculo" | "dependentes" | "beneficios" | "ferias" | "ocorrencias" | "documentos" | "historico";
+type Aba = "geral" | "pessoais" | "trabalho" | "vinculo" | "dependentes" | "beneficios" | "ferias" | "escala" | "ocorrencias" | "documentos" | "historico";
 const ABAS: Array<{ id: Aba; rotulo: string }> = [
   { id: "geral", rotulo: "Visão geral" },
   { id: "pessoais", rotulo: "Dados pessoais" },
@@ -62,6 +63,7 @@ const ABAS: Array<{ id: Aba; rotulo: string }> = [
   { id: "dependentes", rotulo: "Dependentes" },
   { id: "beneficios", rotulo: "Benefícios" },
   { id: "ferias", rotulo: "Férias e afastamentos" },
+  { id: "escala", rotulo: "Escala" },
   { id: "ocorrencias", rotulo: "Ocorrências" },
   { id: "documentos", rotulo: "Documentos" },
   { id: "historico", rotulo: "Histórico" },
@@ -170,6 +172,7 @@ export function TelaPessoa() {
         {aba === "dependentes" && <Dependentes p={p} podeEditar={podeEditar} />}
         {aba === "beneficios" && <Beneficios p={p} podeEditar={podeEditar} />}
         {aba === "ferias" && <FeriasAfastamentos p={p} podeEditar={podeEditar} />}
+        {aba === "escala" && <EscalaDaPessoa p={p} />}
         {aba === "ocorrencias" && <OcorrenciasDaPessoa p={p} podeEditar={podeEditar} />}
         {aba === "documentos" && <Documentos p={p} podeEditar={podeEditar} />}
         {aba === "historico" && <Historico p={p} />}

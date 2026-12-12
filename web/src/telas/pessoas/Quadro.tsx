@@ -4,13 +4,13 @@
 //   departamento colorida.
 // Arrastar um cartão para outra equipe (ou para o lugar da líder) abre a confirmação: "a partir de", mudança ou
 // correção e motivo. Nada muda sem confirmar, e o aviso traz Desfazer. Também por teclado ("Mover para…") e, no
-// celular, por toque longo.
+// celular, por toque longo. O mesmo menu leva a "Trocar um plantão…" (F2, fatia 2): a troca de um dia, sem mudar a equipe.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Crown, Maximize2, Minus, MoveRight, Plus, Search, UserRoundPlus, UsersRound } from "lucide-react";
-import { type CSSProperties, type PointerEvent as EventoPonteiro, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeftRight, Crown, Maximize2, Minus, MoveRight, Plus, Search, UserRoundPlus, UsersRound } from "lucide-react";
+import { type CSSProperties, createContext, type PointerEvent as EventoPonteiro, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { consultaInstalacao } from "@/api/consultas";
+import { consultaEu, consultaInstalacao } from "@/api/consultas";
 import { chavesPessoas, ROTULO_TURNO } from "@/api/pessoas";
 import { chavesQuadro, consultaQuadro, moverNoQuadro, type QuadroVista } from "@/api/quadro";
 import { Avatar } from "@/componentes/Avatar";
@@ -36,6 +36,7 @@ import {
   versaoLideresEm,
 } from "@/lib/quadro";
 import { cn } from "@/lib/utils";
+import { FormTroca } from "@/telas/escala/Troca";
 
 export type VisaoQuadro = "colunas" | "organograma";
 
@@ -59,6 +60,9 @@ type Arraste = {
   arrastandoId: string | null;
 };
 
+/** "Trocar um plantão…" no menu do cartão: só quando quem vê pode editar (o Quadro fornece). */
+const TrocaNoQuadro = createContext<((c: CartaoQuadro) => void) | null>(null);
+
 function CartaoPessoa({
   c,
   colunas,
@@ -74,6 +78,7 @@ function CartaoPessoa({
 }) {
   const destinos = colunas.filter((d) => d.equipeId && d.equipeId !== c.equipeId);
   const propria = colunas.find((d) => d.equipeId && d.equipeId === c.equipeId);
+  const aoTrocar = useContext(TrocaNoQuadro);
   return (
     <div
       data-cartao={c.pessoaId}
@@ -129,6 +134,14 @@ function CartaoPessoa({
             <SeparadorMenu />
             <ItemMenu icone={<Crown aria-hidden className="size-4" />} aoEscolher={() => aoMover({ tipo: "lider", cartao: c, destino: propria })}>
               Tornar líder de {propria.codigo}
+            </ItemMenu>
+          </>
+        )}
+        {aoTrocar && c.equipeId && (
+          <>
+            <SeparadorMenu />
+            <ItemMenu icone={<ArrowLeftRight aria-hidden className="size-4" />} aoEscolher={() => aoTrocar(c)}>
+              Trocar um plantão…
             </ItemMenu>
           </>
         )}
@@ -634,6 +647,8 @@ export function Quadro({ em, visao, aoMudarVisao, aoNovo }: { em: DataIso; visao
   const [departamento, setDepartamento] = useState("");
   const [cargo, setCargo] = useState("");
   const [movimento, setMovimento] = useState<Movimento | null>(null);
+  const [trocando, setTrocando] = useState<CartaoQuadro | null>(null);
+  const { data: eu } = useQuery(consultaEu);
 
   const todas = useMemo(() => (quadro.data ? montarQuadro(quadro.data) : []), [quadro.data]);
   const { departamentos, cargos } = useMemo(() => opcoesDoQuadro(todas), [todas]);
@@ -690,13 +705,27 @@ export function Quadro({ em, visao, aoMudarVisao, aoNovo }: { em: DataIso; visao
         </p>
       ) : quadro.isPending ? (
         <div aria-busy="true" aria-label="Carregando o quadro" className="h-96 animate-pulse rounded-3xl bg-texto/6" />
-      ) : visao === "colunas" ? (
-        <VisaoColunas colunas={colunas} todas={todas} arraste={arraste} alvo={alvo} aoMover={setMovimento} />
       ) : (
-        <VisaoOrganograma colunas={colunas} todas={todas} arraste={arraste} alvo={alvo} aoMover={setMovimento} />
+        <TrocaNoQuadro value={eu?.capacidades.editar_dados ? setTrocando : null}>
+          {visao === "colunas" ? (
+            <VisaoColunas colunas={colunas} todas={todas} arraste={arraste} alvo={alvo} aoMover={setMovimento} />
+          ) : (
+            <VisaoOrganograma colunas={colunas} todas={todas} arraste={arraste} alvo={alvo} aoMover={setMovimento} />
+          )}
+        </TrocaNoQuadro>
       )}
       {fantasma}
       <Confirmacao m={movimento} em={em} todas={todas} aoFechar={() => setMovimento(null)} />
+      <Dialogo aberto={!!trocando} aoFechar={() => setTrocando(null)} titulo="Registrar troca" className="md:w-xl">
+        {trocando && (
+          <FormTroca
+            pessoas={todas.filter((t) => t.equipeId).flatMap((t) => [...(t.lider ? [t.lider] : []), ...t.membros]).map((x) => ({ pessoa_id: x.pessoaId, nome: x.nome }))}
+            pessoaInicial={trocando.pessoaId}
+            diaInicial={em}
+            aoFechar={() => setTrocando(null)}
+          />
+        )}
+      </Dialogo>
     </div>
   );
 }

@@ -15,7 +15,11 @@ import { pronto, servidorFalso, usuario } from "@/teste/servidor";
 const HOJE = "2026-12-12";
 const DIA_PADRAO = "2026-12-14";
 
-function abrir(papel: "direcao" | "administrativo" | "consulta" = "administrativo", caminho = "/escala", DIA = DIA_PADRAO) {
+function abrir(
+  papel: "direcao" | "administrativo" | "consulta" = "administrativo",
+  caminho: string | ((doente: string) => string) = "/escala",
+  DIA = DIA_PADRAO,
+) {
   const banco = criarBanco(HOJE);
   const bo = criarBancoOcorrencias(banco);
   const escalaDia = (dia: string) =>
@@ -43,7 +47,7 @@ function abrir(papel: "direcao" | "administrativo" | "consulta" = "administrativ
     ...rotasOcorrencias(banco, bo, papel),
     ...cal.rotas,
   });
-  render(<App app={criarApp(createMemoryHistory({ initialEntries: [caminho] }))} />);
+  render(<App app={criarApp(createMemoryHistory({ initialEntries: [typeof caminho === "string" ? caminho : caminho(doente.pessoa_id)] }))} />);
   return { diurno, noturnoVespera, doente, cobre, cal };
 }
 
@@ -145,6 +149,15 @@ describe("calendário da escala", () => {
     expect(within(equipe).getByText(cobre.nome).closest("li")).toHaveTextContent(`extra · cobrindo ${doente.nome}`);
     const fora = screen.getByRole("list", { name: "Fora deste plantão" });
     expect(within(fora).getByText(doente.nome).closest("li")).toHaveTextContent("Atestado até 16/12");
+  });
+
+  it("Perfil › Escala: o mês da pessoa, com o atestado nos dias de plantão e o link para o detalhe", async () => {
+    const { doente, diurno } = abrir("administrativo", (id) => `/pessoas/${id}?aba=escala`);
+    const mes = await screen.findByRole("list", { name: `Escala de ${doente.nome} em dez/2026` });
+    expect(within(mes).getByText("14/12, Atestado até 16/12")).toBeInTheDocument();
+    expect(within(mes).getByText(`12/12, trabalha (${diurno.equipe.codigo})`)).toBeInTheDocument();
+    expect(within(mes).getByText("13/12, folga")).toBeInTheDocument();
+    expect(within(mes).getByText("14/12, Atestado até 16/12").closest("a")).toHaveAttribute("href", expect.stringContaining("dia=2026-12-14"));
   });
 
   it("no celular, o mês vira uma lista por dia", async () => {
