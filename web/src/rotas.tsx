@@ -185,6 +185,7 @@ const rotaPessoas = createRoute({
     novo: z.boolean().optional().catch(undefined),
     aba: z.enum(["quadro"]).optional().catch(undefined),
     quadro: z.enum(["organograma"]).optional().catch(undefined),
+    agrupar: z.enum(["plantao"]).optional().catch(undefined),
   }),
   component: TelaPessoas,
 });

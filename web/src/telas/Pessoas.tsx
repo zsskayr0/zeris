@@ -47,6 +47,7 @@ export type BuscaPessoas = {
   novo?: boolean | undefined;
   aba?: "quadro" | undefined;
   quadro?: "organograma" | undefined;
+  agrupar?: "plantao" | undefined;
 };
 
 type Coluna = {
@@ -244,6 +245,8 @@ export function TelaPessoas() {
             em={em ?? hj}
             visao={busca.quadro ?? "colunas"}
             aoMudarVisao={(v) => mudar({ quadro: v === "organograma" ? v : undefined })}
+            agrupar={busca.agrupar ?? "departamento"}
+            aoMudarAgrupar={(a) => mudar({ agrupar: a === "plantao" ? a : undefined })}
             aoNovo={() => mudar({ novo: true }, false)}
           />
         </>

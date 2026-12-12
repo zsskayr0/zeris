@@ -1,4 +1,5 @@
-// Quadro de equipes (F1, fatia 4a): montagem das colunas, filtros e mover pelo teclado com confirmação e Desfazer.
+// Quadro (F1, fatia 4a; D35): montagem das colunas por plantão e por departamento, filtros e mover pelo teclado com
+// confirmação e Desfazer.
 // Só dados fictícios.
 import { createMemoryHistory } from "@tanstack/react-router";
 import { render, screen, waitFor, within } from "@testing-library/react";
@@ -49,6 +50,54 @@ const quadroFicticio = (): QuadroVista => ({
   sem_equipe: [membro("p3", "Caio Fictício", null)],
 });
 
+/** Por departamento: Cuidados (responsável Bruna), Enfermagem, Cozinha vazia, Lavanderia desativada com gente, e Caio sem. */
+const quadroPorDepartamento = (): QuadroVista => {
+  const dep = (nome: string, membros: MembroQuadro[], extra: Partial<QuadroVista["departamentos"][number]> = {}) => ({
+    departamento_id: `d-${nome}`,
+    nome,
+    ordem: null,
+    ativo: true,
+    responsavel_pessoa_id: null,
+    responsavel_nome: null,
+    membros,
+    ...extra,
+  });
+  return {
+    data: HOJE,
+    agrupar: "departamento",
+    equipes: [],
+    sem_equipe: [],
+    departamentos: [
+      dep("Cuidados", [membro("p1", "Bruna Fictícia", "Cuidados", true)], { responsavel_pessoa_id: "p1", responsavel_nome: "Bruna Fictícia" }),
+      dep("Enfermagem", [membro("p2", "Ana Fictícia", "Enfermagem")]),
+      dep("Cozinha", []),
+      dep("Lavanderia", [membro("p4", "Dora Fictícia", "Lavanderia")], { ativo: false }),
+    ],
+    sem_departamento: [membro("p3", "Caio Fictício", null)],
+  };
+};
+
+describe("montarQuadro por departamento", () => {
+  it("uma coluna por departamento, vazia e desativada incluídas, e Sem departamento no fim; sem líder", () => {
+    const q = montarQuadro(quadroPorDepartamento());
+    expect(q.map((c) => c.codigo)).toEqual(["Cuidados", "Enfermagem", "Cozinha", "Lavanderia", "Sem departamento"]);
+    expect(q[0]!.responsavel).toBe("Bruna Fictícia");
+    expect(q[0]!.lider).toBeNull();
+    expect(q[0]!.membros.map((m) => m.nome)).toEqual(["Bruna Fictícia"]);
+    expect(q[3]!.ativo).toBe(false);
+    expect(q[4]!.membros.map((m) => m.nome)).toEqual(["Caio Fictício"]);
+  });
+
+  it("trocar de departamento vale para outro ativo e para Sem departamento; não para o próprio nem o desativado", () => {
+    const q = montarQuadro(quadroPorDepartamento());
+    const ana = q[1]!.membros[0]!;
+    expect(movimentoValido({ tipo: "departamento", cartao: ana, destino: q[2]! })).toBe(true);
+    expect(movimentoValido({ tipo: "departamento", cartao: ana, destino: q[4]! })).toBe(true);
+    expect(movimentoValido({ tipo: "departamento", cartao: ana, destino: q[1]! })).toBe(false);
+    expect(movimentoValido({ tipo: "departamento", cartao: ana, destino: q[3]! })).toBe(false);
+  });
+});
+
 describe("montarQuadro", () => {
   it("uma coluna por equipe, a líder no topo, equipe vazia e Sem equipe no fim", () => {
     const q = montarQuadro(quadroFicticio());
@@ -94,14 +143,28 @@ describe("tela do quadro", () => {
   function abrir(caminho: string) {
     const envios: { chave: string | null; corpo: Record<string, unknown> }[] = [];
     let q = quadroFicticio();
+    let qd = quadroPorDepartamento();
     servidorFalso({
       "GET /health/ready": pronto,
       "GET /api/v1/eu": () => ({ status: 200, corpo: { ...usuario("direcao"), foto: null } }),
       "GET /api/v1/sistema/protecao": () => ({ status: 200, corpo: { situacao: "em_dia", protegido_ate: null } }),
-      "GET /api/v1/quadro": () => ({ status: 200, corpo: q }),
+      "GET /api/v1/quadro": (req) => ({ status: 200, corpo: new URL(req.url).searchParams.get("agrupar") === "departamento" ? qd : q }),
       "POST /api/v1/quadro/movimentos": async (req) => {
         const corpo = (await req.json()) as Record<string, any>;
         envios.push({ chave: req.headers.get("Idempotency-Key"), corpo });
+        if (corpo.acao === "departamento") {
+          const m = [...qd.departamentos.flatMap((d) => d.membros), ...qd.sem_departamento].find((x) => x.vinculo_id === corpo.vinculo_id)!;
+          const novo = { ...m, departamento_id: corpo.departamento_id, versao_departamento: `${m.versao_departamento}+` };
+          qd = {
+            ...qd,
+            sem_departamento: [...qd.sem_departamento.filter((x) => x !== m), ...(corpo.departamento_id ? [] : [novo])],
+            departamentos: qd.departamentos.map((d) => ({
+              ...d,
+              membros: [...d.membros.filter((x) => x !== m), ...(d.departamento_id === corpo.departamento_id ? [novo] : [])],
+            })),
+          };
+          return { status: 201, corpo: qd };
+        }
         const todos = [...q.equipes.flatMap((e) => e.membros), ...q.sem_equipe];
         if (corpo.acao === "escala") {
           const m = todos.find((x) => x.vinculo_id === corpo.vinculo_id)!;
@@ -124,7 +187,7 @@ describe("tela do quadro", () => {
 
   it("Lista e Quadro trocam pela aba, e o organograma tem zoom", async () => {
     const user = userEvent.setup();
-    const { app } = abrir("/pessoas?aba=quadro");
+    const { app } = abrir("/pessoas?aba=quadro&agrupar=plantao");
     await screen.findByRole("list", { name: "Plantões" });
     await user.click(screen.getByRole("radio", { name: "Organograma" }));
     await waitFor(() => expect(app.router.state.location.search).toMatchObject({ aba: "quadro", quadro: "organograma" }));
@@ -138,7 +201,7 @@ describe("tela do quadro", () => {
 
   it("move pelo teclado: Mover para…, confirma a data e o tipo, e Desfazer volta como correção", async () => {
     const user = userEvent.setup();
-    const { envios } = abrir("/pessoas?aba=quadro");
+    const { envios } = abrir("/pessoas?aba=quadro&agrupar=plantao");
     const lista = await screen.findByRole("list", { name: "Plantões" });
     const pl1d = within(lista).getByRole("listitem", { name: "PL1D" });
     within(pl1d).getByRole("button", { name: "Mover Ana Fictícia para…" }).focus();
@@ -174,7 +237,7 @@ describe("tela do quadro", () => {
 
   it("pelo mesmo menu, \"Trocar um plantão…\" abre a troca já com a pessoa", async () => {
     const user = userEvent.setup();
-    abrir("/pessoas?aba=quadro");
+    abrir("/pessoas?aba=quadro&agrupar=plantao");
     const lista = await screen.findByRole("list", { name: "Plantões" });
     within(within(lista).getByRole("listitem", { name: "PL1D" })).getByRole("button", { name: "Mover Ana Fictícia para…" }).focus();
     await user.keyboard("{Enter}");
@@ -185,7 +248,7 @@ describe("tela do quadro", () => {
 
   it("quem vem de Sem equipe é avisado de que a escala vira plantão, e cancelar não envia nada", async () => {
     const user = userEvent.setup();
-    const { envios } = abrir("/pessoas?aba=quadro");
+    const { envios } = abrir("/pessoas?aba=quadro&agrupar=plantao");
     await user.click(await screen.findByRole("button", { name: "Mover Caio Fictício para…" }));
     await user.click(await screen.findByRole("menuitem", { name: "PL2D" }));
     const dlg = await screen.findByRole("dialog", { name: "Mover Caio Fictício" });
@@ -195,9 +258,42 @@ describe("tela do quadro", () => {
     expect(envios).toEqual([]);
   });
 
+  it("por departamento é o padrão: mover pelo teclado, confirmar e Desfazer volta como correção", async () => {
+    const user = userEvent.setup();
+    const { envios, app } = abrir("/pessoas?aba=quadro");
+    const lista = await screen.findByRole("list", { name: "Departamentos" });
+    expect(within(lista).getByRole("listitem", { name: "Cuidados" })).toHaveTextContent("Responsável: Bruna Fictícia");
+    within(within(lista).getByRole("listitem", { name: "Enfermagem" })).getByRole("button", { name: "Mover Ana Fictícia para…" }).focus();
+    await user.keyboard("{Enter}");
+    expect(screen.queryByRole("menuitem", { name: "Lavanderia" })).not.toBeInTheDocument(); // desativado não recebe
+    await user.click(await screen.findByRole("menuitem", { name: "Cozinha" }));
+    const dlg = await screen.findByRole("dialog", { name: "Mover Ana Fictícia" });
+    expect(dlg).toHaveTextContent("Mover Ana Fictícia de Enfermagem para Cozinha a partir de:");
+    await user.click(within(dlg).getByRole("button", { name: "Confirmar" }));
+    await waitFor(() => expect(envios).toHaveLength(1));
+    expect(envios[0]!.corpo).toEqual({
+      acao: "departamento",
+      vinculo_id: "v-p2",
+      departamento_id: "d-Cozinha",
+      a_partir_de: HOJE,
+      tipo: "mudanca",
+      motivo: null,
+      versao: "vd-p2-1",
+    });
+    await screen.findByText("Ana Fictícia está em Cozinha a partir de 07/12/2026.");
+    await waitFor(() => expect(within(screen.getByRole("listitem", { name: "Cozinha" })).getByText("Ana Fictícia")).toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "Desfazer" }));
+    await screen.findByText("Desfeito.");
+    expect(envios[1]!.corpo).toMatchObject({ acao: "departamento", departamento_id: "d-Enfermagem", tipo: "correcao", motivo: "Desfeito no quadro", versao: "vd-p2-1+" });
+
+    await user.click(screen.getByRole("radio", { name: "Plantão" }));
+    await waitFor(() => expect(app.router.state.location.search).toMatchObject({ aba: "quadro", agrupar: "plantao" }));
+    expect(await screen.findByRole("list", { name: "Plantões" })).toBeInTheDocument();
+  });
+
   it("tornar líder pelo menu manda a versão dos líderes lida", async () => {
     const user = userEvent.setup();
-    const { envios } = abrir("/pessoas?aba=quadro");
+    const { envios } = abrir("/pessoas?aba=quadro&agrupar=plantao");
     await user.click(await screen.findByRole("button", { name: "Mover Ana Fictícia para…" }));
     await user.click(await screen.findByRole("menuitem", { name: "Tornar líder de PL1D" }));
     const dlg = await screen.findByRole("dialog", { name: "Tornar Ana Fictícia líder" });
