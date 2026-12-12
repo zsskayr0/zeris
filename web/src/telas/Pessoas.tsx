@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowDown, ArrowUp, CalendarClock, Check, ChevronRight, Columns3, Eye, History, LayoutGrid, List, ListFilter, Phone, Search, UserRoundPlus, X } from "lucide-react";
 import { type CSSProperties, type KeyboardEvent, type ReactNode, useMemo, useRef, useState } from "react";
+import { consultaEu } from "@/api/consultas";
 import {
   consultaEquipes,
   consultaPessoas,
@@ -29,6 +30,7 @@ import { formatarData, formatarDataCurta, formatarDataExtenso, hoje } from "@/li
 import { mensagemDeErro } from "@/lib/erros";
 import { cn } from "@/lib/utils";
 import { NovaPessoa } from "@/telas/NovaPessoa";
+import { AlterarEmLote, BarraSelecao, CaixaSelecao, useSelecao } from "@/telas/pessoas/Lote";
 import { Quadro } from "@/telas/pessoas/Quadro";
 
 export type BuscaPessoas = {
@@ -144,6 +146,8 @@ export function TelaPessoas() {
   const filtros: FiltrosPessoas = { visao, em, busca: termoMatricula, vinculo: busca.vinculo, equipe: busca.equipe, situacao: busca.situacao };
   const pessoas = useQuery(consultaPessoas(filtros));
   const colunas = COLUNAS.filter((c) => (busca.colunas ? busca.colunas.includes(c.id) : c.padrao));
+  const { data: eu } = useQuery(consultaEu);
+  const podeEditar = eu?.capacidades.editar_dados === true;
   const [cpfs, setCpfs] = useState<Record<string, string>>({});
   const [erroCpf, setErroCpf] = useState<string | null>(null);
 
@@ -162,6 +166,11 @@ export function TelaPessoas() {
     const chave = col?.ordenar ?? ((l: PessoaLinha) => l.nome);
     return [...filtradas].sort((a, b) => chave(a).localeCompare(chave(b), "pt-BR", { numeric: true }) * (direcao === "desc" ? -1 : 1));
   }, [pessoas.data, pessoas.isPlaceholderData, termo, termoMatricula, campoOrdem, direcao]);
+
+  const idsVisiveis = useMemo(() => linhas.map((l) => l.id), [linhas]);
+  const selecao = useSelecao(idsVisiveis);
+  const [loteAberto, setLoteAberto] = useState(false);
+  const pessoasLote = useMemo(() => linhas.filter((l) => selecao.selecionadas.includes(l.id)).map((l) => ({ id: l.id, nome: l.nome, vinculoId: l.vinculo?.id ?? null })), [linhas, selecao.selecionadas]);
 
   async function revelar(l: PessoaLinha) {
     setErroCpf(null);
@@ -319,6 +328,7 @@ export function TelaPessoas() {
             aoOrdenar={(c) => mudar({ ordem: c === campoOrdem && direcao === "asc" ? `${c}:desc` : c === "nome" ? undefined : `${c}:asc` })}
             cpf={celulaCpf}
             em={em}
+            selecao={podeEditar && !pessoas.isPending ? selecao : null}
           />
           <Cartoes linhas={linhas} carregando={pessoas.isPending} em={em} />
           {!pessoas.isPending && linhas.length === 0 && (
@@ -328,6 +338,18 @@ export function TelaPessoas() {
           )}
         </>
       )}
+        </>
+      )}
+      {podeEditar && busca.aba !== "quadro" && (
+        <>
+          <BarraSelecao
+            quantas={selecao.selecionadas.length}
+            total={linhas.length}
+            aoSelecionarTodas={() => selecao.todas(true)}
+            aoLimpar={selecao.limpar}
+            aoAlterarCampo={() => setLoteAberto(true)}
+          />
+          <AlterarEmLote aberto={loteAberto} pessoas={pessoasLote} aoFechar={() => setLoteAberto(false)} aoConcluir={selecao.limpar} />
         </>
       )}
       <NovaPessoa aberto={!!busca.novo} aoFechar={() => mudar({ novo: undefined })} rapido={busca.aba === "quadro"} />
@@ -602,6 +624,7 @@ function Tabela({
   aoOrdenar,
   cpf,
   em,
+  selecao,
 }: {
   linhas: PessoaLinha[];
   colunas: Coluna[];
@@ -610,6 +633,8 @@ function Tabela({
   aoOrdenar: (c: string) => void;
   cpf: (l: PessoaLinha) => ReactNode;
   em: string | undefined;
+  /** Sem permissão de editar, não há seleção. */
+  selecao: ReturnType<typeof useSelecao> | null;
 }) {
   const navigate = useNavigate();
   const corpo = useRef<HTMLTableSectionElement>(null);
@@ -657,6 +682,15 @@ function Tabela({
       <table className="w-full border-separate border-spacing-0" aria-label="Pessoas" aria-busy={carregando || undefined}>
         <thead>
           <tr>
+            {selecao && (
+              <th scope="col" className="sticky top-16 z-10 w-10 py-1 pl-1">
+                <CaixaSelecao
+                  marcada={selecao.estadoCabecalho}
+                  rotulo={`Selecionar todas as ${linhas.length} pessoas filtradas`}
+                  aoMudar={(m) => selecao.todas(m)}
+                />
+              </th>
+            )}
             {cabecalho("nome", "Nome", true)}
             {colunas.map((c) => cabecalho(c.id, c.titulo, !!c.ordenar))}
             <th aria-hidden className="w-8" />
@@ -666,7 +700,7 @@ function Tabela({
           {carregando
             ? Array.from({ length: 6 }, (_, i) => (
                 <tr key={i} aria-hidden>
-                  <td colSpan={colunas.length + 2} className="px-3 py-2">
+                  <td colSpan={colunas.length + (selecao ? 3 : 2)} className="px-3 py-2">
                     <div className="esqueleto h-9 rounded-xl" style={{ animationDelay: `${i * 80}ms` }} />
                   </td>
                 </tr>
@@ -678,10 +712,16 @@ function Tabela({
                     if ((e.target as HTMLElement).closest("a, button")) return;
                     void navigate({ to: "/pessoas/$id", params: { id: l.id } });
                   }}
+                  aria-selected={selecao ? selecao.marcada(l.id) : undefined}
                   className="anima-item group cursor-pointer"
                   style={{ "--i": i } as CSSProperties}
                 >
-                  <td className="rounded-l-2xl py-2 pr-3 pl-2 transition-colors group-hover:bg-texto/4">
+                  {selecao && (
+                    <td className={cn("rounded-l-2xl py-2 pl-1 transition-colors group-hover:bg-texto/4", selecao.marcada(l.id) && "bg-primaria-fundo group-hover:bg-primaria-fundo")}>
+                      <CaixaSelecao marcada={selecao.marcada(l.id)} rotulo={`Selecionar ${l.nome}`} aoMudar={(m, e) => selecao.alternar(l.id, m, e.shiftKey)} />
+                    </td>
+                  )}
+                  <td className={cn("py-2 pr-3 pl-2 transition-colors group-hover:bg-texto/4", !selecao && "rounded-l-2xl", selecao?.marcada(l.id) && "bg-primaria-fundo group-hover:bg-primaria-fundo")}>
                     <Link
                       to="/pessoas/$id"
                       params={{ id: l.id }}
@@ -697,11 +737,14 @@ function Tabela({
                     </Link>
                   </td>
                   {colunas.map((c) => (
-                    <td key={c.id} className={cn("px-3 py-2 align-middle transition-colors group-hover:bg-texto/4", c.className)}>
+                    <td
+                      key={c.id}
+                      className={cn("px-3 py-2 align-middle transition-colors group-hover:bg-texto/4", selecao?.marcada(l.id) && "bg-primaria-fundo group-hover:bg-primaria-fundo", c.className)}
+                    >
                       {c.celula(l, { cpf })}
                     </td>
                   ))}
-                  <td className="rounded-r-2xl pr-2 text-texto-fraco transition-colors group-hover:bg-texto/4">
+                  <td className={cn("rounded-r-2xl pr-2 text-texto-fraco transition-colors group-hover:bg-texto/4", selecao?.marcada(l.id) && "bg-primaria-fundo group-hover:bg-primaria-fundo")}>
                     <ChevronRight aria-hidden className="size-4 opacity-0 transition-all duration-200 group-hover:translate-x-0.5 group-hover:opacity-100" />
                   </td>
                 </tr>

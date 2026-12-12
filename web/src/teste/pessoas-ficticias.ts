@@ -1405,9 +1405,128 @@ export function rotasPessoas(
     ...base,
     ...ficha,
     ...rotasEscala(b, papel),
+    ...rotasLote(b, base, papel),
     "POST /api/v1/pessoas/:id/revelar": async (req, params) => {
       const { campo } = (await req.clone().json()) as { campo: string };
       return (campo === "cpf" || campo === "bancario" ? base : ficha)["POST /api/v1/pessoas/:id/revelar"]!(req, params);
+    },
+  };
+}
+
+// ── Lote (fatia 4b): imita `POST /lotes/previa`, `/lotes` e `/lotes/{id}/desfazer` para cargo e equipe (alvos são
+// vínculos). Grava pela mesma rota de vigência da ficha; os outros campos respondem 422.
+type AlteracaoLoteFalsa = {
+  campo: string;
+  cargo_id?: string | null;
+  valor?: ValorEscala | null;
+  vigencia?: { a_partir_de: string; tipo: "mudanca" | "correcao"; motivo?: string | null };
+};
+
+function rotasLote(b: Banco, base: Record<string, Manipulador>, papel: Papel): Record<string, Manipulador> {
+  const lotes = new Map<string, { antes: PessoaInterna[]; depois: string[] }>();
+  const idempotentes = new Map<string, Resposta>();
+  const acharV = (id: string) => {
+    for (const p of b.pessoas) {
+      const v = p.vinculos.find((x) => x.id === id);
+      if (v) return { p, v };
+    }
+    return undefined;
+  };
+  const versao = (a: AlteracaoLoteFalsa, v: VinculoInterno) => (a.campo === "cargo" ? v.versoes.cargo : v.versoes.escala);
+  const rotuloEscala = (e: ValorEscala | null | undefined) =>
+    e?.equipe_id ? (b.equipes.find((x) => x.id === e.equipe_id)?.codigo ?? "?") : e?.tipo === "jornada_programada" ? "Jornada programada" : "Sem equipe";
+  function item(a: AlteracaoLoteFalsa, id: string) {
+    const achado = acharV(id);
+    if (!achado) return { id, pessoa_id: null, nome: null, matricula: null, atual: null, novo: null, muda: false, avisos: [], erro: "vínculo não encontrado", versao: 0 };
+    const { p, v } = achado;
+    const d = a.vigencia!.a_partir_de;
+    const l = linha(p, d, papel);
+    const atualId = a.campo === "cargo" ? (l.cargo?.id ?? null) : l.equipe ? `e:${l.equipe.id}` : `t:${vigenteEm(v.escala, d)?.valor.tipo ?? ""}`;
+    const novoId = a.campo === "cargo" ? a.cargo_id : a.valor?.equipe_id ? `e:${a.valor.equipe_id}` : `t:${a.valor?.tipo ?? ""}`;
+    const avisos: string[] = [];
+    if (l.situacao !== "ativo" && l.situacao !== "afastado") avisos.push("desligado");
+    const serie = a.campo === "cargo" ? v.cargo : v.escala;
+    if (serie.some((x) => x.inicio > d)) avisos.push("agendada_depois");
+    const erro = !aberto(v) ? "este vínculo já foi encerrado" : v.inicio && d < v.inicio ? "a data é antes do início do vínculo" : null;
+    const atual = erro ? null : a.campo === "cargo" ? (l.cargo?.nome ?? null) : (l.equipe?.codigo ?? "Sem equipe");
+    const novo = erro ? null : a.campo === "cargo" ? (b.cargos.find((c) => c.id === a.cargo_id)?.nome ?? null) : rotuloEscala(a.valor);
+    return { id, pessoa_id: p.id, nome: p.nome, matricula: v.matricula ?? null, atual, novo, muda: !erro && atualId !== novoId, avisos, erro, versao: versao(a, v) };
+  }
+  const recusar = (a: AlteracaoLoteFalsa) =>
+    papel === "consulta"
+      ? json(403, { erro: "proibido", mensagem: "sem permissão" })
+      : a.campo !== "cargo" && a.campo !== "escala"
+        ? invalido("campo ainda não simulado")
+        : !a.vigencia
+          ? invalido("cargo e equipe pedem a vigência")
+          : null;
+  return {
+    "POST /api/v1/lotes/previa": async (req) => {
+      const m = (await req.json()) as { alteracao: AlteracaoLoteFalsa; alvos: string[] };
+      const r = recusar(m.alteracao);
+      if (r) return r;
+      const itens = m.alvos.map((id) => item(m.alteracao, id));
+      return json(200, { itens, mudam: itens.filter((i) => i.muda).length });
+    },
+    "POST /api/v1/lotes": async (req) => {
+      const chave = req.headers.get("Idempotency-Key") ?? "";
+      if (idempotentes.has(chave)) return idempotentes.get(chave)!;
+      const m = (await req.json()) as { alteracao: AlteracaoLoteFalsa; itens: Array<{ id: string; versao: number }> };
+      const a = m.alteracao;
+      const r = recusar(a);
+      if (r) return r;
+      const afetadas = m.itens.flatMap((x) => {
+        const achado = acharV(x.id);
+        return achado ? [achado.p] : [];
+      });
+      const antes = afetadas.map((p) => structuredClone(p));
+      const itens = [];
+      let gravados = 0;
+      for (const x of m.itens) {
+        const it = item(a, x.id);
+        const achado = acharV(x.id);
+        const base_ = { id: x.id, nome: it.nome, atual: it.atual, novo: it.novo };
+        if (!achado || it.erro) {
+          itens.push({ ...base_, situacao: "invalido", status: 422, codigo: "invalido", mensagem: it.erro });
+          continue;
+        }
+        if (versao(a, achado.v) !== x.versao) {
+          itens.push({ ...base_, situacao: "conflito", status: 409, codigo: "vigencia_alterada", mensagem: "mudou desde a prévia" });
+          continue;
+        }
+        if (!it.muda) {
+          itens.push({ ...base_, situacao: "sem_mudanca", status: 200, codigo: null, mensagem: null });
+          continue;
+        }
+        const corpo = { ...a.vigencia, valor: a.campo === "cargo" ? a.cargo_id : a.valor };
+        const pedido = new Request("http://falso/", { method: "POST", body: JSON.stringify(corpo) });
+        const rr = await base["POST /api/v1/vinculos/:id/:campo"]!(pedido, { id: x.id, campo: a.campo });
+        const erro = rr.corpo as { erro?: string; mensagem?: string } | undefined;
+        if (rr.status === 200) gravados++;
+        itens.push(
+          rr.status === 200
+            ? { ...base_, situacao: "gravado", status: 200, codigo: null, mensagem: null }
+            : { ...base_, situacao: "invalido", status: rr.status, codigo: erro?.erro ?? "invalido", mensagem: erro?.mensagem ?? "recusado" },
+        );
+      }
+      const loteId = gravados ? `lote-${++b.seq}` : null;
+      if (loteId) lotes.set(loteId, { antes, depois: afetadas.map((p) => JSON.stringify(p)) });
+      const resposta = json(200, { lote_id: loteId, gravados, itens });
+      idempotentes.set(chave, resposta);
+      return resposta;
+    },
+    "POST /api/v1/lotes/:id/desfazer": (_req, { id }) => {
+      const lote = lotes.get(id!);
+      if (!lote) return json(404, { erro: "nao_encontrado", mensagem: "lote não encontrado" });
+      const editados = lote.antes.filter((a, i) => JSON.stringify(b.pessoas.find((p) => p.id === a.id)) !== lote.depois[i]);
+      if (editados.length)
+        return conflito(
+          "lote_editado_depois",
+          `não dá para desfazer: ${editados.map((p) => p.nome).join(", ")} foi alterado depois do lote (ou o lote já foi desfeito)`,
+        );
+      for (const a of lote.antes) b.pessoas[b.pessoas.findIndex((p) => p.id === a.id)] = a;
+      lotes.delete(id!);
+      return json(200, { lote_id: `lote-${++b.seq}`, revertidos: lote.antes.length });
     },
   };
 }

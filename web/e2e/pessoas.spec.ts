@@ -14,7 +14,8 @@ async function criarCargo(page: Page, nome: string) {
   const dlg = page.getByRole("dialog", { name: "Novo cargo" });
   await dlg.getByRole("textbox", { name: "Nome" }).fill(nome);
   await dlg.getByRole("button", { name: "Criar cargo" }).click();
-  await expect(page.getByText("Cargo criado.")).toBeVisible();
+  // Dois cargos seguidos: o aviso do primeiro ainda pode estar na tela.
+  await expect(page.getByText("Cargo criado.").last()).toBeVisible();
   await expect(dlg).toBeHidden();
 }
 
