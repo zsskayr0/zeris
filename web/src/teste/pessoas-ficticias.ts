@@ -751,6 +751,13 @@ function json(status: number, corpo?: unknown): Resposta {
   return { status, corpo };
 }
 const invalido = (mensagem: string) => json(422, { erro: "invalido", mensagem });
+const formatarDataBr = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
+/** Como o servidor: valer antes da admissão pede corrigir a admissão primeiro. */
+export const antesDaAdmissao = (inicio: string, data: string) =>
+  json(422, {
+    erro: "antes_da_admissao",
+    mensagem: `O vínculo começa em ${formatarDataBr(inicio)}; para valer a partir de ${formatarDataBr(data)}, corrija primeiro a data de admissão.`,
+  });
 const naoEncontrado = () => json(404, { erro: "nao_encontrado", mensagem: "não encontrado" });
 const conflito = (erro: string, mensagem: string) => json(409, { erro, mensagem });
 
@@ -1063,7 +1070,7 @@ export function rotasPessoas(
       const versaoAtual = `${campo[0]}${v.versoes[campo]}`;
       if (m.versao && m.versao !== versaoAtual) return conflito("vigencia_alterada", "o histórico mudou desde a leitura; recarregue");
       if (!aberto(v)) return conflito("vinculo_encerrado", "este vínculo já foi encerrado");
-      if (v.inicio && m.a_partir_de < v.inicio) return invalido("a data é antes do início do vínculo");
+      if (v.inicio && m.a_partir_de < v.inicio) return antesDaAdmissao(v.inicio, m.a_partir_de);
       const motivo = m.motivo?.trim() || null;
       let antes: string | null;
       let depois: string | null;
@@ -1183,6 +1190,36 @@ export function rotasPessoas(
     },
 
     "GET /api/v1/matriculas/sugestao": () => json(200, { matricula: proximaMatricula(b) }),
+    // Correção da admissão: as linhas que começavam na admissão antiga andam junto; a experiência também.
+    "POST /api/v1/vinculos/:id/admissao": async (req, { id }) => {
+      if (papel !== "direcao") return proibido();
+      const achado = acharVinculo(id!);
+      if (!achado) return naoEncontrado();
+      const { p, v } = achado;
+      const c = (await req.json()) as { inicio: string; motivo?: string | null; versao: number };
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(c.inicio ?? "")) return invalido("data inválida");
+      if (v.tipo === "externo_extra") return invalido("vínculo externo não tem admissão");
+      const versao = v.ficha?.versao_campos ?? 1;
+      if (c.versao !== versao) return conflito("conflito_campo", "o vínculo foi alterado enquanto você editava");
+      const velho = v.inicio ?? null;
+      const series: Array<{ inicio: string; fim?: string | null }[]> = [v.cargo, v.escala, v.salario_excecao, v.ficha?.departamento ?? []];
+      for (const s of series) {
+        const primeira = s.find((l) => l.inicio === velho);
+        if (primeira?.fim && c.inicio >= primeira.fim)
+          return conflito("linha_engolida", `A linha de ${formatarDataBr(primeira.inicio)} ficaria inteira antes da nova data.`);
+      }
+      for (const s of series) for (const l of s) if (l.inicio === velho) l.inicio = c.inicio;
+      const e = v.ficha?.experiencia;
+      if (e && velho && e.inicio === velho) {
+        const delta = Math.round((Date.parse(c.inicio) - Date.parse(velho)) / 864e5);
+        e.inicio = c.inicio;
+        e.termino = somarDias(e.termino, delta);
+      }
+      v.inicio = c.inicio;
+      if (v.ficha) v.ficha.versao_campos++;
+      extra(p, { acao: "correcao", campo: "admissao", antes: velho, depois: c.inicio, data: b.hoje, motivo: c.motivo?.trim() || null });
+      return json(200, perfil(b, p, papel));
+    },
     "PATCH /api/v1/vinculos/:id/matricula": async (req, { id }) => {
       if (papel !== "direcao") return proibido();
       const p = b.pessoas.find((x) => x.vinculos.some((v) => v.id === id));

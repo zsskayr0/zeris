@@ -4,7 +4,7 @@
 // C — calculado (só leitura, `ƒ` com balão que explica a conta).
 import { useQueryClient } from "@tanstack/react-query";
 import { CalendarClock, Pencil, TriangleAlert } from "lucide-react";
-import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { createContext, type KeyboardEvent, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { type ErroApi, eErroApi } from "@/api/cliente";
 import {
   alterarCampo,
@@ -342,6 +342,9 @@ export type Agendamento = { rotulo: string; a_partir_de: string };
  * Classe B: valor com vigência. Mostra o valor de hoje, desde quando vale e as mudanças agendadas; "Mudar" abre
  * o balão de vigência. Valor + Enter + Enter grava (padrão: mudança a partir de hoje, ou do 1º do mês seguinte).
  */
+/** Quem mostra o vínculo pode oferecer "Corrigir admissão" quando a data pedida é antes dela (`antes_da_admissao`). */
+export const CorrecaoDeAdmissao = createContext<((vinculoId: string, inicio: string) => void) | null>(null);
+
 export function CampoVigencia({
   rotulo,
   campo,
@@ -487,6 +490,8 @@ function PainelVigencia({
   const [tipo, setTipo] = useState<"mudanca" | "correcao">("mudanca");
   const [motivo, setMotivo] = useState("");
   const [erro, setErro] = useState<string | null>(null);
+  const [antesDaAdmissao, setAntesDaAdmissao] = useState<string | null>(null);
+  const corrigirAdmissao = useContext(CorrecaoDeAdmissao);
   const [salvando, setSalvando] = useState(false);
   // Motivo obrigatório (ficha F1): só na correção de valor financeiro (aqui, o salário individual).
   const motivoObrigatorio = tipo === "correcao" && campo === "salario";
@@ -499,7 +504,10 @@ function PainelVigencia({
         : null;
   const nomeAtual = atual ? (atual.texto ?? (typeof atual.rotulo === "string" ? atual.rotulo : formatarValor(atual.valor))) : "—";
 
-  useEffect(() => setErro(null), [valor, data, tipo, motivo]);
+  useEffect(() => {
+    setErro(null);
+    setAntesDaAdmissao(null);
+  }, [valor, data, tipo, motivo]);
 
   async function salvar(dataFinal = data) {
     // Salário vazio = volta a valer o salário do cargo (só quando há um individual hoje).
@@ -546,6 +554,7 @@ function PainelVigencia({
       // Outra pessoa mexeu nesta série depois da leitura: relê o perfil para a próxima tentativa.
       if (eErroApi(e, 409)) void qc.invalidateQueries({ queryKey: chavesPessoas.perfil(pessoaId) });
       setErro(mensagemDeErro(e));
+      if (eErroApi(e, 422, "antes_da_admissao")) setAntesDaAdmissao(dataFinal);
     } finally {
       setSalvando(false);
     }
@@ -622,13 +631,31 @@ function PainelVigencia({
         autoComplete="off"
         onChange={(e) => setMotivo(e.target.value)}
       />
-      {erro && <Aviso tom="perigo">{erro}</Aviso>}
+      {erro && (
+        <Aviso tom="perigo">
+          <span className="flex flex-col items-start gap-2">
+            {erro}
+            {antesDaAdmissao && corrigirAdmissao && (
+              <Botao
+                variante="secundaria"
+                tamanho="pequeno"
+                onClick={() => {
+                  aoFechar();
+                  corrigirAdmissao(vinculoId, antesDaAdmissao);
+                }}
+              >
+                Corrigir admissão
+              </Botao>
+            )}
+          </span>
+        </Aviso>
+      )}
       <div className="flex justify-end gap-2">
         <Botao variante="fantasma" tamanho="pequeno" onClick={aoFechar}>
           Cancelar
         </Botao>
         <Botao tamanho="pequeno" carregando={salvando} onClick={() => void salvar()}>
-          Salvar <span aria-hidden>↵</span>
+          Salvar
         </Botao>
       </div>
     </div>

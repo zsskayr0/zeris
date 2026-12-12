@@ -175,6 +175,11 @@ export function corrigirMatricula(vinculoId: string, c: Esquemas["CorrecaoMatric
   return chamar(api.PATCH("/api/v1/vinculos/{id}/matricula", { params: { path: { id: vinculoId } }, body: c }));
 }
 
+/** Correção da data de admissão: as primeiras linhas (cargo, equipe, salário, departamento) e a experiência andam junto. */
+export function corrigirAdmissao(vinculoId: string, c: Esquemas["CorrecaoAdmissao"]) {
+  return chamar(api.POST("/api/v1/vinculos/{id}/admissao", { params: { path: { id: vinculoId } }, body: c }));
+}
+
 export function desligar(vinculoId: string, d: Desligamento) {
   return chamar(
     api.POST("/api/v1/vinculos/{id}/desligar", {

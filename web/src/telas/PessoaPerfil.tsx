@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { ArrowLeft, ChevronDown, Copy, Ellipsis, GitMerge, TriangleAlert, UserRoundMinus } from "lucide-react";
-import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useContext, useEffect, useId, useRef, useState } from "react";
 import { eErroApi } from "@/api/cliente";
 import { consultaEu } from "@/api/consultas";
 import {
@@ -9,6 +9,7 @@ import {
   consultaCargos,
   consultaEquipes,
   consultaPessoa,
+  corrigirAdmissao,
   corrigirMatricula,
   desligar,
   type Escala,
@@ -25,6 +26,7 @@ import {
   Calculado,
   CampoSimples,
   CampoVigencia,
+  CorrecaoDeAdmissao,
   formatarReais,
   Linha,
   opcaoDeEscala,
@@ -151,32 +153,34 @@ export function TelaPessoa() {
         </p>
       )}
       <Cabecalho p={p} podeEditar={podeEditar} podeMesclar={podeMesclar} />
-      <Abas
-        atual={aba}
-        aoMudar={(a) =>
-          void navigate({
-            to: "/pessoas/$id",
-            params: { id },
-            search: (s: object) => ({
-              ...s,
-              aba: a === "geral" ? undefined : a,
-            }),
-            replace: true,
-          } as never)
-        }
-      >
-        {aba === "geral" && <VisaoGeral p={p} podeEditar={podeEditar} />}
-        {aba === "pessoais" && <Pessoais p={p} podeEditar={podeEditar} />}
-        {aba === "trabalho" && <Trabalho p={p} podeEditar={podeEditar} />}
-        {aba === "vinculo" && <Vinculos p={p} podeEditar={podeEditar} podeCorrigirMatricula={eu?.capacidades.administrar_plataforma === true} />}
-        {aba === "dependentes" && <Dependentes p={p} podeEditar={podeEditar} />}
-        {aba === "beneficios" && <Beneficios p={p} podeEditar={podeEditar} />}
-        {aba === "ferias" && <FeriasAfastamentos p={p} podeEditar={podeEditar} />}
-        {aba === "escala" && <EscalaDaPessoa p={p} />}
-        {aba === "ocorrencias" && <OcorrenciasDaPessoa p={p} podeEditar={podeEditar} />}
-        {aba === "documentos" && <Documentos p={p} podeEditar={podeEditar} />}
-        {aba === "historico" && <Historico p={p} />}
-      </Abas>
+      <ComCorrecaoDeAdmissao p={p} podeCorrigir={podeMesclar}>
+        <Abas
+          atual={aba}
+          aoMudar={(a) =>
+            void navigate({
+              to: "/pessoas/$id",
+              params: { id },
+              search: (s: object) => ({
+                ...s,
+                aba: a === "geral" ? undefined : a,
+              }),
+              replace: true,
+            } as never)
+          }
+        >
+          {aba === "geral" && <VisaoGeral p={p} podeEditar={podeEditar} />}
+          {aba === "pessoais" && <Pessoais p={p} podeEditar={podeEditar} />}
+          {aba === "trabalho" && <Trabalho p={p} podeEditar={podeEditar} />}
+          {aba === "vinculo" && <Vinculos p={p} podeEditar={podeEditar} podeCorrigirMatricula={eu?.capacidades.administrar_plataforma === true} />}
+          {aba === "dependentes" && <Dependentes p={p} podeEditar={podeEditar} />}
+          {aba === "beneficios" && <Beneficios p={p} podeEditar={podeEditar} />}
+          {aba === "ferias" && <FeriasAfastamentos p={p} podeEditar={podeEditar} />}
+          {aba === "escala" && <EscalaDaPessoa p={p} />}
+          {aba === "ocorrencias" && <OcorrenciasDaPessoa p={p} podeEditar={podeEditar} />}
+          {aba === "documentos" && <Documentos p={p} podeEditar={podeEditar} />}
+          {aba === "historico" && <Historico p={p} />}
+        </Abas>
+      </ComCorrecaoDeAdmissao>
     </div>
   );
 }
@@ -450,6 +454,110 @@ function CorrigirMatricula({ p, v }: { p: PessoaPerfil; v: PerfilCompleto["vincu
         </form>
       </Dialogo>
     </>
+  );
+}
+
+type VinculoDoPerfil = PerfilCompleto["vinculos"][number];
+
+/** O que anda junto com a admissão: as séries cuja primeira linha começa nela, e a experiência. */
+export function previaAdmissao(v: VinculoDoPerfil, nova: string): string | null {
+  if (!v.inicio || nova === v.inicio) return null;
+  const series: Array<[string, Array<{ inicio: string }>]> = [
+    ["Cargo", v.cargo],
+    ["equipe", v.escala],
+    ["salário", v.salario_excecao],
+    ["departamento", v.departamento],
+  ];
+  const nomes = series.filter(([, s]) => s.some((l) => l.inicio === v.inicio)).map(([n]) => n.toLocaleLowerCase("pt-BR"));
+  if (v.experiencia?.inicio === v.inicio) nomes.push("experiência");
+  if (!nomes.length) return null;
+  const lista = nomes.length === 1 ? nomes[0]! : `${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)}`;
+  const texto = `${lista[0]!.toLocaleUpperCase("pt-BR")}${lista.slice(1)}`;
+  return `${texto} ${nomes.length === 1 ? "passa" : "passam"} a valer desde ${formatarData(nova)}.`;
+}
+
+/** Correção da data de admissão (Direção): uma data, motivo opcional e a prévia do que anda junto. */
+function CorrigirAdmissao({ p, v, inicial, aoFechar }: { p: PessoaPerfil; v: VinculoDoPerfil; inicial: string; aoFechar: () => void }) {
+  const qc = useQueryClient();
+  const avisar = useAvisar();
+  const [data, setData] = useState<string | null>(inicial);
+  const [motivo, setMotivo] = useState("");
+  const [erro, setErro] = useState<{ data?: string; geral?: string }>({});
+  const [salvando, setSalvando] = useState(false);
+  const previa = data ? previaAdmissao(v, data) : null;
+
+  async function confirmar() {
+    if (!data) return setErro({ data: "Informe a data." });
+    if (data === v.inicio) return setErro({ data: "É a admissão atual." });
+    setSalvando(true);
+    try {
+      const perfil = await corrigirAdmissao(v.id, { inicio: data, motivo: motivo.trim() || null, versao: v.versao });
+      qc.setQueryData(chavesPessoas.perfil(p.id), perfil);
+      void qc.invalidateQueries({ queryKey: ["pessoas", "lista"] });
+      aoFechar();
+      avisar(`Admissão corrigida para ${formatarData(data)}.`);
+    } catch (x) {
+      if (eErroApi(x, 409, "conflito_campo")) {
+        setErro({ geral: "O vínculo mudou enquanto você corrigia. Confira e tente de novo." });
+        void qc.invalidateQueries({ queryKey: chavesPessoas.perfil(p.id) });
+      } else setErro({ geral: mensagemDeErro(x) ?? undefined });
+    } finally {
+      setSalvando(false);
+    }
+  }
+
+  return (
+    <form
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        void confirmar();
+      }}
+      className="flex flex-col gap-4"
+    >
+      <CampoData
+        rotulo="Admissão"
+        valor={data}
+        aoMudar={(d) => {
+          setData(d);
+          setErro({});
+        }}
+        erro={erro.data ?? null}
+      />
+      {previa && <p className="text-sm text-texto-suave">{previa}</p>}
+      <Campo rotulo="Motivo (opcional)" autoComplete="off" value={motivo} onChange={(e) => setMotivo(e.target.value)} />
+      {erro.geral && <Aviso tom="perigo">{erro.geral}</Aviso>}
+      <div className="flex justify-end gap-2">
+        <Botao variante="fantasma" onClick={aoFechar}>
+          Cancelar
+        </Botao>
+        <Botao type="submit" carregando={salvando}>
+          Corrigir
+        </Botao>
+      </div>
+    </form>
+  );
+}
+
+/**
+ * Dá a qualquer aba o "Corrigir admissão" (botão do vínculo e o erro `antes_da_admissao` ao mudar cargo, equipe…).
+ * Só a Direção corrige a admissão (`administrar_plataforma`), como a matrícula.
+ */
+function ComCorrecaoDeAdmissao({ p, podeCorrigir, children }: { p: PerfilCompleto; podeCorrigir: boolean; children: ReactNode }) {
+  const [admissao, setAdmissao] = useState<{ v: VinculoDoPerfil; inicial: string } | null>(null);
+  const abrir = (vinculoId: string, inicial: string) => {
+    const v = p.vinculos.find((x) => x.id === vinculoId);
+    if (v) setAdmissao({ v, inicial });
+  };
+  return (
+    <CorrecaoDeAdmissao value={podeCorrigir ? abrir : null}>
+      {children}
+      <Dialogo aberto={!!admissao} aoFechar={() => setAdmissao(null)} titulo="Corrigir admissão" className="md:w-md">
+        {admissao && (
+          <CorrigirAdmissao key={`${admissao.v.id}-${admissao.inicial}`} p={p} v={admissao.v} inicial={admissao.inicial} aoFechar={() => setAdmissao(null)} />
+        )}
+      </Dialogo>
+    </CorrecaoDeAdmissao>
   );
 }
 
@@ -727,6 +835,7 @@ function OutrasMatriculas({ p }: { p: PerfilCompleto }) {
 function Vinculos({ p, podeEditar, podeCorrigirMatricula }: { p: PerfilCompleto; podeEditar: boolean; podeCorrigirMatricula: boolean }) {
   const atual = vinculoAtual(p);
   const [abertos, setAbertos] = useState<string[]>(atual ? [atual.id] : []);
+  const abrirAdmissao = useContext(CorrecaoDeAdmissao);
   return (
     <div className="flex flex-col gap-3">
       {p.vinculos.map((v) => {
@@ -766,7 +875,19 @@ function Vinculos({ p, podeEditar, podeCorrigirMatricula }: { p: PerfilCompleto;
                   </Linha>
                   <Linha rotulo="Tipo">{ROTULO_VINCULO[v.tipo]}</Linha>
                   <Linha rotulo="Admissão">
-                    <span className="tabular-nums">{formatarData(v.inicio)}</span>
+                    <span className="flex flex-wrap items-center gap-2">
+                      <span className="tabular-nums">{formatarData(v.inicio)}</span>
+                      {abrirAdmissao && v.tipo !== "externo_extra" && (
+                        <Botao
+                          variante="fantasma"
+                          tamanho="pequeno"
+                          onClick={() => abrirAdmissao(v.id, v.inicio ?? hoje())}
+                          aria-label={`Corrigir a admissão do ${ordinal(v.numero)} vínculo`}
+                        >
+                          Corrigir
+                        </Botao>
+                      )}
+                    </span>
                   </Linha>
                   <Linha rotulo="Encerramento">
                     {v.encerramento ? (

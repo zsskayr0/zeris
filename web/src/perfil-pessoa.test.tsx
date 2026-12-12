@@ -132,9 +132,9 @@ describe("perfil", () => {
     const cab = (await screen.findByRole("heading", { level: 1, name: /Fábio/ })).closest("header")!;
     expect(within(cab).getByText("#27")).toBeInTheDocument();
     expect(within(cab).getByText(/^antes/).closest("p")).toHaveTextContent("antes #2 · 2019–2021");
-    const primeiro = await screen.findByRole("button", { name: /1º vínculo/ });
+    const primeiro = await screen.findByRole("button", { name: /^1º vínculo/ });
     expect(primeiro).toHaveTextContent("#2");
-    expect(screen.getByRole("button", { name: /2º vínculo/ })).toHaveTextContent("#27");
+    expect(screen.getByRole("button", { name: /^2º vínculo/ })).toHaveTextContent("#27");
   });
 
   it("abas pelo teclado, com a aba na URL", async () => {
@@ -224,6 +224,56 @@ describe("classe B", () => {
       ["c-cuidador", expect.any(String), "2026-11-01"],
       ["c-tecnico", "2026-11-01", null],
     ]);
+  });
+
+  it("cargo antes da admissão: o erro oferece à Direção Corrigir admissão com a data digitada, e o cargo anda junto", async () => {
+    const user = userEvent.setup();
+    const { banco, corpos } = abrir("/pessoas/p-02", "direcao");
+    await user.click(await screen.findByRole("button", { name: "Mudar cargo" }));
+    const balao = await screen.findByRole("dialog", { name: "Mudar cargo" });
+    await user.click(within(balao).getByRole("button", { name: /^Novo cargo:/ }));
+    await user.click(await screen.findByRole("option", { name: /Técnico\(a\) de enfermagem/ }));
+    const data = within(balao).getByRole("textbox", { name: "A partir de" });
+    await user.tripleClick(data);
+    await user.keyboard("15/01/2001");
+    await user.tab();
+    await user.click(within(balao).getByRole("button", { name: /Salvar/ }));
+    expect(await within(balao).findByText(/corrija primeiro a data de admissão/)).toBeInTheDocument();
+    await user.click(within(balao).getByRole("button", { name: "Corrigir admissão" }));
+    const dlg = await screen.findByRole("dialog", { name: "Corrigir admissão" });
+    expect(within(dlg).getByRole("textbox", { name: "Admissão" })).toHaveValue("15/01/2001");
+    expect(within(dlg).getByText(/^Cargo.* a valer desde 15\/01\/2001\.$/)).toBeInTheDocument();
+    await user.click(within(dlg).getByRole("button", { name: "Corrigir" }));
+    expect(await screen.findByText("Admissão corrigida para 15/01/2001.")).toBeInTheDocument();
+    expect(corpos.at(-1)).toEqual({
+      chave: "POST /api/v1/vinculos/v-p-02-1/admissao",
+      corpo: { inicio: "2001-01-15", motivo: null, versao: expect.any(Number) },
+    });
+    const v = pessoa(banco, "p-02").vinculos[0]!;
+    expect([v.inicio, v.cargo[0]!.inicio]).toEqual(["2001-01-15", "2001-01-15"]);
+  });
+
+  it("Corrigir ao lado da admissão no cartão do vínculo, só para a Direção", async () => {
+    const user = userEvent.setup();
+    abrir("/pessoas/p-02?aba=vinculo", "direcao");
+    await user.click(await screen.findByRole("button", { name: "Corrigir a admissão do 1º vínculo" }));
+    expect(await screen.findByRole("dialog", { name: "Corrigir admissão" })).toBeInTheDocument();
+  });
+
+  it("o Administrativo vê o erro de antes da admissão, sem o Corrigir", async () => {
+    const user = userEvent.setup();
+    abrir("/pessoas/p-02?aba=vinculo", "administrativo");
+    await screen.findByRole("button", { name: /^1º vínculo/ });
+    expect(screen.queryByRole("button", { name: /Corrigir a admissão/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Mudar cargo" }));
+    const balao = await screen.findByRole("dialog", { name: "Mudar cargo" });
+    const data = within(balao).getByRole("textbox", { name: "A partir de" });
+    await user.tripleClick(data);
+    await user.keyboard("15/01/2001");
+    await user.tab();
+    await user.click(within(balao).getByRole("button", { name: /Salvar/ }));
+    expect(await within(balao).findByText(/corrija primeiro a data de admissão/)).toBeInTheDocument();
+    expect(within(balao).queryByRole("button", { name: "Corrigir admissão" })).not.toBeInTheDocument();
   });
 
   it("valor + Enter + Enter: data futura vira mudança agendada, com chip", async () => {
