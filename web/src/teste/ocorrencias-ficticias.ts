@@ -88,6 +88,10 @@ function parametros(): Parametro[] {
     p("extra_externo_emergencia", "valor do extra externo na emergência", "centavos", 15000),
     p("extra_terceirizado", "valor do extra terceirizado", "centavos", 23000),
     p("extra_interno_holerite_percentual", "percentual do extra no contracheque", "percentual", 6067),
+    // D36 (regra do extra no contracheque).
+    p("extra_holerite_adicional", "adicional do extra no holerite", "percentual", 6067),
+    p("extra_holerite_divisor", "divisor do salário-hora", "numero", 220),
+    p("extra_holerite_horas", "horas do plantão", "numero", 12),
   ];
 }
 

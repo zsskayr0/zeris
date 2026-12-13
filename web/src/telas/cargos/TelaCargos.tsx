@@ -641,6 +641,12 @@ function FormularioCargo({ cargo, proximaOrdem, aoFechar }: { cargo: Cargo | nul
               aoMudar={(v) => mudar("departamentoPadrao", v)}
             />
           </div>
+          <div className="flex items-center justify-between gap-3">
+            <span aria-hidden className="font-medium">
+              Extra em holerite
+            </span>
+            <Interruptor rotulo="Extra em holerite" ligado={f.extraEmHolerite} aoMudar={(v) => mudar("extraEmHolerite", v)} />
+          </div>
           {cargo?.ativo !== undefined && (
             <label className="flex items-center justify-between gap-3">
               <span className="flex flex-col">

@@ -37,6 +37,7 @@ import { cpfValido, mascararCpf, soDigitos } from "@/lib/cpf";
 import { formatarData, formatarDataCurta, hoje, idade, somarDias } from "@/lib/datas";
 import { mensagemDeErro } from "@/lib/erros";
 import { cn } from "@/lib/utils";
+import { BeneficiosDoVinculo } from "./Beneficios";
 import { Bloco, BotaoAdicionar, Excluir, Revelar, Vazio } from "./comum";
 
 /** O vínculo que recebe os registros novos: o aberto. */
@@ -239,6 +240,7 @@ export function Beneficios({ p, podeEditar }: { p: PerfilCompleto; podeEditar: b
   const antigos = todos.filter(({ b }) => b.fim != null && b.fim < hj);
   return (
     <div className="flex flex-col gap-4">
+      {aberto && <BeneficiosDoVinculo pessoaId={p.id} v={aberto} podeEditar={podeEditar} />}
       <Bloco titulo="Benefícios" acao={podeEditar && aberto && <BotaoAdicionar onClick={() => setNovo(true)}>Adicionar benefício</BotaoAdicionar>}>
         {vigentes.length === 0 ? (
           <Vazio>Nenhum benefício vigente.</Vazio>

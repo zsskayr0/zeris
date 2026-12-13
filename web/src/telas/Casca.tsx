@@ -1,6 +1,6 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
-import { CalendarDays, CalendarX2, ChevronDown, Clock3, FileText, FileUp, House, LogOut, UsersRound, PanelLeftClose, PanelLeftOpen, Settings, UserRound } from "lucide-react";
+import { CalendarDays, CalendarX2, ChevronDown, Clock3, FileText, FileUp, HandCoins, House, LogOut, UsersRound, PanelLeftClose, PanelLeftOpen, Settings, UserRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { api, chamar, eErroApi } from "@/api/cliente";
 import { chaves, consultaEu, consultaInstalacao } from "@/api/consultas";
@@ -33,7 +33,7 @@ export function Raiz() {
   );
 }
 
-type Destino = "/" | "/agora" | "/escala" | "/pessoas" | "/ocorrencias" | "/documentos" | "/capturar";
+type Destino = "/" | "/agora" | "/escala" | "/pessoas" | "/ocorrencias" | "/extras" | "/documentos" | "/capturar";
 
 /**
  * Item de navegação. No computador: linha com ícone e nome (recolhido, só o ícone, com o nome num balão).
@@ -60,7 +60,7 @@ function IconeDocumentos({ recolhido }: { recolhido: boolean }) {
   );
 }
 
-function ItemNav({ to, icone, recolhido, children }: { to: Destino; icone: ReactNode; recolhido: boolean; children: string }) {
+function ItemNav({ to, icone, recolhido, curto, children }: { to: Destino; icone: ReactNode; recolhido: boolean; curto?: string; children: string }) {
   return (
     <Dica texto={children} desligada={!recolhido}>
       <Link
@@ -74,7 +74,16 @@ function ItemNav({ to, icone, recolhido, children }: { to: Destino; icone: React
         activeProps={{ "aria-current": "page" }}
       >
         <span className="grid size-6 shrink-0 place-items-center md:size-5">{icone}</span>
-        <span className={cn("max-w-full truncate", recolhido && "md:sr-only")}>{children}</span>
+        <span className={cn("max-w-full truncate", recolhido && "md:sr-only")}>
+          {curto ? (
+            <>
+              <span className="md:hidden">{curto}</span>
+              <span className="max-md:hidden">{children}</span>
+            </>
+          ) : (
+            children
+          )}
+        </span>
       </Link>
     </Dica>
   );
@@ -153,6 +162,11 @@ export function Casca() {
           <ItemNav to="/ocorrencias" icone={icone(CalendarX2)} recolhido={recolhido}>
             Ocorrências
           </ItemNav>
+          {eu.capacidades.editar_dados && (
+            <ItemNav to="/extras" icone={icone(HandCoins)} recolhido={recolhido} curto="Extras">
+              Extras e avulsos
+            </ItemNav>
+          )}
           {eu.capacidades.editar_dados ? (
             <ItemNav to="/documentos" icone={<IconeDocumentos recolhido={recolhido} />} recolhido={recolhido}>
               Documentos

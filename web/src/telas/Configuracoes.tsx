@@ -32,7 +32,7 @@ import { TelaDepartamentos, TelaSindicatos } from "@/telas/CadastrosVinculo";
 import { CampoBusca, ResultadosBusca } from "@/telas/BuscaConfiguracoes";
 import { TelaConta } from "@/telas/Conta";
 import { TelaEstadoSistema } from "@/telas/EstadoSistema";
-import { TelaFornecedores, TelaTiposOcorrencia, TelaValoresExtra } from "@/telas/ocorrencias/Configuracoes";
+import { TelaFornecedores, TelaTiposOcorrencia, TelaValores } from "@/telas/ocorrencias/Configuracoes";
 import { TelaUsuarios } from "@/telas/Usuarios";
 
 export const SECOES = [
@@ -46,7 +46,7 @@ export const SECOES = [
   "sindicatos",
   "tipos-ocorrencia",
   "fornecedores",
-  "valores-extra",
+  "valores",
   "sistema",
 ] as const;
 export type Secao = (typeof SECOES)[number];
@@ -57,7 +57,7 @@ type Item = { id: Secao; rotulo: string; grupo: string; Icone: LucideIcon; Tela:
 type Grupo = { titulo: string; itens: Item[] };
 
 /**
- * O Perfil no topo (quem eu sou) e, abaixo, as configurações. Ocorrências (tipos, fornecedores, valores de extra) para
+ * O Perfil no topo (quem eu sou) e, abaixo, as configurações. Ocorrências (tipos, fornecedores) e Pagamentos (valores) para
  * quem edita dados; Instituição (usuários, cadastros, sistema) só para quem administra. Sempre pelas capacidades.
  */
 function montarGrupos(administra: boolean, edita: boolean): Grupo[] {
@@ -78,9 +78,9 @@ function montarGrupos(administra: boolean, edita: boolean): Grupo[] {
             itens: [
               item("tipos-ocorrencia", "Tipos de ocorrência", "Ocorrências", Tags, TelaTiposOcorrencia),
               item("fornecedores", "Fornecedores", "Ocorrências", Handshake, TelaFornecedores),
-              item("valores-extra", "Valores de extra", "Ocorrências", Coins, TelaValoresExtra),
             ],
           },
+          { titulo: "Pagamentos", itens: [item("valores", "Valores", "Pagamentos", Coins, TelaValores)] },
         ]
       : []),
     ...(administra

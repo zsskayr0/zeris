@@ -22,6 +22,7 @@ import type {
 } from "../api/pessoas";
 import type { Feriado, LinhaLider } from "../api/escala";
 import { rotasEscala } from "./escala-ficticia";
+import { type BancoPagamentos, criarBancoPagamentos, rotasPagamentos } from "./pagamentos-ficticios";
 import {
   afastadoEm,
   alvoFicha,
@@ -88,6 +89,8 @@ export type Banco = {
   seq: number;
   /** Matrículas em uso, inclusive de vínculos encerrados; a correção libera o número anterior. */
   matriculasUsadas: number[];
+  /** F3, fatia 1 (pagamentos-ficticios.ts); criado na primeira chamada das rotas. */
+  pagamentos?: BancoPagamentos;
 } & ReturnType<typeof cadastrosFicha>;
 
 const NOMES = [
@@ -1454,7 +1457,8 @@ export function rotasPessoas(
     ...base,
     ...ficha,
     ...rotasEscala(b, papel),
-    ...rotasLote(b, base, papel),
+    ...rotasPagamentos(b, (b.pagamentos ??= criarBancoPagamentos(b)), papel),
+    ...rotasLote(b, { ...base, ...ficha }, papel),
     ...rotasMescla(b, base, papel),
     "POST /api/v1/pessoas/:id/revelar": async (req, params) => {
       const { campo } = (await req.clone().json()) as { campo: string };
@@ -1464,11 +1468,13 @@ export function rotasPessoas(
 }
 
 // ── Lote (fatia 4b): imita `POST /lotes/previa`, `/lotes` e `/lotes/{id}/desfazer` para cargo e equipe (alvos são
-// vínculos). Grava pela mesma rota de vigência da ficha; os outros campos respondem 422.
+// vínculos), e para a elegibilidade de benefícios (F3). Grava pela mesma rota de vigência da ficha; os outros campos
+// respondem 422.
+type ElegibilidadeFalsa = { va: boolean; vt: boolean; vt_passagens_dia?: number | null; adiantamento: boolean };
 type AlteracaoLoteFalsa = {
   campo: string;
   cargo_id?: string | null;
-  valor?: ValorEscala | null;
+  valor?: ValorEscala | ElegibilidadeFalsa | null;
   vigencia?: { a_partir_de: string; tipo: "mudanca" | "correcao"; motivo?: string | null };
 };
 
@@ -1482,30 +1488,44 @@ function rotasLote(b: Banco, base: Record<string, Manipulador>, papel: Papel): R
     }
     return undefined;
   };
-  const versao = (a: AlteracaoLoteFalsa, v: VinculoInterno) => (a.campo === "cargo" ? v.versoes.cargo : v.versoes.escala);
+  const versao = (a: AlteracaoLoteFalsa, v: VinculoInterno) =>
+    a.campo === "cargo" ? v.versoes.cargo : a.campo === "elegibilidade" ? (v.ficha?.versao_elegibilidade ?? 1) : v.versoes.escala;
+  const resumoEleg = (e: ElegibilidadeFalsa | null | undefined) =>
+    !e ? "Nenhum" : [e.va && "VA", e.vt && `VT (${e.vt_passagens_dia ?? 2} por dia)`, e.adiantamento && "Adiantamento"].filter(Boolean).join(" · ") || "Nenhum";
+  function itemEleg(a: AlteracaoLoteFalsa, id: string, p: PessoaInterna, v: VinculoInterno) {
+    const d = a.vigencia!.a_partir_de;
+    const serie = v.ficha?.elegibilidade ?? [];
+    const erro = !aberto(v) ? "este vínculo já foi encerrado" : v.inicio && d < v.inicio ? "a data é antes do início do vínculo" : null;
+    const atual = resumoEleg(vigenteEm(serie, d)?.valor);
+    const novo = resumoEleg(a.valor as ElegibilidadeFalsa);
+    const avisos = serie.some((x) => x.inicio > d) ? ["agendada_depois"] : [];
+    return { id, pessoa_id: p.id, nome: p.nome, matricula: v.matricula ?? null, atual: erro ? null : atual, novo: erro ? null : novo, muda: !erro && atual !== novo, avisos, erro, versao: versao(a, v) };
+  }
   const rotuloEscala = (e: ValorEscala | null | undefined) =>
     e?.equipe_id ? (b.equipes.find((x) => x.id === e.equipe_id)?.codigo ?? "?") : e?.tipo === "jornada_programada" ? "Jornada programada" : "Sem equipe";
   function item(a: AlteracaoLoteFalsa, id: string) {
     const achado = acharV(id);
     if (!achado) return { id, pessoa_id: null, nome: null, matricula: null, atual: null, novo: null, muda: false, avisos: [], erro: "vínculo não encontrado", versao: 0 };
     const { p, v } = achado;
+    if (a.campo === "elegibilidade") return itemEleg(a, id, p, v);
+    const valor = a.valor as ValorEscala | null | undefined;
     const d = a.vigencia!.a_partir_de;
     const l = linha(p, d, papel);
     const atualId = a.campo === "cargo" ? (l.cargo?.id ?? null) : l.equipe ? `e:${l.equipe.id}` : `t:${vigenteEm(v.escala, d)?.valor.tipo ?? ""}`;
-    const novoId = a.campo === "cargo" ? a.cargo_id : a.valor?.equipe_id ? `e:${a.valor.equipe_id}` : `t:${a.valor?.tipo ?? ""}`;
+    const novoId = a.campo === "cargo" ? a.cargo_id : valor?.equipe_id ? `e:${valor.equipe_id}` : `t:${valor?.tipo ?? ""}`;
     const avisos: string[] = [];
     if (l.situacao !== "ativo" && l.situacao !== "afastado") avisos.push("desligado");
     const serie = a.campo === "cargo" ? v.cargo : v.escala;
     if (serie.some((x) => x.inicio > d)) avisos.push("agendada_depois");
     const erro = !aberto(v) ? "este vínculo já foi encerrado" : v.inicio && d < v.inicio ? "a data é antes do início do vínculo" : null;
     const atual = erro ? null : a.campo === "cargo" ? (l.cargo?.nome ?? null) : (l.equipe?.codigo ?? "Sem equipe");
-    const novo = erro ? null : a.campo === "cargo" ? (b.cargos.find((c) => c.id === a.cargo_id)?.nome ?? null) : rotuloEscala(a.valor);
+    const novo = erro ? null : a.campo === "cargo" ? (b.cargos.find((c) => c.id === a.cargo_id)?.nome ?? null) : rotuloEscala(valor);
     return { id, pessoa_id: p.id, nome: p.nome, matricula: v.matricula ?? null, atual, novo, muda: !erro && atualId !== novoId, avisos, erro, versao: versao(a, v) };
   }
   const recusar = (a: AlteracaoLoteFalsa) =>
     papel === "consulta"
       ? json(403, { erro: "proibido", mensagem: "sem permissão" })
-      : a.campo !== "cargo" && a.campo !== "escala"
+      : a.campo !== "cargo" && a.campo !== "escala" && a.campo !== "elegibilidade"
         ? invalido("campo ainda não simulado")
         : !a.vigencia
           ? invalido("cargo e plantão pedem a vigência")
@@ -1550,7 +1570,10 @@ function rotasLote(b: Banco, base: Record<string, Manipulador>, papel: Papel): R
         }
         const corpo = { ...a.vigencia, valor: a.campo === "cargo" ? a.cargo_id : a.valor };
         const pedido = new Request("http://falso/", { method: "POST", body: JSON.stringify(corpo) });
-        const rr = await base["POST /api/v1/vinculos/:id/:campo"]!(pedido, { id: x.id, campo: a.campo });
+        const rr =
+          a.campo === "elegibilidade"
+            ? await base["POST /api/v1/vinculos/:id/elegibilidade"]!(pedido, { id: x.id })
+            : await base["POST /api/v1/vinculos/:id/:campo"]!(pedido, { id: x.id, campo: a.campo });
         const erro = rr.corpo as { erro?: string; mensagem?: string } | undefined;
         if (rr.status === 200) gravados++;
         itens.push(

@@ -60,6 +60,7 @@ export type CamposFichaVinculo =
   | "sindicato"
   | "contribuicao"
   | "departamento"
+  | "elegibilidade"
   | "experiencia"
   | "beneficios"
   | "adicionais"
@@ -69,7 +70,7 @@ type LinhaCargoVista = Vinculo["cargo"][number];
 export type LinhaCargoInterna = Omit<LinhaCargoVista, "cargo_confianca"> & { cargo_confianca?: boolean };
 export type VinculoVistaBase = Omit<Vinculo, CamposFichaVinculo | "cargo" | "versoes"> & {
   cargo: LinhaCargoInterna[];
-  versoes: Omit<Vinculo["versoes"], "departamento">;
+  versoes: Omit<Vinculo["versoes"], "departamento" | "elegibilidade">;
 };
 export type PerfilBase = Omit<PessoaPerfil, CamposFichaPessoa | "vinculos" | "visivel"> & { vinculos: VinculoVistaBase[] };
 
@@ -96,12 +97,15 @@ export type FichaVinculoInterna = {
   sindicato_id: string | null;
   contribuicao: Contribuicao | null;
   departamento: Array<{ id: string; inicio: string; fim: string | null; valor: string }>;
+  /** F3, fatia 1: o que o vínculo recebe (VA, VT, adiantamento), com vigência. */
+  elegibilidade: Vinculo["elegibilidade"];
   experiencia: Omit<Experiencia, "termino_atual"> | null;
   beneficios: Beneficio[];
   adicionais: Adicional[];
   ocorrencias: OcorrenciaInterna[];
   versao_campos: number;
   versao_departamento: number;
+  versao_elegibilidade: number;
 };
 
 /** O que esta parte precisa do banco do servidor falso (sem depender dele). */
@@ -265,12 +269,14 @@ export function fichaVinculoVazia(inicio: string | null): FichaVinculoInterna {
     sindicato_id: null,
     contribuicao: null,
     departamento: [],
+    elegibilidade: [],
     experiencia: null,
     beneficios: [],
     adicionais: [],
     ocorrencias: [],
     versao_campos: 1,
     versao_departamento: 1,
+    versao_elegibilidade: 1,
   };
 }
 
@@ -575,13 +581,14 @@ export function completarPerfil(b: BancoFicha, p: PessoaBase, base: PerfilBase, 
         ...vb,
         cargo: vb.cargo.map((l) => ({ ...l, cargo_confianca: l.cargo_confianca ?? false })),
         versao: fv.versao_campos,
-        versoes: { ...vb.versoes, departamento: `d${fv.versao_departamento}` },
+        versoes: { ...vb.versoes, departamento: `d${fv.versao_departamento}`, elegibilidade: `el${fv.versao_elegibilidade}` },
         inicio_atividades: fv.inicio_atividades,
         primeiro_emprego: fv.primeiro_emprego,
         aso_data: fv.aso_data,
         sindicato: vis.pessoal ? ref(fv.sindicato_id, b.sindicatos) : null,
         contribuicao: vis.pessoal ? fv.contribuicao : null,
         departamento: fv.departamento.map((l) => ({ ...l, valor: ref(l.valor, b.departamentos)! })),
+        elegibilidade: vis.beneficios ? fv.elegibilidade : [],
         experiencia: fv.experiencia ? { ...fv.experiencia, termino_atual: terminoAtual(fv.experiencia) } : null,
         beneficios: vis.beneficios ? fv.beneficios : [],
         adicionais: vis.remuneracao ? [...fv.adicionais].sort((x, y) => x.tipo.localeCompare(y.tipo) || y.inicio.localeCompare(x.inicio)) : [],
@@ -723,6 +730,28 @@ export function rotasFicha(
         lista.sort((x, y) => x.inicio.localeCompare(y.inicio));
       }
       a.f.versao_departamento++;
+      return perfil(a.p);
+    },
+    // F3, fatia 1: mesma regra da série de departamento (mudança fecha a linha na data; correção troca no lugar).
+    "POST /api/v1/vinculos/:id/elegibilidade": async (req, { id }) => {
+      if (!podeEditar) return proibido();
+      const a = acharVinculo(id!);
+      if (!a) return naoEncontrado();
+      const c = (await req.json()) as { valor: Vinculo["elegibilidade"][number]["valor"]; a_partir_de: string; tipo: "mudanca" | "correcao"; versao?: string | null };
+      if (c.versao != null && c.versao !== `el${a.f.versao_elegibilidade}`) return conflito("vigencia_alterada", "a elegibilidade mudou desde que você abriu");
+      const valor = { ...c.valor, vt_passagens_dia: c.valor.vt ? (c.valor.vt_passagens_dia ?? 2) : null };
+      if (valor.vt_passagens_dia != null && !(valor.vt_passagens_dia >= 1 && valor.vt_passagens_dia <= 20)) return invalido("passagens de 1 a 20");
+      const lista = a.f.elegibilidade;
+      const atual = lista.find((l) => l.inicio <= c.a_partir_de && (l.fim == null || c.a_partir_de < l.fim));
+      if (c.tipo === "correcao" && atual) atual.valor = valor;
+      else if (atual && atual.inicio === c.a_partir_de) return invalido("nesta data, use correção");
+      else {
+        const fimAntigo = atual?.fim ?? null;
+        if (atual) atual.fim = c.a_partir_de;
+        lista.push({ id: `vel-${++b.seq}`, inicio: c.a_partir_de, fim: fimAntigo, valor });
+        lista.sort((x, y) => x.inicio.localeCompare(y.inicio));
+      }
+      a.f.versao_elegibilidade++;
       return perfil(a.p);
     },
     "PUT /api/v1/vinculos/:id/experiencia": async (req, { id }) => {

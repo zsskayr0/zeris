@@ -329,13 +329,14 @@ describe("Configurações › Ocorrências", () => {
     expect(await within(j).findByRole("button", { name: "Editar Apoio Fictício Ltda." })).toBeInTheDocument();
   });
 
-  it("valores de extra: a Direção grava um valor novo a partir de uma data; o histórico mostra os dois", async () => {
+  it("valores: a Direção grava um valor novo a partir de uma data, com a prévia de impacto; o histórico mostra os dois", async () => {
     const user = userEvent.setup();
-    abrir("/ocorrencias?config=valores-extra", "direcao");
+    abrir("/ocorrencias?config=valores", "direcao");
     const j = await janela();
     const linha = (await within(j).findByText("Externo na emergência")).closest("li")!;
-    await user.click(within(linha).getByRole("button", { name: "Novo valor…" }));
-    const dlg = await screen.findByRole("dialog", { name: /^Novo valor: Externo na emergência/ });
+    await user.click(within(linha).getByRole("button", { name: "Novo valor" }));
+    const dlg = await screen.findByRole("dialog", { name: "Externo na emergência" });
+    expect(await within(dlg).findByRole("status")).toHaveTextContent(/^\d+ vínculos afetados\.$/);
     await user.type(within(dlg).getByLabelText("Valor"), "160");
     const data = within(dlg).getByLabelText("A partir de");
     await user.clear(data);
@@ -349,12 +350,34 @@ describe("Configurações › Ocorrências", () => {
     expect(within(hist).getAllByRole("listitem")[0]).toHaveTextContent("Reajuste fictício");
   });
 
-  it("valores de extra: quem não administra só lê", async () => {
-    abrir("/ocorrencias?config=valores-extra", "administrativo");
+  it("valores: a regra do extra no contracheque (D36) em grupo próprio; divisor e horas são números", async () => {
+    const user = userEvent.setup();
+    abrir("/ocorrencias?config=valores", "direcao");
+    const j = await janela();
+    const grupo = await within(j).findByRole("list", { name: "Extra em holerite" });
+    expect(grupo).toHaveTextContent("60,67%");
+    const divisor = within(grupo).getByText("Divisor do salário-hora").closest("li")!;
+    expect(divisor).toHaveTextContent("220 desde");
+    await user.click(within(divisor).getByRole("button", { name: "Novo valor" }));
+    const dlg = await screen.findByRole("dialog", { name: "Divisor do salário-hora" });
+    await user.type(within(dlg).getByLabelText("Número"), "21,5");
+    await user.click(within(dlg).getByRole("button", { name: "Salvar" }));
+    expect(await within(dlg).findByText("Informe um número inteiro.")).toBeInTheDocument();
+    await user.clear(within(dlg).getByLabelText("Número"));
+    await user.type(within(dlg).getByLabelText("Número"), "210");
+    const data = within(dlg).getByLabelText("A partir de");
+    await user.clear(data);
+    await user.type(data, "01/01/2027");
+    await user.click(within(dlg).getByRole("button", { name: "Salvar" }));
+    await screen.findByText("Divisor do salário-hora: 210 a partir de 01/01/2027.");
+  });
+
+  it("valores: quem não administra só lê", async () => {
+    abrir("/ocorrencias?config=valores", "administrativo");
     const j = await janela();
     await within(j).findByText("Externo na emergência");
-    expect(within(j).getByText(/Só a Direção altera estes valores\./)).toBeInTheDocument();
-    expect(within(j).queryByRole("button", { name: "Novo valor…" })).not.toBeInTheDocument();
+    expect(within(j).getByRole("list", { name: "Extras" })).toBeInTheDocument();
+    expect(within(j).queryByRole("button", { name: "Novo valor" })).not.toBeInTheDocument();
   });
 });
 

@@ -40,6 +40,8 @@ export type FormCargo = {
   vinculoPadrao: TipoVinculo | null;
   /** Id do departamento herdado pelo vínculo novo sem departamento (D35); "" = nenhum. */
   departamentoPadrao: string;
+  /** D36: o extra interno de quem tem o cargo sai no contracheque, com valor pela regra. */
+  extraEmHolerite: boolean;
   regime: TipoEscala | null;
   dias: string;
   horaInicio: string;
@@ -83,6 +85,7 @@ export function formDoCargo(c: Cargo | null): FormCargo {
     cbo: c?.cbo ?? "",
     vinculoPadrao: c ? (p?.vinculo_padrao ?? null) : "clt",
     departamentoPadrao: p?.departamento_padrao_id ?? "",
+    extraEmHolerite: p?.extra_em_holerite ?? false,
     regime: c ? (p?.regime ?? null) : "expediente_5x2",
     dias: p?.dias_trabalho ?? (c ? "" : "Segunda a Sexta"),
     horaInicio: p?.hora_inicio ?? "",
@@ -115,6 +118,7 @@ export function padroesDoForm(f: FormCargo, ordem: number | null | undefined): P
     ordem: ordem ?? null,
     vinculo_padrao: f.vinculoPadrao,
     departamento_padrao_id: f.departamentoPadrao || null,
+    extra_em_holerite: f.extraEmHolerite,
     regime: f.regime,
     dias_trabalho: f.dias.trim() || null,
     hora_inicio: normalizarHora(f.horaInicio) || null,

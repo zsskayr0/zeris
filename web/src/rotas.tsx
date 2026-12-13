@@ -17,6 +17,7 @@ import { TelaInstalacao } from "@/telas/Instalacao";
 import { TelaPessoa } from "@/telas/PessoaPerfil";
 import { TelaImportarSentinela } from "@/telas/importacao/Sentinela";
 import { TelaOcorrencias } from "@/telas/Ocorrencias";
+import { TelaExtras } from "@/telas/pagamentos/Extras";
 import { TelaPessoas } from "@/telas/Pessoas";
 import { TelaMesclar } from "@/telas/pessoas/Mesclar";
 import { TelaTrocarSenha } from "@/telas/TrocarSenha";
@@ -204,6 +205,17 @@ const rotaOcorrencias = createRoute({
   component: TelaOcorrencias,
 });
 
+/** Extras e avulsos (F3, fatia 1): quem vê valores (a Consulta não). A aba fica na URL. */
+const rotaExtras = createRoute({
+  getParentRoute: () => rotaApp,
+  path: "/extras",
+  validateSearch: z.object({ aba: z.enum(["pagos"]).optional().catch(undefined) }),
+  beforeLoad: ({ context }) => {
+    if (!context.eu.capacidades.editar_dados) throw redirect({ to: "/", replace: true });
+  },
+  component: TelaExtras,
+});
+
 /** Importação do Sentinela (F2, fatia 1b): o lote fica na URL, para parar e voltar. */
 const rotaImportar = createRoute({
   getParentRoute: () => rotaApp,
@@ -227,7 +239,7 @@ const rotaPessoa = createRoute({
   getParentRoute: () => rotaApp,
   path: "/pessoas/$id",
   validateSearch: z.object({
-    aba: z.enum(["geral", "pessoais", "trabalho", "vinculo", "dependentes", "beneficios", "ferias", "escala", "ocorrencias", "documentos", "historico"]).optional().catch(undefined),
+    aba: z.enum(["geral", "pessoais", "trabalho", "vinculo", "dependentes", "beneficios", "pagamentos", "ferias", "escala", "ocorrencias", "documentos", "historico"]).optional().catch(undefined),
     em: data.optional().catch(undefined),
     /** Veio de um cadastro mesclado (o servidor redirecionou para a sobrevivente). */
     mesclada: z.boolean().optional().catch(undefined),
@@ -258,5 +270,5 @@ export const arvore = raiz.addChildren([
   rotaInstalacao,
   rotaConvite,
   rotaTrocarSenha,
-  rotaApp.addChildren([rotaInicio, rotaAgora, rotaEscala, rotaCapturar, rotaAcervo, rotaAClassificar, rotaPessoas, rotaMesclar, rotaPessoa, rotaOcorrencias, rotaImportar, ...atalhos]),
+  rotaApp.addChildren([rotaInicio, rotaAgora, rotaEscala, rotaCapturar, rotaAcervo, rotaAClassificar, rotaPessoas, rotaMesclar, rotaPessoa, rotaOcorrencias, rotaImportar, rotaExtras, ...atalhos]),
 ]);

@@ -79,6 +79,7 @@ describe("perfil", () => {
       "Vínculo e contrato",
       "Dependentes",
       "Benefícios",
+      "Pagamentos",
       "Férias e afastamentos",
       "Escala",
       "Ocorrências",

@@ -98,7 +98,7 @@ describe("casca", () => {
       "Aparência",
       "Tipos de ocorrência",
       "Fornecedores",
-      "Valores de extra",
+      "Valores",
       "Usuários",
       "Cargos",
       "Plantões",

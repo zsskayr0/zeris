@@ -10,6 +10,7 @@ import {
   alterarFornecedor,
   alterarParametro,
   alterarTipoOcorrencia,
+  type ChaveParametro,
   chavesOcorrencias,
   type ClasseSensibilidade,
   consultaFornecedores,
@@ -24,6 +25,7 @@ import {
   ROTULO_EFEITO,
   type TipoOcorrencia,
 } from "@/api/ocorrencias";
+import { chavesPagamentos, consultaImpacto } from "@/api/pagamentos";
 import { Cabecalho } from "@/componentes/config/pecas";
 import { formatarReais, lerReais } from "@/componentes/pessoas/edicao";
 import { Aviso } from "@/componentes/ui/aviso";
@@ -385,85 +387,117 @@ function tituloParametro(p: Parametro): string {
   const m = MODALIDADES.find((x) => PARAMETRO_DA_MODALIDADE[x.valor] === p.chave);
   return m?.rotulo ?? `${p.rotulo[0]?.toUpperCase() ?? ""}${p.rotulo.slice(1)}`;
 }
-const formatarValor = (p: Parametro, v: number) => (p.unidade === "percentual" ? formatarPercentual(v) : formatarReais(v));
+const formatarValor = (p: Parametro, v: number) =>
+  p.unidade === "percentual" ? formatarPercentual(v) : p.unidade === "numero" ? v.toLocaleString("pt-BR") : formatarReais(v);
+/** Número inteiro positivo ("220", "12"). */
+const lerNumero = (t: string) => (/^\s*\d+\s*$/.test(t) && Number(t) > 0 ? Number(t) : null);
 
-export function TelaValoresExtra() {
+const CHAVES_EXTRA = new Set<string>(Object.values(PARAMETRO_DA_MODALIDADE));
+/** D36: a regra do extra no contracheque (adicional, divisor e horas do plantão). */
+const CHAVES_CONTRACHEQUE = new Set<string>(["extra_holerite_adicional", "extra_holerite_divisor", "extra_holerite_horas"]);
+
+/** Configurações › Valores (F3, fatia 1): benefícios (VA, VT, adiantamento, marmita) e extras (D31), com histórico. */
+export function TelaValores() {
   const consulta = useQuery(consultaParametros);
   const { data: eu } = useQuery(consultaEu);
   // Só a Direção altera (o servidor confere); a interface segue a capacidade, nunca o papel.
   const podeAlterar = eu?.capacidades.administrar_plataforma === true;
   const [alterando, setAlterando] = useState<Parametro | null>(null);
-  const [historico, setHistorico] = useState<string | null>(null);
+  const grupos = [
+    { titulo: "Benefícios", itens: consulta.data?.filter((p) => !CHAVES_EXTRA.has(p.chave) && !CHAVES_CONTRACHEQUE.has(p.chave)) },
+    { titulo: "Extras", itens: consulta.data?.filter((p) => CHAVES_EXTRA.has(p.chave)) },
+    { titulo: "Extra em holerite", itens: consulta.data?.filter((p) => CHAVES_CONTRACHEQUE.has(p.chave)) },
+  ];
   return (
     <div className="flex flex-col gap-6">
-      <Cabecalho titulo="Valores de extra" />
-      <p className="text-sm text-texto-suave">
-        Um valor novo não muda os lançamentos anteriores.
-        {!podeAlterar && " Só a Direção altera estes valores."}
-      </p>
+      <Cabecalho titulo="Valores" />
       {consulta.isError ? (
         <ErroLista erro={consulta.error} />
       ) : (
-        <Grupo titulo="Valores padrão dos extras">
-          <ul className="flex flex-col divide-y divide-texto/6">
-            {consulta.isPending && <li className="esqueleto m-2 h-12 rounded-xl" />}
-            {consulta.data?.map((p) => (
-              <li key={p.chave} className="flex flex-col gap-2 px-3 py-3">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <span className="flex items-center gap-3">
-                    <span className="grid size-10 place-items-center rounded-xl bg-primaria-fundo text-primaria">
-                      <Coins aria-hidden className="size-5" strokeWidth={1.75} />
-                    </span>
-                    <span className="flex flex-col">
-                      <span className="font-medium">{tituloParametro(p)}</span>
-                      <span className="text-sm text-texto-suave tabular-nums">
-                        {p.vigente ? `${formatarValor(p, p.vigente.valor)} desde ${formatarData(p.vigente.inicio)}` : "Sem valor vigente"}
-                        {p.unidade === "percentual" && " · sobre o dia comum (base pendente)"}
-                      </span>
-                    </span>
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <Botao
-                      tamanho="pequeno"
-                      variante="fantasma"
-                      aria-expanded={historico === p.chave}
-                      onClick={() => setHistorico((h) => (h === p.chave ? null : p.chave))}
-                    >
-                      <History aria-hidden className="size-4" />
-                      Histórico
-                    </Botao>
-                    {podeAlterar && (
-                      <Botao tamanho="pequeno" variante="secundaria" onClick={() => setAlterando(p)}>
-                        Novo valor…
-                      </Botao>
-                    )}
-                  </span>
-                </div>
-                {historico === p.chave && (
-                  <ol aria-label={`Histórico de ${tituloParametro(p)}`} className="ml-13 flex flex-col gap-1 text-sm">
-                    {[...p.historico]
-                      .sort((a, b) => b.inicio.localeCompare(a.inicio))
-                      .map((l) => (
-                        <li key={l.id} className="flex flex-wrap gap-x-2 text-texto-suave tabular-nums">
-                          <span className="font-medium text-texto">{formatarValor(p, l.valor)}</span>
-                          <span>
-                            {formatarData(l.inicio)}
-                            {l.fim ? ` a ${formatarData(l.fim)}` : " em diante"}
-                          </span>
-                          {l.motivo && <span>· {l.motivo}</span>}
-                        </li>
-                      ))}
-                  </ol>
-                )}
-              </li>
-            ))}
-          </ul>
-        </Grupo>
+        grupos
+          .filter((g) => consulta.isPending || (g.itens?.length ?? 0) > 0)
+          .map((g) => (
+            <Grupo key={g.titulo} titulo={g.titulo}>
+              <ul aria-label={g.titulo} className="flex flex-col divide-y divide-texto/6">
+                {consulta.isPending && <li className="esqueleto m-2 h-12 rounded-xl" />}
+                {g.itens?.map((p) => (
+                  <LinhaValor key={p.chave} p={p} podeAlterar={podeAlterar} aoAlterar={() => setAlterando(p)} />
+                ))}
+              </ul>
+            </Grupo>
+          ))
       )}
-      <Dialogo aberto={alterando !== null} aoFechar={() => setAlterando(null)} titulo={alterando ? `Novo valor: ${tituloParametro(alterando)}` : ""} className="md:w-lg">
+      <Dialogo aberto={alterando !== null} aoFechar={() => setAlterando(null)} titulo={alterando ? tituloParametro(alterando) : ""} className="md:w-lg">
         {alterando && <FormValor p={alterando} aoFechar={() => setAlterando(null)} />}
       </Dialogo>
     </div>
+  );
+}
+
+function LinhaValor({ p, podeAlterar, aoAlterar }: { p: Parametro; podeAlterar: boolean; aoAlterar: () => void }) {
+  const [historico, setHistorico] = useState(false);
+  const linhas = [...p.historico].sort((a, b) => b.inicio.localeCompare(a.inicio));
+  return (
+    <li className="flex flex-col gap-2 px-3 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <span className="flex items-center gap-3">
+          <span className="grid size-10 place-items-center rounded-xl bg-primaria-fundo text-primaria">
+            <Coins aria-hidden className="size-5" strokeWidth={1.75} />
+          </span>
+          <span className="flex flex-col">
+            <span className="font-medium">{tituloParametro(p)}</span>
+            <span className="text-sm text-texto-suave tabular-nums">
+              {p.vigente ? (
+                <>
+                  <span className="font-medium text-texto">{formatarValor(p, p.vigente.valor)}</span> desde {formatarData(p.vigente.inicio)}
+                </>
+              ) : (
+                "Sem valor"
+              )}
+            </span>
+          </span>
+        </span>
+        <span className="flex items-center gap-1">
+          {linhas.length > 0 && (
+            <Botao tamanho="pequeno" variante="fantasma" aria-expanded={historico} onClick={() => setHistorico((h) => !h)}>
+              <History aria-hidden className="size-4" />
+              Histórico
+            </Botao>
+          )}
+          {podeAlterar && (
+            <Botao tamanho="pequeno" variante="secundaria" onClick={aoAlterar}>
+              Novo valor
+            </Botao>
+          )}
+        </span>
+      </div>
+      {historico && (
+        <ol aria-label={`Histórico de ${tituloParametro(p)}`} className="ml-13 flex flex-col gap-1 text-sm">
+          {linhas.map((l) => (
+            <li key={l.id} className="flex flex-wrap gap-x-2 text-texto-suave tabular-nums">
+              <span className="font-medium text-texto">{formatarValor(p, l.valor)}</span>
+              <span>
+                {formatarData(l.inicio)}
+                {l.fim ? ` a ${formatarData(l.fim)}` : " em diante"}
+              </span>
+              {l.motivo && <span>· {l.motivo}</span>}
+            </li>
+          ))}
+        </ol>
+      )}
+    </li>
+  );
+}
+
+/** "A partir de 01/01/2027, 24 vínculos." — a contagem do servidor para a data escolhida. */
+function PreviaImpacto({ chave, em }: { chave: ChaveParametro; em: DataIso }) {
+  const q = useQuery(consultaImpacto(chave, em));
+  if (!q.data) return null;
+  const n = q.data.vinculos;
+  return (
+    <p role="status" className="text-sm text-texto-suave tabular-nums">
+      {n === 0 ? "Nenhum vínculo afetado." : n === 1 ? "1 vínculo afetado." : `${n} vínculos afetados.`}
+    </p>
   );
 }
 
@@ -471,6 +505,7 @@ function FormValor({ p, aoFechar }: { p: Parametro; aoFechar: () => void }) {
   const qc = useQueryClient();
   const avisar = useAvisar();
   const percentual = p.unidade === "percentual";
+  const numero = p.unidade === "numero";
   const [texto, setTexto] = useState("");
   const [aPartir, setAPartir] = useState<DataIso | null>(hoje());
   const [motivo, setMotivo] = useState("");
@@ -478,9 +513,9 @@ function FormValor({ p, aoFechar }: { p: Parametro; aoFechar: () => void }) {
   const [salvando, setSalvando] = useState(false);
 
   async function enviar() {
-    const valor = percentual ? lerPercentual(texto) : lerReais(texto);
+    const valor = percentual ? lerPercentual(texto) : numero ? lerNumero(texto) : lerReais(texto);
     const e: typeof erros = {};
-    if (valor == null) e.valor = percentual ? "Percentual não reconhecido." : "Valor não reconhecido.";
+    if (valor == null) e.valor = percentual ? "Percentual não reconhecido." : numero ? "Informe um número inteiro." : "Valor não reconhecido.";
     if (!aPartir) e.data = "Informe a data.";
     setErros(e);
     if (Object.keys(e).length || valor == null || !aPartir) return;
@@ -488,6 +523,7 @@ function FormValor({ p, aoFechar }: { p: Parametro; aoFechar: () => void }) {
     try {
       await alterarParametro(p.chave, { valor, a_partir_de: aPartir, motivo: motivo.trim() || null });
       void qc.invalidateQueries({ queryKey: chavesOcorrencias.parametros });
+      void qc.invalidateQueries({ queryKey: chavesPagamentos.todos });
       aoFechar();
       avisar(`${tituloParametro(p)}: ${formatarValor(p, valor)} a partir de ${formatarData(aPartir)}.`);
     } catch (x) {
@@ -507,16 +543,16 @@ function FormValor({ p, aoFechar }: { p: Parametro; aoFechar: () => void }) {
       className="flex flex-col gap-4"
     >
       <Campo
-        rotulo={percentual ? "Percentual" : "Valor"}
-        inputMode="decimal"
+        rotulo={percentual ? "Percentual" : numero ? "Número" : "Valor"}
+        inputMode={numero ? "numeric" : "decimal"}
         autoComplete="off"
         data-autofocus
         value={texto}
         erro={erros.valor}
         onChange={(e) => setTexto(e.target.value)}
-        dica={p.vigente ? `Hoje: ${formatarValor(p, p.vigente.valor)}.` : undefined}
       />
       <CampoData rotulo="A partir de" valor={aPartir} aoMudar={setAPartir} erro={erros.data ?? null} />
+      {aPartir && <PreviaImpacto chave={p.chave} em={aPartir} />}
       <Campo rotulo="Motivo (opcional)" autoComplete="off" value={motivo} onChange={(e) => setMotivo(e.target.value)} />
       {erros.geral && <Aviso tom="perigo">{erros.geral}</Aviso>}
       <div className="flex justify-end gap-2">

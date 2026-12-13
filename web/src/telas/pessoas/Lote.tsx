@@ -14,6 +14,7 @@ import { Botao } from "@/componentes/ui/botao";
 import { Campo } from "@/componentes/ui/campo";
 import { CampoData } from "@/componentes/ui/data";
 import { Dialogo } from "@/componentes/ui/dialogo";
+import { Interruptor } from "@/componentes/ui/interruptor";
 import { Segmentos } from "@/componentes/ui/segmentos";
 import { type OpcaoSeletor, Seletor } from "@/componentes/ui/seletor";
 import { formatarData, hoje, primeiroDoMes, primeiroDoProximoMes, somarDias } from "@/lib/datas";
@@ -169,10 +170,11 @@ export function BarraSelecao({
 // ── Alterar campo ────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Campos que o lote oferece hoje. Os de classe B pedem a vigência; o padrão segue o perfil (equipe: 1º do mês seguinte). */
-type CampoTela = "cargo" | "escala";
+type CampoTela = "cargo" | "escala" | "elegibilidade";
 const CAMPOS: ReadonlyArray<OpcaoSeletor<CampoTela> & { vigencia: "hoje" | "proximo_mes" }> = [
   { valor: "cargo", rotulo: "Cargo", descricao: "Com vigência", vigencia: "hoje" },
   { valor: "escala", rotulo: "Plantão", descricao: "Com vigência", vigencia: "proximo_mes" },
+  { valor: "elegibilidade", rotulo: "Benefícios", descricao: "VA, VT e adiantamento", vigencia: "proximo_mes" },
 ];
 
 /** Cargo e equipe valem para o vínculo: quem não tem vínculo (só cadastro) não entra no lote. */
@@ -291,6 +293,8 @@ function Editar({
   const def = CAMPOS.find((c) => c.valor === campo)!;
   const opcoes = useOpcoesValor(campo);
   const [valor, setValor] = useState("");
+  const [eleg, setEleg] = useState({ va: false, vt: false, adiantamento: false });
+  const [passagens, setPassagens] = useState("2");
   const [data, setData] = useState(hj);
   const [tipo, setTipo] = useState<"mudanca" | "correcao">("mudanca");
   const [motivo, setMotivo] = useState("");
@@ -303,15 +307,22 @@ function Editar({
     setValor("");
     setData(def.vigencia === "hoje" ? hj : primeiroDoProximoMes(hj));
   }, [campo, def.vigencia, hj]);
-  useEffect(() => setErro(null), [campo, valor, data, tipo, motivo]);
+  useEffect(() => setErro(null), [campo, valor, eleg, passagens, data, tipo, motivo]);
+  const nPassagens = Number(passagens);
 
   async function verPrevia() {
-    if (!valor) return setErro(`Escolha ${campo === "cargo" ? "o novo cargo" : "o novo plantão"}.`);
+    if (campo === "elegibilidade") {
+      if (eleg.vt && !(Number.isInteger(nPassagens) && nPassagens >= 1)) return setErro("Informe as passagens por dia.");
+    } else if (!valor) return setErro(`Escolha ${campo === "cargo" ? "o novo cargo" : "o novo plantão"}.`);
     const alvos = pessoas.flatMap((p) => (p.vinculoId ? [p.vinculoId] : []));
     if (alvos.length === 0) return setErro("Ninguém selecionado tem vínculo.");
     const vigencia = { a_partir_de: data, tipo, motivo: motivo.trim() || null };
     const alteracao: AlteracaoLote =
-      campo === "cargo" ? { campo: "cargo", cargo_id: valor, vigencia } : { campo: "escala", valor: escalaDeOpcao(valor), vigencia };
+      campo === "cargo"
+        ? { campo: "cargo", cargo_id: valor, vigencia }
+        : campo === "elegibilidade"
+          ? { campo: "elegibilidade", valor: { ...eleg, vt_passagens_dia: eleg.vt ? nPassagens : null }, vigencia }
+          : { campo: "escala", valor: escalaDeOpcao(valor), vigencia };
     setCarregando(true);
     try {
       const { itens } = await previaLote(alteracao, alvos);
@@ -346,18 +357,40 @@ function Editar({
           </span>
           <Seletor rotulo="Campo" opcoes={CAMPOS} valor={campo} aoMudar={setCampo} />
         </div>
-        <div className="flex flex-col gap-1.5">
-          <span aria-hidden className="text-sm font-medium text-texto-suave">
-            {campo === "cargo" ? "Novo cargo" : "Novo plantão"}
-          </span>
-          <Seletor
-            rotulo={campo === "cargo" ? "Novo cargo" : "Novo plantão"}
-            opcoes={[{ valor: "", rotulo: "Escolher…" }, ...opcoes]}
-            valor={valor}
-            aoMudar={setValor}
-          />
-        </div>
+        {campo !== "elegibilidade" && (
+          <div className="flex flex-col gap-1.5">
+            <span aria-hidden className="text-sm font-medium text-texto-suave">
+              {campo === "cargo" ? "Novo cargo" : "Novo plantão"}
+            </span>
+            <Seletor
+              rotulo={campo === "cargo" ? "Novo cargo" : "Novo plantão"}
+              opcoes={[{ valor: "", rotulo: "Escolher…" }, ...opcoes]}
+              valor={valor}
+              aoMudar={setValor}
+            />
+          </div>
+        )}
       </div>
+      {campo === "elegibilidade" && (
+        <fieldset className="flex flex-col gap-2">
+          <legend className="sr-only">Passam a receber</legend>
+          {(
+            [
+              ["va", "VA"],
+              ["vt", "VT"],
+              ["adiantamento", "Adiantamento"],
+            ] as const
+          ).map(([k, rotulo]) => (
+            <div key={k} className="flex items-center justify-between gap-3">
+              <span aria-hidden className="font-medium">
+                {rotulo}
+              </span>
+              <Interruptor rotulo={rotulo} ligado={eleg[k]} aoMudar={(l) => setEleg((e) => ({ ...e, [k]: l }))} />
+            </div>
+          ))}
+          {eleg.vt && <Campo rotulo="Passagens por dia" inputMode="numeric" autoComplete="off" value={passagens} onChange={(e) => setPassagens(e.target.value.replace(/\D/g, ""))} />}
+        </fieldset>
+      )}
       <fieldset className="flex flex-col gap-3 rounded-2xl bg-texto/4 p-4">
         <legend className="sr-only">Vigência</legend>
         <CampoData
@@ -409,7 +442,7 @@ function Editar({
   );
 }
 
-const ROTULO_CAMPO: Record<CampoTela, string> = { cargo: "cargo", escala: "plantão" };
+const ROTULO_CAMPO: Record<CampoTela, string> = { cargo: "cargo", escala: "plantão", elegibilidade: "benefícios" };
 
 /** O item fica de fora quando o servidor já diz que não dá para gravar (`erro`). */
 const foraDoLote = (i: ItemPrevia) => !!i.erro;

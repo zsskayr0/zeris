@@ -4,6 +4,7 @@ import { ArrowLeft, ChevronDown, Copy, Ellipsis, GitMerge, TriangleAlert, UserRo
 import { type KeyboardEvent, type ReactNode, useContext, useEffect, useId, useRef, useState } from "react";
 import { eErroApi } from "@/api/cliente";
 import { consultaEu } from "@/api/consultas";
+import { permissoesPagamento } from "@/api/pagamentos";
 import {
   type Cargo,
   chavesPessoas,
@@ -53,19 +54,21 @@ import { AdicionaisDoVinculo, textoAdicional } from "./perfil/Adicionais";
 import { CamposContrato, ExperienciaDoVinculo } from "./perfil/Contrato";
 import { Documentos } from "./perfil/Documentos";
 import { Beneficios, Dependentes, FeriasAfastamentos } from "./perfil/Listas";
+import { PagamentosDaPessoa } from "./perfil/Pagamentos";
 import { Pessoais } from "./perfil/Pessoais";
 import { EscalaDaPessoa } from "./perfil/Escala";
 import { OcorrenciasDaPessoa } from "./perfil/Ocorrencias";
 import { Trabalho } from "./perfil/Trabalho";
 
-type Aba = "geral" | "pessoais" | "trabalho" | "vinculo" | "dependentes" | "beneficios" | "ferias" | "escala" | "ocorrencias" | "documentos" | "historico";
-const ABAS: Array<{ id: Aba; rotulo: string }> = [
+type Aba = "geral" | "pessoais" | "trabalho" | "vinculo" | "dependentes" | "beneficios" | "pagamentos" | "ferias" | "escala" | "ocorrencias" | "documentos" | "historico";
+const ABAS_TODAS: Array<{ id: Aba; rotulo: string }> = [
   { id: "geral", rotulo: "Visão geral" },
   { id: "pessoais", rotulo: "Dados pessoais" },
   { id: "trabalho", rotulo: "Documentos de trabalho e bancário" },
   { id: "vinculo", rotulo: "Vínculo e contrato" },
   { id: "dependentes", rotulo: "Dependentes" },
   { id: "beneficios", rotulo: "Benefícios" },
+  { id: "pagamentos", rotulo: "Pagamentos" },
   { id: "ferias", rotulo: "Férias e afastamentos" },
   { id: "escala", rotulo: "Escala" },
   { id: "ocorrencias", rotulo: "Ocorrências" },
@@ -175,6 +178,7 @@ export function TelaPessoa() {
       <Cabecalho p={p} podeEditar={podeEditar} podeMesclar={podeMesclar} />
       <ComCorrecaoDeAdmissao p={p} podeCorrigir={podeMesclar}>
         <Abas
+          abas={ABAS_TODAS.filter((a) => a.id !== "pagamentos" || permissoesPagamento(eu).ver)}
           atual={aba}
           aoMudar={(a) =>
             void navigate({
@@ -194,6 +198,7 @@ export function TelaPessoa() {
           {aba === "vinculo" && <Vinculos p={p} podeEditar={podeEditar} podeCorrigirMatricula={eu?.capacidades.administrar_plataforma === true} />}
           {aba === "dependentes" && <Dependentes p={p} podeEditar={podeEditar} />}
           {aba === "beneficios" && <Beneficios p={p} podeEditar={podeEditar} />}
+          {aba === "pagamentos" && <PagamentosDaPessoa p={p} />}
           {aba === "ferias" && <FeriasAfastamentos p={p} podeEditar={podeEditar} />}
           {aba === "escala" && <EscalaDaPessoa p={p} />}
           {aba === "ocorrencias" && <OcorrenciasDaPessoa p={p} podeEditar={podeEditar} />}
@@ -581,7 +586,7 @@ function ComCorrecaoDeAdmissao({ p, podeCorrigir, children }: { p: PerfilComplet
 }
 
 /** Abas próprias (padrão ARIA): setas, Home e End trocam; a aba fica na URL. */
-function Abas({ atual, aoMudar, children }: { atual: Aba; aoMudar: (a: Aba) => void; children: ReactNode }) {
+function Abas({ abas: ABAS, atual, aoMudar, children }: { abas: typeof ABAS_TODAS; atual: Aba; aoMudar: (a: Aba) => void; children: ReactNode }) {
   const id = useId();
   const lista = useRef<HTMLDivElement>(null);
   function teclas(e: KeyboardEvent) {

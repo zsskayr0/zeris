@@ -162,6 +162,43 @@ describe("alterar campo em lote", () => {
     expect(linha(banco.pessoas.find((p) => p.id === pessoas[0]!.id)!, "2027-01-01").equipe?.id).not.toBe(destino.id);
   });
 
+  it("benefícios (F3) para 2 pessoas: VA e VT com 4 passagens a partir do mês seguinte", async () => {
+    const user = userEvent.setup();
+    const { banco, chamadas } = abrir();
+    const t = await tabela();
+    const cx = caixas(t);
+    const nomes = cx.slice(0, 2).map((c) => c.getAttribute("aria-label")!.replace("Selecionar ", ""));
+    const pessoas = nomes.map((n) => banco.pessoas.find((p) => p.nome === n)!);
+    for (const c of cx.slice(0, 2)) await user.click(c);
+    await user.click(screen.getByRole("button", { name: "Alterar campo…" }));
+    const dlg = await screen.findByRole("dialog", { name: "Alterar campo" });
+    await user.click(within(dlg).getByRole("button", { name: /^Campo/ }));
+    await user.click(await screen.findByRole("option", { name: /^Benefícios/ }));
+    expect(within(dlg).getByRole("textbox", { name: "A partir de" })).toHaveValue("01/01/2027");
+    await user.click(within(dlg).getByRole("switch", { name: "VA" }));
+    await user.click(within(dlg).getByRole("switch", { name: "VT" }));
+    const passagens = within(dlg).getByRole("textbox", { name: "Passagens por dia" });
+    await user.clear(passagens);
+    await user.type(passagens, "4");
+    await user.click(within(dlg).getByRole("button", { name: "Ver prévia" }));
+
+    const prev = await screen.findByRole("dialog", { name: "Prévia das alterações" });
+    expect(chamadas.find((c) => c.rota.endsWith("/lotes/previa"))?.corpo).toEqual({
+      alteracao: {
+        campo: "elegibilidade",
+        valor: { va: true, vt: true, adiantamento: false, vt_passagens_dia: 4 },
+        vigencia: { a_partir_de: "2027-01-01", tipo: "mudanca", motivo: null },
+      },
+      alvos: pessoas.map((p) => linha(p, HOJE).vinculo!.id),
+    });
+    expect(within(prev).getAllByText("VA · VT (4 por dia)")).toHaveLength(2);
+    await user.click(within(prev).getByRole("button", { name: "Gravar 2 alterações" }));
+    const res = await screen.findByRole("dialog", { name: "Alterações gravadas" });
+    expect(within(res).getByText("2 alterações gravadas")).toBeInTheDocument();
+    const v = pessoas[0]!.vinculos.find((x) => x.id === linha(pessoas[0]!, HOJE).vinculo!.id)!;
+    expect(v.ficha?.elegibilidade.at(-1)).toMatchObject({ inicio: "2027-01-01", valor: { va: true, vt: true, vt_passagens_dia: 4, adiantamento: false } });
+  });
+
   it("desfazer depois de outra edição é recusado e diz quem mudou", async () => {
     const user = userEvent.setup();
     const { banco } = abrir();

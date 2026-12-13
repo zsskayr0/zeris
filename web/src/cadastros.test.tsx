@@ -129,6 +129,7 @@ describe("cargos", () => {
           ordem: 40,
           vinculo_padrao: "contrato",
           departamento_padrao_id: null,
+          extra_em_holerite: false,
           regime: "expediente_5x2",
           dias_trabalho: "Segunda a Sábado",
           hora_inicio: "08:00",
@@ -170,6 +171,7 @@ describe("cargos", () => {
     await user.click(within(dlg).getByRole("radio", { name: "Mês" }));
     await user.click(within(dlg).getByRole("button", { name: /^Departamento padrão/ }));
     await user.click(await screen.findByRole("option", { name: /^Cozinha/ }));
+    await user.click(within(dlg).getByRole("switch", { name: "Extra em holerite" }));
     await user.click(within(dlg).getByRole("button", { name: "Salvar" }));
     expect(await screen.findByText("Cargo salvo.")).toBeInTheDocument();
     expect(corpos.at(-1)).toEqual({
@@ -182,6 +184,7 @@ describe("cargos", () => {
           ordem: 30,
           vinculo_padrao: "clt",
           departamento_padrao_id: "d-cozinha",
+          extra_em_holerite: true,
           regime: "expediente_5x2",
           dias_trabalho: "Segunda a Sexta",
           hora_inicio: "06:00",
