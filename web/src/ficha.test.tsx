@@ -228,18 +228,6 @@ describe("vínculo e contrato", () => {
 });
 
 describe("benefícios, férias e afastamentos", () => {
-  it("encerrar um benefício manda o registro inteiro com a versão", async () => {
-    const user = userEvent.setup();
-    const { banco, ultimo } = abrir("/pessoas/p-01?aba=beneficios");
-    await user.click(await screen.findByRole("button", { name: "Encerrar Vale-transporte" }));
-    const janela = await screen.findByRole("dialog", { name: "Encerrar vale-transporte" });
-    await user.click(within(janela).getByRole("button", { name: "Encerrar" }));
-    expect(await screen.findByText(/^Benefício encerrado em/)).toBeInTheDocument();
-    const bn = pessoa(banco, "p-01").vinculos[0]!.ficha!.beneficios.find((x) => x.tipo === "vt")!;
-    expect(ultimo("PATCH")).toMatchObject({ chave: `PATCH /api/v1/beneficios/${bn.id}`, corpo: { tipo: "vt", fim: HOJE, versao: 1 } });
-    expect(bn.fim).toBe(HOJE);
-  });
-
   it("afastamento vigente: a pessoa aparece como Afastada e a aba mostra Em curso", async () => {
     abrir("/pessoas/p-12?aba=ferias");
     expect((await screen.findAllByText("Afastado")).length).toBeGreaterThan(0);

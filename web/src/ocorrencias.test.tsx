@@ -356,6 +356,7 @@ describe("Configurações › Ocorrências", () => {
     const j = await janela();
     const grupo = await within(j).findByRole("list", { name: "Extra em holerite" });
     expect(grupo).toHaveTextContent("60,67%");
+    expect(within(j).queryByText("Interno no contracheque")).not.toBeInTheDocument(); // aposentado pela D36
     const divisor = within(grupo).getByText("Divisor do salário-hora").closest("li")!;
     expect(divisor).toHaveTextContent("220 desde");
     await user.click(within(divisor).getByRole("button", { name: "Novo valor" }));

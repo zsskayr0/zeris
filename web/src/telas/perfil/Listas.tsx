@@ -1,12 +1,9 @@
 // Abas de listas do perfil (F1, fatia 1b, spec §5.5 a §5.7): dependentes, benefícios, férias e afastamentos.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleStop, Palmtree, Stethoscope } from "lucide-react";
+import { Palmtree, Stethoscope } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import {
-  alterarBeneficio,
-  type Beneficio,
   consultaTiposOcorrencia,
-  criarBeneficio,
   criarDependente,
   criarOcorrencia,
   type Dependente,
@@ -17,9 +14,7 @@ import {
   type PerfilCompleto,
   type RelacaoDependente,
   revelarFicha,
-  ROTULO_BENEFICIO,
   ROTULO_RELACAO,
-  type TipoBeneficio,
   type TipoOcorrencia,
   type VinculoCompleto,
 } from "@/api/ficha";
@@ -225,9 +220,8 @@ function NovoDependente({ aberto, aoFechar, pessoaId }: { aberto: boolean; aoFec
 
 // ---------------------------------------------------------------------------------------------- Benefícios
 
+// A lista antiga (benefício por tipo) saiu: a fonte é a elegibilidade do vínculo (F3, fatia 1).
 export function Beneficios({ p, podeEditar }: { p: PerfilCompleto; podeEditar: boolean }) {
-  const [novo, setNovo] = useState(false);
-  const hj = hoje();
   const aberto = vinculoAberto(p);
   if (!p.visivel.beneficios)
     return (
@@ -235,124 +229,13 @@ export function Beneficios({ p, podeEditar }: { p: PerfilCompleto; podeEditar: b
         <Vazio>Seu acesso não inclui os benefícios.</Vazio>
       </Bloco>
     );
-  const todos = p.vinculos.flatMap((v) => v.beneficios.map((b) => ({ b, v })));
-  const vigentes = todos.filter(({ b }) => b.fim == null || b.fim >= hj);
-  const antigos = todos.filter(({ b }) => b.fim != null && b.fim < hj);
-  return (
-    <div className="flex flex-col gap-4">
-      {aberto && <BeneficiosDoVinculo pessoaId={p.id} v={aberto} podeEditar={podeEditar} />}
-      <Bloco titulo="Benefícios" acao={podeEditar && aberto && <BotaoAdicionar onClick={() => setNovo(true)}>Adicionar benefício</BotaoAdicionar>}>
-        {vigentes.length === 0 ? (
-          <Vazio>Nenhum benefício vigente.</Vazio>
-        ) : (
-          <ul className="flex flex-col divide-y divide-borda">
-            {vigentes.map(({ b }) => (
-              <ItemBeneficio key={b.id} b={b} p={p} podeEditar={podeEditar} />
-            ))}
-          </ul>
-        )}
+  if (!aberto)
+    return (
+      <Bloco titulo="Benefícios">
+        <Vazio>Sem vínculo aberto.</Vazio>
       </Bloco>
-      {antigos.length > 0 && (
-        <Bloco titulo="Histórico de benefícios">
-          <ul className="flex flex-col divide-y divide-borda">
-            {antigos.map(({ b }) => (
-              <ItemBeneficio key={b.id} b={b} p={p} podeEditar={false} />
-            ))}
-          </ul>
-        </Bloco>
-      )}
-      {aberto && <NovoBeneficio aberto={novo} aoFechar={() => setNovo(false)} pessoaId={p.id} v={aberto} />}
-    </div>
-  );
-}
-
-function ItemBeneficio({ b, p, podeEditar }: { b: Beneficio; p: PerfilCompleto; podeEditar: boolean }) {
-  const [encerrando, setEncerrando] = useState(false);
-  const [fim, setFim] = useState(hoje());
-  const detalhes = [b.modalidade, b.quantidade != null ? `quantidade ${b.quantidade}` : null].filter(Boolean).join(" · ");
-  return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3">
-      <span className="flex min-w-48 flex-1 flex-col">
-        <span className="font-medium">
-          {ROTULO_BENEFICIO[b.tipo]}
-          {detalhes && <span className="font-normal text-texto-suave"> · {detalhes}</span>}
-        </span>
-        {b.descricao && <span className="text-sm text-texto-suave">{b.descricao}</span>}
-      </span>
-      <span className="text-sm text-texto-suave tabular-nums">
-        desde {formatarDataCurta(b.inicio)}
-        {b.fim && ` até ${formatarDataCurta(b.fim)}`}
-      </span>
-      {podeEditar && !b.fim && (
-        <Botao variante="fantasma" tamanho="pequeno" onClick={() => setEncerrando(true)} aria-label={`Encerrar ${ROTULO_BENEFICIO[b.tipo]}`}>
-          <CircleStop aria-hidden className="size-4" />
-          Encerrar
-        </Botao>
-      )}
-      <FormDialogo
-        aberto={encerrando}
-        aoFechar={() => setEncerrando(false)}
-        titulo={`Encerrar ${ROTULO_BENEFICIO[b.tipo].toLocaleLowerCase("pt-BR")}`}
-        rotuloEnviar="Encerrar"
-        pessoaId={p.id}
-        validar={() => true}
-        enviar={async () => {
-          const { tipo, modalidade, quantidade, descricao, inicio, versao } = b;
-          await alterarBeneficio(b.id, { tipo, modalidade, quantidade, descricao, inicio, fim, versao });
-          return `Benefício encerrado em ${formatarData(fim)}.`;
-        }}
-      >
-        <CampoData rotulo="Último dia" valor={fim} aoMudar={setFim} />
-      </FormDialogo>
-    </li>
-  );
-}
-
-function NovoBeneficio({ aberto, aoFechar, pessoaId, v }: { aberto: boolean; aoFechar: () => void; pessoaId: string; v: VinculoCompleto }) {
-  const [tipo, setTipo] = useState<TipoBeneficio>("vt");
-  const [modalidade, setModalidade] = useState("");
-  const [quantidade, setQuantidade] = useState("");
-  const [descricao, setDescricao] = useState("");
-  const [inicio, setInicio] = useState(hoje());
-  const [erroDescricao, setErroDescricao] = useState<string>();
-  return (
-    <FormDialogo
-      aberto={aberto}
-      aoFechar={aoFechar}
-      titulo="Novo benefício"
-      rotuloEnviar="Adicionar"
-      pessoaId={pessoaId}
-      validar={() => {
-        const falta = tipo === "outro" && !descricao.trim();
-        setErroDescricao(falta ? "Descreva o benefício." : undefined);
-        return !falta;
-      }}
-      enviar={async (chave) => {
-        await criarBeneficio(v.id, {
-          tipo,
-          modalidade: modalidade.trim() || null,
-          quantidade: quantidade ? Number(quantidade) : null,
-          descricao: descricao.trim() || null,
-          inicio,
-        }, chave);
-        return "Benefício adicionado.";
-      }}
-    >
-      <Segmentos rotulo="Tipo" opcoes={opcoesDe(ROTULO_BENEFICIO)} valor={tipo} aoMudar={setTipo} className="w-full" />
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Campo rotulo="Modalidade (opcional)" placeholder="Cartão, cesta…" autoComplete="off" value={modalidade} onChange={(e) => setModalidade(e.target.value)} />
-        <Campo rotulo="Quantidade (opcional)" inputMode="numeric" autoComplete="off" value={quantidade} onChange={(e) => setQuantidade(e.target.value.replace(/\D/g, ""))} />
-      </div>
-      <Campo
-        rotulo={tipo === "outro" ? "Descrição" : "Descrição (opcional)"}
-        autoComplete="off"
-        value={descricao}
-        erro={erroDescricao}
-        onChange={(e) => setDescricao(e.target.value)}
-      />
-      <CampoData rotulo="A partir de" valor={inicio} aoMudar={setInicio} />
-    </FormDialogo>
-  );
+    );
+  return <BeneficiosDoVinculo pessoaId={p.id} v={aberto} podeEditar={podeEditar} />;
 }
 
 // ---------------------------------------------------------------------------------------------- Férias e afastamentos

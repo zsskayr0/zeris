@@ -395,6 +395,8 @@ const lerNumero = (t: string) => (/^\s*\d+\s*$/.test(t) && Number(t) > 0 ? Numbe
 const CHAVES_EXTRA = new Set<string>(Object.values(PARAMETRO_DA_MODALIDADE));
 /** D36: a regra do extra no contracheque (adicional, divisor e horas do plantão). */
 const CHAVES_CONTRACHEQUE = new Set<string>(["extra_holerite_adicional", "extra_holerite_divisor", "extra_holerite_horas"]);
+/** Substituído pela regra da D36: fica no banco como histórico, fora da tela. */
+const APOSENTADOS = new Set<string>([PARAMETRO_DA_MODALIDADE.interno_holerite]);
 
 /** Configurações › Valores (F3, fatia 1): benefícios (VA, VT, adiantamento, marmita) e extras (D31), com histórico. */
 export function TelaValores() {
@@ -403,10 +405,11 @@ export function TelaValores() {
   // Só a Direção altera (o servidor confere); a interface segue a capacidade, nunca o papel.
   const podeAlterar = eu?.capacidades.administrar_plataforma === true;
   const [alterando, setAlterando] = useState<Parametro | null>(null);
+  const parametros = consulta.data?.filter((p) => !APOSENTADOS.has(p.chave));
   const grupos = [
-    { titulo: "Benefícios", itens: consulta.data?.filter((p) => !CHAVES_EXTRA.has(p.chave) && !CHAVES_CONTRACHEQUE.has(p.chave)) },
-    { titulo: "Extras", itens: consulta.data?.filter((p) => CHAVES_EXTRA.has(p.chave)) },
-    { titulo: "Extra em holerite", itens: consulta.data?.filter((p) => CHAVES_CONTRACHEQUE.has(p.chave)) },
+    { titulo: "Benefícios", itens: parametros?.filter((p) => !CHAVES_EXTRA.has(p.chave) && !CHAVES_CONTRACHEQUE.has(p.chave)) },
+    { titulo: "Extras", itens: parametros?.filter((p) => CHAVES_EXTRA.has(p.chave)) },
+    { titulo: "Extra em holerite", itens: parametros?.filter((p) => CHAVES_CONTRACHEQUE.has(p.chave)) },
   ];
   return (
     <div className="flex flex-col gap-6">

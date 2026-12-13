@@ -119,6 +119,9 @@ export function CampoSimples({
   const [conflito, setConflito] = useState<(Conflito & { meu: string | null }) | null>(null);
   // O blur do campo (ao clicar fora, ou ao desabilitar) não pode disparar uma segunda gravação.
   const ocupado = useRef(false);
+  // O que acabou de ser gravado nesta edição: o blur que chega depois (o campo ainda montado, o perfil ainda não
+  // relido) não grava de novo o mesmo valor.
+  const gravado = useRef<{ valor: string | null } | null>(null);
   const botao = useRef<HTMLButtonElement>(null);
   const chave = chavesPessoas.perfil(pessoa.id);
 
@@ -139,6 +142,7 @@ export function CampoSimples({
     setErro(null);
     try {
       const r = await gravarNoServidor(novo, versao);
+      gravado.current = { valor: novo };
       aplicar(novo, r.versao);
       atualizarTudo();
       aoGravar?.(novo, r.versao);
@@ -175,7 +179,7 @@ export function CampoSimples({
   function confirmar(bruto: string) {
     if (ocupado.current) return;
     const novo = bruto.trim() === "" ? null : bruto.trim();
-    if (novo === valor) {
+    if (novo === valor || (gravado.current && gravado.current.valor === novo)) {
       setEditando(false);
       return;
     }
@@ -296,6 +300,7 @@ export function CampoSimples({
           type="button"
           onClick={() => {
             setTexto(valor ?? "");
+            gravado.current = null;
             setEditando(true);
             setConflito(null);
           }}

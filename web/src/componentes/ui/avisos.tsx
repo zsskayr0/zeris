@@ -1,5 +1,5 @@
 import { CircleAlert, CircleCheck, Info, X } from "lucide-react";
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 
@@ -18,7 +18,8 @@ const DURACAO_COM_ACAO = 10_000;
 
 /**
  * Onde os avisos aparecem: no diálogo modal de cima, se houver. Um `<dialog>` modal fica na camada de cima do
- * navegador e deixa o resto inerte; no `body`, o aviso ficaria atrás da janela de Configurações, sem clique.
+ * navegador e deixa o resto inerte (até um `popover` de fora dele): no `body`, o aviso ficaria atrás da janela de
+ * Configurações, sem clique.
  */
 function camadaDeCima(): Element {
   const abertos = [...document.querySelectorAll("dialog[open]")];
@@ -39,21 +40,23 @@ function camadaDeCima(): Element {
  */
 export function ProvedorAvisos({ children }: { children: ReactNode }) {
   const [avisos, setAvisos] = useState<Aviso[]>([]);
-  const [destino, setDestino] = useState<Element | null>(null);
   const proximo = useRef(1);
-
-  // Fechou um diálogo: os avisos ainda abertos passam para a camada de baixo.
-  useEffect(() => {
-    const aoFechar = () => setDestino(camadaDeCima());
-    document.addEventListener("close", aoFechar, true);
-    return () => document.removeEventListener("close", aoFechar, true);
-  }, []);
-
-  // Diálogo desmontado sem fechar (renderização condicional) não dispara `close`: sem isto, o aviso dado junto
-  // com o fechamento ("Documento anexado.") sairia do DOM com ele.
-  useEffect(() => {
-    if (destino && !destino.isConnected) setDestino(camadaDeCima());
-  });
+  // Um nó só, criado aqui e nunca recriado: o React desenha os avisos nele (portal) e ele muda de lugar sozinho.
+  // Diálogo que abre, fecha, desmonta ou remonta não leva o aviso junto: o nó volta para a camada de cima da vez.
+  const [caixa] = useState(() => document.createElement("div"));
+  const realojar = useCallback(() => {
+    const alvo = camadaDeCima();
+    if (caixa.parentElement !== alvo) alvo.appendChild(caixa);
+  }, [caixa]);
+  useLayoutEffect(() => {
+    realojar();
+    const observador = new MutationObserver(realojar);
+    observador.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["open"] });
+    return () => {
+      observador.disconnect();
+      caixa.remove();
+    };
+  }, [caixa, realojar]);
 
   const remover = useCallback((id: number) => {
     setAvisos((l) => l.map((a) => (a.id === id ? { ...a, saindo: true } : a)));
@@ -63,11 +66,11 @@ export function ProvedorAvisos({ children }: { children: ReactNode }) {
   const avisar = useCallback(
     (texto: string, tom: Tom = "sucesso", opcoes: { acao?: Acao } = {}) => {
       const id = proximo.current++;
-      setDestino(camadaDeCima());
+      realojar();
       setAvisos((l) => [...l.slice(-2), { id, tom, texto, saindo: false, acao: opcoes.acao }]);
       if (tom !== "perigo") setTimeout(() => remover(id), opcoes.acao ? DURACAO_COM_ACAO : DURACAO);
     },
-    [remover],
+    [remover, realojar],
   );
 
   const valor = useMemo(() => avisar, [avisar]);
@@ -116,7 +119,7 @@ export function ProvedorAvisos({ children }: { children: ReactNode }) {
             );
           })}
         </div>,
-        destino ?? document.body,
+        caixa,
       )}
     </Contexto.Provider>
   );

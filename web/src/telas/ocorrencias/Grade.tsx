@@ -50,7 +50,6 @@ import { useAvisar } from "@/componentes/ui/avisos";
 import { Balao } from "@/componentes/ui/balao";
 import { AreaArquivo } from "@/componentes/ui/arquivo";
 import { Botao } from "@/componentes/ui/botao";
-import { CampoData } from "@/componentes/ui/data";
 import { Dica } from "@/componentes/ui/dica";
 import { Segmentos } from "@/componentes/ui/segmentos";
 import { Seletor } from "@/componentes/ui/seletor";
@@ -164,7 +163,6 @@ function montar(r: Rascunho, ctx: Contexto): { dados: DadosOcorrencia | null; ex
       const enviar = informado != null && (diferente || padrao == null);
       if (diferente && !extra.motivo.trim()) erros.motivo = "O valor é diferente do padrão: informe o motivo.";
       if (m === "terceirizado" && !extra.fornecedorId) erros.fornecedor = "Escolha a empresa.";
-      if (m !== "interno_holerite" && extra.pagamento === "pago" && !extra.pagoEm) erros.pago = "Informe o dia do PIX.";
       if (r.pessoa?.tipo === "novo" && !MODALIDADES.find((x) => x.valor === m)!.externo) erros.extra = "Pessoa nova de fora só faz extra externo.";
       dadosExtra = {
         modalidade: m,
@@ -172,6 +170,7 @@ function montar(r: Rascunho, ctx: Contexto): { dados: DadosOcorrencia | null; ex
         ...(enviar && m !== "interno_holerite" ? { valor_centavos: informado } : {}),
         ...(diferente ? { valor_motivo: extra.motivo.trim() } : {}),
         ...(m === "terceirizado" ? { fornecedor_id: extra.fornecedorId } : {}),
+        // Pagar é só pela quitação (Extras e avulsos); o "pago" de uma linha antiga (legado) é mantido como veio.
         ...(m !== "interno_holerite" ? { pagamento: extra.pagamento, pago_em: extra.pagamento === "pago" ? extra.pagoEm : null } : {}),
       };
     }
@@ -1215,34 +1214,7 @@ function PainelExtra({
               />
             </div>
           )}
-          {!holerite && (
-            <div className="flex flex-col gap-0.5">
-              <span aria-hidden className="text-xs text-texto-suave">
-                Pagamento
-              </span>
-              <Segmentos
-                rotulo="Pagamento"
-                opcoes={[
-                  { valor: "a_pagar", rotulo: "A pagar" },
-                  { valor: "pago", rotulo: "Pago" },
-                ]}
-                valor={x.pagamento}
-                aoMudar={(v) => aoMudar({ ...x, pagamento: v, pagoEm: v === "pago" ? (x.pagoEm ?? inicio ?? hoje()) : null })}
-              />
-            </div>
-          )}
-          {!holerite && x.pagamento === "pago" && (
-            <div className="w-44">
-              <CampoData rotulo="Pago em (PIX)" valor={x.pagoEm} aoMudar={(d) => aoMudar({ ...x, pagoEm: d })} erro={erros.pago ?? null} />
-            </div>
-          )}
-          <p className="basis-full text-xs text-texto-fraco">
-            {holerite
-              ? "Só o percentual fica registrado: a base do “dia comum” está pendente."
-              : padrao != null
-                ? `Padrão: ${formatarReais(padrao)}.`
-                : "Sem valor padrão nesta data."}
-          </p>
+          {!holerite && <p className="basis-full text-xs text-texto-fraco">{padrao != null ? `Padrão: ${formatarReais(padrao)}.` : "Sem valor padrão nesta data."}</p>}
         </fieldset>
       </td>
     </tr>
