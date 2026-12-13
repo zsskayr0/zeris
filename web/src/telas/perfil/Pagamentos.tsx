@@ -2,8 +2,10 @@
 // Estorno é um lançamento novo ligado ao original: os dois aparecem, o original riscado e o estorno logo abaixo.
 // "Lançar" registra um avulso no vínculo aberto; o sinal (desconto negativo) é do servidor.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { Download, FileSpreadsheet, FileText, Paperclip, Plus, Undo2 } from "lucide-react";
 import { useRef, useState } from "react";
+import { consultaPrevisto, type PrevistoDaPessoa, ROTULO_RUBRICA } from "@/api/apuracao";
 import { consultaEu } from "@/api/consultas";
 import { salvarArquivo } from "@/api/exportacao";
 import { type PerfilCompleto, urlDocumento } from "@/api/ficha";
@@ -56,6 +58,7 @@ export function PagamentosDaPessoa({ p }: { p: PerfilCompleto }) {
   const { data: eu } = useQuery(consultaEu);
   const pode = permissoesPagamento(eu);
   const q = useQuery({ ...consultaExtrato(p.id), enabled: pode.ver });
+  const previsto = useQuery({ ...consultaPrevisto(p.id), enabled: pode.ver });
   const [lancando, setLancando] = useState(false);
   const [estornando, setEstornando] = useState<LancamentoVista | null>(null);
   const avisar = useAvisar();
@@ -105,6 +108,7 @@ export function PagamentosDaPessoa({ p }: { p: PerfilCompleto }) {
           </Botao>
         )}
       </div>
+      {previsto.data && previsto.data.competencias.length > 0 && <PrevistoCreditado d={previsto.data} />}
       {q.isError ? (
         <Aviso tom="perigo">{mensagemDeErro(q.error)}</Aviso>
       ) : !q.data ? (
@@ -131,6 +135,73 @@ export function PagamentosDaPessoa({ p }: { p: PerfilCompleto }) {
         {estornando && <FormEstorno l={estornando} aoFechar={() => setEstornando(null)} />}
       </Dialogo>
     </div>
+  );
+}
+
+/** Previsto (apuração) × creditado (livro), por competência e rubrica; a diferença é do servidor. */
+function PrevistoCreditado({ d }: { d: PrevistoDaPessoa }) {
+  const th = "px-3 py-2 text-right text-xs font-semibold tracking-wide text-texto-fraco uppercase";
+  return (
+    <Bloco titulo="Previsto × creditado">
+      <div className="-mx-2 overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr>
+              <th scope="col" className={cn(th, "text-left")}>
+                Competência
+              </th>
+              <th scope="col" className={cn(th, "text-left")}>
+                Rubrica
+              </th>
+              <th scope="col" className={th}>
+                Previsto
+              </th>
+              <th scope="col" className={th}>
+                Creditado
+              </th>
+              <th scope="col" className={th}>
+                Diferença
+              </th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-borda">
+            {d.competencias.flatMap((c) =>
+              c.itens.map((i, n) => (
+                <tr key={`${c.competencia}-${i.rubrica}-${i.vinculo_id}`}>
+                  <td className="px-3 py-1.5 whitespace-nowrap">
+                    {n === 0 && (
+                      <Link to="/beneficios" search={{ competencia: c.competencia }} className="font-medium text-primaria hover:underline">
+                        {rotuloCompetencia(c.competencia)}
+                      </Link>
+                    )}
+                  </td>
+                  <td className="px-3 py-1.5">{ROTULO_RUBRICA[i.rubrica]}</td>
+                  <td className="px-3 py-1.5 text-right whitespace-nowrap">
+                    {i.pendente ? (
+                      <span className="font-medium text-aviso">Pendente</span>
+                    ) : i.previsto_centavos != null ? (
+                      <Valor centavos={i.previsto_centavos} />
+                    ) : (
+                      <span className="text-texto-fraco">—</span>
+                    )}
+                  </td>
+                  <td className="px-3 py-1.5 text-right whitespace-nowrap">
+                    <Valor centavos={i.creditado_centavos} />
+                  </td>
+                  <td className="px-3 py-1.5 text-right whitespace-nowrap">
+                    {i.diferenca_centavos != null ? (
+                      <Valor centavos={i.diferenca_centavos} className={i.diferenca_centavos !== 0 ? "font-bold" : "text-texto-fraco"} />
+                    ) : (
+                      <span className="text-texto-fraco">—</span>
+                    )}
+                  </td>
+                </tr>
+              )),
+            )}
+          </tbody>
+        </table>
+      </div>
+    </Bloco>
   );
 }
 

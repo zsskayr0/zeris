@@ -65,4 +65,37 @@ describe("avisos", () => {
     expect(screen.getByText("Fechado.").closest("dialog")).toBeNull();
     naCamadaCerta("Remontado.");
   });
+
+  it("um diálogo que abre por cima de um aviso vivo não o leva para dentro (cobriria os botões)", async () => {
+    const user = userEvent.setup();
+    function Outra() {
+      const avisar = useAvisar();
+      const [aberto, setAberto] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => avisar("Salvo.")}>
+            Salvar
+          </button>
+          <button type="button" onClick={() => setAberto(true)}>
+            Abrir
+          </button>
+          <Dialogo aberto={aberto} titulo="Confirmar" aoFechar={() => setAberto(false)}>
+            <button type="button">Cancelar</button>
+          </Dialogo>
+        </>
+      );
+    }
+    render(
+      <ProvedorAvisos>
+        <Outra />
+      </ProvedorAvisos>,
+    );
+    await user.click(screen.getByRole("button", { name: "Salvar" }));
+    await screen.findByText("Salvo.");
+    await new Promise((r) => setTimeout(r, 1100)); // passa a janela da remontagem
+    await user.click(screen.getByRole("button", { name: "Abrir" }));
+    await screen.findByRole("dialog", { name: "Confirmar" });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.getByText("Salvo.").closest("dialog")).toBeNull();
+  });
 });

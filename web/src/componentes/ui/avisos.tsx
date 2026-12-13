@@ -15,6 +15,8 @@ const CORES = { sucesso: "text-sucesso", info: "text-info", perigo: "text-perigo
 const DURACAO = 4000;
 /** Com ação (ex.: "Desfazer"), o aviso fica mais tempo (ZERIS-FRONTEND §3.2: 10 s). */
 const DURACAO_COM_ACAO = 10_000;
+/** Janela em que um diálogo que abre depois de outro sair conta como o mesmo, remontado (ms). */
+const REMONTAGEM = 1000;
 
 /**
  * Onde os avisos aparecem: no diálogo modal de cima, se houver. Um `<dialog>` modal fica na camada de cima do
@@ -42,15 +44,27 @@ export function ProvedorAvisos({ children }: { children: ReactNode }) {
   const [avisos, setAvisos] = useState<Aviso[]>([]);
   const proximo = useRef(1);
   // Um nó só, criado aqui e nunca recriado: o React desenha os avisos nele (portal) e ele muda de lugar sozinho.
-  // Diálogo que abre, fecha, desmonta ou remonta não leva o aviso junto: o nó volta para a camada de cima da vez.
+  // Diálogo que fecha, desmonta ou remonta não leva o aviso junto: o nó vai para a camada de cima da vez.
   const [caixa] = useState(() => document.createElement("div"));
-  const realojar = useCallback(() => {
-    const alvo = camadaDeCima();
-    if (caixa.parentElement !== alvo) alvo.appendChild(caixa);
-  }, [caixa]);
+  // Quando o nó perdeu a camada (o diálogo dele fechou ou saiu). Um diálogo que abre logo depois é a remontagem:
+  // o aviso vai junto. Um diálogo que abre por cima de um aviso vivo, não: dentro da caixa do diálogo, o aviso
+  // cobriria os botões dela; ele fica embaixo até sumir.
+  const orfaoEm = useRef(Number.NEGATIVE_INFINITY);
+  const realojar = useCallback(
+    (porAviso = false) => {
+      const alvo = camadaDeCima();
+      const atual = caixa.parentElement;
+      if (atual === alvo) return;
+      const vivo = !!atual?.isConnected && (atual === document.body || (atual instanceof HTMLDialogElement && atual.open));
+      if (!porAviso && vivo && performance.now() - orfaoEm.current > REMONTAGEM) return;
+      if (!vivo) orfaoEm.current = performance.now();
+      alvo.appendChild(caixa);
+    },
+    [caixa],
+  );
   useLayoutEffect(() => {
     realojar();
-    const observador = new MutationObserver(realojar);
+    const observador = new MutationObserver(() => realojar());
     observador.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["open"] });
     return () => {
       observador.disconnect();
@@ -66,7 +80,7 @@ export function ProvedorAvisos({ children }: { children: ReactNode }) {
   const avisar = useCallback(
     (texto: string, tom: Tom = "sucesso", opcoes: { acao?: Acao } = {}) => {
       const id = proximo.current++;
-      realojar();
+      realojar(true);
       setAvisos((l) => [...l.slice(-2), { id, tom, texto, saindo: false, acao: opcoes.acao }]);
       if (tom !== "perigo") setTimeout(() => remover(id), opcoes.acao ? DURACAO_COM_ACAO : DURACAO);
     },

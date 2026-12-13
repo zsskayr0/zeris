@@ -1,5 +1,6 @@
 // Perfil › Ocorrências (F2, fatia 1): a mesma grade, filtrada pela pessoa; a linha de entrada já vem com ela. No
 // celular, a lista em cartões. Sem valores de VA/VT/folha.
+import { useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 import type { PerfilCompleto } from "@/api/ficha";
 import type { PessoaSugerida } from "@/api/ocorrencias";
@@ -27,7 +28,8 @@ function comoSugestao(p: PerfilCompleto): PessoaSugerida | null {
 }
 
 export function OcorrenciasDaPessoa({ p, podeEditar }: { p: PerfilCompleto; podeEditar: boolean }) {
-  const [competencia, setCompetencia] = useState(hoje().slice(0, 7));
+  const busca = useSearch({ strict: false }) as { competencia?: string };
+  const [competencia, setCompetencia] = useState(busca.competencia ?? hoje().slice(0, 7));
   const celular = useCelular();
   const filtro = { competencia, pessoa: p.id };
   const fixa = comoSugestao(p);
