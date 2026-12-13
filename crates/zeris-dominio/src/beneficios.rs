@@ -314,10 +314,41 @@ mod testes {
     }
 
     #[test]
-    fn so_os_dias_da_base_descontam() {
-        let base = [date!(2026 - 11 - 02), date!(2026 - 11 - 04), date!(2026 - 11 - 06)];
-        // Atestado de 3 a 6: só 4 e 6 eram dias de trabalho.
-        assert_eq!(dias_na_base(date!(2026 - 11 - 03), date!(2026 - 11 - 06), &base).len(), 2);
+    fn so_os_dias_da_base_descontam_e_a_diferenca_da_planilha() {
+        // Diferença aceita (hipótese 1 do relatório): a planilha conta **eventos** de M−1; o
+        // ZERIS conta os **dias de trabalho** de M−1 dentro de cada falta ou atestado.
+        // Plantonista 12x36 de novembro de 2026, nos dias pares.
+        let ancoras = [Ancora {
+            vigencia: Vigencia::aberta(date!(2026 - 11 - 01)),
+            data_ancora: date!(2026 - 11 - 02),
+        }];
+        let (_, base) = dias_base(Escala::Plantao { ancoras: &ancoras }, comp(2026, 11)).unwrap();
+        assert_eq!(base.len(), 15);
+        // Atestado de 3 a 6 (um evento): a planilha desconta 1; o ZERIS, 2 (os plantões 4 e 6).
+        let atestado = dias_na_base(date!(2026 - 11 - 03), date!(2026 - 11 - 06), &base);
+        assert_eq!(atestado, [date!(2026 - 11 - 04), date!(2026 - 11 - 06)]);
+        // Falta no dia 7, dia de folga (um evento): a planilha desconta 1; o ZERIS, 0.
+        assert!(dias_na_base(date!(2026 - 11 - 07), date!(2026 - 11 - 07), &base).is_empty());
+        // No VA de dezembro (15 dias, R$ 20,00), com esses dois eventos: a planilha desconta 2
+        // (o atestado e a falta); o ZERIS também desconta 2 (os dois plantões do atestado), por
+        // outro caminho. Com um atestado de 5 dias (3 plantões), a planilha desconta 1 e o
+        // ZERIS, 3.
+        let va = |atestados| {
+            va_v2(EntradaVa {
+                va_dia: 2000,
+                dias_base: 15,
+                extras: 0,
+                faltas: 0,
+                atestados,
+                marmitas_centavos: 0,
+                creditado_centavos: 0,
+            })
+            .resultado_centavos
+        };
+        assert_eq!(va(2), 26_000);
+        let cinco = dias_na_base(date!(2026 - 11 - 10), date!(2026 - 11 - 14), &base).len() as i64;
+        assert_eq!(cinco, 3);
+        assert_eq!((va(1), va(cinco)), (28_000, 24_000), "planilha × ZERIS");
     }
 
     #[test]
