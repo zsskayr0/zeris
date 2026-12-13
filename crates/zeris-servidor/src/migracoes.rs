@@ -64,11 +64,12 @@ pub const MIGRACOES: &[Migracao] = &[
         sql: include_str!("../migracoes/0021_extra_holerite.sql"),
     },
     Migracao { versao: 22, nome: "apuracao", sql: include_str!("../migracoes/0022_apuracao.sql") },
+    Migracao { versao: 23, nome: "fechamento", sql: include_str!("../migracoes/0023_fechamento.sql") },
 ];
 
 /// Migrações que recriam tabela com filhas: rodam com as chaves estrangeiras desligadas
 /// (procedimento do SQLite) e só gravam se `foreign_key_check` vier vazio.
-const SEM_CHAVES_ESTRANGEIRAS: &[i64] = &[18];
+const SEM_CHAVES_ESTRANGEIRAS: &[i64] = &[18, 23];
 
 pub fn versao_suportada() -> i64 {
     MIGRACOES.last().map_or(0, |m| m.versao)

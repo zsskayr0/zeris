@@ -47,7 +47,7 @@ impl Rubrica {
         }
     }
 
-    fn de_codigo(s: &str) -> Option<Self> {
+    pub(crate) fn de_codigo(s: &str) -> Option<Self> {
         Self::TODAS.into_iter().find(|r| r.codigo() == s)
     }
 
@@ -75,6 +75,9 @@ pub struct FeriadoMemoria {
 pub struct BaseMemoria {
     pub competencia: String,
     pub regra: RegraBase,
+    /// Rótulo legível da regra ("dias úteis (segunda a sexta, menos feriados)").
+    #[serde(default)]
+    pub regra_rotulo: String,
     pub dias: i64,
     pub datas: Vec<String>,
     /// `expediente_5x2` ou `plantao_12x36`.
@@ -183,6 +186,21 @@ pub struct MemoriaCalculo {
     pub resultado: Option<Resultado>,
     /// Observações que não impedem o cálculo.
     pub avisos: Vec<String>,
+    /// Diferenças de competências aprovadas levadas para esta (deriva resolvida com "levar para
+    /// o próximo mês"); já somadas ao valor.
+    pub levados: Vec<DiferencaLevada>,
+}
+
+/// Diferença de uma competência aprovada levada para a seguinte.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct DiferencaLevada {
+    /// Id da resolução da deriva.
+    pub id: String,
+    /// Competência de origem.
+    pub competencia: String,
+    /// Versão aprovada de origem.
+    pub versao: i64,
+    pub diferenca_centavos: i64,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -501,14 +519,14 @@ fn lancamentos(
 // Cálculo
 // ---------------------------------------------------------------------------------------------
 
-fn br(d: &str) -> String {
+pub(crate) fn br(d: &str) -> String {
     match (d.get(8..10), d.get(5..7), d.get(0..4)) {
         (Some(dd), Some(mm), Some(aa)) => format!("{dd}/{mm}/{aa}"),
         _ => d.to_string(),
     }
 }
 
-fn rs(c: i64) -> String {
+pub(crate) fn rs(c: i64) -> String {
     format!("R$ {}", reais(c))
 }
 
@@ -517,6 +535,7 @@ fn base(conn: &Connection, esc: &EscalaVinculo, c: Competencia) -> Result<Result
     let mut memoria = BaseMemoria {
         competencia: c.to_string(),
         regra: RegraBase::DiasUteis5x2,
+        regra_rotulo: String::new(),
         dias: 0,
         datas: Vec::new(),
         escala: esc.tipo.clone(),
@@ -557,6 +576,7 @@ fn base(conn: &Connection, esc: &EscalaVinculo, c: Competencia) -> Result<Result
         outra => return Ok(Err(format!("escala {outra}: sem regra de base"))),
     };
     memoria.regra = regra;
+    memoria.regra_rotulo = regra.rotulo().to_string();
     memoria.dias = dias.len() as i64;
     memoria.datas = dias.into_iter().map(formatar_data).collect();
     Ok(Ok(memoria))
@@ -791,7 +811,7 @@ fn calcular_rubrica(
     let dia = rs(p.valor);
     m.linhas.push(LinhaConta {
         rotulo: "Base".into(),
-        conta: format!("{dia} × {} dias ({})", b.dias, b.regra.codigo()),
+        conta: format!("{dia} × {} dias ({})", b.dias, b.regra.rotulo()),
         valor_centavos: res.base_centavos,
     });
     let saldo = cx.extras - cx.faltas - cx.atestados;
@@ -834,18 +854,83 @@ fn para_json<T: Serialize>(v: &T) -> Result<String, Erro> {
     serde_json::to_string(v).map_err(|e| Erro::interno(format!("json da apuração: {e}")))
 }
 
-/// Calcula ou recalcula o rascunho da competência.
-pub fn calcular(tx: &Transaction<'_>, usuario_id: &str, c: Competencia) -> Result<ResultadoCalculo, Erro> {
+/// "Referente a 12/2026".
+pub(crate) fn mes_br(c: &str) -> String {
+    match c.split_once('-') {
+        Some((a, m)) => format!("{m}/{a}"),
+        None => c.to_string(),
+    }
+}
+
+/// Soma as diferenças levadas para `c` (deriva de competência aprovada, D15).
+fn aplicar_levados(
+    conn: &Connection,
+    vinculo_id: &str,
+    r: Rubrica,
+    c: Competencia,
+    calc: &mut Calculado,
+) -> Result<(), Erro> {
+    let mut stmt = conn.prepare(
+        "SELECT id, competencia, versao, diferenca_centavos FROM deriva_resolucao
+          WHERE resolucao = 'levada' AND destino = ?1 AND vinculo_id = ?2 AND rubrica = ?3
+          ORDER BY competencia, criado_em, id",
+    )?;
+    let levados: Vec<DiferencaLevada> = stmt
+        .query_map(params![c.to_string(), vinculo_id, r.codigo()], |x| {
+            Ok(DiferencaLevada {
+                id: x.get(0)?,
+                competencia: x.get(1)?,
+                versao: x.get(2)?,
+                diferenca_centavos: x.get(3)?,
+            })
+        })?
+        .collect::<Result<_, _>>()?;
+    if levados.is_empty() {
+        return Ok(());
+    }
+    let soma: i64 = levados.iter().map(|l| l.diferenca_centavos).sum();
+    for l in &levados {
+        calc.memoria.linhas.push(LinhaConta {
+            rotulo: format!("Referente a {} (mudou depois da aprovação)", mes_br(&l.competencia)),
+            conta: format!("diferença levada da v{}", l.versao),
+            valor_centavos: l.diferenca_centavos,
+        });
+    }
+    match calc.valor {
+        Some(v) => {
+            calc.valor = Some(v + soma);
+            calc.memoria.linhas.push(LinhaConta {
+                rotulo: "Total".into(),
+                conta: "resultado + diferenças levadas".into(),
+                valor_centavos: v + soma,
+            });
+        }
+        None => calc
+            .memoria
+            .avisos
+            .push(format!("diferença de {} levada de competência anterior: some ao valor manual", rs(soma))),
+    }
+    calc.memoria.levados = levados;
+    Ok(())
+}
+
+/// Um item calculado, sem gravar.
+pub(crate) struct Computado {
+    pub vinculo_id: String,
+    pub rubrica: Rubrica,
+    pub valor: Option<i64>,
+    pub memoria: MemoriaCalculo,
+    pub pendencias: Vec<String>,
+}
+
+/// O cálculo ao vivo da competência, sem gravar (rascunho e deriva).
+pub(crate) fn computar(conn: &Connection, c: Competencia) -> Result<Vec<Computado>, Erro> {
     let d1 = c.primeiro_dia();
     let ini = formatar_data(d1);
-    let comp = c.to_string();
-    let agora = relogio::agora();
-    let (mut novos, mut atualizados) = (0, 0);
-    let mut base_mudou = Vec::new();
-    let mut tocados: HashSet<(String, Rubrica)> = HashSet::new();
-    for v in vinculos(tx, c)? {
+    let mut itens = Vec::new();
+    for v in vinculos(conn, c)? {
         let referencia = v.inicio.clone().filter(|i| *i > ini).unwrap_or_else(|| ini.clone());
-        let Some(e) = elegibilidade(tx, &v.id, &referencia)? else { continue };
+        let Some(e) = elegibilidade(conn, &v.id, &referencia)? else { continue };
         let rubricas: Vec<Rubrica> =
             [(Rubrica::Va, e.va), (Rubrica::Vt, e.vt), (Rubrica::Adiantamento, e.adiantamento)]
                 .into_iter()
@@ -854,56 +939,104 @@ pub fn calcular(tx: &Transaction<'_>, usuario_id: &str, c: Competencia) -> Resul
         if rubricas.is_empty() {
             continue;
         }
-        let cx = contexto(tx, &v, c, e.va || e.vt)?;
+        let cx = contexto(conn, &v, c, e.va || e.vt)?;
         for r in rubricas {
-            let calc = calcular_rubrica(tx, r, &v, &cx, d1)?;
-            let memoria = para_json(&calc.memoria)?;
-            let pendencias = para_json(&calc.pendencias)?;
-            let antes: Option<(String, Option<i64>, bool, bool)> = tx
-                .query_row(
-                    "SELECT id, valor_calculado, ajuste_centavos IS NOT NULL, base_mudou FROM apuracao_item
-                      WHERE vinculo_id = ?1 AND competencia = ?2 AND rubrica = ?3",
-                    params![v.id, comp, r.codigo()],
-                    |x| Ok((x.get(0)?, x.get(1)?, x.get(2)?, x.get::<_, i64>(3)? == 1)),
-                )
-                .optional()?;
-            match antes {
-                Some((id, valor_antes, tem_ajuste, mudou_antes)) => {
-                    let mudou = tem_ajuste && (mudou_antes || valor_antes != calc.valor);
-                    tx.execute(
-                        "UPDATE apuracao_item SET regra = ?2, valor_calculado = ?3, memoria = ?4, pendencias = ?5,
-                                base_mudou = ?6, versao = versao + 1, calculado_em = ?7, calculado_por = ?8
-                          WHERE id = ?1",
-                        params![id, r.regra(), calc.valor, memoria, pendencias, mudou, agora, usuario_id],
-                    )?;
-                    if mudou && valor_antes != calc.valor {
-                        base_mudou.push(id);
-                    }
-                    atualizados += 1;
-                }
-                None => {
-                    tx.execute(
-                        "INSERT INTO apuracao_item (id, vinculo_id, competencia, rubrica, regra, valor_calculado, memoria,
-                                                    pendencias, calculado_em, calculado_por)
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
-                        params![
-                            relogio::novo_id(),
-                            v.id,
-                            comp,
-                            r.codigo(),
-                            r.regra(),
-                            calc.valor,
-                            memoria,
-                            pendencias,
-                            agora,
-                            usuario_id
-                        ],
-                    )?;
-                    novos += 1;
-                }
-            }
-            tocados.insert((v.id.clone(), r));
+            let mut calc = calcular_rubrica(conn, r, &v, &cx, d1)?;
+            aplicar_levados(conn, &v.id, r, c, &mut calc)?;
+            itens.push(Computado {
+                vinculo_id: v.id.clone(),
+                rubrica: r,
+                valor: calc.valor,
+                memoria: calc.memoria,
+                pendencias: calc.pendencias,
+            });
         }
+    }
+    Ok(itens)
+}
+
+/// Depois de aprovada, a competência só muda por retificação (409 `competencia_fechada`).
+pub(crate) fn exigir_rascunho(conn: &Connection, c: Competencia) -> Result<(), Erro> {
+    let estado: Option<String> = conn
+        .query_row("SELECT estado FROM fechamento WHERE competencia = ?1", [c.to_string()], |r| r.get(0))
+        .optional()?;
+    match estado.as_deref() {
+        None | Some("rascunho") => Ok(()),
+        Some(e) => Err(Erro::ConflitoCodigo {
+            codigo: "competencia_fechada",
+            mensagem: format!(
+                "a competência {} está {e}: depois de aprovar, só muda por retificação",
+                mes_br(&c.to_string())
+            ),
+        }),
+    }
+}
+
+/// Calcula ou recalcula o rascunho da competência.
+pub fn calcular(tx: &Transaction<'_>, usuario_id: &str, c: Competencia) -> Result<ResultadoCalculo, Erro> {
+    exigir_rascunho(tx, c)?;
+    gravar_calculo(tx, usuario_id, c)
+}
+
+/// Grava o cálculo ao vivo nos itens (preservando os ajustes). Sem trava: a retificação usa.
+pub(crate) fn gravar_calculo(
+    tx: &Transaction<'_>,
+    usuario_id: &str,
+    c: Competencia,
+) -> Result<ResultadoCalculo, Erro> {
+    let comp = c.to_string();
+    let agora = relogio::agora();
+    let (mut novos, mut atualizados) = (0, 0);
+    let mut base_mudou = Vec::new();
+    let mut tocados: HashSet<(String, Rubrica)> = HashSet::new();
+    for calc in computar(tx, c)? {
+        let r = calc.rubrica;
+        let memoria = para_json(&calc.memoria)?;
+        let pendencias = para_json(&calc.pendencias)?;
+        let antes: Option<(String, Option<i64>, bool, bool)> = tx
+            .query_row(
+                "SELECT id, valor_calculado, ajuste_centavos IS NOT NULL, base_mudou FROM apuracao_item
+                  WHERE vinculo_id = ?1 AND competencia = ?2 AND rubrica = ?3",
+                params![calc.vinculo_id, comp, r.codigo()],
+                |x| Ok((x.get(0)?, x.get(1)?, x.get(2)?, x.get::<_, i64>(3)? == 1)),
+            )
+            .optional()?;
+        match antes {
+            Some((id, valor_antes, tem_ajuste, mudou_antes)) => {
+                let mudou = tem_ajuste && (mudou_antes || valor_antes != calc.valor);
+                tx.execute(
+                    "UPDATE apuracao_item SET regra = ?2, valor_calculado = ?3, memoria = ?4, pendencias = ?5,
+                            base_mudou = ?6, versao = versao + 1, calculado_em = ?7, calculado_por = ?8
+                      WHERE id = ?1",
+                    params![id, r.regra(), calc.valor, memoria, pendencias, mudou, agora, usuario_id],
+                )?;
+                if mudou && valor_antes != calc.valor {
+                    base_mudou.push(id);
+                }
+                atualizados += 1;
+            }
+            None => {
+                tx.execute(
+                    "INSERT INTO apuracao_item (id, vinculo_id, competencia, rubrica, regra, valor_calculado, memoria,
+                                                pendencias, calculado_em, calculado_por)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                    params![
+                        relogio::novo_id(),
+                        calc.vinculo_id,
+                        comp,
+                        r.codigo(),
+                        r.regra(),
+                        calc.valor,
+                        memoria,
+                        pendencias,
+                        agora,
+                        usuario_id
+                    ],
+                )?;
+                novos += 1;
+            }
+        }
+        tocados.insert((calc.vinculo_id, r));
     }
     // O que deixou de valer sai do rascunho.
     let existentes: Vec<(String, String, String, bool)> = {
@@ -1044,6 +1177,7 @@ pub fn apuracao(conn: &Connection, c: Competencia) -> Result<Apuracao, Erro> {
 /// Ajuste manual de um item (Direção), com motivo. `valor_centavos: null` remove o ajuste.
 pub fn ajustar(tx: &Transaction<'_>, usuario_id: &str, id: &str, p: &PedidoAjuste) -> Result<(), Erro> {
     let antes = item(tx, id)?;
+    exigir_rascunho(tx, competencia(&antes.competencia)?)?;
     if antes.versao != p.versao {
         return Err(Erro::ConflitoCodigo {
             codigo: "item_alterado",
@@ -1105,7 +1239,8 @@ pub struct PrevistoCreditado {
     pub item_id: Option<String>,
     /// Valor final do rascunho; nulo se não calculado ou pendente.
     pub previsto_centavos: Option<i64>,
-    /// Créditos do livro na competência (crédito VA, crédito VT, adiantamento), com estornos.
+    /// Créditos do livro na competência (crédito VA, crédito VT, adiantamento), com estornos,
+    /// mais as compensações lançadas para ela.
     pub creditado_centavos: i64,
     /// Creditado − previsto.
     pub diferenca_centavos: Option<i64>,
@@ -1192,6 +1327,34 @@ pub fn previsto_da_pessoa(
                     pendente: false,
                 })
                 .creditado_centavos = soma;
+        }
+    }
+    // Compensações lançadas (retificação depois do envio) contam como creditado da competência
+    // de origem.
+    {
+        let mut stmt = conn.prepare(
+            "SELECT p.competencia, p.vinculo_id, p.rubrica, sum(l.valor_centavos) FROM pendencia_compensacao p
+               JOIN lancamento l ON l.id = p.lancamento_id JOIN vinculo v ON v.id = p.vinculo_id
+              WHERE v.pessoa_id = ?1 AND p.estado = 'lancada'
+                AND (?2 IS NULL OR p.competencia >= ?2) AND (?3 IS NULL OR p.competencia <= ?3)
+              GROUP BY 1, 2, 3",
+        )?;
+        let linhas: Vec<(String, String, String, i64)> = stmt
+            .query_map(params![pessoa_id, de, ate], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+            .collect::<Result<_, _>>()?;
+        for (comp, vinculo_id, rubrica, soma) in linhas {
+            let Some(r) = Rubrica::de_codigo(&rubrica) else { continue };
+            mapa.entry((comp, vinculo_id.clone(), r))
+                .or_insert(PrevistoCreditado {
+                    rubrica: r,
+                    vinculo_id,
+                    item_id: None,
+                    previsto_centavos: None,
+                    creditado_centavos: 0,
+                    diferenca_centavos: None,
+                    pendente: false,
+                })
+                .creditado_centavos += soma;
         }
     }
     let mut por_comp: BTreeMap<String, Vec<PrevistoCreditado>> = BTreeMap::new();

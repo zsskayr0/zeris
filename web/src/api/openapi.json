@@ -1258,6 +1258,302 @@
         ]
       }
     },
+    "/api/v1/compensacoes": {
+      "get": {
+        "tags": [
+          "fechamento"
+        ],
+        "operationId": "listar_compensacoes",
+        "parameters": [
+          {
+            "name": "estado",
+            "in": "query",
+            "description": "`aberta`, `lancada`, `dispensada` ou `substituida`; sem filtro, todas.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/EstadoCompensacao"
+            }
+          },
+          {
+            "name": "pessoa_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "competencia",
+            "in": "query",
+            "description": "Competência retificada (`YYYY-MM`).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pendências de compensação (abertas primeiro)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Compensacao"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Filtro inválido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/compensacoes/{id}/dispensar": {
+      "post": {
+        "tags": [
+          "fechamento"
+        ],
+        "operationId": "dispensar_compensacao",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id da pendência de compensação",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Chave única por tentativa",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoDispensar"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Dispensada, com motivo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Compensacao"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só a Direção",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Pendência inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`compensacao_resolvida` ou `chave_reutilizada`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`motivo_obrigatorio`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/compensacoes/{id}/lancar": {
+      "post": {
+        "tags": [
+          "fechamento"
+        ],
+        "operationId": "lancar_compensacao",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id da pendência de compensação",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Chave única por tentativa",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoLancarCompensacao"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Lançada no livro (natureza `compensacao`) e fechada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Compensacao"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só a Direção",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Pendência inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`compensacao_resolvida` ou `chave_reutilizada`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Competência não posterior, data ou meio inválido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
     "/api/v1/contatos-emergencia/{id}": {
       "delete": {
         "tags": [
@@ -5495,6 +5791,689 @@
           },
           "422": {
             "description": "`extra_inexistente`, `beneficiarios_diferentes`, `meios_diferentes`, `extra_holerite_a_definir`, `valor_obrigatorio`, `motivo_obrigatorio`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/fechamentos/{competencia}": {
+      "get": {
+        "tags": [
+          "fechamento"
+        ],
+        "operationId": "ver_fechamento",
+        "parameters": [
+          {
+            "name": "competencia",
+            "in": "path",
+            "description": "`YYYY-MM`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Estado, versões, bloqueios, pendências (com ciente) e resumo da deriva",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fechamento"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Competência inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/fechamentos/{competencia}/aprovar": {
+      "post": {
+        "tags": [
+          "fechamento"
+        ],
+        "operationId": "aprovar_fechamento",
+        "parameters": [
+          {
+            "name": "competencia",
+            "in": "path",
+            "description": "`YYYY-MM`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Chave única por tentativa",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Aprovada: v1 gravada (snapshot imutável)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fechamento"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só a Direção",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`competencia_fechada`, `apuracao_desatualizada` ou `chave_reutilizada`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`aprovacao_bloqueada` (veja `bloqueios`) ou `sem_apuracao`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/fechamentos/{competencia}/ciente": {
+      "post": {
+        "tags": [
+          "fechamento"
+        ],
+        "operationId": "ciente_pendencia_fechamento",
+        "parameters": [
+          {
+            "name": "competencia",
+            "in": "path",
+            "description": "`YYYY-MM`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Chave única por tentativa",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoCiente"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Ciente marcado ou desfeito",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fechamento"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só a Direção",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`chave_reutilizada`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`pendencia_inexistente`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/fechamentos/{competencia}/deriva": {
+      "get": {
+        "tags": [
+          "fechamento"
+        ],
+        "operationId": "ver_deriva_fechamento",
+        "parameters": [
+          {
+            "name": "competencia",
+            "in": "path",
+            "description": "`YYYY-MM`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "O que mudou desde a aprovação, por pessoa (vazio em rascunho)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Deriva"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Competência inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/fechamentos/{competencia}/enviado": {
+      "post": {
+        "tags": [
+          "fechamento"
+        ],
+        "operationId": "marcar_fechamento_enviado",
+        "parameters": [
+          {
+            "name": "competencia",
+            "in": "path",
+            "description": "`YYYY-MM`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Chave única por tentativa",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoEnviado"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Marcada como enviada (digitada no Onvio)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fechamento"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só a Direção",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`competencia_em_rascunho`, `competencia_fechada` ou `chave_reutilizada`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Data inválida ou futura",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/fechamentos/{competencia}/levar": {
+      "post": {
+        "tags": [
+          "fechamento"
+        ],
+        "operationId": "levar_deriva_fechamento",
+        "parameters": [
+          {
+            "name": "competencia",
+            "in": "path",
+            "description": "`YYYY-MM`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Chave única por tentativa",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoLevar"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Diferença levada para o mês seguinte; devolve o que ainda falta resolver",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Deriva"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só a Direção",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`competencia_em_rascunho`, `deriva_mudou`, `sem_deriva` ou `chave_reutilizada`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`item_sem_deriva` ou `deriva_sem_valor`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/fechamentos/{competencia}/retificar": {
+      "post": {
+        "tags": [
+          "fechamento"
+        ],
+        "operationId": "retificar_fechamento",
+        "parameters": [
+          {
+            "name": "competencia",
+            "in": "path",
+            "description": "`YYYY-MM`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Chave única por tentativa",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoRetificar"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Versão nova gravada; se já enviada, pendências de compensação",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fechamento"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só a Direção",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`competencia_em_rascunho`, `deriva_mudou`, `sem_deriva` ou `chave_reutilizada`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`motivo_obrigatorio`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/fechamentos/{competencia}/versoes/{versao}": {
+      "get": {
+        "tags": [
+          "fechamento"
+        ],
+        "operationId": "ver_versao_fechamento",
+        "parameters": [
+          {
+            "name": "competencia",
+            "in": "path",
+            "description": "`YYYY-MM`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "versao",
+            "in": "path",
+            "description": "Número da versão",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Snapshot imutável da versão",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SnapshotFechamento"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Versão inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Competência inválida",
             "content": {
               "application/json": {
                 "schema": {
@@ -14638,6 +15617,10 @@
           },
           "regra": {
             "$ref": "#/components/schemas/RegraBase"
+          },
+          "regra_rotulo": {
+            "type": "string",
+            "description": "Rótulo legível da regra (\"dias úteis (segunda a sexta, menos feriados)\")."
           }
         }
       },
@@ -14728,6 +15711,34 @@
           "versao": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "Bloqueio": {
+        "type": "object",
+        "description": "Impede a aprovação: não dá para contar os dias (ADR 0008).",
+        "required": [
+          "vinculo_id",
+          "pessoa_id",
+          "nome",
+          "rubrica",
+          "texto"
+        ],
+        "properties": {
+          "nome": {
+            "type": "string"
+          },
+          "pessoa_id": {
+            "type": "string"
+          },
+          "rubrica": {
+            "$ref": "#/components/schemas/Rubrica"
+          },
+          "texto": {
+            "type": "string"
+          },
+          "vinculo_id": {
+            "type": "string"
           }
         }
       },
@@ -15166,6 +16177,23 @@
           "extra_holerite_horas"
         ]
       },
+      "Ciente": {
+        "type": "object",
+        "required": [
+          "em"
+        ],
+        "properties": {
+          "autor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "em": {
+            "type": "string"
+          }
+        }
+      },
       "ClasseSensibilidade": {
         "type": "string",
         "enum": [
@@ -15280,6 +16308,97 @@
           "lote_id": {
             "type": "string",
             "description": "Para desfazer: `POST /lotes/{lote_id}/desfazer`."
+          }
+        }
+      },
+      "Compensacao": {
+        "type": "object",
+        "required": [
+          "id",
+          "competencia",
+          "versao",
+          "vinculo_id",
+          "pessoa_id",
+          "nome",
+          "rubrica",
+          "previsto_centavos",
+          "creditado_centavos",
+          "valor_centavos",
+          "estado",
+          "criado_em"
+        ],
+        "properties": {
+          "competencia": {
+            "type": "string",
+            "description": "Competência retificada."
+          },
+          "creditado_centavos": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "criado_em": {
+            "type": "string"
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoCompensacao"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lancamento": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LancamentoCompensacao"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Motivo da dispensa."
+          },
+          "nome": {
+            "type": "string"
+          },
+          "pessoa_id": {
+            "type": "string"
+          },
+          "previsto_centavos": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Valor final da versão retificada."
+          },
+          "resolvida_em": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resolvida_por": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rubrica": {
+            "$ref": "#/components/schemas/Rubrica"
+          },
+          "valor_centavos": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Previsto − creditado: positivo, a pagar; negativo, a descontar."
+          },
+          "versao": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "vinculo_id": {
+            "type": "string"
           }
         }
       },
@@ -16374,6 +17493,56 @@
           }
         }
       },
+      "Deriva": {
+        "type": "object",
+        "required": [
+          "competencia",
+          "estado",
+          "assinatura",
+          "total_centavos",
+          "itens"
+        ],
+        "properties": {
+          "assinatura": {
+            "type": "string",
+            "description": "Identifica este diff: retificar e levar exigem a assinatura vista (409 `deriva_mudou`)."
+          },
+          "competencia": {
+            "type": "string"
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoFechamento"
+          },
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemDeriva"
+            }
+          },
+          "padrao": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Resolucao",
+                "description": "Nulo em rascunho."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "total_centavos": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "versao": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      },
       "DescarteVista": {
         "type": "object",
         "required": [
@@ -16686,6 +17855,35 @@
           },
           "tipo": {
             "$ref": "#/components/schemas/TipoDiaTrabalho"
+          }
+        }
+      },
+      "DiferencaLevada": {
+        "type": "object",
+        "description": "Diferença de uma competência aprovada levada para a seguinte.",
+        "required": [
+          "id",
+          "competencia",
+          "versao",
+          "diferenca_centavos"
+        ],
+        "properties": {
+          "competencia": {
+            "type": "string",
+            "description": "Competência de origem."
+          },
+          "diferenca_centavos": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "string",
+            "description": "Id da resolução da deriva."
+          },
+          "versao": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Versão aprovada de origem."
           }
         }
       },
@@ -17415,6 +18613,15 @@
           "viuvo"
         ]
       },
+      "EstadoCompensacao": {
+        "type": "string",
+        "enum": [
+          "aberta",
+          "lancada",
+          "dispensada",
+          "substituida"
+        ]
+      },
       "EstadoDocumento": {
         "type": "string",
         "enum": [
@@ -17423,6 +18630,14 @@
           "lixeira",
           "fora_de_escopo",
           "descartado"
+        ]
+      },
+      "EstadoFechamento": {
+        "type": "string",
+        "enum": [
+          "rascunho",
+          "aprovado",
+          "enviado"
         ]
       },
       "EstadoImportacao": {
@@ -17866,6 +19081,109 @@
           },
           "pessoa_id": {
             "type": "string"
+          }
+        }
+      },
+      "Fechamento": {
+        "type": "object",
+        "required": [
+          "competencia",
+          "estado",
+          "totais",
+          "itens",
+          "bloqueios",
+          "pendencias",
+          "compensacoes_abertas",
+          "versoes"
+        ],
+        "properties": {
+          "aprovado_em": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "aprovado_por": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bloqueios": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Bloqueio"
+            }
+          },
+          "compensacoes_abertas": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "competencia": {
+            "type": "string"
+          },
+          "deriva": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ResumoDeriva",
+                "description": "\"Mudou desde a aprovação\" (nulo sem deriva)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "enviado_data": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "\"Digitei no Onvio em\": a data informada."
+          },
+          "enviado_em": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enviado_por": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoFechamento"
+          },
+          "itens": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Itens apurados (0: ainda não calculada)."
+          },
+          "pendencias": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PendenciaFechamento"
+            }
+          },
+          "totais": {
+            "$ref": "#/components/schemas/TotaisApuracao",
+            "description": "Totais da apuração (do snapshot vigente, depois de aprovada)."
+          },
+          "versao": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Versão vigente (nula em rascunho)."
+          },
+          "versoes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VersaoFechamento"
+            },
+            "description": "Da mais nova para a mais antiga."
           }
         }
       },
@@ -18637,6 +19955,84 @@
           }
         }
       },
+      "ItemDeriva": {
+        "type": "object",
+        "required": [
+          "vinculo_id",
+          "pessoa_id",
+          "nome",
+          "rubrica",
+          "situacao",
+          "levado_centavos",
+          "diferenca_centavos",
+          "mudancas"
+        ],
+        "properties": {
+          "antes_centavos": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Valor final aprovado."
+          },
+          "depois_centavos": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Valor final ao vivo."
+          },
+          "diferenca_centavos": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Depois − (antes + levado)."
+          },
+          "levado_centavos": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Já levado para o mês seguinte nesta versão."
+          },
+          "mudancas": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "O que mudou na conta (\"+ Atestado de 10/12/2026 a 11/12/2026: desconta 1 dia\")."
+          },
+          "nome": {
+            "type": "string"
+          },
+          "pessoa_id": {
+            "type": "string"
+          },
+          "rubrica": {
+            "$ref": "#/components/schemas/Rubrica"
+          },
+          "situacao": {
+            "$ref": "#/components/schemas/SituacaoDeriva"
+          },
+          "vinculo_id": {
+            "type": "string"
+          }
+        }
+      },
+      "ItemEscolhido": {
+        "type": "object",
+        "required": [
+          "vinculo_id",
+          "rubrica"
+        ],
+        "properties": {
+          "rubrica": {
+            "$ref": "#/components/schemas/Rubrica"
+          },
+          "vinculo_id": {
+            "type": "string"
+          }
+        }
+      },
       "ItemLista": {
         "type": "object",
         "description": "Item de lista para a interface: código e rótulo.",
@@ -18860,6 +20256,29 @@
             "type": "integer",
             "format": "int64",
             "description": "Versão lida (mande de volta na aplicação)."
+          }
+        }
+      },
+      "LancamentoCompensacao": {
+        "type": "object",
+        "required": [
+          "id",
+          "competencia",
+          "data",
+          "meio"
+        ],
+        "properties": {
+          "competencia": {
+            "type": "string"
+          },
+          "data": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "meio": {
+            "type": "string"
           }
         }
       },
@@ -20210,6 +21629,14 @@
             },
             "default": []
           },
+          "levados": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiferencaLevada"
+            },
+            "description": "Diferenças de competências aprovadas levadas para esta (deriva resolvida com \"levar para\no próximo mês\"); já somadas ao valor.",
+            "default": []
+          },
           "linhas": {
             "type": "array",
             "items": {
@@ -20497,7 +21924,8 @@
           "desconto_marmita",
           "extra_holerite",
           "extra_por_fora",
-          "pagamento_contratado"
+          "pagamento_contratado",
+          "compensacao"
         ]
       },
       "NomeImportado": {
@@ -22089,6 +23517,22 @@
           }
         }
       },
+      "PedidoCiente": {
+        "type": "object",
+        "required": [
+          "chave",
+          "ciente"
+        ],
+        "properties": {
+          "chave": {
+            "type": "string"
+          },
+          "ciente": {
+            "type": "boolean",
+            "description": "`false` desfaz o ciente."
+          }
+        }
+      },
       "PedidoColagem": {
         "type": "object",
         "required": [
@@ -22188,6 +23632,17 @@
           }
         }
       },
+      "PedidoDispensar": {
+        "type": "object",
+        "required": [
+          "motivo"
+        ],
+        "properties": {
+          "motivo": {
+            "type": "string"
+          }
+        }
+      },
       "PedidoEntrar": {
         "type": "object",
         "required": [
@@ -22204,6 +23659,18 @@
           },
           "senha": {
             "type": "string"
+          }
+        }
+      },
+      "PedidoEnviado": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "string",
+            "description": "Dia em que foi digitado no Onvio (`YYYY-MM-DD`, não futuro)."
           }
         }
       },
@@ -22266,6 +23733,54 @@
           },
           "senha": {
             "type": "string"
+          }
+        }
+      },
+      "PedidoLancarCompensacao": {
+        "type": "object",
+        "required": [
+          "competencia",
+          "data",
+          "meio"
+        ],
+        "properties": {
+          "competencia": {
+            "type": "string",
+            "description": "Competência futura em que entra (`YYYY-MM`, depois da retificada)."
+          },
+          "data": {
+            "type": "string"
+          },
+          "meio": {
+            "$ref": "#/components/schemas/Meio"
+          },
+          "observacao": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "PedidoLevar": {
+        "type": "object",
+        "required": [
+          "assinatura"
+        ],
+        "properties": {
+          "assinatura": {
+            "type": "string",
+            "description": "`assinatura` do diff visto."
+          },
+          "itens": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ItemEscolhido"
+            },
+            "description": "Sem lista: todos os itens com valor."
           }
         }
       },
@@ -22446,6 +23961,22 @@
           }
         }
       },
+      "PedidoRetificar": {
+        "type": "object",
+        "required": [
+          "motivo",
+          "assinatura"
+        ],
+        "properties": {
+          "assinatura": {
+            "type": "string",
+            "description": "`assinatura` do diff visto."
+          },
+          "motivo": {
+            "type": "string"
+          }
+        }
+      },
       "PedidoRevelar": {
         "type": "object",
         "required": [
@@ -22549,6 +24080,53 @@
           "tipo": {
             "type": "string",
             "description": "`experiencia_vencendo`, `experiencia_vencida` ou `documento_vencido`."
+          }
+        }
+      },
+      "PendenciaFechamento": {
+        "type": "object",
+        "description": "Pendência que não bloqueia; a Direção pode marcar \"ciente\".",
+        "required": [
+          "chave",
+          "vinculo_id",
+          "pessoa_id",
+          "nome",
+          "rubrica",
+          "tipo",
+          "texto"
+        ],
+        "properties": {
+          "chave": {
+            "type": "string",
+            "description": "Identifica a pendência no \"ciente\"."
+          },
+          "ciente": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Ciente"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nome": {
+            "type": "string"
+          },
+          "pessoa_id": {
+            "type": "string"
+          },
+          "rubrica": {
+            "$ref": "#/components/schemas/Rubrica"
+          },
+          "texto": {
+            "type": "string"
+          },
+          "tipo": {
+            "$ref": "#/components/schemas/TipoPendencia"
+          },
+          "vinculo_id": {
+            "type": "string"
           }
         }
       },
@@ -23446,7 +25024,7 @@
           "creditado_centavos": {
             "type": "integer",
             "format": "int64",
-            "description": "Créditos do livro na competência (crédito VA, crédito VT, adiantamento), com estornos."
+            "description": "Créditos do livro na competência (crédito VA, crédito VT, adiantamento), com estornos,\nmais as compensações lançadas para ela."
           },
           "diferenca_centavos": {
             "type": [
@@ -23827,6 +25405,13 @@
           "outro"
         ]
       },
+      "Resolucao": {
+        "type": "string",
+        "enum": [
+          "retificar",
+          "levar"
+        ]
+      },
       "Resultado": {
         "type": "object",
         "required": [
@@ -23955,6 +25540,28 @@
               "null"
             ],
             "description": "Para desfazer (`POST /lotes/{id}/desfazer`). Nulo se nada foi gravado."
+          }
+        }
+      },
+      "ResumoDeriva": {
+        "type": "object",
+        "required": [
+          "itens",
+          "total_centavos",
+          "padrao"
+        ],
+        "properties": {
+          "itens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "padrao": {
+            "$ref": "#/components/schemas/Resolucao",
+            "description": "Sugestão: levar se já enviada; retificar se só aprovada."
+          },
+          "total_centavos": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -24227,6 +25834,15 @@
           "nao_informado"
         ]
       },
+      "SituacaoDeriva": {
+        "type": "string",
+        "enum": [
+          "alterado",
+          "novo",
+          "removido",
+          "pendente"
+        ]
+      },
       "SituacaoExtra": {
         "type": "string",
         "description": "Situação do extra no livro.",
@@ -24308,6 +25924,21 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          }
+        }
+      },
+      "SnapshotFechamento": {
+        "type": "object",
+        "required": [
+          "versao",
+          "apuracao"
+        ],
+        "properties": {
+          "apuracao": {
+            "$ref": "#/components/schemas/Apuracao"
+          },
+          "versao": {
+            "$ref": "#/components/schemas/VersaoFechamento"
           }
         }
       },
@@ -24625,6 +26256,15 @@
           "expediente_5x2",
           "plantao_12x36",
           "jornada_programada"
+        ]
+      },
+      "TipoPendencia": {
+        "type": "string",
+        "enum": [
+          "pendencia",
+          "aviso",
+          "negativo",
+          "revisar_ajuste"
         ]
       },
       "TipoVinculo": {
@@ -25062,6 +26702,44 @@
             ]
           },
           "tamanho": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "VersaoFechamento": {
+        "type": "object",
+        "required": [
+          "versao",
+          "hash",
+          "criado_em",
+          "totais"
+        ],
+        "properties": {
+          "autor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "criado_em": {
+            "type": "string"
+          },
+          "hash": {
+            "type": "string",
+            "description": "SHA-256 do snapshot (JSON canônico)."
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nulo na v1 (aprovação); motivo da retificação nas seguintes."
+          },
+          "totais": {
+            "$ref": "#/components/schemas/TotaisApuracao"
+          },
+          "versao": {
             "type": "integer",
             "format": "int64"
           }

@@ -42,10 +42,13 @@ pub enum Natureza {
     ExtraHolerite,
     ExtraPorFora,
     PagamentoContratado,
+    /// Compensação de uma retificação (ADR 0006): só pela pendência de compensação, com o sinal
+    /// da diferença.
+    Compensacao,
 }
 
 impl Natureza {
-    const TODAS: [Natureza; 10] = [
+    const TODAS: [Natureza; 11] = [
         Natureza::CreditoVa,
         Natureza::CreditoVt,
         Natureza::Adiantamento,
@@ -56,6 +59,7 @@ impl Natureza {
         Natureza::ExtraHolerite,
         Natureza::ExtraPorFora,
         Natureza::PagamentoContratado,
+        Natureza::Compensacao,
     ];
 
     pub fn codigo(self) -> &'static str {
@@ -70,6 +74,7 @@ impl Natureza {
             Natureza::ExtraHolerite => "extra_holerite",
             Natureza::ExtraPorFora => "extra_por_fora",
             Natureza::PagamentoContratado => "pagamento_contratado",
+            Natureza::Compensacao => "compensacao",
         }
     }
 
@@ -85,6 +90,7 @@ impl Natureza {
             Natureza::ExtraHolerite => "Extra em holerite",
             Natureza::ExtraPorFora => "Extra por fora",
             Natureza::PagamentoContratado => "Pagamento a contratado",
+            Natureza::Compensacao => "Compensação",
         }
     }
 
@@ -198,7 +204,7 @@ pub struct LancamentoVista {
     pub criado_por: Option<String>,
 }
 
-fn competencia_valida(c: &str) -> Result<String, Erro> {
+pub(crate) fn competencia_valida(c: &str) -> Result<String, Erro> {
     let c = c.trim();
     let ok = c.len() == 7
         && c.as_bytes()[4] == b'-'
@@ -326,20 +332,20 @@ pub fn lancamento(conn: &Connection, id: &str) -> Result<LancamentoVista, Erro> 
         .ok_or(Erro::NaoEncontrado)
 }
 
-struct Gravar<'a> {
-    vinculo_id: Option<&'a str>,
-    fornecedor_id: Option<&'a str>,
-    natureza: Natureza,
-    meio: Meio,
-    competencia: &'a str,
-    data: &'a str,
-    valor_centavos: i64,
-    documento_id: Option<&'a str>,
-    observacao: Option<&'a str>,
-    estorno_de: Option<&'a str>,
+pub(crate) struct Gravar<'a> {
+    pub(crate) vinculo_id: Option<&'a str>,
+    pub(crate) fornecedor_id: Option<&'a str>,
+    pub(crate) natureza: Natureza,
+    pub(crate) meio: Meio,
+    pub(crate) competencia: &'a str,
+    pub(crate) data: &'a str,
+    pub(crate) valor_centavos: i64,
+    pub(crate) documento_id: Option<&'a str>,
+    pub(crate) observacao: Option<&'a str>,
+    pub(crate) estorno_de: Option<&'a str>,
 }
 
-fn gravar(tx: &Transaction<'_>, usuario_id: &str, g: &Gravar<'_>) -> Result<String, Erro> {
+pub(crate) fn gravar(tx: &Transaction<'_>, usuario_id: &str, g: &Gravar<'_>) -> Result<String, Erro> {
     let id = relogio::novo_id();
     tx.execute(
         "INSERT INTO lancamento (id, vinculo_id, fornecedor_id, natureza, meio, competencia, data, valor_centavos,
@@ -403,6 +409,12 @@ pub fn lancar(tx: &Transaction<'_>, usuario_id: &str, n: &NovoLancamento) -> Res
     conferir_dono(tx, vinculo_id, fornecedor_id)?;
     let competencia = competencia_valida(&n.competencia)?;
     let data = formatar_data(data_obrigatoria(&n.data, "data")?);
+    if n.natureza == Natureza::Compensacao {
+        return Err(Erro::InvalidoCodigo {
+            codigo: "compensacao_pela_pendencia",
+            mensagem: "a compensação é lançada pela pendência de compensação".into(),
+        });
+    }
     let valor = match (n.natureza, n.valor_centavos) {
         (_, 0) => return Err(Erro::Invalido("o valor não pode ser zero".into())),
         (Natureza::DiferencaDeposito, v) => v,
@@ -462,7 +474,7 @@ pub fn estornar(tx: &Transaction<'_>, usuario_id: &str, id: &str, p: &PedidoEsto
         Some(d) => formatar_data(data_obrigatoria(d, "data")?),
         None => formatar_data(relogio::hoje()),
     };
-    gravar(
+    let estorno = gravar(
         tx,
         usuario_id,
         &Gravar {
@@ -477,7 +489,11 @@ pub fn estornar(tx: &Transaction<'_>, usuario_id: &str, id: &str, p: &PedidoEsto
             observacao: Some(&motivo),
             estorno_de: Some(id),
         },
-    )
+    )?;
+    if o.natureza == Natureza::Compensacao {
+        crate::fechamento::reabrir_compensacao(tx, usuario_id, id)?;
+    }
+    Ok(estorno)
 }
 
 // =============================================================================================

@@ -24,8 +24,8 @@ use zeris_servidor::http::{Estado, rotas};
 const TIPO_EXTRA_MATRIZ: &str = "01a25104-d19a-701a-801a-00000000001a";
 
 use zeris_servidor::{
-    auth, cadastros, contas, documentos, escala, ficha, fornecedores, foto, grade, livro, lote, migracoes,
-    ocorrencias, pessoas, sentinela, triagem,
+    apuracao, auth, cadastros, contas, documentos, escala, fechamento, ficha, fornecedores, foto, grade,
+    livro, lote, migracoes, ocorrencias, pessoas, sentinela, triagem,
 };
 
 const ORIGEM: &str = "http://127.0.0.1:8480";
@@ -218,6 +218,17 @@ const MATRIZ: &[(&str, &str, Acesso, u16)] = &[
     ("get", "/api/v1/apuracoes/{competencia}/exportar", Acesso::Edicao, 200),
     ("post", "/api/v1/apuracoes/itens/{id}/ajuste", Acesso::Direcao, 200),
     ("get", "/api/v1/pessoas/{id}/previsto", Acesso::Edicao, 200),
+    ("get", "/api/v1/fechamentos/{competencia}", Acesso::Edicao, 200),
+    ("post", "/api/v1/fechamentos/{competencia}/aprovar", Acesso::Direcao, 200),
+    ("post", "/api/v1/fechamentos/{competencia}/ciente", Acesso::Direcao, 200),
+    ("post", "/api/v1/fechamentos/{competencia}/enviado", Acesso::Direcao, 200),
+    ("get", "/api/v1/fechamentos/{competencia}/deriva", Acesso::Edicao, 200),
+    ("post", "/api/v1/fechamentos/{competencia}/retificar", Acesso::Direcao, 200),
+    ("post", "/api/v1/fechamentos/{competencia}/levar", Acesso::Direcao, 200),
+    ("get", "/api/v1/fechamentos/{competencia}/versoes/{versao}", Acesso::Edicao, 200),
+    ("get", "/api/v1/compensacoes", Acesso::Edicao, 200),
+    ("post", "/api/v1/compensacoes/{id}/lancar", Acesso::Direcao, 200),
+    ("post", "/api/v1/compensacoes/{id}/dispensar", Acesso::Direcao, 200),
     // F2: usuário vinculado a uma pessoa.
     ("put", "/api/v1/usuarios/{id}/pessoa", Acesso::Direcao, 200),
     // F2, fatia 1b: importação do Sentinela.
@@ -393,6 +404,68 @@ fn como_direcao<T>(a: &Ambiente, f: impl FnOnce(&rusqlite::Transaction<'_>, &str
             f(tx, &direcao)
         })
         .unwrap()
+}
+
+/// Até onde levar a competência sintética da matriz.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd)]
+enum Etapa {
+    Calculada,
+    Aprovada,
+    Enviada,
+    /// Aprovada e com deriva (o item deixou de valer).
+    ComDeriva,
+}
+
+/// Competência própria da chamada `n` (ano 2100 + n), com um vínculo que recebe adiantamento
+/// (sem salário: pendência, com valor manual). Devolve `(competência, vínculo, chave de uma
+/// pendência, assinatura da deriva)`.
+fn competencia_sintetica(a: &Ambiente, n: usize, etapa: Etapa) -> (String, String, String, String) {
+    let (_, vinculo) = vinculo_novo(a, n);
+    let comp = format!("{}-01", 2100 + n);
+    como_direcao(a, |tx, d| {
+        let mudou = tx
+            .execute("UPDATE vinculo_elegibilidade SET adiantamento = 1 WHERE vinculo_id = ?1", [&vinculo])?;
+        if mudou == 0 {
+            tx.execute(
+                "INSERT INTO vinculo_elegibilidade (id, vinculo_id, inicio, va, vt, adiantamento)
+                 VALUES (?1, ?2, '2026-01-01', 0, 0, 1)",
+                rusqlite::params![zeris_servidor::relogio::novo_id(), vinculo],
+            )?;
+        }
+        let c = apuracao::competencia(&comp)?;
+        apuracao::calcular(tx, d, c)?;
+        // Valor manual em todo item sem valor (as outras pessoas da matriz não têm escala).
+        let sem_valor: Vec<(String, i64)> = {
+            let mut stmt = tx.prepare(
+                "SELECT id, versao FROM apuracao_item WHERE competencia = ?1 AND valor_final IS NULL",
+            )?;
+            stmt.query_map([&comp], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?
+        };
+        for (item, versao) in sem_valor {
+            let ajuste: apuracao::PedidoAjuste = serde_json::from_value(
+                json!({ "valor_centavos": 100, "motivo": "Teste da matriz", "versao": versao }),
+            )
+            .unwrap();
+            apuracao::ajustar(tx, d, &item, &ajuste)?;
+        }
+        let chave =
+            fechamento::fechamento(tx, c)?.pendencias.first().map(|p| p.chave.clone()).unwrap_or_default();
+        if etapa >= Etapa::Aprovada {
+            fechamento::aprovar(tx, d, c)?;
+        }
+        if etapa == Etapa::Enviada {
+            let data = zeris_dominio::formatar_data(zeris_servidor::relogio::hoje());
+            fechamento::marcar_enviado(tx, d, c, &serde_json::from_value(json!({ "data": data })).unwrap())?;
+        }
+        if etapa == Etapa::ComDeriva {
+            tx.execute(
+                "UPDATE vinculo_elegibilidade SET adiantamento = 0 WHERE vinculo_id = ?1",
+                [&vinculo],
+            )?;
+        }
+        let assinatura = fechamento::deriva(tx, c)?.assinatura;
+        Ok((comp.clone(), vinculo.clone(), chave, assinatura))
+    })
 }
 
 /// Pessoa nova com vínculo informal aberto desde 01/01/2026: `(pessoa, vínculo)`.
@@ -1338,6 +1411,58 @@ fn preparar(a: &Ambiente, metodo: &str, caminho: &str, sessao_id: &str, n: usize
         | ("get", "/api/v1/apuracoes/{competencia}")
         | ("get", "/api/v1/apuracoes/{competencia}/exportar") => {
             (caminho.replace("{competencia}", "2026-12"), None)
+        }
+        ("get", "/api/v1/fechamentos/{competencia}")
+        | ("get", "/api/v1/fechamentos/{competencia}/deriva") => {
+            (caminho.replace("{competencia}", "2026-12"), None)
+        }
+        ("get", "/api/v1/compensacoes") => (caminho.into(), None),
+        ("post", "/api/v1/fechamentos/{competencia}/aprovar") => {
+            let (c, ..) = competencia_sintetica(a, n, Etapa::Calculada);
+            (caminho.replace("{competencia}", &c), None)
+        }
+        ("post", "/api/v1/fechamentos/{competencia}/ciente") => {
+            let (c, _, chave, _) = competencia_sintetica(a, n, Etapa::Calculada);
+            (caminho.replace("{competencia}", &c), Some(json!({ "chave": chave, "ciente": true })))
+        }
+        ("post", "/api/v1/fechamentos/{competencia}/enviado") => {
+            let (c, ..) = competencia_sintetica(a, n, Etapa::Aprovada);
+            let data = zeris_dominio::formatar_data(zeris_servidor::relogio::hoje());
+            (caminho.replace("{competencia}", &c), Some(json!({ "data": data })))
+        }
+        ("post", "/api/v1/fechamentos/{competencia}/retificar") => {
+            let (c, _, _, assinatura) = competencia_sintetica(a, n, Etapa::ComDeriva);
+            (
+                caminho.replace("{competencia}", &c),
+                Some(json!({ "motivo": "Teste da matriz", "assinatura": assinatura })),
+            )
+        }
+        ("post", "/api/v1/fechamentos/{competencia}/levar") => {
+            let (c, _, _, assinatura) = competencia_sintetica(a, n, Etapa::ComDeriva);
+            (caminho.replace("{competencia}", &c), Some(json!({ "assinatura": assinatura })))
+        }
+        ("get", "/api/v1/fechamentos/{competencia}/versoes/{versao}") => {
+            let (c, ..) = competencia_sintetica(a, n, Etapa::Aprovada);
+            (format!("/api/v1/fechamentos/{c}/versoes/1"), None)
+        }
+        ("post", "/api/v1/compensacoes/{id}/lancar") | ("post", "/api/v1/compensacoes/{id}/dispensar") => {
+            let (c, vinculo, ..) = competencia_sintetica(a, n, Etapa::Aprovada);
+            let id = como_direcao(a, |tx, d| {
+                let id = zeris_servidor::relogio::novo_id();
+                tx.execute(
+                    "INSERT INTO pendencia_compensacao (id, competencia, versao, vinculo_id, rubrica, previsto_centavos,
+                            creditado_centavos, valor_centavos, criado_em, criado_por)
+                     VALUES (?1, ?2, 2, ?3, 'adiantamento', 100, 0, 100, ?4, ?5)",
+                    rusqlite::params![id, c, vinculo, zeris_servidor::relogio::agora(), d],
+                )?;
+                Ok(id)
+            });
+            let corpo = if caminho.ends_with("lancar") {
+                json!({ "competencia": format!("{}-02", 2100 + n), "data": "2026-12-20", "meio": "pix" })
+            } else {
+                json!({ "motivo": "Teste da matriz" })
+            };
+            (caminho.replace("{id}", &id), Some(corpo))
         }
         ("post", "/api/v1/apuracoes/itens/{id}/ajuste") => {
             let (_, vinculo) = vinculo_novo(a, n);

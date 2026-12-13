@@ -43,6 +43,14 @@ impl RegraBase {
             RegraBase::Base12x36Escala => "base_12x36_escala",
         }
     }
+
+    /// Rótulo legível, para o "Como chegou".
+    pub fn rotulo(self) -> &'static str {
+        match self {
+            RegraBase::DiasUteis5x2 => "dias úteis (segunda a sexta, menos feriados)",
+            RegraBase::Base12x36Escala => "plantões da escala 12x36 (pela âncora)",
+        }
+    }
 }
 
 /// Âncora de uma equipe 12x36 com a sua vigência.

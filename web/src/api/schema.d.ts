@@ -212,6 +212,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/compensacoes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listar_compensacoes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/compensacoes/{id}/dispensar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["dispensar_compensacao"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/compensacoes/{id}/lancar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["lancar_compensacao"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/contatos-emergencia/{id}": {
         parameters: {
             query?: never;
@@ -926,6 +974,134 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["quitar_extras"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/fechamentos/{competencia}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ver_fechamento"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/fechamentos/{competencia}/aprovar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["aprovar_fechamento"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/fechamentos/{competencia}/ciente": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ciente_pendencia_fechamento"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/fechamentos/{competencia}/deriva": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ver_deriva_fechamento"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/fechamentos/{competencia}/enviado": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["marcar_fechamento_enviado"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/fechamentos/{competencia}/levar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["levar_deriva_fechamento"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/fechamentos/{competencia}/retificar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["retificar_fechamento"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/fechamentos/{competencia}/versoes/{versao}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ver_versao_fechamento"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2621,6 +2797,8 @@ export interface components {
             /** @description Feriados do mês (5x2). */
             feriados: components["schemas"]["FeriadoMemoria"][];
             regra: components["schemas"]["RegraBase"];
+            /** @description Rótulo legível da regra ("dias úteis (segunda a sexta, menos feriados)"). */
+            regra_rotulo?: string;
         };
         Beneficiario: {
             /** @description Vínculo externo (extra avulso). */
@@ -2649,6 +2827,14 @@ export interface components {
             tipo: components["schemas"]["TipoBeneficio"];
             /** Format: int64 */
             versao: number;
+        };
+        /** @description Impede a aprovação: não dá para contar os dias (ADR 0008). */
+        Bloqueio: {
+            nome: string;
+            pessoa_id: string;
+            rubrica: components["schemas"]["Rubrica"];
+            texto: string;
+            vinculo_id: string;
         };
         BuscaReadmissao: {
             /** @description Nome (parte dele) ou CPF. */
@@ -2781,6 +2967,10 @@ export interface components {
          * @enum {string}
          */
         Chave: "extra_interno_por_fora" | "extra_externo_conhecido" | "extra_externo_emergencia" | "extra_terceirizado" | "extra_interno_holerite_percentual" | "va_dia" | "vt_dia" | "adiantamento_percentual" | "marmita_valor" | "extra_holerite_adicional" | "extra_holerite_divisor" | "extra_holerite_horas";
+        Ciente: {
+            autor?: string | null;
+            em: string;
+        };
         /** @enum {string} */
         ClasseSensibilidade: "geral" | "pessoal" | "saude" | "beneficios" | "remuneracao" | "bancario" | "disciplinar" | "sensivel";
         Classificacao: {
@@ -2808,6 +2998,36 @@ export interface components {
             ids: string[];
             /** @description Para desfazer: `POST /lotes/{lote_id}/desfazer`. */
             lote_id: string;
+        };
+        Compensacao: {
+            /** @description Competência retificada. */
+            competencia: string;
+            /** Format: int64 */
+            creditado_centavos: number;
+            criado_em: string;
+            estado: components["schemas"]["EstadoCompensacao"];
+            id: string;
+            lancamento?: components["schemas"]["LancamentoCompensacao"] | null;
+            /** @description Motivo da dispensa. */
+            motivo?: string | null;
+            nome: string;
+            pessoa_id: string;
+            /**
+             * Format: int64
+             * @description Valor final da versão retificada.
+             */
+            previsto_centavos: number;
+            resolvida_em?: string | null;
+            resolvida_por?: string | null;
+            rubrica: components["schemas"]["Rubrica"];
+            /**
+             * Format: int64
+             * @description Previsto − creditado: positivo, a pagar; negativo, a descontar.
+             */
+            valor_centavos: number;
+            /** Format: int64 */
+            versao: number;
+            vinculo_id: string;
         };
         CompetenciaExtrato: {
             competencia: string;
@@ -3171,6 +3391,18 @@ export interface components {
             nome: string;
             relacao: components["schemas"]["RelacaoDependente"];
         };
+        Deriva: {
+            /** @description Identifica este diff: retificar e levar exigem a assinatura vista (409 `deriva_mudou`). */
+            assinatura: string;
+            competencia: string;
+            estado: components["schemas"]["EstadoFechamento"];
+            itens: components["schemas"]["ItemDeriva"][];
+            padrao?: components["schemas"]["Resolucao"] | null;
+            /** Format: int64 */
+            total_centavos: number;
+            /** Format: int64 */
+            versao?: number | null;
+        };
         DescarteVista: {
             em: string;
             motivo?: string | null;
@@ -3246,6 +3478,20 @@ export interface components {
             hora_fim?: string | null;
             hora_inicio?: string | null;
             tipo: components["schemas"]["TipoDiaTrabalho"];
+        };
+        /** @description Diferença de uma competência aprovada levada para a seguinte. */
+        DiferencaLevada: {
+            /** @description Competência de origem. */
+            competencia: string;
+            /** Format: int64 */
+            diferenca_centavos: number;
+            /** @description Id da resolução da deriva. */
+            id: string;
+            /**
+             * Format: int64
+             * @description Versão aprovada de origem.
+             */
+            versao: number;
         };
         DocumentoVista: {
             caminho_origem?: string | null;
@@ -3434,7 +3680,11 @@ export interface components {
          */
         EstadoCivil: "solteiro" | "casado" | "divorciado" | "separado" | "viuvo";
         /** @enum {string} */
+        EstadoCompensacao: "aberta" | "lancada" | "dispensada" | "substituida";
+        /** @enum {string} */
         EstadoDocumento: "a_classificar" | "ativo" | "lixeira" | "fora_de_escopo" | "descartado";
+        /** @enum {string} */
+        EstadoFechamento: "rascunho" | "aprovado" | "enviado";
         /** @enum {string} */
         EstadoImportacao: "analisado" | "aplicado" | "cancelado";
         /** @description Ajustes › Estado do sistema (só Direção). */
@@ -3559,6 +3809,35 @@ export interface components {
             competencias: components["schemas"]["CompetenciaExtrato"][];
             nome: string;
             pessoa_id: string;
+        };
+        Fechamento: {
+            aprovado_em?: string | null;
+            aprovado_por?: string | null;
+            bloqueios: components["schemas"]["Bloqueio"][];
+            /** Format: int64 */
+            compensacoes_abertas: number;
+            competencia: string;
+            deriva?: components["schemas"]["ResumoDeriva"] | null;
+            /** @description "Digitei no Onvio em": a data informada. */
+            enviado_data?: string | null;
+            enviado_em?: string | null;
+            enviado_por?: string | null;
+            estado: components["schemas"]["EstadoFechamento"];
+            /**
+             * Format: int64
+             * @description Itens apurados (0: ainda não calculada).
+             */
+            itens: number;
+            pendencias: components["schemas"]["PendenciaFechamento"][];
+            /** @description Totais da apuração (do snapshot vigente, depois de aprovada). */
+            totais: components["schemas"]["TotaisApuracao"];
+            /**
+             * Format: int64
+             * @description Versão vigente (nula em rascunho).
+             */
+            versao?: number | null;
+            /** @description Da mais nova para a mais antiga. */
+            versoes: components["schemas"]["VersaoFechamento"][];
         };
         FeriadoMemoria: {
             data: string;
@@ -3776,6 +4055,39 @@ export interface components {
             versao: number;
             vinculo_id: string;
         };
+        ItemDeriva: {
+            /**
+             * Format: int64
+             * @description Valor final aprovado.
+             */
+            antes_centavos?: number | null;
+            /**
+             * Format: int64
+             * @description Valor final ao vivo.
+             */
+            depois_centavos?: number | null;
+            /**
+             * Format: int64
+             * @description Depois − (antes + levado).
+             */
+            diferenca_centavos: number;
+            /**
+             * Format: int64
+             * @description Já levado para o mês seguinte nesta versão.
+             */
+            levado_centavos: number;
+            /** @description O que mudou na conta ("+ Atestado de 10/12/2026 a 11/12/2026: desconta 1 dia"). */
+            mudancas: string[];
+            nome: string;
+            pessoa_id: string;
+            rubrica: components["schemas"]["Rubrica"];
+            situacao: components["schemas"]["SituacaoDeriva"];
+            vinculo_id: string;
+        };
+        ItemEscolhido: {
+            rubrica: components["schemas"]["Rubrica"];
+            vinculo_id: string;
+        };
         /** @description Item de lista para a interface: código e rótulo. */
         ItemLista: {
             codigo: string;
@@ -3844,6 +4156,12 @@ export interface components {
              * @description Versão lida (mande de volta na aplicação).
              */
             versao: number;
+        };
+        LancamentoCompensacao: {
+            competencia: string;
+            data: string;
+            id: string;
+            meio: string;
         };
         LancamentoConsiderado: {
             competencia: string;
@@ -4186,6 +4504,12 @@ export interface components {
             base_anterior: components["schemas"]["BaseMemoria"] | null;
             /** @default [] */
             lancamentos: components["schemas"]["LancamentoConsiderado"][];
+            /**
+             * @description Diferenças de competências aprovadas levadas para esta (deriva resolvida com "levar para
+             *     o próximo mês"); já somadas ao valor.
+             * @default []
+             */
+            levados: components["schemas"]["DiferencaLevada"][];
             /** @default [] */
             linhas: components["schemas"]["LinhaConta"][];
             /** @default [] */
@@ -4269,7 +4593,7 @@ export interface components {
          * @description Natureza do lançamento.
          * @enum {string}
          */
-        Natureza: "credito_va" | "credito_vt" | "adiantamento" | "valor_depositado" | "vale_antecipado" | "diferenca_deposito" | "desconto_marmita" | "extra_holerite" | "extra_por_fora" | "pagamento_contratado";
+        Natureza: "credito_va" | "credito_vt" | "adiantamento" | "valor_depositado" | "vale_antecipado" | "diferenca_deposito" | "desconto_marmita" | "extra_holerite" | "extra_por_fora" | "pagamento_contratado" | "compensacao";
         NomeImportado: {
             decisao?: components["schemas"]["DecisaoNome"] | null;
             linhas: number;
@@ -4732,6 +5056,11 @@ export interface components {
             /** Format: int64 */
             versao: number;
         };
+        PedidoCiente: {
+            chave: string;
+            /** @description `false` desfaz o ciente. */
+            ciente: boolean;
+        };
         PedidoColagem: {
             /**
              * Format: int32
@@ -4766,11 +5095,18 @@ export interface components {
             /** Format: int64 */
             versao: number;
         };
+        PedidoDispensar: {
+            motivo: string;
+        };
         PedidoEntrar: {
             /** @description Nome do aparelho, para o usuário reconhecer a sessão depois. */
             dispositivo?: string;
             login: string;
             senha: string;
+        };
+        PedidoEnviado: {
+            /** @description Dia em que foi digitado no Onvio (`YYYY-MM-DD`, não futuro). */
+            data: string;
         };
         PedidoEstorno: {
             /** @description `YYYY-MM-DD`; padrão hoje. A competência é a do original. */
@@ -4790,6 +5126,19 @@ export interface components {
             nome: string;
             nome_instituicao: string;
             senha: string;
+        };
+        PedidoLancarCompensacao: {
+            /** @description Competência futura em que entra (`YYYY-MM`, depois da retificada). */
+            competencia: string;
+            data: string;
+            meio: components["schemas"]["Meio"];
+            observacao?: string | null;
+        };
+        PedidoLevar: {
+            /** @description `assinatura` do diff visto. */
+            assinatura: string;
+            /** @description Sem lista: todos os itens com valor. */
+            itens?: components["schemas"]["ItemEscolhido"][] | null;
         };
         PedidoLote: {
             alteracao: components["schemas"]["AlteracaoLote"];
@@ -4839,6 +5188,11 @@ export interface components {
         PedidoRenomearInstituicao: {
             nome_instituicao: string;
         };
+        PedidoRetificar: {
+            /** @description `assinatura` do diff visto. */
+            assinatura: string;
+            motivo: string;
+        };
         PedidoRevelar: {
             campo: components["schemas"]["CampoRevelar"];
             /** @description Só com `campo = dependente_cpf`. */
@@ -4871,6 +5225,18 @@ export interface components {
             texto: string;
             /** @description `experiencia_vencendo`, `experiencia_vencida` ou `documento_vencido`. */
             tipo: string;
+        };
+        /** @description Pendência que não bloqueia; a Direção pode marcar "ciente". */
+        PendenciaFechamento: {
+            /** @description Identifica a pendência no "ciente". */
+            chave: string;
+            ciente?: components["schemas"]["Ciente"] | null;
+            nome: string;
+            pessoa_id: string;
+            rubrica: components["schemas"]["Rubrica"];
+            texto: string;
+            tipo: components["schemas"]["TipoPendencia"];
+            vinculo_id: string;
         };
         /** @enum {string} */
         PendenciaLinha: "sem_pessoa" | "pessoa_ambigua" | "sem_tipo" | "sem_vinculo";
@@ -5136,7 +5502,8 @@ export interface components {
         PrevistoCreditado: {
             /**
              * Format: int64
-             * @description Créditos do livro na competência (crédito VA, crédito VT, adiantamento), com estornos.
+             * @description Créditos do livro na competência (crédito VA, crédito VT, adiantamento), com estornos,
+             *     mais as compensações lançadas para ela.
              */
             creditado_centavos: number;
             /**
@@ -5246,6 +5613,8 @@ export interface components {
         RegraBase: "dias_uteis_5x2" | "base_12x36_escala";
         /** @enum {string} */
         RelacaoDependente: "filho" | "conjuge" | "outro";
+        /** @enum {string} */
+        Resolucao: "retificar" | "levar";
         Resultado: {
             /** Format: int64 */
             base_centavos: number;
@@ -5284,6 +5653,14 @@ export interface components {
             itens: components["schemas"]["ItemResultado"][];
             /** @description Para desfazer (`POST /lotes/{id}/desfazer`). Nulo se nada foi gravado. */
             lote_id?: string | null;
+        };
+        ResumoDeriva: {
+            /** Format: int64 */
+            itens: number;
+            /** @description Sugestão: levar se já enviada; retificar se só aprovada. */
+            padrao: components["schemas"]["Resolucao"];
+            /** Format: int64 */
+            total_centavos: number;
         };
         ResumoImportacao: {
             erros: number;
@@ -5371,6 +5748,8 @@ export interface components {
          * @enum {string}
          */
         SituacaoContribuicao: "autorizada" | "nao_autorizada" | "nao_informado";
+        /** @enum {string} */
+        SituacaoDeriva: "alterado" | "novo" | "removido" | "pendente";
         /**
          * @description Situação do extra no livro.
          * @enum {string}
@@ -5397,6 +5776,10 @@ export interface components {
             criado_em: string;
             /** Format: int64 */
             tamanho_bytes: number;
+        };
+        SnapshotFechamento: {
+            apuracao: components["schemas"]["Apuracao"];
+            versao: components["schemas"]["VersaoFechamento"];
         };
         /** @description Pré-preenchimento do vínculo novo, a partir do último (editável, nunca copiado sozinho). */
         Sugestao: {
@@ -5502,6 +5885,8 @@ export interface components {
          * @enum {string}
          */
         TipoEscala: "expediente_5x2" | "plantao_12x36" | "jornada_programada";
+        /** @enum {string} */
+        TipoPendencia: "pendencia" | "aviso" | "negativo" | "revisar_ajuste";
         /**
          * @description Tipo fechado de vínculo. "Funcionário" não é tabela: é uma pessoa com vínculo aberto.
          * @enum {string}
@@ -5631,6 +6016,17 @@ export interface components {
             nome_original?: string | null;
             /** Format: int64 */
             tamanho: number;
+        };
+        VersaoFechamento: {
+            autor?: string | null;
+            criado_em: string;
+            /** @description SHA-256 do snapshot (JSON canônico). */
+            hash: string;
+            /** @description Nulo na v1 (aprovação); motivo da retificação nas seguintes. */
+            motivo?: string | null;
+            totais: components["schemas"]["TotaisApuracao"];
+            /** Format: int64 */
+            versao: number;
         };
         /** @description Corpo das ações sem dados (lixeira, restaurar). */
         VersaoLida: {
@@ -6680,6 +7076,209 @@ export interface operations {
             };
             /** @description `cep_indisponivel`: o ViaCEP não respondeu; preencha à mão */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    listar_compensacoes: {
+        parameters: {
+            query?: {
+                /** @description `aberta`, `lancada`, `dispensada` ou `substituida`; sem filtro, todas. */
+                estado?: components["schemas"]["EstadoCompensacao"];
+                pessoa_id?: string;
+                /** @description Competência retificada (`YYYY-MM`). */
+                competencia?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pendências de compensação (abertas primeiro) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Compensacao"][];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Filtro inválido */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    dispensar_compensacao: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chave única por tentativa */
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description Id da pendência de compensação */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PedidoDispensar"];
+            };
+        };
+        responses: {
+            /** @description Dispensada, com motivo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Compensacao"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só a Direção */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Pendência inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `compensacao_resolvida` ou `chave_reutilizada` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `motivo_obrigatorio` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    lancar_compensacao: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chave única por tentativa */
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description Id da pendência de compensação */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PedidoLancarCompensacao"];
+            };
+        };
+        responses: {
+            /** @description Lançada no livro (natureza `compensacao`) e fechada */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Compensacao"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só a Direção */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Pendência inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `compensacao_resolvida` ou `chave_reutilizada` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Competência não posterior, data ou meio inválido */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9835,6 +10434,493 @@ export interface operations {
                 };
             };
             /** @description `extra_inexistente`, `beneficiarios_diferentes`, `meios_diferentes`, `extra_holerite_a_definir`, `valor_obrigatorio`, `motivo_obrigatorio` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    ver_fechamento: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `YYYY-MM` */
+                competencia: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Estado, versões, bloqueios, pendências (com ciente) e resumo da deriva */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fechamento"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Competência inválida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    aprovar_fechamento: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chave única por tentativa */
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description `YYYY-MM` */
+                competencia: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Aprovada: v1 gravada (snapshot imutável) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fechamento"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só a Direção */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `competencia_fechada`, `apuracao_desatualizada` ou `chave_reutilizada` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `aprovacao_bloqueada` (veja `bloqueios`) ou `sem_apuracao` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    ciente_pendencia_fechamento: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chave única por tentativa */
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description `YYYY-MM` */
+                competencia: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PedidoCiente"];
+            };
+        };
+        responses: {
+            /** @description Ciente marcado ou desfeito */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fechamento"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só a Direção */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `chave_reutilizada` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `pendencia_inexistente` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    ver_deriva_fechamento: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `YYYY-MM` */
+                competencia: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description O que mudou desde a aprovação, por pessoa (vazio em rascunho) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deriva"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Competência inválida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    marcar_fechamento_enviado: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chave única por tentativa */
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description `YYYY-MM` */
+                competencia: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PedidoEnviado"];
+            };
+        };
+        responses: {
+            /** @description Marcada como enviada (digitada no Onvio) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fechamento"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só a Direção */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `competencia_em_rascunho`, `competencia_fechada` ou `chave_reutilizada` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Data inválida ou futura */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    levar_deriva_fechamento: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chave única por tentativa */
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description `YYYY-MM` */
+                competencia: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PedidoLevar"];
+            };
+        };
+        responses: {
+            /** @description Diferença levada para o mês seguinte; devolve o que ainda falta resolver */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deriva"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só a Direção */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `competencia_em_rascunho`, `deriva_mudou`, `sem_deriva` ou `chave_reutilizada` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `item_sem_deriva` ou `deriva_sem_valor` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    retificar_fechamento: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chave única por tentativa */
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description `YYYY-MM` */
+                competencia: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PedidoRetificar"];
+            };
+        };
+        responses: {
+            /** @description Versão nova gravada; se já enviada, pendências de compensação */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fechamento"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só a Direção */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `competencia_em_rascunho`, `deriva_mudou`, `sem_deriva` ou `chave_reutilizada` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `motivo_obrigatorio` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    ver_versao_fechamento: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `YYYY-MM` */
+                competencia: string;
+                /** @description Número da versão */
+                versao: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Snapshot imutável da versão */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SnapshotFechamento"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Versão inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Competência inválida */
             422: {
                 headers: {
                     [name: string]: unknown;

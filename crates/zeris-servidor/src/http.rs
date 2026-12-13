@@ -169,6 +169,35 @@ pub fn rotas(estado: Estado) -> Router {
         .route("/api/v1/apuracoes/{competencia}/exportar", get(crate::rotas_apuracao::exportar_apuracao))
         .route("/api/v1/apuracoes/itens/{id}/ajuste", post(crate::rotas_apuracao::ajustar_item_apuracao))
         .route("/api/v1/pessoas/{id}/previsto", get(crate::rotas_apuracao::previsto_da_pessoa))
+        .route("/api/v1/fechamentos/{competencia}", get(crate::rotas_fechamento::ver_fechamento))
+        .route("/api/v1/fechamentos/{competencia}/aprovar", post(crate::rotas_fechamento::aprovar_fechamento))
+        .route(
+            "/api/v1/fechamentos/{competencia}/ciente",
+            post(crate::rotas_fechamento::ciente_pendencia_fechamento),
+        )
+        .route(
+            "/api/v1/fechamentos/{competencia}/enviado",
+            post(crate::rotas_fechamento::marcar_fechamento_enviado),
+        )
+        .route(
+            "/api/v1/fechamentos/{competencia}/deriva",
+            get(crate::rotas_fechamento::ver_deriva_fechamento),
+        )
+        .route(
+            "/api/v1/fechamentos/{competencia}/retificar",
+            post(crate::rotas_fechamento::retificar_fechamento),
+        )
+        .route(
+            "/api/v1/fechamentos/{competencia}/levar",
+            post(crate::rotas_fechamento::levar_deriva_fechamento),
+        )
+        .route(
+            "/api/v1/fechamentos/{competencia}/versoes/{versao}",
+            get(crate::rotas_fechamento::ver_versao_fechamento),
+        )
+        .route("/api/v1/compensacoes", get(crate::rotas_fechamento::listar_compensacoes))
+        .route("/api/v1/compensacoes/{id}/lancar", post(crate::rotas_fechamento::lancar_compensacao))
+        .route("/api/v1/compensacoes/{id}/dispensar", post(crate::rotas_fechamento::dispensar_compensacao))
         .route(
             "/api/v1/importacoes/sentinela",
             post(crate::rotas_importacao::enviar).layer(DefaultBodyLimit::max(
