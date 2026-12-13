@@ -373,22 +373,6 @@ describe("Configurações › Ocorrências", () => {
     await screen.findByText("Divisor do salário-hora: 210 a partir de 01/01/2027.");
   });
 
-  it("valores: parâmetro de opção (base do 12x36) começa sem valor e grava a opção escolhida", async () => {
-    const user = userEvent.setup();
-    abrir("/ocorrencias?config=valores", "direcao");
-    const j = await janela();
-    const linha = (await within(j).findByText("Base do 12x36")).closest("li")!;
-    expect(linha).toHaveTextContent("Sem valor");
-    await user.click(within(linha).getByRole("button", { name: "Novo valor" }));
-    const dlg = await screen.findByRole("dialog", { name: "Base do 12x36" });
-    await user.click(within(dlg).getByRole("button", { name: "Salvar" }));
-    expect(await within(dlg).findByText("Escolha uma opção.")).toBeInTheDocument();
-    await user.click(within(dlg).getByRole("radio", { name: "Escala" }));
-    await user.click(within(dlg).getByRole("button", { name: "Salvar" }));
-    await screen.findByText(/^Base do 12x36: Escala a partir de /);
-    expect(linha).toHaveTextContent("Escala desde");
-  });
-
   it("valores: quem não administra só lê", async () => {
     abrir("/ocorrencias?config=valores", "administrativo");
     const j = await janela();
