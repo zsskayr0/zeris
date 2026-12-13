@@ -13,7 +13,7 @@ use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use time::Date;
-use zeris_dominio::beneficios::{self, Ancora, Escala, Estrategia12x36, RegraBase, Resultado, SemBase};
+use zeris_dominio::beneficios::{self, Ancora, Escala, RegraBase, Resultado, SemBase};
 use zeris_dominio::calendario::Competencia;
 use zeris_dominio::{Vigencia, formatar_data, ler_data};
 
@@ -243,8 +243,6 @@ pub struct TotaisApuracao {
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct Apuracao {
     pub competencia: String,
-    /// Estratégia da base do 12x36 vigente no dia 1º (nula = não decidida).
-    pub estrategia_12x36: Option<Estrategia12x36>,
     /// Último cálculo.
     pub calculado_em: Option<String>,
     /// Por nome.
@@ -515,12 +513,7 @@ fn rs(c: i64) -> String {
 }
 
 /// Base de uma competência para a escala do vínculo. `Err(pendência)`.
-fn base(
-    conn: &Connection,
-    esc: &EscalaVinculo,
-    estrategia: Option<Estrategia12x36>,
-    c: Competencia,
-) -> Result<Result<BaseMemoria, String>, Erro> {
+fn base(conn: &Connection, esc: &EscalaVinculo, c: Competencia) -> Result<Result<BaseMemoria, String>, Erro> {
     let mut memoria = BaseMemoria {
         competencia: c.to_string(),
         regra: RegraBase::DiasUteis5x2,
@@ -542,11 +535,6 @@ fn base(
                 .map_err(|_| Erro::interno("base 5x2"))?
         }
         "plantao_12x36" => {
-            let Some(estrategia) = estrategia else {
-                return Ok(Err(
-                    "estratégia da base do 12x36 não definida (parâmetro \"base do 12x36\")".into()
-                ));
-            };
             let Some(equipe) = &esc.equipe_id else { return Ok(Err("12x36 sem equipe".into())) };
             let a = ancoras(conn, equipe)?;
             if let Some(v) = a.iter().find(|x| {
@@ -555,7 +543,7 @@ fn base(
                 memoria.ancora = Some(formatar_data(v.data_ancora));
                 memoria.ancora_desde = Some(formatar_data(v.vigencia.inicio));
             }
-            match beneficios::dias_base(Escala::Plantao { estrategia, ancoras: &a }, c) {
+            match beneficios::dias_base(Escala::Plantao { ancoras: &a }, c) {
                 Ok(r) => r,
                 Err(SemBase::SemAncora) => {
                     return Ok(Err(format!(
@@ -592,7 +580,6 @@ fn contexto(
     conn: &Connection,
     v: &VinculoApurado,
     c: Competencia,
-    estrategia: Option<Estrategia12x36>,
     precisa_base: bool,
 ) -> Result<Contexto, Erro> {
     let ini = formatar_data(c.primeiro_dia());
@@ -626,7 +613,7 @@ fn contexto(
         cx.pendencias.push(format!("sem escala em {}", br(&ini)));
         return Ok(cx);
     };
-    match base(conn, &esc, estrategia, c)? {
+    match base(conn, &esc, c)? {
         Ok(b) => cx.base = Some(b),
         Err(p) => {
             cx.pendencias.push(p);
@@ -637,7 +624,7 @@ fn contexto(
     let ant = c.anterior();
     let ini_ant = formatar_data(ant.primeiro_dia());
     let esc_ant = escala_em(conn, &v.id, &ini_ant)?.unwrap_or(esc);
-    let base_ant = match base(conn, &esc_ant, estrategia, ant)? {
+    let base_ant = match base(conn, &esc_ant, ant)? {
         Ok(b) => b,
         Err(p) => {
             cx.pendencias.push(format!("{p} (mês anterior)"));
@@ -852,8 +839,6 @@ pub fn calcular(tx: &Transaction<'_>, usuario_id: &str, c: Competencia) -> Resul
     let d1 = c.primeiro_dia();
     let ini = formatar_data(d1);
     let comp = c.to_string();
-    let estrategia = parametros::vigente(tx, Chave::Base12x36Estrategia, d1)?
-        .and_then(|(_, v)| Estrategia12x36::do_valor(v));
     let agora = relogio::agora();
     let (mut novos, mut atualizados) = (0, 0);
     let mut base_mudou = Vec::new();
@@ -869,7 +854,7 @@ pub fn calcular(tx: &Transaction<'_>, usuario_id: &str, c: Competencia) -> Resul
         if rubricas.is_empty() {
             continue;
         }
-        let cx = contexto(tx, &v, c, estrategia, e.va || e.vt)?;
+        let cx = contexto(tx, &v, c, e.va || e.vt)?;
         for r in rubricas {
             let calc = calcular_rubrica(tx, r, &v, &cx, d1)?;
             let memoria = para_json(&calc.memoria)?;
@@ -945,7 +930,7 @@ pub fn calcular(tx: &Transaction<'_>, usuario_id: &str, c: Competencia) -> Resul
         None,
         Some(
             json!({ "operacao": "calculo", "novos": novos, "atualizados": atualizados, "base_mudou": base_mudou,
-                     "removidos": removidos.len(), "estrategia_12x36": estrategia, "classe": "remuneracao" }),
+                     "removidos": removidos.len(), "classe": "remuneracao" }),
         ),
     )?;
     Ok(ResultadoCalculo { novos, atualizados, base_mudou, removidos, apuracao: apuracao(tx, c)? })
@@ -1053,9 +1038,7 @@ pub fn apuracao(conn: &Connection, c: Competencia) -> Result<Apuracao, Erro> {
             .cmp(&crate::pessoas::normalizar_busca(&b.nome))
             .then(a.vinculo_id.cmp(&b.vinculo_id))
     });
-    let estrategia = parametros::vigente(conn, Chave::Base12x36Estrategia, c.primeiro_dia())?
-        .and_then(|(_, v)| Estrategia12x36::do_valor(v));
-    Ok(Apuracao { competencia: comp, estrategia_12x36: estrategia, calculado_em, linhas, totais })
+    Ok(Apuracao { competencia: comp, calculado_em, linhas, totais })
 }
 
 /// Ajuste manual de um item (Direção), com motivo. `valor_centavos: null` remove o ajuste.

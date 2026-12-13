@@ -451,11 +451,11 @@ async fn competencia_5x2_com_como_chegou_ajuste_e_recalculo() {
     assert_eq!(r["removidos"], json!([{ "vinculo_id": v_ana, "rubrica": "vt", "tinha_ajuste": false }]));
 }
 
+/// D37: a base do 12x36 são os dias programados da escala (âncora, paridade contínua).
 #[tokio::test]
-async fn base_12x36_por_estrategia_com_pendencia_sem_decisao() {
+async fn base_12x36_pelos_dias_da_escala() {
     let a = ambiente();
     a.parametro("va_dia", 2000, "2026-11-01").await;
-    // Equipe cuja escala começou num dia par (30/11/2026): nominal "par".
     let e = a
         .ok(
             "direcao",
@@ -478,51 +478,20 @@ async fn base_12x36_por_estrategia_com_pendencia_sem_decisao() {
     let (caio, v) = (c["id"].as_str().unwrap().to_string(), c["vinculo_id"].as_str().unwrap().to_string());
     a.beneficios(&caio, &v, true, false, false, "2026-11-01").await;
 
-    // Sem decisão sobre a base do 12x36: pendência.
+    // Janeiro de 2027, depois de dezembro (31 dias): a paridade contínua dá os dias ímpares,
+    // 16 plantões (a planilha, com o rótulo "Par" fixo, contaria 15).
     let r = a.calcular("2027-01").await;
     let va = &linha(&r["apuracao"], "Caio Plantão Exemplo")["va"];
-    assert!(va["pendencias"][0].as_str().unwrap().contains("12x36"), "{va}");
-    assert_eq!(r["apuracao"]["estrategia_12x36"], Value::Null);
-
-    // O parâmetro só aceita as opções.
-    let ps = a.ok("direcao", "GET", "/api/v1/parametros", None).await;
-    let p = ps.as_array().unwrap().iter().find(|p| p["chave"] == "base_12x36_estrategia").unwrap();
-    assert_eq!((p["unidade"].clone(), p["opcoes"].as_array().unwrap().len()), (json!("opcao"), 2));
-    let (s, _) = a
-        .pedir(
-            "direcao",
-            "PUT",
-            "/api/v1/parametros/base_12x36_estrategia",
-            Some(json!({ "valor": 3, "a_partir_de": "2026-12-01" })),
-        )
-        .await;
-    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
-
-    // Janeiro de 2027, depois de dezembro (31 dias): calendário = 15 dias pares; escala = 16.
-    a.parametro("base_12x36_estrategia", 1, "2026-12-01").await;
-    let r = a.calcular("2027-01").await;
-    let va = &linha(&r["apuracao"], "Caio Plantão Exemplo")["va"];
+    assert_eq!(va["pendencias"], json!([]), "{va}");
+    let b = &va["memoria"]["base"];
     assert_eq!(
-        (
-            va["memoria"]["base"]["regra"].clone(),
-            va["memoria"]["base"]["dias"].clone(),
-            va["valor_calculado"].clone()
-        ),
-        (json!("base_12x36_calendario"), json!(15), json!(30000))
+        (b["regra"].clone(), b["dias"].clone(), b["datas"][0].clone(), va["valor_calculado"].clone()),
+        (json!("base_12x36_escala"), json!(16), json!("2027-01-01"), json!(32000))
     );
-    assert_eq!(va["memoria"]["base"]["equipe"], "PLX");
-    a.parametro("base_12x36_estrategia", 2, "2027-01-01").await;
-    let r = a.calcular("2027-01").await;
-    assert_eq!(r["apuracao"]["estrategia_12x36"], "escala");
-    let va = &linha(&r["apuracao"], "Caio Plantão Exemplo")["va"];
-    assert_eq!(
-        (
-            va["memoria"]["base"]["regra"].clone(),
-            va["memoria"]["base"]["dias"].clone(),
-            va["valor_calculado"].clone()
-        ),
-        (json!("base_12x36_escala"), json!(16), json!(32000))
-    );
+    assert_eq!((b["equipe"].clone(), b["ancora"].clone()), (json!("PLX"), json!("2026-11-30")));
+    // Dezembro: 15 plantões (2, 4, ..., 30).
+    let r = a.calcular("2026-12").await;
+    assert_eq!(linha(&r["apuracao"], "Caio Plantão Exemplo")["va"]["memoria"]["base"]["dias"], 15);
 }
 
 #[tokio::test]

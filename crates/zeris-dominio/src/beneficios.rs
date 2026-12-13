@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use time::Date;
 
 use crate::calendario::Competencia;
-use crate::escala::{ParidadeDia, dia_util, trabalha_no_dia};
+use crate::escala::{dia_util, trabalha_no_dia};
 use crate::vigencia::Vigencia;
 
 pub const REGRA_VA: &str = "va_v2";
@@ -25,16 +25,13 @@ pub const REGRA_ADIANTAMENTO: &str = "adiantamento_v1";
 /// Como contar os dias da base.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
-#[serde(rename_all = "snake_case")]
 pub enum RegraBase {
     /// Expediente 5x2: segunda a sexta, menos os feriados (NETWORKDAYS da planilha).
     #[serde(rename = "dias_uteis_5x2")]
     DiasUteis5x2,
-    /// 12x36 pela paridade do calendário, como a planilha: os dias do mês com a paridade
-    /// nominal da equipe.
-    #[serde(rename = "base_12x36_calendario")]
-    Base12x36Calendario,
-    /// 12x36 pelos dias reais da escala, pela âncora vigente em cada dia.
+    /// 12x36 pelos dias **programados** da escala: a âncora vigente em cada dia, com paridade
+    /// contínua (D37). Sem as ocorrências de M (elas entram pelo ajuste de M−1, D15) e sem
+    /// trocas (o saldo de cada pessoa se ajusta pelos extras e faltas).
     #[serde(rename = "base_12x36_escala")]
     Base12x36Escala,
 }
@@ -43,34 +40,7 @@ impl RegraBase {
     pub fn codigo(self) -> &'static str {
         match self {
             RegraBase::DiasUteis5x2 => "dias_uteis_5x2",
-            RegraBase::Base12x36Calendario => "base_12x36_calendario",
             RegraBase::Base12x36Escala => "base_12x36_escala",
-        }
-    }
-}
-
-/// Estratégia da base do 12x36, escolhida por parâmetro com vigência (decisão pendente do
-/// usuário). Valor do parâmetro: 1 = calendário, 2 = escala.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
-#[serde(rename_all = "snake_case")]
-pub enum Estrategia12x36 {
-    Calendario,
-    Escala,
-}
-
-impl Estrategia12x36 {
-    pub const OPCOES: [(i64, Estrategia12x36); 2] =
-        [(1, Estrategia12x36::Calendario), (2, Estrategia12x36::Escala)];
-
-    pub fn do_valor(v: i64) -> Option<Self> {
-        Self::OPCOES.iter().find(|(n, _)| *n == v).map(|(_, e)| *e)
-    }
-
-    pub fn regra(self) -> RegraBase {
-        match self {
-            Estrategia12x36::Calendario => RegraBase::Base12x36Calendario,
-            Estrategia12x36::Escala => RegraBase::Base12x36Escala,
         }
     }
 }
@@ -83,22 +53,6 @@ pub struct Ancora {
     pub data_ancora: Date,
 }
 
-impl Ancora {
-    /// Paridade "nominal" da equipe, para a estratégia do calendário: a paridade do calendário
-    /// do primeiro plantão da vigência da âncora. Fica fixa enquanto a âncora não muda, como o
-    /// rótulo "Par"/"Ímpar" digitado na planilha. [HIPÓTESE: a casa nomeia a equipe pela
-    /// paridade do dia em que a escala começou a valer.]
-    pub fn paridade_nominal(&self) -> ParidadeDia {
-        let inicio = self.vigencia.inicio;
-        let primeiro = if trabalha_no_dia(inicio, self.data_ancora) {
-            inicio
-        } else {
-            inicio.next_day().unwrap_or(inicio)
-        };
-        ParidadeDia::do_dia(primeiro)
-    }
-}
-
 fn vigente(ancoras: &[Ancora], d: Date) -> Option<&Ancora> {
     ancoras.iter().find(|a| a.vigencia.inicio <= d && a.vigencia.fim.is_none_or(|f| d < f))
 }
@@ -107,7 +61,7 @@ fn vigente(ancoras: &[Ancora], d: Date) -> Option<&Ancora> {
 #[derive(Debug, Clone, Copy)]
 pub enum Escala<'a> {
     Expediente { feriados: &'a [Date] },
-    Plantao { estrategia: Estrategia12x36, ancoras: &'a [Ancora] },
+    Plantao { ancoras: &'a [Ancora] },
 }
 
 /// Por que não há base.
@@ -119,27 +73,16 @@ pub enum SemBase {
 
 /// Dias da base de `c`, com a referência no dia 1º (D30).
 pub fn dias_base(escala: Escala<'_>, c: Competencia) -> Result<(RegraBase, Vec<Date>), SemBase> {
-    let dias: Vec<Date> = (1..=c.quantidade_dias())
-        .filter_map(|d| Date::from_calendar_date(c.ano(), c.primeiro_dia().month(), d).ok())
-        .collect();
+    let dias = c.dias();
     match escala {
         Escala::Expediente { feriados } => {
-            Ok((RegraBase::DiasUteis5x2, dias.into_iter().filter(|d| dia_util(*d, feriados)).collect()))
+            Ok((RegraBase::DiasUteis5x2, dias.filter(|d| dia_util(*d, feriados)).collect()))
         }
-        Escala::Plantao { estrategia: Estrategia12x36::Calendario, ancoras } => {
-            let a = vigente(ancoras, c.primeiro_dia()).ok_or(SemBase::SemAncora)?;
-            let p = a.paridade_nominal();
-            Ok((
-                RegraBase::Base12x36Calendario,
-                dias.into_iter().filter(|d| ParidadeDia::do_dia(*d) == p).collect(),
-            ))
-        }
-        Escala::Plantao { estrategia: Estrategia12x36::Escala, ancoras } => {
+        Escala::Plantao { ancoras } => {
             vigente(ancoras, c.primeiro_dia()).ok_or(SemBase::SemAncora)?;
             Ok((
                 RegraBase::Base12x36Escala,
-                dias.into_iter()
-                    .filter(|d| vigente(ancoras, *d).is_some_and(|a| trabalha_no_dia(*d, a.data_ancora)))
+                dias.filter(|d| vigente(ancoras, *d).is_some_and(|a| trabalha_no_dia(*d, a.data_ancora)))
                     .collect(),
             ))
         }
@@ -241,6 +184,7 @@ mod testes {
     use time::macros::date;
 
     use super::*;
+    use crate::escala::ParidadeDia;
 
     fn comp(a: i32, m: u8) -> Competencia {
         Competencia::nova(a, m).unwrap()
@@ -264,35 +208,34 @@ mod testes {
         assert_eq!((r.base_centavos, r.resultado_centavos), (44_000, 44_000));
     }
 
+    /// Só para o teste de ouro: a contagem da planilha, pela paridade do calendário com um
+    /// rótulo fixo ("Par"/"Ímpar"), que o ZERIS não usa (D37).
+    fn dias_paridade_calendario(c: Competencia, rotulo: ParidadeDia) -> usize {
+        c.dias().filter(|d| ParidadeDia::do_dia(*d) == rotulo).count()
+    }
+
     #[test]
-    fn mes_12x36_de_31_dias_nas_duas_estrategias() {
-        // Âncora de uma equipe que começou num dia par (30/11/2026): nominal "par".
+    fn mes_12x36_de_31_dias_pela_escala_e_a_diferenca_da_planilha() {
+        // Equipe com plantão em 30/11/2026, rotulada "Par" na planilha.
         let ancoras = [Ancora {
             vigencia: Vigencia::aberta(date!(2026 - 11 - 30)),
             data_ancora: date!(2026 - 11 - 30),
         }];
-        assert_eq!(ancoras[0].paridade_nominal(), ParidadeDia::Par);
-        // Dezembro (31 dias): pela escala, a equipe trabalha 2, 4, ..., 30 → 15 dias; pelo
-        // calendário (par), também 15.
+        let plantao = Escala::Plantao { ancoras: &ancoras };
+        // Dezembro (31 dias): a escala trabalha 2, 4, ..., 30 → 15 dias; a planilha ("Par"), 15.
         let dez = comp(2026, 12);
-        let cal =
-            dias_base(Escala::Plantao { estrategia: Estrategia12x36::Calendario, ancoras: &ancoras }, dez)
-                .unwrap();
-        let esc = dias_base(Escala::Plantao { estrategia: Estrategia12x36::Escala, ancoras: &ancoras }, dez)
-            .unwrap();
-        assert_eq!((cal.1.len(), esc.1.len()), (15, 15));
-        // Janeiro (31 dias), depois da virada de 31 dias: a escala passa aos dias ímpares (1, 3,
-        // ..., 31 → 16 dias); o calendário continua "par" (15 dias), como a planilha.
+        let esc = dias_base(plantao, dez).unwrap();
+        assert_eq!(
+            (esc.0, esc.1.len(), dias_paridade_calendario(dez, ParidadeDia::Par)),
+            (RegraBase::Base12x36Escala, 15, 15)
+        );
+        // Janeiro (31 dias), depois da virada de 31 dias: a paridade contínua leva a equipe aos
+        // dias ímpares (1, 3, ..., 31 → 16 dias); a planilha continua "Par" (15 dias).
         let jan = comp(2027, 1);
-        let cal =
-            dias_base(Escala::Plantao { estrategia: Estrategia12x36::Calendario, ancoras: &ancoras }, jan)
-                .unwrap();
-        let esc = dias_base(Escala::Plantao { estrategia: Estrategia12x36::Escala, ancoras: &ancoras }, jan)
-            .unwrap();
-        assert_eq!((cal.0, cal.1.len()), (RegraBase::Base12x36Calendario, 15));
-        assert_eq!((esc.0, esc.1.len()), (RegraBase::Base12x36Escala, 16));
+        let esc = dias_base(plantao, jan).unwrap();
+        assert_eq!((esc.1.len(), dias_paridade_calendario(jan, ParidadeDia::Par)), (16, 15));
         assert_eq!(esc.1[0], date!(2027 - 01 - 01));
-        // VT na planilha: 10,20 × 16 = 163,20 → 16 dias.
+        // VT: 10,20 × 16 = 163,20 → 16 dias (a planilha daria 153,00).
         let r = vt_v2(EntradaVt {
             vt_dia: 1020,
             dias_base: 16,
@@ -303,15 +246,22 @@ mod testes {
         })
         .unwrap();
         assert_eq!((r.resultado_centavos, r.dias), (16_320, Some(16)));
+        // Âncora nova no meio do mês: cada dia usa a âncora vigente nele.
+        let troca = [
+            Ancora {
+                vigencia: Vigencia { inicio: date!(2026 - 11 - 30), fim: Some(date!(2027 - 01 - 16)) },
+                data_ancora: date!(2026 - 11 - 30),
+            },
+            Ancora { vigencia: Vigencia::aberta(date!(2027 - 01 - 16)), data_ancora: date!(2027 - 01 - 16) },
+        ];
+        // 1, 3, ..., 15 (8 dias) e depois 16, 18, ..., 30 (8 dias).
+        assert_eq!(dias_base(Escala::Plantao { ancoras: &troca }, jan).unwrap().1.len(), 16);
         // Sem âncora no dia 1º: sem base.
         let futura = [Ancora {
             vigencia: Vigencia::aberta(date!(2027 - 02 - 10)),
             data_ancora: date!(2027 - 02 - 10),
         }];
-        assert_eq!(
-            dias_base(Escala::Plantao { estrategia: Estrategia12x36::Escala, ancoras: &futura }, jan),
-            Err(SemBase::SemAncora)
-        );
+        assert_eq!(dias_base(Escala::Plantao { ancoras: &futura }, jan), Err(SemBase::SemAncora));
     }
 
     #[test]

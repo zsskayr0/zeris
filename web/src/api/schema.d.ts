@@ -2562,7 +2562,6 @@ export interface components {
             /** @description Último cálculo. */
             calculado_em?: string | null;
             competencia: string;
-            estrategia_12x36?: components["schemas"]["Estrategia12x36"] | null;
             /** @description Por nome. */
             linhas: components["schemas"]["LinhaApuracao"][];
             /** @description Soma dos valores finais. */
@@ -2781,7 +2780,7 @@ export interface components {
          * @description Chave de parâmetro (enum fechado).
          * @enum {string}
          */
-        Chave: "extra_interno_por_fora" | "extra_externo_conhecido" | "extra_externo_emergencia" | "extra_terceirizado" | "extra_interno_holerite_percentual" | "va_dia" | "vt_dia" | "adiantamento_percentual" | "marmita_valor" | "extra_holerite_adicional" | "extra_holerite_divisor" | "extra_holerite_horas" | "base_12x36_estrategia";
+        Chave: "extra_interno_por_fora" | "extra_externo_conhecido" | "extra_externo_emergencia" | "extra_terceirizado" | "extra_interno_holerite_percentual" | "va_dia" | "vt_dia" | "adiantamento_percentual" | "marmita_valor" | "extra_holerite_adicional" | "extra_holerite_divisor" | "extra_holerite_horas";
         /** @enum {string} */
         ClasseSensibilidade: "geral" | "pessoal" | "saude" | "beneficios" | "remuneracao" | "bancario" | "disciplinar" | "sensivel";
         Classificacao: {
@@ -3462,12 +3461,6 @@ export interface components {
             /** Format: int64 */
             versao_banco_suportada: number;
         };
-        /**
-         * @description Estratégia da base do 12x36, escolhida por parâmetro com vigência (decisão pendente do
-         *     usuário). Valor do parâmetro: 1 = calendário, 2 = escala.
-         * @enum {string}
-         */
-        Estrategia12x36: "calendario" | "escala";
         /** @description Item do histórico, derivado da auditoria e das vigências. */
         EventoHistorico: {
             acao: components["schemas"]["AcaoHistorico"];
@@ -4574,12 +4567,6 @@ export interface components {
             /** Format: int64 */
             versao: number;
         };
-        /** @description Valor possível de um parâmetro de unidade `opcao`. */
-        OpcaoParametro: {
-            rotulo: string;
-            /** Format: int64 */
-            valor: number;
-        };
         /**
          * @description De onde veio a data sugerida que o navegador mandou (o servidor não lê EXIF).
          * @enum {string}
@@ -4691,8 +4678,6 @@ export interface components {
             chave: components["schemas"]["Chave"];
             /** @description Todas as linhas, da mais nova para a mais antiga (inclusive futuras). */
             historico: components["schemas"]["LinhaParametro"][];
-            /** @description Só na unidade `opcao`. */
-            opcoes: components["schemas"]["OpcaoParametro"][];
             rotulo: string;
             unidade: components["schemas"]["Unidade"];
             vigente?: components["schemas"]["LinhaParametro"] | null;
@@ -5258,7 +5243,7 @@ export interface components {
          * @description Como contar os dias da base.
          * @enum {string}
          */
-        RegraBase: "dias_uteis_5x2" | "base_12x36_calendario" | "base_12x36_escala";
+        RegraBase: "dias_uteis_5x2" | "base_12x36_escala";
         /** @enum {string} */
         RelacaoDependente: "filho" | "conjuge" | "outro";
         Resultado: {
@@ -5573,7 +5558,7 @@ export interface components {
          * @description Unidade do valor.
          * @enum {string}
          */
-        Unidade: "centavos" | "percentual" | "numero" | "opcao";
+        Unidade: "centavos" | "percentual" | "numero";
         /** @enum {string} */
         UnidadeCarga: "semanal" | "mensal";
         /** @description Usuário vinculado a uma pessoa (no perfil da pessoa). */

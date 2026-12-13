@@ -14416,17 +14416,6 @@
           "competencia": {
             "type": "string"
           },
-          "estrategia_12x36": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/Estrategia12x36",
-                "description": "Estratégia da base do 12x36 vigente no dia 1º (nula = não decidida)."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "linhas": {
             "type": "array",
             "items": {
@@ -15174,8 +15163,7 @@
           "marmita_valor",
           "extra_holerite_adicional",
           "extra_holerite_divisor",
-          "extra_holerite_horas",
-          "base_12x36_estrategia"
+          "extra_holerite_horas"
         ]
       },
       "ClasseSensibilidade": {
@@ -17524,14 +17512,6 @@
             "format": "int64"
           }
         }
-      },
-      "Estrategia12x36": {
-        "type": "string",
-        "description": "Estratégia da base do 12x36, escolhida por parâmetro com vigência (decisão pendente do\nusuário). Valor do parâmetro: 1 = calendário, 2 = escala.",
-        "enum": [
-          "calendario",
-          "escala"
-        ]
       },
       "EventoHistorico": {
         "type": "object",
@@ -21653,23 +21633,6 @@
           }
         }
       },
-      "OpcaoParametro": {
-        "type": "object",
-        "description": "Valor possível de um parâmetro de unidade `opcao`.",
-        "required": [
-          "valor",
-          "rotulo"
-        ],
-        "properties": {
-          "rotulo": {
-            "type": "string"
-          },
-          "valor": {
-            "type": "integer",
-            "format": "int64"
-          }
-        }
-      },
       "OrigemDataArquivo": {
         "type": "string",
         "description": "De onde veio a data sugerida que o navegador mandou (o servidor não lê EXIF).",
@@ -21971,7 +21934,6 @@
           "chave",
           "rotulo",
           "unidade",
-          "opcoes",
           "aposentado",
           "historico"
         ],
@@ -21989,13 +21951,6 @@
               "$ref": "#/components/schemas/LinhaParametro"
             },
             "description": "Todas as linhas, da mais nova para a mais antiga (inclusive futuras)."
-          },
-          "opcoes": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/OpcaoParametro"
-            },
-            "description": "Só na unidade `opcao`."
           },
           "rotulo": {
             "type": "string"
@@ -23861,7 +23816,6 @@
         "description": "Como contar os dias da base.",
         "enum": [
           "dias_uteis_5x2",
-          "base_12x36_calendario",
           "base_12x36_escala"
         ]
       },
@@ -24856,8 +24810,7 @@
         "enum": [
           "centavos",
           "percentual",
-          "numero",
-          "opcao"
+          "numero"
         ]
       },
       "UnidadeCarga": {
