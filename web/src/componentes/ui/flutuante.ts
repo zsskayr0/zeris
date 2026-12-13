@@ -1,6 +1,6 @@
 import { type RefObject, useLayoutEffect, useState } from "react";
 
-export type Lado = "direita" | "abaixo-fim" | "abaixo-inicio" | "acima";
+export type Lado = "direita" | "abaixo-fim" | "abaixo-inicio" | "acima" | "acima-fim";
 
 /**
  * Posição fixa (na janela) de um balão ao lado do elemento âncora. Renderizado num portal: o vidro
@@ -15,6 +15,7 @@ export function usePosicao(ancora: RefObject<HTMLElement | null>, aberto: boolea
       if (!r) return;
       if (lado === "direita") setPos({ top: r.top + r.height / 2, left: r.right + distancia, origem: "left center" });
       else if (lado === "acima") setPos({ top: r.top - distancia, left: r.left + r.width / 2, origem: "bottom center" });
+      else if (lado === "acima-fim") setPos({ top: r.top - distancia, left: r.right, origem: "bottom right" });
       else if (lado === "abaixo-inicio") setPos({ top: r.bottom + distancia, left: r.left, origem: "top left" });
       else setPos({ top: r.bottom + distancia, left: r.right, origem: "top right" });
     };
@@ -33,6 +34,7 @@ export function usePosicao(ancora: RefObject<HTMLElement | null>, aberto: boolea
 export const TRANSLADO: Record<Lado, string> = {
   direita: "translateY(-50%)",
   acima: "translate(-50%, -100%)",
+  "acima-fim": "translate(-100%, -100%)",
   "abaixo-inicio": "none",
   "abaixo-fim": "translateX(-100%)",
 };

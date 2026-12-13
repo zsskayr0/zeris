@@ -126,7 +126,7 @@ function BotaoMais({ itens, caminho }: { itens: ItemPrincipal[]; caminho: string
   return (
     <Menu
       rotulo="Mais"
-      lado="acima"
+      lado="acima-fim"
       botao={
         <button
           type="button"
