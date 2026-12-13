@@ -429,6 +429,35 @@ pub async fn listar_parametros(
     Ok(Json(estado.banco.ler(|c| parametros::listar(c, relogio::hoje())).await?))
 }
 
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct PedidoImpacto {
+    /// `YYYY-MM-DD`.
+    pub a_partir_de: String,
+}
+
+#[utoipa::path(get, path = "/api/v1/parametros/{chave}/impacto", tag = "ocorrencias",
+    security(("sessao" = [])),
+    params(("chave" = Chave, Path, description = "Chave do parâmetro"), PedidoImpacto),
+    responses(
+        (status = 200, description = "Quantos vínculos o novo valor alcança a partir da data", body = parametros::ImpactoParametro),
+        (status = 401, description = "Sem sessão válida", body = CorpoErro),
+        (status = 403, description = "Só Direção e Administrativo", body = CorpoErro),
+        (status = 404, description = "Chave desconhecida", body = CorpoErro),
+        (status = 422, description = "Data inválida", body = CorpoErro),
+    ))]
+pub async fn impacto_parametro(
+    State(estado): State<Estado>,
+    Autenticado(usuario): Autenticado,
+    Path(chave): Path<String>,
+    Query(p): Query<PedidoImpacto>,
+) -> Result<Json<parametros::ImpactoParametro>, Erro> {
+    exigir_edicao(&usuario)?;
+    let chave: Chave = chave.parse()?;
+    let dia = crate::pessoas::data_obrigatoria(&p.a_partir_de, "a partir de")?;
+    Ok(Json(estado.banco.ler(move |c| parametros::impacto(c, chave, dia)).await?))
+}
+
 #[utoipa::path(put, path = "/api/v1/parametros/{chave}", tag = "ocorrencias",
     security(("sessao" = [])),
     params(("chave" = Chave, Path, description = "Chave do parâmetro")),

@@ -1,5 +1,5 @@
-//! Parâmetros com vigência `[inicio, fim)` (ADR 0007), antecipados da F3 só para os valores de
-//! extra (D31). A Direção edita com histórico; nenhum valor anterior é apagado (D18): uma
+//! Parâmetros com vigência `[inicio, fim)` (ADR 0007): valores de extra (D31), VA, VT,
+//! adiantamento e marmita (F3). A Direção edita com histórico; nenhum valor anterior é apagado (D18): uma
 //! mudança fecha a linha vigente e abre outra.
 
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -23,6 +23,14 @@ pub enum Chave {
     ExtraExternoEmergencia,
     ExtraTerceirizado,
     ExtraInternoHoleritePercentual,
+    /// VA por dia, em centavos.
+    VaDia,
+    /// VT por dia, em centavos.
+    VtDia,
+    /// Percentual do adiantamento (base 1/10000).
+    AdiantamentoPercentual,
+    /// Valor da marmita (D30).
+    MarmitaValor,
 }
 
 /// Unidade do valor.
@@ -36,7 +44,11 @@ pub enum Unidade {
 }
 
 impl Chave {
-    pub const TODAS: [Chave; 5] = [
+    pub const TODAS: [Chave; 9] = [
+        Chave::VaDia,
+        Chave::VtDia,
+        Chave::AdiantamentoPercentual,
+        Chave::MarmitaValor,
         Chave::ExtraInternoPorFora,
         Chave::ExtraExternoConhecido,
         Chave::ExtraExternoEmergencia,
@@ -51,6 +63,10 @@ impl Chave {
             Chave::ExtraExternoEmergencia => "extra_externo_emergencia",
             Chave::ExtraTerceirizado => "extra_terceirizado",
             Chave::ExtraInternoHoleritePercentual => "extra_interno_holerite_percentual",
+            Chave::VaDia => "va_dia",
+            Chave::VtDia => "vt_dia",
+            Chave::AdiantamentoPercentual => "adiantamento_percentual",
+            Chave::MarmitaValor => "marmita_valor",
         }
     }
 
@@ -61,12 +77,16 @@ impl Chave {
             Chave::ExtraExternoEmergencia => "valor do extra externo na emergência",
             Chave::ExtraTerceirizado => "valor do extra terceirizado",
             Chave::ExtraInternoHoleritePercentual => "percentual do extra no contracheque",
+            Chave::VaDia => "VA por dia",
+            Chave::VtDia => "VT por dia",
+            Chave::AdiantamentoPercentual => "percentual do adiantamento",
+            Chave::MarmitaValor => "valor da marmita",
         }
     }
 
     pub fn unidade(self) -> Unidade {
         match self {
-            Chave::ExtraInternoHoleritePercentual => Unidade::Percentual,
+            Chave::ExtraInternoHoleritePercentual | Chave::AdiantamentoPercentual => Unidade::Percentual,
             _ => Unidade::Centavos,
         }
     }
@@ -185,6 +205,9 @@ pub fn alterar(
     if chave.unidade() == Unidade::Percentual && n.valor > 100_000 {
         return Err(Erro::Invalido("percentual acima de 1000%".into()));
     }
+    if chave == Chave::AdiantamentoPercentual && n.valor > 10_000 {
+        return Err(Erro::Invalido("o adiantamento não passa de 100%".into()));
+    }
     let inicio = formatar_data(data_obrigatoria(&n.a_partir_de, "a partir de")?);
     let motivo = opcional(n.motivo.as_deref(), 300, "motivo")?;
     let ultimo: Option<(String, i64, String)> = tx
@@ -223,4 +246,62 @@ pub fn alterar(
         Some(json!({ "id": id, "valor": n.valor, "inicio": inicio, "motivo": motivo })),
     )?;
     Ok(())
+}
+
+/// Prévia de impacto de um novo valor (F3, fatia 1: só a contagem).
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct ImpactoParametro {
+    pub chave: Chave,
+    pub a_partir_de: String,
+    /// Vínculos afetados a partir da data.
+    pub vinculos: i64,
+    /// Como a contagem foi feita, em uma frase.
+    pub criterio: String,
+}
+
+/// Quantos vínculos o novo valor alcança a partir de `dia`.
+/// - VA, VT, adiantamento: vínculos ativos em `dia` ou depois que recebem o benefício.
+/// - Marmita: vínculos não externos ativos em `dia` ou depois. [HIPÓTESE: quem desconta
+///   marmita ainda não está registrado; conta quem poderia descontar.]
+/// - Extras: vínculos com extra daquela modalidade a partir de `dia`. O valor de um extra já
+///   registrado não muda (fica copiado nele).
+pub fn impacto(conn: &Connection, chave: Chave, dia: Date) -> Result<ImpactoParametro, Erro> {
+    let d = formatar_data(dia);
+    let ativo = "v.tipo <> 'externo_extra' AND (v.encerramento IS NULL OR v.encerramento >= ?1)
+                 AND (v.encerramento_desconhecido = 0 OR v.ultima_informacao >= ?1)
+                 AND NOT EXISTS (SELECT 1 FROM pessoa p WHERE p.id = v.pessoa_id AND p.mesclada_em IS NOT NULL)";
+    let elegivel = |coluna: &str| {
+        format!(
+            "SELECT count(*) FROM vinculo v WHERE {ativo} AND EXISTS (
+                SELECT 1 FROM vinculo_elegibilidade e WHERE e.vinculo_id = v.id AND e.{coluna} = 1
+                  AND (e.fim IS NULL OR e.fim > ?1))"
+        )
+    };
+    let (sql, criterio) = match chave {
+        Chave::VaDia => (elegivel("va"), "vínculos ativos que recebem VA"),
+        Chave::VtDia => (elegivel("vt"), "vínculos ativos que recebem VT"),
+        Chave::AdiantamentoPercentual => {
+            (elegivel("adiantamento"), "vínculos ativos que recebem adiantamento")
+        }
+        Chave::MarmitaValor => {
+            (format!("SELECT count(*) FROM vinculo v WHERE {ativo}"), "vínculos ativos (exceto externos)")
+        }
+        c => (
+            format!(
+                "SELECT count(DISTINCT coalesce(o.vinculo_id, o.fornecedor_id)) FROM ocorrencia o
+                 JOIN ocorrencia_extra x ON x.ocorrencia_id = o.id
+                 WHERE o.excluida_em IS NULL AND o.inicio >= ?1 AND x.modalidade = '{}'",
+                match c {
+                    Chave::ExtraInternoPorFora => "interno_por_fora",
+                    Chave::ExtraExternoConhecido => "externo_conhecido",
+                    Chave::ExtraExternoEmergencia => "externo_emergencia",
+                    Chave::ExtraTerceirizado => "terceirizado",
+                    _ => "interno_holerite",
+                }
+            ),
+            "beneficiários com extra desta modalidade a partir da data",
+        ),
+    };
+    let vinculos: i64 = conn.query_row(&sql, [&d], |r| r.get(0))?;
+    Ok(ImpactoParametro { chave, a_partir_de: d, vinculos, criterio: criterio.to_string() })
 }

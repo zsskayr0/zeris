@@ -305,6 +305,53 @@ pub struct VersoesSeries {
     pub escala: String,
     pub salario: String,
     pub departamento: String,
+    pub elegibilidade: String,
+}
+
+/// O que o vínculo recebe a partir de uma data (F3). Os valores vêm dos parâmetros.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct Elegibilidade {
+    pub va: bool,
+    pub vt: bool,
+    /// Passagens de VT por dia (1 a 20). Com VT e ausente = 2; sem VT, sempre nulo.
+    #[serde(default)]
+    pub vt_passagens_dia: Option<i64>,
+    pub adiantamento: bool,
+}
+
+impl Elegibilidade {
+    pub const PASSAGENS_PADRAO: i64 = 2;
+
+    pub(crate) fn de_valor(v: &Valor) -> Elegibilidade {
+        Elegibilidade {
+            va: inteiro(v, 0).unwrap_or(0) != 0,
+            vt: inteiro(v, 1).unwrap_or(0) != 0,
+            vt_passagens_dia: inteiro(v, 2),
+            adiantamento: inteiro(v, 3).unwrap_or(0) != 0,
+        }
+    }
+
+    fn texto(self) -> String {
+        let mut partes = Vec::new();
+        if self.va {
+            partes.push("VA".to_string());
+        }
+        if self.vt {
+            partes.push(format!("VT ({} por dia)", self.vt_passagens_dia.unwrap_or(Self::PASSAGENS_PADRAO)));
+        }
+        if self.adiantamento {
+            partes.push("adiantamento".to_string());
+        }
+        if partes.is_empty() { "nenhum benefício".to_string() } else { partes.join(" · ") }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct LinhaElegibilidade {
+    pub id: String,
+    pub inicio: String,
+    pub fim: Option<String>,
+    pub valor: Elegibilidade,
 }
 
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
@@ -341,6 +388,8 @@ pub struct VinculoVista {
     pub cargo: Vec<LinhaCargo>,
     pub escala: Vec<LinhaEscala>,
     pub departamento: Vec<LinhaDepartamento>,
+    /// O que recebe (VA, VT, adiantamento), com vigência. Vazio para quem não vê `beneficios`.
+    pub elegibilidade: Vec<LinhaElegibilidade>,
     /// Vazio para quem não vê remuneração.
     pub salario_excecao: Vec<LinhaSalario>,
     /// Exceção individual vigente, senão o salário do cargo. `null` sem permissão ou sem tabela.
@@ -782,6 +831,7 @@ struct VinculoBd {
     escala: Vec<LinhaSerie>,
     salario: Vec<LinhaSerie>,
     departamento: Vec<LinhaSerie>,
+    elegibilidade: Vec<LinhaSerie>,
     /// Afastamentos `[inicio, fim]` (fim inclusive; `None` = sem data de volta).
     afastamentos: Vec<(Date, Option<Date>)>,
 }
@@ -883,6 +933,7 @@ fn carregar_vinculos(conn: &Connection, pessoa_id: Option<&str>) -> Result<Vec<V
             escala: Vec::new(),
             salario: Vec::new(),
             departamento: Vec::new(),
+            elegibilidade: Vec::new(),
             afastamentos: Vec::new(),
         });
     }
@@ -896,6 +947,7 @@ fn carregar_vinculos(conn: &Connection, pessoa_id: Option<&str>) -> Result<Vec<V
         v.escala = vigencias::carregar(conn, Serie::VinculoEscala, &v.id)?;
         v.salario = vigencias::carregar(conn, Serie::VinculoSalarioExcecao, &v.id)?;
         v.departamento = vigencias::carregar(conn, Serie::VinculoDepartamento, &v.id)?;
+        v.elegibilidade = vigencias::carregar(conn, Serie::VinculoElegibilidade, &v.id)?;
         let periodos: Vec<(String, Option<String>)> =
             afast.query_map([&v.id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
         for (i, f) in periodos {
@@ -1021,6 +1073,7 @@ impl Catalogo {
                 if inteiro(v, 1).unwrap_or(0) != 0 { format!("{nome} (cargo de confiança)") } else { nome }
             }
             Serie::VinculoDepartamento => self.ref_departamento(&texto(v, 0).unwrap_or_default()).nome,
+            Serie::VinculoElegibilidade => Elegibilidade::de_valor(v).texto(),
             Serie::VinculoEscala => self.texto_escala(v),
             Serie::VinculoSalarioExcecao | Serie::CargoSalario => {
                 Centavos(inteiro(v, 0).unwrap_or(0)).to_string()
@@ -1079,14 +1132,17 @@ fn resumo(v: &VinculoBd, numero: u32) -> VinculoResumo {
 
 fn agendadas(v: &VinculoBd, depois_de: Date, cat: &Catalogo, vis: Visibilidade) -> Vec<Agendada> {
     let mut saida = Vec::new();
-    let series: [(Serie, &Vec<LinhaSerie>); 4] = [
+    let series: [(Serie, &Vec<LinhaSerie>); 5] = [
         (Serie::VinculoCargo, &v.cargo),
         (Serie::VinculoEscala, &v.escala),
         (Serie::VinculoSalarioExcecao, &v.salario),
         (Serie::VinculoDepartamento, &v.departamento),
+        (Serie::VinculoElegibilidade, &v.elegibilidade),
     ];
     for (serie, linhas) in series {
-        if serie.financeira() && !vis.remuneracao {
+        if (serie.financeira() && !vis.remuneracao)
+            || (serie == Serie::VinculoElegibilidade && !vis.beneficios)
+        {
             continue;
         }
         for l in linhas.iter().filter(|l| l.vigencia.inicio > depois_de) {
@@ -1382,6 +1438,19 @@ fn vista_vinculo(
         cargo,
         escala,
         departamento,
+        elegibilidade: if vis.beneficios {
+            v.elegibilidade
+                .iter()
+                .map(|l| LinhaElegibilidade {
+                    id: l.id.clone().unwrap_or_default(),
+                    inicio: formatar_data(l.vigencia.inicio),
+                    fim: l.vigencia.fim.map(formatar_data),
+                    valor: Elegibilidade::de_valor(&l.valor),
+                })
+                .collect()
+        } else {
+            Vec::new()
+        },
         salario_excecao,
         salario_efetivo: salario_efetivo_v,
         versoes: VersoesSeries {
@@ -1389,6 +1458,7 @@ fn vista_vinculo(
             escala: vigencias::versao(&v.escala),
             salario: vigencias::versao(&v.salario),
             departamento: vigencias::versao(&v.departamento),
+            elegibilidade: vigencias::versao(&v.elegibilidade),
         },
         experiencia: filhas::experiencia(conn, &v.id)?,
         beneficios: if vis.beneficios { filhas::beneficios(conn, &v.id)? } else { Vec::new() },
@@ -1407,6 +1477,7 @@ fn classe_do_campo(campo: &str) -> ClasseSensibilidade {
     }
     match campo {
         "salario_individual" | "salario_do_cargo" => ClasseSensibilidade::Remuneracao,
+        "elegibilidade" => ClasseSensibilidade::Beneficios,
         _ => ClasseSensibilidade::Geral,
     }
 }
@@ -1437,6 +1508,7 @@ pub(crate) fn serie_do_campo(campo: &str) -> Option<Serie> {
         "escala" => Some(Serie::VinculoEscala),
         "salario_individual" => Some(Serie::VinculoSalarioExcecao),
         "departamento" => Some(Serie::VinculoDepartamento),
+        "elegibilidade" => Some(Serie::VinculoElegibilidade),
         _ => None,
     }
 }
@@ -2318,9 +2390,13 @@ pub fn desligar(
         (Some(data), None, data.next_day())
     };
     let fim = fim_exclusivo.ok_or_else(|| Erro::Invalido("data fora do calendário".into()))?;
-    for serie in
-        [Serie::VinculoCargo, Serie::VinculoEscala, Serie::VinculoSalarioExcecao, Serie::VinculoDepartamento]
-    {
+    for serie in [
+        Serie::VinculoCargo,
+        Serie::VinculoEscala,
+        Serie::VinculoSalarioExcecao,
+        Serie::VinculoDepartamento,
+        Serie::VinculoElegibilidade,
+    ] {
         vigencias::fechar_tudo(tx, serie, vinculo_id, fim)?;
     }
     tx.execute(
@@ -2448,9 +2524,13 @@ pub fn corrigir_admissao(
             });
         }
     }
-    for serie in
-        [Serie::VinculoCargo, Serie::VinculoEscala, Serie::VinculoSalarioExcecao, Serie::VinculoDepartamento]
-    {
+    for serie in [
+        Serie::VinculoCargo,
+        Serie::VinculoEscala,
+        Serie::VinculoSalarioExcecao,
+        Serie::VinculoDepartamento,
+        Serie::VinculoElegibilidade,
+    ] {
         vigencias::mover_inicio(tx, serie, vinculo_id, antigo, novo, usuario_id, motivo.as_deref())?;
     }
     // [HIPÓTESE] A experiência que começava na admissão antiga anda junto, com a mesma duração.
@@ -2576,6 +2656,23 @@ pub enum ValorVinculo {
     Escala(Option<(TipoEscala, Option<String>, Option<Turno>)>),
     Salario(Option<i64>),
     Departamento(Option<String>),
+    Elegibilidade(Option<Elegibilidade>),
+}
+
+fn valor_elegibilidade(e: Elegibilidade) -> Result<Valor, Erro> {
+    let passagens = match (e.vt, e.vt_passagens_dia) {
+        (false, Some(_)) => return Err(Erro::Invalido("passagens por dia só com VT".into())),
+        (false, None) => None,
+        (true, None) => Some(Elegibilidade::PASSAGENS_PADRAO),
+        (true, Some(p)) if (1..=20).contains(&p) => Some(p),
+        (true, Some(_)) => return Err(Erro::Invalido("passagens por dia: de 1 a 20".into())),
+    };
+    Ok(vec![
+        Sql::Integer(e.va.into()),
+        Sql::Integer(e.vt.into()),
+        passagens.map(Sql::Integer).unwrap_or(Sql::Null),
+        Sql::Integer(e.adiantamento.into()),
+    ])
 }
 
 /// Altera cargo, escala, salário individual ou departamento de um vínculo. Devolve o id da pessoa.
@@ -2598,6 +2695,9 @@ pub fn alterar_serie_vinculo(
             (Serie::VinculoEscala, e.map(|(t, eq, tu)| valor_escala(tx, t, eq.as_deref(), tu)).transpose()?)
         }
         ValorVinculo::Salario(s) => (Serie::VinculoSalarioExcecao, s.map(valor_salario).transpose()?),
+        ValorVinculo::Elegibilidade(e) => {
+            (Serie::VinculoElegibilidade, e.map(valor_elegibilidade).transpose()?)
+        }
     };
     let limite = v.limite(serie)?;
     vigencias::alterar(
@@ -2653,7 +2753,8 @@ pub fn ajustar_linha(
         Serie::VinculoCargo
         | Serie::VinculoEscala
         | Serie::VinculoSalarioExcecao
-        | Serie::VinculoDepartamento => carregar_vinculo(tx, &dono)?.limite(serie)?,
+        | Serie::VinculoDepartamento
+        | Serie::VinculoElegibilidade => carregar_vinculo(tx, &dono)?.limite(serie)?,
         Serie::CargoSalario | Serie::EquipeAncora | Serie::EquipeLider => Limite::Livre,
     };
     vigencias::alterar(

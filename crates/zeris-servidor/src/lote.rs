@@ -68,6 +68,12 @@ pub enum AlteracaoLote {
         departamento_id: Option<String>,
         vigencia: VigenciaLote,
     },
+    /// O que o vínculo recebe (VA, VT, adiantamento). `valor` nulo = nada registrado desde a data.
+    Elegibilidade {
+        #[serde(default)]
+        valor: Option<crate::pessoas::Elegibilidade>,
+        vigencia: VigenciaLote,
+    },
     /// Adicional novo desde `dados.inicio` (o aberto do mesmo tipo fecha na véspera).
     Adicional { dados: DadosAdicional },
 }
@@ -82,6 +88,7 @@ impl AlteracaoLote {
             AlteracaoLote::Pessoa { nome, .. } => nome.classe(),
             AlteracaoLote::Vinculo { nome, .. } => nome.classe(),
             AlteracaoLote::Adicional { .. } => ClasseSensibilidade::Remuneracao,
+            AlteracaoLote::Elegibilidade { .. } => ClasseSensibilidade::Beneficios,
             _ => ClasseSensibilidade::Geral,
         }
     }
@@ -94,6 +101,7 @@ impl AlteracaoLote {
             AlteracaoLote::Cargo { .. } => "cargo",
             AlteracaoLote::Escala { .. } => "escala",
             AlteracaoLote::Departamento { .. } => "departamento",
+            AlteracaoLote::Elegibilidade { .. } => "elegibilidade",
             AlteracaoLote::Adicional { .. } => "adicional",
         }
     }
@@ -103,7 +111,8 @@ impl AlteracaoLote {
         let texto = match self {
             AlteracaoLote::Cargo { vigencia, .. }
             | AlteracaoLote::Escala { vigencia, .. }
-            | AlteracaoLote::Departamento { vigencia, .. } => Some(vigencia.a_partir_de.as_str()),
+            | AlteracaoLote::Departamento { vigencia, .. }
+            | AlteracaoLote::Elegibilidade { vigencia, .. } => Some(vigencia.a_partir_de.as_str()),
             AlteracaoLote::Adicional { dados } => Some(dados.inicio.as_str()),
             _ => None,
         };
@@ -178,6 +187,10 @@ impl AlteracaoLote {
             }
             AlteracaoLote::Departamento { departamento_id, vigencia } => {
                 let v = ValorVinculo::Departamento(departamento_id.clone());
+                pessoas::alterar_serie_vinculo(tx, usuario_id, alvo, v, como(vigencia))?;
+            }
+            AlteracaoLote::Elegibilidade { valor, vigencia } => {
+                let v = ValorVinculo::Elegibilidade(*valor);
                 pessoas::alterar_serie_vinculo(tx, usuario_id, alvo, v, como(vigencia))?;
             }
             AlteracaoLote::Adicional { dados } => {
@@ -409,6 +422,7 @@ fn avisos(conn: &Connection, a: &AlteracaoLote, id: &str, d: Date) -> Result<Vec
         AlteracaoLote::Cargo { .. } => Some(Serie::VinculoCargo),
         AlteracaoLote::Escala { .. } => Some(Serie::VinculoEscala),
         AlteracaoLote::Departamento { .. } => Some(Serie::VinculoDepartamento),
+        AlteracaoLote::Elegibilidade { .. } => Some(Serie::VinculoElegibilidade),
         _ => None,
     };
     if let Some(s) = serie

@@ -261,12 +261,16 @@ pub fn csv(t: &Tabela) -> Vec<u8> {
 }
 
 pub fn xlsx(t: &Tabela) -> Result<Vec<u8>, Erro> {
+    xlsx_com_aba(t, "Pessoas")
+}
+
+pub fn xlsx_com_aba(t: &Tabela, aba: &str) -> Result<Vec<u8>, Erro> {
     use rust_xlsxwriter::{Format, Workbook};
     let erro = |e: rust_xlsxwriter::XlsxError| Erro::interno(format!("gerar xlsx: {e}"));
     let mut wb = Workbook::new();
     let negrito = Format::new().set_bold();
     let ws = wb.add_worksheet();
-    ws.set_name("Pessoas").map_err(erro)?;
+    ws.set_name(aba).map_err(erro)?;
     for (c, titulo) in t.titulos.iter().enumerate() {
         ws.write_string_with_format(0, c as u16, titulo, &negrito).map_err(erro)?;
     }

@@ -118,6 +118,7 @@ pub fn rotas(estado: Estado) -> Router {
         .route("/api/v1/matriculas/sugestao", get(ficha::sugerir_matricula))
         .route("/api/v1/vinculos/{id}", patch(ficha::alterar_campo_vinculo))
         .route("/api/v1/vinculos/{id}/departamento", post(pessoas::alterar_departamento_vinculo))
+        .route("/api/v1/vinculos/{id}/elegibilidade", post(pessoas::alterar_elegibilidade_vinculo))
         .route(
             "/api/v1/vinculos/{id}/experiencia",
             put(ficha::definir_experiencia).delete(ficha::excluir_experiencia),
@@ -156,6 +157,13 @@ pub fn rotas(estado: Estado) -> Router {
         .route("/api/v1/fornecedores/{id}", patch(crate::rotas_ocorrencias::alterar_fornecedor))
         .route("/api/v1/parametros", get(crate::rotas_ocorrencias::listar_parametros))
         .route("/api/v1/parametros/{chave}", put(crate::rotas_ocorrencias::alterar_parametro))
+        .route("/api/v1/parametros/{chave}/impacto", get(crate::rotas_ocorrencias::impacto_parametro))
+        .route("/api/v1/lancamentos", post(crate::rotas_livro::lancar))
+        .route("/api/v1/lancamentos/{id}/estorno", post(crate::rotas_livro::estornar))
+        .route("/api/v1/extras", get(crate::rotas_livro::listar_extras))
+        .route("/api/v1/extras/quitacoes", post(crate::rotas_livro::quitar_extras))
+        .route("/api/v1/pessoas/{id}/extrato", get(crate::rotas_livro::extrato))
+        .route("/api/v1/pessoas/{id}/extrato/exportar", get(crate::rotas_livro::exportar_extrato))
         .route(
             "/api/v1/importacoes/sentinela",
             post(crate::rotas_importacao::enviar).layer(DefaultBodyLimit::max(

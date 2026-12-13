@@ -5005,6 +5005,176 @@
         ]
       }
     },
+    "/api/v1/extras": {
+      "get": {
+        "tags": [
+          "livro"
+        ],
+        "operationId": "listar_extras",
+        "parameters": [
+          {
+            "name": "aba",
+            "in": "query",
+            "description": "`a_pagar` (padrão) ou `pagos`.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/AbaExtras"
+            }
+          },
+          {
+            "name": "de",
+            "in": "query",
+            "description": "Extras a partir deste dia (`YYYY-MM-DD`).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ate",
+            "in": "query",
+            "description": "Extras até este dia, inclusive.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Extras da aba por beneficiário, com total e a data sugerida (5 ou 20)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListaExtras"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Data inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/extras/quitacoes": {
+      "post": {
+        "tags": [
+          "livro"
+        ],
+        "operationId": "quitar_extras",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Chave única por tentativa: repetir não paga de novo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoQuitacao"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Um lançamento PIX quitando os extras",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LancamentoVista"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só a Direção",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`extra_ja_pago` ou `chave_reutilizada`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`extra_inexistente`, `beneficiarios_diferentes`, `extra_no_holerite`, `valor_obrigatorio`, `motivo_obrigatorio`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
     "/api/v1/feriados": {
       "get": {
         "tags": [
@@ -6237,6 +6407,197 @@
           },
           "422": {
             "description": "Nome vazio ou longo demais",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/lancamentos": {
+      "post": {
+        "tags": [
+          "livro"
+        ],
+        "operationId": "lancar",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Chave única por tentativa",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NovoLancamento"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Lançado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LancamentoVista"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só a Direção",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`chave_reutilizada`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Vínculo/fornecedor, competência, valor ou `comprovante_inexistente`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/lancamentos/{id}/estorno": {
+      "post": {
+        "tags": [
+          "livro"
+        ],
+        "operationId": "estornar",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id do lançamento original",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Chave única por tentativa",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoEstorno"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Estorno lançado; os extras do original voltam a \"a pagar\"",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LancamentoVista"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só a Direção",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Lançamento inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`ja_estornado` ou `chave_reutilizada`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`estorno_de_estorno` ou sem motivo",
             "content": {
               "application/json": {
                 "schema": {
@@ -8113,6 +8474,91 @@
         ]
       }
     },
+    "/api/v1/parametros/{chave}/impacto": {
+      "get": {
+        "tags": [
+          "ocorrencias"
+        ],
+        "operationId": "impacto_parametro",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "description": "Chave do parâmetro",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Chave"
+            }
+          },
+          {
+            "name": "a_partir_de",
+            "in": "query",
+            "description": "`YYYY-MM-DD`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Quantos vínculos o novo valor alcança a partir da data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImpactoParametro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Chave desconhecida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Data inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
     "/api/v1/pessoas": {
       "get": {
         "tags": [
@@ -9229,6 +9675,217 @@
           },
           "422": {
             "description": "Categoria, título, validade exigida ou classe inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/pessoas/{id}/extrato": {
+      "get": {
+        "tags": [
+          "livro"
+        ],
+        "operationId": "extrato",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id da pessoa",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "de",
+            "in": "query",
+            "description": "Competência inicial (`YYYY-MM`).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ate",
+            "in": "query",
+            "description": "Competência final, inclusive.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "formato",
+            "in": "query",
+            "description": "Só na exportação: `csv` (padrão) ou `xlsx`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lançamentos por competência, com os estornos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Extrato"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Pessoa inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Competência inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/pessoas/{id}/extrato/exportar": {
+      "get": {
+        "tags": [
+          "livro"
+        ],
+        "operationId": "exportar_extrato",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id da pessoa",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "de",
+            "in": "query",
+            "description": "Competência inicial (`YYYY-MM`).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ate",
+            "in": "query",
+            "description": "Competência final, inclusive.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "formato",
+            "in": "query",
+            "description": "Só na exportação: `csv` (padrão) ou `xlsx`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Extrato em CSV (`;`, UTF-8) ou XLSX, com fórmulas neutralizadas",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Pessoa inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Competência ou formato inválido",
             "content": {
               "application/json": {
                 "schema": {
@@ -11331,6 +11988,102 @@
         ]
       }
     },
+    "/api/v1/vinculos/{id}/elegibilidade": {
+      "post": {
+        "tags": [
+          "vínculos"
+        ],
+        "operationId": "alterar_elegibilidade_vinculo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id do vínculo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlteracaoElegibilidadeVinculo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Gravado; devolve o perfil atualizado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PessoaPerfil"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vínculo inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`vigencia_alterada`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Passagens inválidas ou regra de vigência",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
     "/api/v1/vinculos/{id}/escala": {
       "post": {
         "tags": [
@@ -12012,6 +12765,14 @@
   },
   "components": {
     "schemas": {
+      "AbaExtras": {
+        "type": "string",
+        "description": "Aba da lista.",
+        "enum": [
+          "a_pagar",
+          "pagos"
+        ]
+      },
       "AbrangenciaFeriado": {
         "type": "string",
         "description": "Abrangência de um feriado (arquitetura §5).",
@@ -12578,6 +13339,45 @@
           }
         }
       },
+      "AlteracaoElegibilidadeVinculo": {
+        "type": "object",
+        "required": [
+          "a_partir_de",
+          "tipo"
+        ],
+        "properties": {
+          "a_partir_de": {
+            "type": "string"
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tipo": {
+            "$ref": "#/components/schemas/TipoAlteracao"
+          },
+          "valor": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Elegibilidade",
+                "description": "`null` = nada registrado a partir da data."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "versao": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`versoes.elegibilidade` lida no perfil."
+          }
+        }
+      },
       "AlteracaoEquipe": {
         "type": "object",
         "description": "Correção do cadastro da equipe. Turno e horários precisam ser coerentes entre si; mudar o\nturno vale para todas as datas (o \"Agora\" e a escala leem a definição atual).",
@@ -12896,6 +13696,35 @@
                 "type": [
                   "string",
                   "null"
+                ]
+              },
+              "vigencia": {
+                "$ref": "#/components/schemas/VigenciaLote"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "O que o vínculo recebe (VA, VT, adiantamento). `valor` nulo = nada registrado desde a data.",
+            "required": [
+              "vigencia",
+              "campo"
+            ],
+            "properties": {
+              "campo": {
+                "type": "string",
+                "enum": [
+                  "elegibilidade"
+                ]
+              },
+              "valor": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Elegibilidade"
+                  },
+                  {
+                    "type": "null"
+                  }
                 ]
               },
               "vigencia": {
@@ -13260,6 +14089,33 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "Beneficiario": {
+        "type": "object",
+        "required": [
+          "tipo",
+          "id",
+          "nome"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Id da pessoa ou do fornecedor."
+          },
+          "nome": {
+            "type": "string"
+          },
+          "pix_chave": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Chave PIX da pessoa (o fornecedor não tem)."
+          },
+          "tipo": {
+            "$ref": "#/components/schemas/TipoBeneficiario"
           }
         }
       },
@@ -13691,7 +14547,11 @@
           "extra_externo_conhecido",
           "extra_externo_emergencia",
           "extra_terceirizado",
-          "extra_interno_holerite_percentual"
+          "extra_interno_holerite_percentual",
+          "va_dia",
+          "vt_dia",
+          "adiantamento_percentual",
+          "marmita_valor"
         ]
       },
       "ClasseSensibilidade": {
@@ -13808,6 +14668,31 @@
           "lote_id": {
             "type": "string",
             "description": "Para desfazer: `POST /lotes/{lote_id}/desfazer`."
+          }
+        }
+      },
+      "CompetenciaExtrato": {
+        "type": "object",
+        "required": [
+          "competencia",
+          "total_centavos",
+          "lancamentos"
+        ],
+        "properties": {
+          "competencia": {
+            "type": "string"
+          },
+          "lancamentos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LancamentoVista"
+            },
+            "description": "Por data e criação."
+          },
+          "total_centavos": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Soma da competência (estornos anulam os originais)."
           }
         }
       },
@@ -15437,6 +16322,34 @@
           "anotacao"
         ]
       },
+      "Elegibilidade": {
+        "type": "object",
+        "description": "O que o vínculo recebe a partir de uma data (F3). Os valores vêm dos parâmetros.",
+        "required": [
+          "va",
+          "vt",
+          "adiantamento"
+        ],
+        "properties": {
+          "adiantamento": {
+            "type": "boolean"
+          },
+          "va": {
+            "type": "boolean"
+          },
+          "vt": {
+            "type": "boolean"
+          },
+          "vt_passagens_dia": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Passagens de VT por dia (1 a 20). Com VT e ausente = 2; sem VT, sempre nulo."
+          }
+        }
+      },
       "EncerrarAnterior": {
         "type": "object",
         "description": "Como encerrar um vínculo antigo ainda aberto (legado sem data) antes de readmitir.",
@@ -16115,6 +17028,88 @@
           }
         }
       },
+      "ExtraLinha": {
+        "type": "object",
+        "required": [
+          "ocorrencia_id",
+          "data",
+          "situacao"
+        ],
+        "properties": {
+          "data": {
+            "type": "string"
+          },
+          "fornecedor_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "modalidade": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ModalidadeExtra",
+                "description": "Nulo no extra importado sem modalidade."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "observacao": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ocorrencia_id": {
+            "type": "string"
+          },
+          "pagamento": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PagamentoExtra",
+                "description": "Com lançamento ativo."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pago_em": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pago fora do livro: o dia, se conhecido."
+          },
+          "percentual": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Só no interno no contracheque (base 1/10000)."
+          },
+          "situacao": {
+            "$ref": "#/components/schemas/SituacaoExtra"
+          },
+          "valor_sugerido_centavos": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Valor gravado no extra (o padrão do parâmetro vigente na data, ou o informado com\nmotivo). Nulo no interno no contracheque e no importado sem valor."
+          },
+          "vinculo_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "ExtraVista": {
         "type": "object",
         "description": "Dados do extra como a grade mostra. Valores só para quem vê remuneração.",
@@ -16184,6 +17179,29 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "Extrato": {
+        "type": "object",
+        "required": [
+          "pessoa_id",
+          "nome",
+          "competencias"
+        ],
+        "properties": {
+          "competencias": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CompetenciaExtrato"
+            },
+            "description": "Da competência mais nova para a mais antiga."
+          },
+          "nome": {
+            "type": "string"
+          },
+          "pessoa_id": {
+            "type": "string"
           }
         }
       },
@@ -16362,6 +17380,31 @@
           "outro",
           "nao_informado"
         ]
+      },
+      "GrupoExtras": {
+        "type": "object",
+        "required": [
+          "beneficiario",
+          "total_centavos",
+          "extras"
+        ],
+        "properties": {
+          "beneficiario": {
+            "$ref": "#/components/schemas/Beneficiario"
+          },
+          "extras": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExtraLinha"
+            },
+            "description": "Da data mais antiga para a mais nova."
+          },
+          "total_centavos": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Soma dos valores conhecidos (sugeridos em \"A pagar\"; pagos em \"Pagos\")."
+          }
+        }
       },
       "GrupoFila": {
         "type": "object",
@@ -16549,6 +17592,33 @@
             "type": "integer",
             "format": "int64",
             "description": "Dias ou plantões nesta competência."
+          }
+        }
+      },
+      "ImpactoParametro": {
+        "type": "object",
+        "description": "Prévia de impacto de um novo valor (F3, fatia 1: só a contagem).",
+        "required": [
+          "chave",
+          "a_partir_de",
+          "vinculos",
+          "criterio"
+        ],
+        "properties": {
+          "a_partir_de": {
+            "type": "string"
+          },
+          "chave": {
+            "$ref": "#/components/schemas/Chave"
+          },
+          "criterio": {
+            "type": "string",
+            "description": "Como a contagem foi feita, em uma frase."
+          },
+          "vinculos": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Vínculos afetados a partir da data."
           }
         }
       },
@@ -16907,6 +17977,25 @@
           }
         }
       },
+      "ItemQuitacao": {
+        "type": "object",
+        "required": [
+          "ocorrencia_id"
+        ],
+        "properties": {
+          "ocorrencia_id": {
+            "type": "string"
+          },
+          "valor_centavos": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Centavos. Ausente = o valor gravado no extra. Diferente dele exige `motivo`."
+          }
+        }
+      },
       "ItemResultado": {
         "type": "object",
         "required": [
@@ -16992,6 +18081,95 @@
             "type": "integer",
             "format": "int64",
             "description": "Versão lida (mande de volta na aplicação)."
+          }
+        }
+      },
+      "LancamentoVista": {
+        "type": "object",
+        "required": [
+          "id",
+          "natureza",
+          "meio",
+          "competencia",
+          "data",
+          "valor_centavos",
+          "ocorrencias",
+          "criado_em"
+        ],
+        "properties": {
+          "competencia": {
+            "type": "string"
+          },
+          "criado_em": {
+            "type": "string"
+          },
+          "criado_por": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "data": {
+            "type": "string"
+          },
+          "documento_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "estornado_por": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Este lançamento foi estornado por outro."
+          },
+          "estorno_de": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Este lançamento é o estorno de outro."
+          },
+          "fornecedor_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "meio": {
+            "$ref": "#/components/schemas/Meio"
+          },
+          "natureza": {
+            "$ref": "#/components/schemas/Natureza"
+          },
+          "observacao": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ocorrencias": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Extras quitados por este lançamento (mesmo depois de estornado)."
+          },
+          "valor_centavos": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Com sinal: crédito positivo, desconto e estorno de crédito negativos."
+          },
+          "vinculo_id": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -17339,6 +18517,31 @@
           },
           "valor": {
             "$ref": "#/components/schemas/RefDepartamento"
+          }
+        }
+      },
+      "LinhaElegibilidade": {
+        "type": "object",
+        "required": [
+          "id",
+          "inicio",
+          "valor"
+        ],
+        "properties": {
+          "fim": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "inicio": {
+            "type": "string"
+          },
+          "valor": {
+            "$ref": "#/components/schemas/Elegibilidade"
           }
         }
       },
@@ -17796,6 +18999,30 @@
           }
         }
       },
+      "ListaExtras": {
+        "type": "object",
+        "required": [
+          "aba",
+          "data_sugerida",
+          "grupos"
+        ],
+        "properties": {
+          "aba": {
+            "$ref": "#/components/schemas/AbaExtras"
+          },
+          "data_sugerida": {
+            "type": "string",
+            "description": "Próximo dia 5 ou 20 a partir de hoje (D31); sempre editável."
+          },
+          "grupos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GrupoExtras"
+            },
+            "description": "Por nome do beneficiário."
+          }
+        }
+      },
       "Listas": {
         "type": "object",
         "description": "Listas de domínio da ficha (código estável + rótulo).",
@@ -17954,6 +19181,17 @@
             "type": "string"
           }
         }
+      },
+      "Meio": {
+        "type": "string",
+        "description": "Meio do lançamento.",
+        "enum": [
+          "flash",
+          "gvbus",
+          "holerite",
+          "pix",
+          "dinheiro"
+        ]
       },
       "MembroQuadro": {
         "type": "object",
@@ -18250,6 +19488,22 @@
             "$ref": "#/components/schemas/Uf"
           }
         }
+      },
+      "Natureza": {
+        "type": "string",
+        "description": "Natureza do lançamento.",
+        "enum": [
+          "credito_va",
+          "credito_vt",
+          "adiantamento",
+          "valor_depositado",
+          "vale_antecipado",
+          "diferenca_deposito",
+          "desconto_marmita",
+          "extra_holerite",
+          "extra_por_fora",
+          "pagamento_contratado"
+        ]
       },
       "NomeImportado": {
         "type": "object",
@@ -18928,6 +20182,63 @@
           }
         }
       },
+      "NovoLancamento": {
+        "type": "object",
+        "required": [
+          "natureza",
+          "meio",
+          "competencia",
+          "data",
+          "valor_centavos"
+        ],
+        "properties": {
+          "competencia": {
+            "type": "string",
+            "description": "`YYYY-MM`."
+          },
+          "data": {
+            "type": "string",
+            "description": "`YYYY-MM-DD`."
+          },
+          "documento_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Comprovante: documento já enviado (F1, fatia 3)."
+          },
+          "fornecedor_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "meio": {
+            "$ref": "#/components/schemas/Meio"
+          },
+          "natureza": {
+            "$ref": "#/components/schemas/Natureza"
+          },
+          "observacao": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "valor_centavos": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Centavos, positivo. O sinal vem da natureza (o desconto de marmita fica negativo). Só a\ndiferença de depósito aceita valor negativo."
+          },
+          "vinculo_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Um dos dois: o vínculo da pessoa ou o fornecedor."
+          }
+        }
+      },
       "NovoOcorrenciaTipo": {
         "type": "object",
         "required": [
@@ -19390,6 +20701,27 @@
           }
         }
       },
+      "PagamentoExtra": {
+        "type": "object",
+        "required": [
+          "lancamento_id",
+          "data",
+          "valor_centavos"
+        ],
+        "properties": {
+          "data": {
+            "type": "string"
+          },
+          "lancamento_id": {
+            "type": "string"
+          },
+          "valor_centavos": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Valor deste extra dentro do lançamento."
+          }
+        }
+      },
       "PaginaDocumento": {
         "type": "object",
         "description": "Página (foto original) da versão mais nova.",
@@ -19740,6 +21072,25 @@
           }
         }
       },
+      "PedidoEstorno": {
+        "type": "object",
+        "required": [
+          "motivo"
+        ],
+        "properties": {
+          "data": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`YYYY-MM-DD`; padrão hoje. A competência é a do original."
+          },
+          "motivo": {
+            "type": "string",
+            "description": "Motivo (obrigatório); vira a observação do estorno."
+          }
+        }
+      },
       "PedidoGravarColagem": {
         "type": "object",
         "required": [
@@ -19888,6 +21239,52 @@
               "null"
             ],
             "description": "Na edição: a própria ocorrência (não conta como duplicata)."
+          }
+        }
+      },
+      "PedidoQuitacao": {
+        "type": "object",
+        "required": [
+          "itens",
+          "data"
+        ],
+        "properties": {
+          "competencia": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`YYYY-MM`; padrão a competência da data do PIX."
+          },
+          "data": {
+            "type": "string",
+            "description": "Dia do PIX (`YYYY-MM-DD`)."
+          },
+          "documento_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemQuitacao"
+            },
+            "description": "Extras do mesmo beneficiário."
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Obrigatório quando algum valor difere do gravado no extra."
+          },
+          "observacao": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -21504,6 +22901,16 @@
           "nao_informado"
         ]
       },
+      "SituacaoExtra": {
+        "type": "string",
+        "description": "Situação do extra no livro.",
+        "enum": [
+          "a_pagar",
+          "a_pagar_holerite",
+          "pago",
+          "pago_legado"
+        ]
+      },
       "SituacaoItem": {
         "type": "string",
         "enum": [
@@ -21834,6 +23241,13 @@
         "enum": [
           "mudanca",
           "correcao"
+        ]
+      },
+      "TipoBeneficiario": {
+        "type": "string",
+        "enum": [
+          "pessoa",
+          "fornecedor"
         ]
       },
       "TipoBeneficio": {
@@ -22318,13 +23732,17 @@
           "cargo",
           "escala",
           "salario",
-          "departamento"
+          "departamento",
+          "elegibilidade"
         ],
         "properties": {
           "cargo": {
             "type": "string"
           },
           "departamento": {
+            "type": "string"
+          },
+          "elegibilidade": {
             "type": "string"
           },
           "escala": {
@@ -22415,6 +23833,7 @@
           "cargo",
           "escala",
           "departamento",
+          "elegibilidade",
           "salario_excecao",
           "versoes",
           "beneficios",
@@ -22473,6 +23892,13 @@
             "items": {
               "$ref": "#/components/schemas/LinhaDepartamento"
             }
+          },
+          "elegibilidade": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinhaElegibilidade"
+            },
+            "description": "O que recebe (VA, VT, adiantamento), com vigência. Vazio para quem não vê `beneficios`."
           },
           "encerramento": {
             "type": [

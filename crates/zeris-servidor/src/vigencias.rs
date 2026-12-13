@@ -27,6 +27,8 @@ pub enum Serie {
     VinculoEscala,
     VinculoSalarioExcecao,
     VinculoDepartamento,
+    /// O que o vínculo recebe: VA, VT (com passagens por dia) e adiantamento (F3).
+    VinculoElegibilidade,
     CargoSalario,
     EquipeAncora,
     EquipeLider,
@@ -36,11 +38,12 @@ pub type Valor = Vec<Sql>;
 pub type LinhaSerie = Linha<String, Valor>;
 
 impl Serie {
-    pub const TODAS: [Serie; 7] = [
+    pub const TODAS: [Serie; 8] = [
         Serie::VinculoCargo,
         Serie::VinculoEscala,
         Serie::VinculoSalarioExcecao,
         Serie::VinculoDepartamento,
+        Serie::VinculoElegibilidade,
         Serie::CargoSalario,
         Serie::EquipeAncora,
         Serie::EquipeLider,
@@ -53,6 +56,7 @@ impl Serie {
             Serie::VinculoEscala => "vinculo_escala",
             Serie::VinculoSalarioExcecao => "vinculo_salario_excecao",
             Serie::VinculoDepartamento => "vinculo_departamento",
+            Serie::VinculoElegibilidade => "vinculo_elegibilidade",
             Serie::CargoSalario => "cargo_salario",
             Serie::EquipeAncora => "equipe_ancora",
             Serie::EquipeLider => "equipe_lider",
@@ -65,7 +69,8 @@ impl Serie {
             Serie::VinculoCargo
             | Serie::VinculoEscala
             | Serie::VinculoSalarioExcecao
-            | Serie::VinculoDepartamento => "vinculo_id",
+            | Serie::VinculoDepartamento
+            | Serie::VinculoElegibilidade => "vinculo_id",
             Serie::CargoSalario => "cargo_id",
             Serie::EquipeAncora | Serie::EquipeLider => "equipe_id",
         }
@@ -77,7 +82,8 @@ impl Serie {
             Serie::VinculoCargo
             | Serie::VinculoEscala
             | Serie::VinculoSalarioExcecao
-            | Serie::VinculoDepartamento => "vinculo",
+            | Serie::VinculoDepartamento
+            | Serie::VinculoElegibilidade => "vinculo",
             Serie::CargoSalario => "cargo",
             Serie::EquipeAncora | Serie::EquipeLider => "equipe",
         }
@@ -90,6 +96,7 @@ impl Serie {
             Serie::VinculoEscala => "escala",
             Serie::VinculoSalarioExcecao => "salario_individual",
             Serie::VinculoDepartamento => "departamento",
+            Serie::VinculoElegibilidade => "elegibilidade",
             Serie::CargoSalario => "salario_do_cargo",
             Serie::EquipeAncora => "ancora",
             Serie::EquipeLider => "lider",
@@ -101,6 +108,7 @@ impl Serie {
         match self {
             Serie::VinculoCargo => &["cargo_id", "cargo_confianca"],
             Serie::VinculoDepartamento => &["departamento_id"],
+            Serie::VinculoElegibilidade => &["va", "vt", "vt_passagens_dia", "adiantamento"],
             Serie::VinculoEscala => &["tipo_escala", "equipe_id", "turno"],
             Serie::VinculoSalarioExcecao | Serie::CargoSalario => &["valor_centavos"],
             Serie::EquipeAncora => &["data_ancora"],
@@ -318,6 +326,7 @@ pub fn mover_inicio(
                     Serie::VinculoEscala => "a linha de escala",
                     Serie::VinculoSalarioExcecao => "o salário individual",
                     Serie::VinculoDepartamento => "o departamento",
+                    Serie::VinculoElegibilidade => "a linha de benefícios",
                     _ => "o cargo",
                 },
                 vigencia::br(l.vigencia.inicio),

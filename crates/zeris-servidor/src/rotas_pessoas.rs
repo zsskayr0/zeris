@@ -334,6 +334,41 @@ pub struct AlteracaoEscalaVinculo {
 }
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
+pub struct AlteracaoElegibilidadeVinculo {
+    /// `null` = nada registrado a partir da data.
+    pub valor: Option<pessoas::Elegibilidade>,
+    pub a_partir_de: String,
+    pub tipo: TipoAlteracao,
+    #[serde(default)]
+    pub motivo: Option<String>,
+    /// `versoes.elegibilidade` lida no perfil.
+    #[serde(default)]
+    pub versao: Option<String>,
+}
+
+#[utoipa::path(post, path = "/api/v1/vinculos/{id}/elegibilidade", tag = "vínculos",
+    security(("sessao" = [])),
+    params(("id" = String, Path, description = "Id do vínculo")),
+    request_body = AlteracaoElegibilidadeVinculo,
+    responses(
+        (status = 200, description = "Gravado; devolve o perfil atualizado", body = PessoaPerfil),
+        (status = 401, description = "Sem sessão válida", body = CorpoErro),
+        (status = 403, description = "Só Direção e Administrativo", body = CorpoErro),
+        (status = 404, description = "Vínculo inexistente", body = CorpoErro),
+        (status = 409, description = "`vigencia_alterada`", body = CorpoErro),
+        (status = 422, description = "Passagens inválidas ou regra de vigência", body = CorpoErro),
+    ))]
+pub async fn alterar_elegibilidade_vinculo(
+    State(estado): State<Estado>,
+    Autenticado(usuario): Autenticado,
+    Path(id): Path<String>,
+    Json(a): Json<AlteracaoElegibilidadeVinculo>,
+) -> Result<Json<PessoaPerfil>, Erro> {
+    let comum = Comum { a_partir_de: a.a_partir_de, tipo: a.tipo, motivo: a.motivo, versao: a.versao };
+    alterar_serie(estado, usuario, id, ValorVinculo::Elegibilidade(a.valor), comum).await
+}
+
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct AlteracaoSalario {
     /// Centavos. `null` = sem valor a partir da data (no vínculo: volta a valer o do cargo).
     pub valor: Option<i64>,

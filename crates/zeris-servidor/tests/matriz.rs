@@ -21,8 +21,10 @@ use zeris_servidor::config::Config;
 use zeris_servidor::db::Banco;
 use zeris_servidor::erro::Erro;
 use zeris_servidor::http::{Estado, rotas};
+const TIPO_EXTRA_MATRIZ: &str = "01a25104-d19a-701a-801a-00000000001a";
+
 use zeris_servidor::{
-    auth, cadastros, contas, documentos, escala, ficha, fornecedores, foto, grade, lote, migracoes,
+    auth, cadastros, contas, documentos, escala, ficha, fornecedores, foto, grade, livro, lote, migracoes,
     ocorrencias, pessoas, sentinela, triagem,
 };
 
@@ -201,6 +203,15 @@ const MATRIZ: &[(&str, &str, Acesso, u16)] = &[
     ("patch", "/api/v1/fornecedores/{id}", Acesso::Edicao, 200),
     ("get", "/api/v1/parametros", Acesso::Edicao, 200),
     ("put", "/api/v1/parametros/{chave}", Acesso::Direcao, 200),
+    // F3, fatia 1: livro, extras e avulsos, benefícios do vínculo.
+    ("get", "/api/v1/parametros/{chave}/impacto", Acesso::Edicao, 200),
+    ("post", "/api/v1/vinculos/{id}/elegibilidade", Acesso::Edicao, 200),
+    ("post", "/api/v1/lancamentos", Acesso::Direcao, 201),
+    ("post", "/api/v1/lancamentos/{id}/estorno", Acesso::Direcao, 201),
+    ("get", "/api/v1/extras", Acesso::Edicao, 200),
+    ("post", "/api/v1/extras/quitacoes", Acesso::Direcao, 201),
+    ("get", "/api/v1/pessoas/{id}/extrato", Acesso::Edicao, 200),
+    ("get", "/api/v1/pessoas/{id}/extrato/exportar", Acesso::Edicao, 200),
     // F2: usuário vinculado a uma pessoa.
     ("put", "/api/v1/usuarios/{id}/pessoa", Acesso::Direcao, 200),
     // F2, fatia 1b: importação do Sentinela.
@@ -1275,6 +1286,47 @@ fn preparar(a: &Ambiente, metodo: &str, caminho: &str, sessao_id: &str, n: usize
                 caminho.replace("{id}", &id),
                 Some(json!({ "contato": "contato@exemplo.invalid", "versao": versao })),
             )
+        }
+        ("get", "/api/v1/parametros/{chave}/impacto") => {
+            ("/api/v1/parametros/va_dia/impacto?a_partir_de=2026-03-01".into(), None)
+        }
+        ("post", "/api/v1/vinculos/{id}/elegibilidade") => (
+            format!("/api/v1/vinculos/{}/elegibilidade", vinculo_novo(a, n).1),
+            Some(
+                json!({ "valor": { "va": true, "vt": true, "adiantamento": false }, "a_partir_de": "2026-03-01",
+                         "tipo": "mudanca" }),
+            ),
+        ),
+        ("post", "/api/v1/lancamentos") => (
+            caminho.into(),
+            Some(json!({ "vinculo_id": vinculo_novo(a, n).1, "natureza": "credito_va", "meio": "flash",
+                         "competencia": "2026-03", "data": "2026-03-01", "valor_centavos": 10_000 })),
+        ),
+        ("post", "/api/v1/lancamentos/{id}/estorno") => {
+            let (_, vinculo) = vinculo_novo(a, n);
+            let id = como_direcao(a, |tx, d| {
+                let l: livro::NovoLancamento = serde_json::from_value(json!({
+                    "vinculo_id": vinculo, "natureza": "credito_va", "meio": "flash",
+                    "competencia": "2026-03", "data": "2026-03-01", "valor_centavos": 10_000 }))
+                .unwrap();
+                livro::lancar(tx, d, &l)
+            });
+            (format!("/api/v1/lancamentos/{id}/estorno"), Some(json!({ "motivo": "Teste da matriz" })))
+        }
+        ("get", "/api/v1/extras") => (caminho.into(), None),
+        ("post", "/api/v1/extras/quitacoes") => {
+            let (_, vinculo) = vinculo_novo(a, n);
+            let id = como_direcao(a, |tx, d| {
+                let o: ocorrencias::DadosOcorrencia = serde_json::from_value(json!({
+                    "tipo_id": TIPO_EXTRA_MATRIZ, "inicio": "2026-12-08",
+                    "extra": { "modalidade": "interno_por_fora" } }))
+                .unwrap();
+                Ok(ocorrencias::criar(tx, d, vis_total(), &vinculo, &o)?.id)
+            });
+            (caminho.into(), Some(json!({ "itens": [{ "ocorrencia_id": id }], "data": "2026-12-20" })))
+        }
+        ("get", "/api/v1/pessoas/{id}/extrato") | ("get", "/api/v1/pessoas/{id}/extrato/exportar") => {
+            (caminho.replace("{id}", &a.pessoa_id), None)
         }
         ("put", "/api/v1/parametros/{chave}") => {
             // Cada chamada abre um valor novo depois do último.
