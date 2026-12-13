@@ -2,6 +2,7 @@
 
 pub mod acervo;
 pub mod api;
+pub mod apuracao;
 pub mod atestado;
 pub mod auditoria;
 pub mod auth;
@@ -35,6 +36,7 @@ pub mod pessoas;
 pub mod preferencias;
 pub mod quadro;
 pub mod relogio;
+pub mod rotas_apuracao;
 pub mod rotas_contas;
 pub mod rotas_documentos;
 pub mod rotas_escala;

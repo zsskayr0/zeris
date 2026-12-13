@@ -1121,7 +1121,7 @@ pub fn extrato(
     Ok(Extrato { pessoa_id: pessoa_id.to_string(), nome, competencias })
 }
 
-fn reais(centavos: i64) -> String {
+pub(crate) fn reais(centavos: i64) -> String {
     let sinal = if centavos < 0 { "-" } else { "" };
     let c = centavos.unsigned_abs();
     format!("{sinal}{},{:02}", c / 100, c % 100)

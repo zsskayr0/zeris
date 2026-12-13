@@ -164,6 +164,11 @@ pub fn rotas(estado: Estado) -> Router {
         .route("/api/v1/extras/quitacoes", post(crate::rotas_livro::quitar_extras))
         .route("/api/v1/pessoas/{id}/extrato", get(crate::rotas_livro::extrato))
         .route("/api/v1/pessoas/{id}/extrato/exportar", get(crate::rotas_livro::exportar_extrato))
+        .route("/api/v1/apuracoes/{competencia}", get(crate::rotas_apuracao::ver_apuracao))
+        .route("/api/v1/apuracoes/{competencia}/calcular", post(crate::rotas_apuracao::calcular_apuracao))
+        .route("/api/v1/apuracoes/{competencia}/exportar", get(crate::rotas_apuracao::exportar_apuracao))
+        .route("/api/v1/apuracoes/itens/{id}/ajuste", post(crate::rotas_apuracao::ajustar_item_apuracao))
+        .route("/api/v1/pessoas/{id}/previsto", get(crate::rotas_apuracao::previsto_da_pessoa))
         .route(
             "/api/v1/importacoes/sentinela",
             post(crate::rotas_importacao::enviar).layer(DefaultBodyLimit::max(

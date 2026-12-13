@@ -141,7 +141,7 @@ pub async fn listar_extras(
         (status = 401, description = "Sem sessão válida", body = CorpoErro),
         (status = 403, description = "Só a Direção", body = CorpoErro),
         (status = 409, description = "`extra_ja_pago` ou `chave_reutilizada`", body = CorpoErro),
-        (status = 422, description = "`extra_inexistente`, `beneficiarios_diferentes`, `extra_no_holerite`, `valor_obrigatorio`, `motivo_obrigatorio`", body = CorpoErro),
+        (status = 422, description = "`extra_inexistente`, `beneficiarios_diferentes`, `meios_diferentes`, `extra_holerite_a_definir`, `valor_obrigatorio`, `motivo_obrigatorio`", body = CorpoErro),
     ))]
 pub async fn quitar_extras(
     State(estado): State<Estado>,

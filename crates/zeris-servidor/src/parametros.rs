@@ -37,6 +37,9 @@ pub enum Chave {
     ExtraHoleriteDivisor,
     /// Extra no holerite (D36): horas de um extra.
     ExtraHoleriteHoras,
+    /// Base do 12x36 no VA/VT (F3, fatia 2): 1 = calendário, 2 = escala. Sem valor inicial.
+    #[serde(rename = "base_12x36_estrategia")]
+    Base12x36Estrategia,
 }
 
 /// Unidade do valor.
@@ -49,10 +52,19 @@ pub enum Unidade {
     Percentual,
     /// Número inteiro (divisor, horas).
     Numero,
+    /// Uma das `opcoes` do parâmetro.
+    Opcao,
+}
+
+/// Valor possível de um parâmetro de unidade `opcao`.
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct OpcaoParametro {
+    pub valor: i64,
+    pub rotulo: String,
 }
 
 impl Chave {
-    pub const TODAS: [Chave; 12] = [
+    pub const TODAS: [Chave; 13] = [
         Chave::VaDia,
         Chave::VtDia,
         Chave::AdiantamentoPercentual,
@@ -65,6 +77,7 @@ impl Chave {
         Chave::ExtraHoleriteAdicional,
         Chave::ExtraHoleriteDivisor,
         Chave::ExtraHoleriteHoras,
+        Chave::Base12x36Estrategia,
     ];
 
     pub fn codigo(self) -> &'static str {
@@ -81,6 +94,7 @@ impl Chave {
             Chave::ExtraHoleriteAdicional => "extra_holerite_adicional",
             Chave::ExtraHoleriteDivisor => "extra_holerite_divisor",
             Chave::ExtraHoleriteHoras => "extra_holerite_horas",
+            Chave::Base12x36Estrategia => "base_12x36_estrategia",
         }
     }
 
@@ -98,6 +112,7 @@ impl Chave {
             Chave::ExtraHoleriteAdicional => "adicional do extra no holerite",
             Chave::ExtraHoleriteDivisor => "divisor de horas do extra no holerite",
             Chave::ExtraHoleriteHoras => "horas do extra no holerite",
+            Chave::Base12x36Estrategia => "base do 12x36 no VA/VT",
         }
     }
 
@@ -107,8 +122,26 @@ impl Chave {
             | Chave::AdiantamentoPercentual
             | Chave::ExtraHoleriteAdicional => Unidade::Percentual,
             Chave::ExtraHoleriteDivisor | Chave::ExtraHoleriteHoras => Unidade::Numero,
+            Chave::Base12x36Estrategia => Unidade::Opcao,
             _ => Unidade::Centavos,
         }
+    }
+
+    /// Valores possíveis (unidade `opcao`).
+    pub fn opcoes(self) -> Vec<OpcaoParametro> {
+        match self {
+            Chave::Base12x36Estrategia => vec![
+                OpcaoParametro { valor: 1, rotulo: "paridade do calendário (como a planilha)".into() },
+                OpcaoParametro { valor: 2, rotulo: "dias reais da escala (pela âncora)".into() },
+            ],
+            _ => Vec::new(),
+        }
+    }
+
+    /// Fora de uso: continua no banco e no histórico, mas não aceita valor novo. O extra
+    /// interno no holerite passou à regra `extra_holerite_v1` (D36).
+    pub fn aposentado(self) -> bool {
+        self == Chave::ExtraInternoHoleritePercentual
     }
 
     pub fn da_modalidade(m: ModalidadeExtra) -> Chave {
@@ -150,6 +183,10 @@ pub struct ParametroVista {
     pub chave: Chave,
     pub rotulo: String,
     pub unidade: Unidade,
+    /// Só na unidade `opcao`.
+    pub opcoes: Vec<OpcaoParametro>,
+    /// Fora de uso: não aceita valor novo (a tela pode escondê-lo).
+    pub aposentado: bool,
     /// Valor vigente hoje.
     pub vigente: Option<LinhaParametro>,
     /// Todas as linhas, da mais nova para a mais antiga (inclusive futuras).
@@ -191,6 +228,8 @@ pub fn um(conn: &Connection, chave: Chave, hoje: Date) -> Result<ParametroVista,
         chave,
         rotulo: chave.rotulo().to_string(),
         unidade: chave.unidade(),
+        opcoes: chave.opcoes(),
+        aposentado: chave.aposentado(),
         vigente,
         historico,
     })
@@ -219,8 +258,17 @@ pub fn alterar(
     chave: Chave,
     n: &NovoValorParametro,
 ) -> Result<(), Erro> {
+    if chave.aposentado() {
+        return Err(Erro::InvalidoCodigo {
+            codigo: "parametro_aposentado",
+            mensagem: format!("o {} não está mais em uso", chave.rotulo()),
+        });
+    }
     if n.valor < 0 {
         return Err(Erro::Invalido("o valor não pode ser negativo".into()));
+    }
+    if chave.unidade() == Unidade::Opcao && !chave.opcoes().iter().any(|o| o.valor == n.valor) {
+        return Err(Erro::Invalido("escolha uma das opções".into()));
     }
     if chave.unidade() == Unidade::Percentual && n.valor > 100_000 {
         return Err(Erro::Invalido("percentual acima de 1000%".into()));
@@ -302,6 +350,17 @@ pub fn impacto(conn: &Connection, chave: Chave, dia: Date) -> Result<ImpactoPara
     };
     let (sql, criterio) = match chave {
         Chave::VaDia => (elegivel("va"), "vínculos ativos que recebem VA"),
+        Chave::Base12x36Estrategia => (
+            format!(
+                "SELECT count(DISTINCT v.id) FROM vinculo v
+                 JOIN vinculo_elegibilidade e ON e.vinculo_id = v.id AND (e.va = 1 OR e.vt = 1)
+                  AND e.inicio <= ?1 AND (e.fim IS NULL OR e.fim > ?1)
+                 JOIN vinculo_escala s ON s.vinculo_id = v.id AND s.tipo_escala = 'plantao_12x36'
+                  AND s.inicio <= ?1 AND (s.fim IS NULL OR s.fim > ?1)
+                 WHERE {ativo}"
+            ),
+            "vínculos 12x36 ativos que recebem VA ou VT",
+        ),
         Chave::VtDia => (elegivel("vt"), "vínculos ativos que recebem VT"),
         Chave::AdiantamentoPercentual => {
             (elegivel("adiantamento"), "vínculos ativos que recebem adiantamento")

@@ -212,6 +212,12 @@ const MATRIZ: &[(&str, &str, Acesso, u16)] = &[
     ("post", "/api/v1/extras/quitacoes", Acesso::Direcao, 201),
     ("get", "/api/v1/pessoas/{id}/extrato", Acesso::Edicao, 200),
     ("get", "/api/v1/pessoas/{id}/extrato/exportar", Acesso::Edicao, 200),
+    // F3, fatia 2: apuração de VA, VT e adiantamento.
+    ("post", "/api/v1/apuracoes/{competencia}/calcular", Acesso::Direcao, 200),
+    ("get", "/api/v1/apuracoes/{competencia}", Acesso::Edicao, 200),
+    ("get", "/api/v1/apuracoes/{competencia}/exportar", Acesso::Edicao, 200),
+    ("post", "/api/v1/apuracoes/itens/{id}/ajuste", Acesso::Direcao, 200),
+    ("get", "/api/v1/pessoas/{id}/previsto", Acesso::Edicao, 200),
     // F2: usuário vinculado a uma pessoa.
     ("put", "/api/v1/usuarios/{id}/pessoa", Acesso::Direcao, 200),
     // F2, fatia 1b: importação do Sentinela.
@@ -1325,8 +1331,30 @@ fn preparar(a: &Ambiente, metodo: &str, caminho: &str, sessao_id: &str, n: usize
             });
             (caminho.into(), Some(json!({ "itens": [{ "ocorrencia_id": id }], "data": "2026-12-20" })))
         }
-        ("get", "/api/v1/pessoas/{id}/extrato") | ("get", "/api/v1/pessoas/{id}/extrato/exportar") => {
-            (caminho.replace("{id}", &a.pessoa_id), None)
+        ("get", "/api/v1/pessoas/{id}/extrato")
+        | ("get", "/api/v1/pessoas/{id}/extrato/exportar")
+        | ("get", "/api/v1/pessoas/{id}/previsto") => (caminho.replace("{id}", &a.pessoa_id), None),
+        ("post", "/api/v1/apuracoes/{competencia}/calcular")
+        | ("get", "/api/v1/apuracoes/{competencia}")
+        | ("get", "/api/v1/apuracoes/{competencia}/exportar") => {
+            (caminho.replace("{competencia}", "2026-12"), None)
+        }
+        ("post", "/api/v1/apuracoes/itens/{id}/ajuste") => {
+            let (_, vinculo) = vinculo_novo(a, n);
+            let id = como_direcao(a, |tx, d| {
+                let id = zeris_servidor::relogio::novo_id();
+                tx.execute(
+                    "INSERT INTO apuracao_item (id, vinculo_id, competencia, rubrica, regra, valor_calculado, memoria,
+                                                calculado_em, calculado_por)
+                     VALUES (?1, ?2, '2026-11', 'va', 'va_v2', 100, '{}', ?3, ?4)",
+                    rusqlite::params![id, vinculo, zeris_servidor::relogio::agora(), d],
+                )?;
+                Ok(id)
+            });
+            (
+                format!("/api/v1/apuracoes/itens/{id}/ajuste"),
+                Some(json!({ "valor_centavos": 50, "motivo": "Teste da matriz", "versao": 1 })),
+            )
         }
         ("put", "/api/v1/parametros/{chave}") => {
             // Cada chamada abre um valor novo depois do último.

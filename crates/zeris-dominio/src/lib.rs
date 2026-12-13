@@ -4,6 +4,7 @@
 //! Tudo aqui é determinístico e testável sem infraestrutura.
 
 pub mod acesso;
+pub mod beneficios;
 pub mod calendario;
 pub mod cpf;
 pub mod dinheiro;

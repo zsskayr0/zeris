@@ -226,6 +226,342 @@
         ]
       }
     },
+    "/api/v1/apuracoes/itens/{id}/ajuste": {
+      "post": {
+        "tags": [
+          "apuracao"
+        ],
+        "operationId": "ajustar_item_apuracao",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id do item",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Chave única por tentativa",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoAjuste"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Item ajustado (ou sem ajuste)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemApuracao"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só a Direção",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Item inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`item_alterado` ou `chave_reutilizada`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`motivo_obrigatorio` ou ajuste zero",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/apuracoes/{competencia}": {
+      "get": {
+        "tags": [
+          "apuracao"
+        ],
+        "operationId": "ver_apuracao",
+        "parameters": [
+          {
+            "name": "competencia",
+            "in": "path",
+            "description": "`YYYY-MM`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Rascunho da competência (vazio se nunca calculado)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Apuracao"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Competência inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/apuracoes/{competencia}/calcular": {
+      "post": {
+        "tags": [
+          "apuracao"
+        ],
+        "operationId": "calcular_apuracao",
+        "parameters": [
+          {
+            "name": "competencia",
+            "in": "path",
+            "description": "`YYYY-MM`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Chave única por tentativa",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Rascunho calculado ou recalculado; os ajustes ficam",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultadoCalculo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só a Direção",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`chave_reutilizada`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Competência inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/apuracoes/{competencia}/exportar": {
+      "get": {
+        "tags": [
+          "apuracao"
+        ],
+        "operationId": "exportar_apuracao",
+        "parameters": [
+          {
+            "name": "competencia",
+            "in": "path",
+            "description": "`YYYY-MM`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "formato",
+            "in": "query",
+            "description": "`xlsx` (padrão) ou `csv`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Competência em XLSX ou CSV (`;`, UTF-8), com fórmulas neutralizadas",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Competência ou formato inválido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
     "/api/v1/arquivos": {
       "post": {
         "tags": [
@@ -5158,7 +5494,7 @@
             }
           },
           "422": {
-            "description": "`extra_inexistente`, `beneficiarios_diferentes`, `extra_no_holerite`, `valor_obrigatorio`, `motivo_obrigatorio`",
+            "description": "`extra_inexistente`, `beneficiarios_diferentes`, `meios_diferentes`, `extra_holerite_a_definir`, `valor_obrigatorio`, `motivo_obrigatorio`",
             "content": {
               "application/json": {
                 "schema": {
@@ -9902,6 +10238,100 @@
         ]
       }
     },
+    "/api/v1/pessoas/{id}/previsto": {
+      "get": {
+        "tags": [
+          "apuracao"
+        ],
+        "operationId": "previsto_da_pessoa",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id da pessoa",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "de",
+            "in": "query",
+            "description": "Competência inicial (`YYYY-MM`).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ate",
+            "in": "query",
+            "description": "Competência final, inclusive.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Previsto (apuração) × creditado (livro) por competência e rubrica",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrevistoDaPessoa"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Pessoa inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Competência inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
     "/api/v1/pessoas/{id}/readmitir": {
       "post": {
         "tags": [
@@ -12980,6 +13410,33 @@
           "plantao"
         ]
       },
+      "AjusteItem": {
+        "type": "object",
+        "required": [
+          "valor_centavos",
+          "motivo",
+          "em"
+        ],
+        "properties": {
+          "autor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "em": {
+            "type": "string"
+          },
+          "motivo": {
+            "type": "string"
+          },
+          "valor_centavos": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Diferença sobre o calculado (no item com pendência, é o valor manual)."
+          }
+        }
+      },
       "AjusteLinha": {
         "type": "object",
         "description": "Correção de uma linha de vigência: mover o início (a fronteira com a anterior) ou remover\n(cancelar uma mudança agendada; a linha anterior se estende).",
@@ -13941,6 +14398,48 @@
           }
         }
       },
+      "Apuracao": {
+        "type": "object",
+        "required": [
+          "competencia",
+          "linhas",
+          "totais"
+        ],
+        "properties": {
+          "calculado_em": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Último cálculo."
+          },
+          "competencia": {
+            "type": "string"
+          },
+          "estrategia_12x36": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Estrategia12x36",
+                "description": "Estratégia da base do 12x36 vigente no dia 1º (nula = não decidida)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "linhas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinhaApuracao"
+            },
+            "description": "Por nome."
+          },
+          "totais": {
+            "$ref": "#/components/schemas/TotaisApuracao",
+            "description": "Soma dos valores finais."
+          }
+        }
+      },
       "ArquivoEnviado": {
         "type": "object",
         "required": [
@@ -14089,6 +14588,67 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "BaseMemoria": {
+        "type": "object",
+        "description": "Base de dias de uma competência.",
+        "required": [
+          "competencia",
+          "regra",
+          "dias",
+          "datas",
+          "escala",
+          "feriados"
+        ],
+        "properties": {
+          "ancora": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Âncora usada (12x36): o dia de plantão e desde quando vale."
+          },
+          "ancora_desde": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "competencia": {
+            "type": "string"
+          },
+          "datas": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "dias": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "equipe": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Código da equipe (12x36)."
+          },
+          "escala": {
+            "type": "string",
+            "description": "`expediente_5x2` ou `plantao_12x36`."
+          },
+          "feriados": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeriadoMemoria"
+            },
+            "description": "Feriados do mês (5x2)."
+          },
+          "regra": {
+            "$ref": "#/components/schemas/RegraBase"
           }
         }
       },
@@ -14614,7 +15174,8 @@
           "marmita_valor",
           "extra_holerite_adicional",
           "extra_holerite_divisor",
-          "extra_holerite_horas"
+          "extra_holerite_horas",
+          "base_12x36_estrategia"
         ]
       },
       "ClasseSensibilidade": {
@@ -14756,6 +15317,24 @@
             "type": "integer",
             "format": "int64",
             "description": "Soma da competência (estornos anulam os originais)."
+          }
+        }
+      },
+      "CompetenciaPrevista": {
+        "type": "object",
+        "required": [
+          "competencia",
+          "itens"
+        ],
+        "properties": {
+          "competencia": {
+            "type": "string"
+          },
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrevistoCreditado"
+            }
           }
         }
       },
@@ -16366,6 +16945,15 @@
           }
         }
       },
+      "EfeitoNaConta": {
+        "type": "string",
+        "description": "Efeito de uma ocorrência na conta.",
+        "enum": [
+          "soma",
+          "desconta",
+          "ignorada"
+        ]
+      },
       "EfeitoOcorrencia": {
         "type": "string",
         "description": "Efeito de um tipo de ocorrência (arquitetura §6). Fechado no código; imutável depois do\nprimeiro uso. `ferias` é acréscimo desta fatia.",
@@ -16937,6 +17525,14 @@
           }
         }
       },
+      "Estrategia12x36": {
+        "type": "string",
+        "description": "Estratégia da base do 12x36, escolhida por parâmetro com vigência (decisão pendente do\nusuário). Valor do parâmetro: 1 = calendário, 2 = escala.",
+        "enum": [
+          "calendario",
+          "escala"
+        ]
+      },
       "EventoHistorico": {
         "type": "object",
         "description": "Item do histórico, derivado da auditoria e das vigências.",
@@ -17289,6 +17885,21 @@
             "type": "string"
           },
           "pessoa_id": {
+            "type": "string"
+          }
+        }
+      },
+      "FeriadoMemoria": {
+        "type": "object",
+        "required": [
+          "data",
+          "nome"
+        ],
+        "properties": {
+          "data": {
+            "type": "string"
+          },
+          "nome": {
             "type": "string"
           }
         }
@@ -17966,6 +18577,86 @@
           }
         }
       },
+      "ItemApuracao": {
+        "type": "object",
+        "required": [
+          "id",
+          "vinculo_id",
+          "competencia",
+          "rubrica",
+          "regra",
+          "pendencias",
+          "base_mudou",
+          "versao",
+          "memoria",
+          "calculado_em"
+        ],
+        "properties": {
+          "ajuste": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AjusteItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "base_mudou": {
+            "type": "boolean",
+            "description": "Recalcular mudou o valor calculado de um item com ajuste: revisar o ajuste."
+          },
+          "calculado_em": {
+            "type": "string"
+          },
+          "competencia": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "memoria": {
+            "$ref": "#/components/schemas/MemoriaCalculo"
+          },
+          "pendencias": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "O que impede o cálculo automático (\"admissão no mês: revisar\"...)."
+          },
+          "regra": {
+            "type": "string"
+          },
+          "rubrica": {
+            "$ref": "#/components/schemas/Rubrica"
+          },
+          "valor_calculado": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Nulo com pendência."
+          },
+          "valor_final": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Calculado + ajuste; nulo sem os dois."
+          },
+          "versao": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Para o ajuste (409 `item_alterado` se mudou)."
+          },
+          "vinculo_id": {
+            "type": "string"
+          }
+        }
+      },
       "ItemLista": {
         "type": "object",
         "description": "Item de lista para a interface: código e rótulo.",
@@ -18084,6 +18775,26 @@
           }
         }
       },
+      "ItemRemovido": {
+        "type": "object",
+        "required": [
+          "vinculo_id",
+          "rubrica",
+          "tinha_ajuste"
+        ],
+        "properties": {
+          "rubrica": {
+            "$ref": "#/components/schemas/Rubrica"
+          },
+          "tinha_ajuste": {
+            "type": "boolean",
+            "description": "Tinha ajuste manual (perdido com o item)."
+          },
+          "vinculo_id": {
+            "type": "string"
+          }
+        }
+      },
       "ItemResultado": {
         "type": "object",
         "required": [
@@ -18169,6 +18880,43 @@
             "type": "integer",
             "format": "int64",
             "description": "Versão lida (mande de volta na aplicação)."
+          }
+        }
+      },
+      "LancamentoConsiderado": {
+        "type": "object",
+        "required": [
+          "id",
+          "natureza",
+          "meio",
+          "data",
+          "competencia",
+          "valor_centavos",
+          "papel"
+        ],
+        "properties": {
+          "competencia": {
+            "type": "string"
+          },
+          "data": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "meio": {
+            "type": "string"
+          },
+          "natureza": {
+            "type": "string"
+          },
+          "papel": {
+            "$ref": "#/components/schemas/PapelLancamento"
+          },
+          "valor_centavos": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Com o sinal do livro."
           }
         }
       },
@@ -18425,6 +19173,62 @@
           }
         }
       },
+      "LinhaApuracao": {
+        "type": "object",
+        "required": [
+          "vinculo_id",
+          "pessoa_id",
+          "nome"
+        ],
+        "properties": {
+          "adiantamento": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ItemApuracao"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "matricula": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "nome": {
+            "type": "string"
+          },
+          "pessoa_id": {
+            "type": "string"
+          },
+          "va": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ItemApuracao"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vinculo_id": {
+            "type": "string"
+          },
+          "vt": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ItemApuracao"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "LinhaCargo": {
         "type": "object",
         "required": [
@@ -18585,6 +19389,28 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "LinhaConta": {
+        "type": "object",
+        "description": "Uma linha da conta, para o \"Como chegou\".",
+        "required": [
+          "rotulo",
+          "conta",
+          "valor_centavos"
+        ],
+        "properties": {
+          "conta": {
+            "type": "string",
+            "description": "A conta por extenso (\"R$ 20,00 × 22 dias\")."
+          },
+          "rotulo": {
+            "type": "string"
+          },
+          "valor_centavos": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -19359,6 +20185,102 @@
           },
           "vinculo_id": {
             "type": "string"
+          }
+        }
+      },
+      "MemoriaCalculo": {
+        "type": "object",
+        "properties": {
+          "avisos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Observações que não impedem o cálculo.",
+            "default": []
+          },
+          "base": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BaseMemoria",
+                "description": "Base de M (VA/VT)."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "base_anterior": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BaseMemoria",
+                "description": "Base de M−1, onde caem as faltas e atestados."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "lancamentos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LancamentoConsiderado"
+            },
+            "default": []
+          },
+          "linhas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinhaConta"
+            },
+            "default": []
+          },
+          "ocorrencias": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OcorrenciaConsiderada"
+            },
+            "default": []
+          },
+          "parametros": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ParametroCopiado"
+            },
+            "default": []
+          },
+          "referencia": {
+            "type": "string",
+            "description": "Data de referência das vigências (dia 1º, D30).",
+            "default": ""
+          },
+          "regra": {
+            "type": "string",
+            "default": ""
+          },
+          "resultado": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Resultado"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "salario": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SalarioMemoria"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           }
         }
       },
@@ -20531,6 +21453,61 @@
           }
         }
       },
+      "OcorrenciaConsiderada": {
+        "type": "object",
+        "required": [
+          "id",
+          "tipo",
+          "efeito_tipo",
+          "inicio",
+          "fim",
+          "mes",
+          "efeito",
+          "dias",
+          "datas"
+        ],
+        "properties": {
+          "datas": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "dias": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "efeito": {
+            "$ref": "#/components/schemas/EfeitoNaConta"
+          },
+          "efeito_tipo": {
+            "type": "string"
+          },
+          "fim": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "inicio": {
+            "type": "string"
+          },
+          "mes": {
+            "type": "string",
+            "description": "Competência da ocorrência (M−1)."
+          },
+          "observacao": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tipo": {
+            "type": "string",
+            "description": "Nome do tipo (\"Falta\", \"Atestado\"...)."
+          }
+        }
+      },
       "OcorrenciaGravada": {
         "type": "object",
         "description": "Resultado de criar ou alterar uma ocorrência.",
@@ -20671,6 +21648,23 @@
             "description": "\"Ausência\" quando o papel não vê a classe do tipo."
           },
           "versao": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "OpcaoParametro": {
+        "type": "object",
+        "description": "Valor possível de um parâmetro de unidade `opcao`.",
+        "required": [
+          "valor",
+          "rotulo"
+        ],
+        "properties": {
+          "rotulo": {
+            "type": "string"
+          },
+          "valor": {
             "type": "integer",
             "format": "int64"
           }
@@ -20934,15 +21928,58 @@
           "consulta"
         ]
       },
+      "PapelLancamento": {
+        "type": "string",
+        "description": "Papel do lançamento na conta.",
+        "enum": [
+          "creditado",
+          "marmita"
+        ]
+      },
+      "ParametroCopiado": {
+        "type": "object",
+        "required": [
+          "chave",
+          "rotulo",
+          "valor",
+          "parametro_id",
+          "desde"
+        ],
+        "properties": {
+          "chave": {
+            "type": "string"
+          },
+          "desde": {
+            "type": "string"
+          },
+          "parametro_id": {
+            "type": "string",
+            "description": "Id da linha de vigência."
+          },
+          "rotulo": {
+            "type": "string"
+          },
+          "valor": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "ParametroVista": {
         "type": "object",
         "required": [
           "chave",
           "rotulo",
           "unidade",
+          "opcoes",
+          "aposentado",
           "historico"
         ],
         "properties": {
+          "aposentado": {
+            "type": "boolean",
+            "description": "Fora de uso: não aceita valor novo (a tela pode escondê-lo)."
+          },
           "chave": {
             "$ref": "#/components/schemas/Chave"
           },
@@ -20952,6 +21989,13 @@
               "$ref": "#/components/schemas/LinhaParametro"
             },
             "description": "Todas as linhas, da mais nova para a mais antiga (inclusive futuras)."
+          },
+          "opcoes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OpcaoParametro"
+            },
+            "description": "Só na unidade `opcao`."
           },
           "rotulo": {
             "type": "string"
@@ -21012,6 +22056,34 @@
           },
           "token": {
             "type": "string"
+          }
+        }
+      },
+      "PedidoAjuste": {
+        "type": "object",
+        "required": [
+          "versao"
+        ],
+        "properties": {
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Obrigatório ao ajustar."
+          },
+          "valor_centavos": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Centavos sobre o calculado (no item com pendência, o valor manual). `null` remove o\najuste."
+          },
+          "versao": {
+            "type": "integer",
+            "format": "int64",
+            "description": "`versao` do item lida na tela."
           }
         }
       },
@@ -22407,6 +23479,73 @@
           }
         }
       },
+      "PrevistoCreditado": {
+        "type": "object",
+        "required": [
+          "rubrica",
+          "vinculo_id",
+          "creditado_centavos",
+          "pendente"
+        ],
+        "properties": {
+          "creditado_centavos": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Créditos do livro na competência (crédito VA, crédito VT, adiantamento), com estornos."
+          },
+          "diferenca_centavos": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Creditado − previsto."
+          },
+          "item_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Item da apuração (nulo se só houve crédito)."
+          },
+          "pendente": {
+            "type": "boolean"
+          },
+          "previsto_centavos": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Valor final do rascunho; nulo se não calculado ou pendente."
+          },
+          "rubrica": {
+            "$ref": "#/components/schemas/Rubrica"
+          },
+          "vinculo_id": {
+            "type": "string"
+          }
+        }
+      },
+      "PrevistoDaPessoa": {
+        "type": "object",
+        "required": [
+          "pessoa_id",
+          "competencias"
+        ],
+        "properties": {
+          "competencias": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CompetenciaPrevista"
+            },
+            "description": "Da mais nova para a mais antiga."
+          },
+          "pessoa_id": {
+            "type": "string"
+          }
+        }
+      },
       "Prontidao": {
         "type": "object",
         "description": "Prontidão do servidor: banco respondendo e diretório de documentos acessível.",
@@ -22717,6 +23856,15 @@
           }
         }
       },
+      "RegraBase": {
+        "type": "string",
+        "description": "Como contar os dias da base.",
+        "enum": [
+          "dias_uteis_5x2",
+          "base_12x36_calendario",
+          "base_12x36_escala"
+        ]
+      },
       "RelacaoDependente": {
         "type": "string",
         "enum": [
@@ -22724,6 +23872,78 @@
           "conjuge",
           "outro"
         ]
+      },
+      "Resultado": {
+        "type": "object",
+        "required": [
+          "base_centavos",
+          "diferenca_centavos",
+          "creditado_centavos",
+          "resultado_centavos"
+        ],
+        "properties": {
+          "base_centavos": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "creditado_centavos": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "dias": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Só no VT: resultado em dias (arredondado, metade para longe do zero, como ARRED)."
+          },
+          "diferenca_centavos": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "resultado_centavos": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ResultadoCalculo": {
+        "type": "object",
+        "required": [
+          "novos",
+          "atualizados",
+          "base_mudou",
+          "removidos",
+          "apuracao"
+        ],
+        "properties": {
+          "apuracao": {
+            "$ref": "#/components/schemas/Apuracao"
+          },
+          "atualizados": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "base_mudou": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Itens com ajuste cujo valor calculado mudou."
+          },
+          "novos": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "removidos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemRemovido"
+            },
+            "description": "Itens que deixaram de valer (não recebe mais, vínculo fora do mês)."
+          }
+        }
       },
       "ResultadoItem": {
         "type": "object",
@@ -22879,6 +24099,15 @@
           }
         }
       },
+      "Rubrica": {
+        "type": "string",
+        "description": "Rubrica apurada.",
+        "enum": [
+          "va",
+          "vt",
+          "adiantamento"
+        ]
+      },
       "SaidaPlantao": {
         "type": "object",
         "required": [
@@ -22923,6 +24152,29 @@
           },
           "origem": {
             "$ref": "#/components/schemas/OrigemSalario"
+          },
+          "valor_centavos": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "SalarioMemoria": {
+        "type": "object",
+        "required": [
+          "valor_centavos",
+          "origem"
+        ],
+        "properties": {
+          "cargo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "origem": {
+            "type": "string",
+            "description": "`individual` (exceção do vínculo) ou `cargo`."
           },
           "valor_centavos": {
             "type": "integer",
@@ -23431,6 +24683,34 @@
           "externo_extra"
         ]
       },
+      "TotaisApuracao": {
+        "type": "object",
+        "required": [
+          "va_centavos",
+          "vt_centavos",
+          "adiantamento_centavos",
+          "pendentes"
+        ],
+        "properties": {
+          "adiantamento_centavos": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pendentes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Itens com pendência e sem valor manual."
+          },
+          "va_centavos": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "vt_centavos": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "Transparencia": {
         "type": "string",
         "enum": [
@@ -23576,7 +24856,8 @@
         "enum": [
           "centavos",
           "percentual",
-          "numero"
+          "numero",
+          "opcao"
         ]
       },
       "UnidadeCarga": {
