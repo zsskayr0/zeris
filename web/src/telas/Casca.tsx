@@ -1,6 +1,6 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
-import { Calculator, CalendarDays, CalendarX2, ChevronDown, Clock3, FileText, FileUp, HandCoins, House, LogOut, UsersRound, PanelLeftClose, PanelLeftOpen, Settings, UserRound } from "lucide-react";
+import { Calculator, CalendarDays, CalendarX2, ChevronDown, Clock3, Ellipsis, FileText, FileUp, HandCoins, House, LogOut, UsersRound, PanelLeftClose, PanelLeftOpen, Settings, UserRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { api, chamar, eErroApi } from "@/api/cliente";
 import { chaves, consultaEu, consultaInstalacao } from "@/api/consultas";
@@ -60,13 +60,29 @@ function IconeDocumentos({ recolhido }: { recolhido: boolean }) {
   );
 }
 
-function ItemNav({ to, icone, recolhido, curto, children }: { to: Destino; icone: ReactNode; recolhido: boolean; curto?: string; children: string }) {
+function ItemNav({
+  to,
+  icone,
+  recolhido,
+  curto,
+  soComputador,
+  children,
+}: {
+  to: Destino;
+  icone: ReactNode;
+  recolhido: boolean;
+  curto?: string | undefined;
+  /** No celular, fica no "Mais". */
+  soComputador?: boolean;
+  children: string;
+}) {
   return (
     <Dica texto={children} desligada={!recolhido}>
       <Link
         to={to}
         activeOptions={{ exact: to === "/" }}
         className={cn(
+          soComputador && "max-md:hidden",
           "group flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-xl px-0.5 py-1.5 text-xs font-medium text-texto-suave transition-colors duration-200 hover:text-texto",
           "md:flex-none md:flex-row md:gap-3 md:px-3 md:py-2 md:text-base md:hover:bg-texto/6",
           "atual:text-primaria atual:hover:text-primaria md:atual:bg-primaria-fundo md:atual:hover:bg-primaria-fundo",
@@ -86,6 +102,52 @@ function ItemNav({ to, icone, recolhido, curto, children }: { to: Destino; icone
         </span>
       </Link>
     </Dica>
+  );
+}
+
+/** Itens da navegação principal, na ordem do computador. */
+type ItemPrincipal = { to: Destino; rotulo: string; curto?: string; icone: ReactNode };
+
+/** Na barra do celular cabem 5: os 4 primeiros desta ordem e o "Mais" com o resto. */
+const ORDEM_CELULAR: Destino[] = ["/", "/agora", "/pessoas", "/ocorrencias", "/escala", "/capturar", "/documentos", "/beneficios", "/extras"];
+const CABEM_NO_CELULAR = 5;
+
+export function separarCelular(itens: ItemPrincipal[]): { barra: Set<Destino>; mais: ItemPrincipal[] } {
+  if (itens.length <= CABEM_NO_CELULAR) return { barra: new Set(itens.map((i) => i.to)), mais: [] };
+  const ordem = [...itens].sort((a, b) => ORDEM_CELULAR.indexOf(a.to) - ORDEM_CELULAR.indexOf(b.to));
+  const barra = new Set(ordem.slice(0, CABEM_NO_CELULAR - 1).map((i) => i.to));
+  return { barra, mais: itens.filter((i) => !barra.has(i.to)) };
+}
+
+/** "Mais", só no celular: o resto da navegação num menu que abre para cima. */
+function BotaoMais({ itens, caminho }: { itens: ItemPrincipal[]; caminho: string }) {
+  const navigate = useNavigate();
+  const atual = itens.some((i) => caminho === i.to || caminho.startsWith(`${i.to}/`));
+  return (
+    <Menu
+      rotulo="Mais"
+      lado="acima"
+      botao={
+        <button
+          type="button"
+          className={cn(
+            "flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-xl px-0.5 py-1.5 text-xs font-medium text-texto-suave transition-colors duration-200 hover:text-texto md:hidden",
+            atual && "text-primaria hover:text-primaria",
+          )}
+        >
+          <span className="grid size-6 shrink-0 place-items-center">
+            <Ellipsis aria-hidden className="size-full" strokeWidth={1.75} />
+          </span>
+          <span className="max-w-full truncate">Mais</span>
+        </button>
+      }
+    >
+      {itens.map((i) => (
+        <ItemMenu key={i.to} icone={<span className="grid size-4 place-items-center">{i.icone}</span>} aoEscolher={() => void navigate({ to: i.to })}>
+          {i.rotulo}
+        </ItemMenu>
+      ))}
+    </Menu>
   );
 }
 
@@ -126,6 +188,22 @@ export function Casca() {
   const recolhido = preferencias.menu_recolhido;
   const IconeRecolher = recolhido ? PanelLeftOpen : PanelLeftClose;
   const icone = (I: typeof House) => <I aria-hidden className="size-full" strokeWidth={1.75} />;
+  const editar = eu.capacidades.editar_dados;
+  const principais: ItemPrincipal[] = [
+    { to: "/", rotulo: "Início", icone: icone(House) },
+    { to: "/agora", rotulo: "Agora", icone: icone(Clock3) },
+    { to: "/escala", rotulo: "Escala", icone: icone(CalendarDays) },
+    { to: "/pessoas", rotulo: "Pessoas", icone: icone(UsersRound) },
+    { to: "/ocorrencias", rotulo: "Ocorrências", icone: icone(CalendarX2) },
+    ...(editar
+      ? ([
+          { to: "/extras", rotulo: "Extras e avulsos", curto: "Extras", icone: icone(HandCoins) },
+          { to: "/beneficios", rotulo: "Benefícios do mês", curto: "Benefícios", icone: icone(Calculator) },
+          { to: "/documentos", rotulo: "Documentos", icone: <IconeDocumentos recolhido={recolhido} /> },
+        ] satisfies ItemPrincipal[])
+      : ([{ to: "/capturar", rotulo: "Enviar documento", icone: icone(FileUp) }] satisfies ItemPrincipal[])),
+  ] satisfies ItemPrincipal[];
+  const celular = separarCelular(principais);
 
   return (
     <div className="min-h-dvh bg-fundo md:flex">
@@ -147,40 +225,12 @@ export function Casca() {
           // No celular, barra inferior em vidro.
           className="max-md:vidro max-md:area-segura-inferior max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-30 max-md:flex max-md:px-2 max-md:pt-1.5 md:flex md:flex-col md:gap-1"
         >
-          <ItemNav to="/" icone={icone(House)} recolhido={recolhido}>
-            Início
-          </ItemNav>
-          <ItemNav to="/agora" icone={icone(Clock3)} recolhido={recolhido}>
-            Agora
-          </ItemNav>
-          <ItemNav to="/escala" icone={icone(CalendarDays)} recolhido={recolhido}>
-            Escala
-          </ItemNav>
-          <ItemNav to="/pessoas" icone={icone(UsersRound)} recolhido={recolhido}>
-            Pessoas
-          </ItemNav>
-          <ItemNav to="/ocorrencias" icone={icone(CalendarX2)} recolhido={recolhido}>
-            Ocorrências
-          </ItemNav>
-          {eu.capacidades.editar_dados && (
-            <ItemNav to="/extras" icone={icone(HandCoins)} recolhido={recolhido} curto="Extras">
-              Extras e avulsos
+          {principais.map((i) => (
+            <ItemNav key={i.to} to={i.to} icone={i.icone} recolhido={recolhido} curto={i.curto} soComputador={!celular.barra.has(i.to)}>
+              {i.rotulo}
             </ItemNav>
-          )}
-          {eu.capacidades.editar_dados && (
-            <ItemNav to="/beneficios" icone={icone(Calculator)} recolhido={recolhido} curto="Benefícios">
-              Benefícios do mês
-            </ItemNav>
-          )}
-          {eu.capacidades.editar_dados ? (
-            <ItemNav to="/documentos" icone={<IconeDocumentos recolhido={recolhido} />} recolhido={recolhido}>
-              Documentos
-            </ItemNav>
-          ) : (
-            <ItemNav to="/capturar" icone={icone(FileUp)} recolhido={recolhido}>
-              Enviar documento
-            </ItemNav>
-          )}
+          ))}
+          {celular.mais.length > 0 && <BotaoMais itens={celular.mais} caminho={caminho} />}
         </nav>
         <div className={cn("mt-auto flex max-md:hidden", recolhido ? "justify-center" : "px-1")}>
           <Dica texto={recolhido ? "Expandir menu" : "Recolher menu"}>

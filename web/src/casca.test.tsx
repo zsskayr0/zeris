@@ -47,6 +47,26 @@ describe("casca", () => {
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
   });
 
+  it("celular: no máximo 5 na barra; o resto no \"Mais\", que navega", async () => {
+    servidorFalso({ ...rotasBasicas(), "GET /api/v1/documentos/a-classificar/total": () => ({ status: 200, corpo: { total: 0 } }) });
+    abrir("/");
+    const u = userEvent.setup();
+    await screen.findByRole("heading", { name: "Início" });
+    const nav = screen.getByRole("navigation", { name: "Principal" });
+    // No celular, a barra mostra só o que não tem `max-md:hidden` (o jsdom não aplica as classes de tela).
+    const naBarra = within(nav)
+      .getAllByRole("link")
+      .filter((l) => !l.className.includes("max-md:hidden"))
+      .map((l) => l.textContent);
+    expect(naBarra).toHaveLength(4);
+    expect(naBarra.join(" ")).toMatch(/Início.*Agora.*Pessoas.*Ocorrências/);
+    await u.click(within(nav).getByRole("button", { name: "Mais" }));
+    const menu = screen.getByRole("menu", { name: "Mais" });
+    expect(within(menu).getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Escala", "Extras e avulsos", "Benefícios do mês", "Documentos"]);
+    await u.click(within(menu).getByRole("menuitem", { name: "Benefícios do mês" }));
+    expect(await screen.findByRole("heading", { name: "Benefícios do mês" })).toBeInTheDocument();
+  });
+
   it("menu do perfil: abre pelo avatar, navega com setas, Esc fecha e devolve o foco", async () => {
     servidorFalso(rotasBasicas());
     abrir("/");
