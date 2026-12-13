@@ -80,7 +80,7 @@ function parametros(): Parametro[] {
     // Uma linha anterior (fictícia, mesmo valor) cobre o ano; antes de 2026 não há padrão e o servidor pede o valor.
     const antes = { id: `pa-${chave}-0`, valor, inicio: "2026-01-01", fim: "2026-12-07", motivo: "Valor anterior fictício", criado_em: "2026-01-01T12:00:00.000Z" };
     const linha = { id: `pa-${chave}`, valor, inicio: "2026-12-07", fim: null, motivo: "D31", criado_em: "2026-12-07T12:00:00.000Z" };
-    return { chave, rotulo, unidade, vigente: linha, historico: [linha, antes] };
+    return { chave, rotulo, unidade, vigente: linha, historico: [linha, antes], opcoes: [], aposentado: chave === "extra_interno_holerite_percentual" };
   };
   return [
     p("extra_interno_por_fora", "valor do extra interno por fora", "centavos", 15000),
@@ -92,6 +92,19 @@ function parametros(): Parametro[] {
     p("extra_holerite_adicional", "adicional do extra no holerite", "percentual", 6067),
     p("extra_holerite_divisor", "divisor do salário-hora", "numero", 220),
     p("extra_holerite_horas", "horas do plantão", "numero", 12),
+    // F3, fatia 2: a estratégia da base do 12x36 vem sem valor (o usuário ainda decide).
+    {
+      chave: "base_12x36_estrategia",
+      rotulo: "base do 12x36",
+      unidade: "opcao",
+      vigente: null,
+      historico: [],
+      opcoes: [
+        { valor: 1, rotulo: "Calendário" },
+        { valor: 2, rotulo: "Escala" },
+      ],
+      aposentado: false,
+    },
   ];
 }
 
@@ -538,6 +551,7 @@ export function rotasOcorrencias(b: Banco, bo: BancoOcorrencias, papel: Papel): 
       if (papel !== "direcao") return json(403, { erro: "proibido", mensagem: "só a Direção altera os valores" });
       const p = bo.parametros.find((x) => x.chave === chave);
       if (!p) return json(404, { erro: "nao_encontrado", mensagem: "parâmetro inexistente" });
+      if (p.aposentado) return json(422, { erro: "parametro_aposentado", mensagem: "este parâmetro não recebe valor novo" });
       const d = (await req.json()) as { valor: number; a_partir_de: string; motivo?: string | null };
       if (p.vigente && d.a_partir_de <= p.vigente.inicio)
         return json(422, { erro: "vigencia_anterior", mensagem: "a data é anterior ao início do valor vigente" });

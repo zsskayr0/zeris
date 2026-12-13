@@ -34,6 +34,7 @@ import { Botao } from "@/componentes/ui/botao";
 import { Campo } from "@/componentes/ui/campo";
 import { CampoData } from "@/componentes/ui/data";
 import { Dialogo } from "@/componentes/ui/dialogo";
+import { Segmentos } from "@/componentes/ui/segmentos";
 import { Interruptor } from "@/componentes/ui/interruptor";
 import { type Filtro, ItemLista, Lista } from "@/componentes/ui/lista";
 import { Seletor } from "@/componentes/ui/seletor";
@@ -388,15 +389,19 @@ function tituloParametro(p: Parametro): string {
   return m?.rotulo ?? `${p.rotulo[0]?.toUpperCase() ?? ""}${p.rotulo.slice(1)}`;
 }
 const formatarValor = (p: Parametro, v: number) =>
-  p.unidade === "percentual" ? formatarPercentual(v) : p.unidade === "numero" ? v.toLocaleString("pt-BR") : formatarReais(v);
+  p.unidade === "percentual"
+    ? formatarPercentual(v)
+    : p.unidade === "numero"
+      ? v.toLocaleString("pt-BR")
+      : p.unidade === "opcao"
+        ? (p.opcoes.find((o) => o.valor === v)?.rotulo ?? String(v))
+        : formatarReais(v);
 /** Número inteiro positivo ("220", "12"). */
 const lerNumero = (t: string) => (/^\s*\d+\s*$/.test(t) && Number(t) > 0 ? Number(t) : null);
 
 const CHAVES_EXTRA = new Set<string>(Object.values(PARAMETRO_DA_MODALIDADE));
 /** D36: a regra do extra no contracheque (adicional, divisor e horas do plantão). */
 const CHAVES_CONTRACHEQUE = new Set<string>(["extra_holerite_adicional", "extra_holerite_divisor", "extra_holerite_horas"]);
-/** Substituído pela regra da D36: fica no banco como histórico, fora da tela. */
-const APOSENTADOS = new Set<string>([PARAMETRO_DA_MODALIDADE.interno_holerite]);
 
 /** Configurações › Valores (F3, fatia 1): benefícios (VA, VT, adiantamento, marmita) e extras (D31), com histórico. */
 export function TelaValores() {
@@ -405,7 +410,8 @@ export function TelaValores() {
   // Só a Direção altera (o servidor confere); a interface segue a capacidade, nunca o papel.
   const podeAlterar = eu?.capacidades.administrar_plataforma === true;
   const [alterando, setAlterando] = useState<Parametro | null>(null);
-  const parametros = consulta.data?.filter((p) => !APOSENTADOS.has(p.chave));
+  // Aposentado (ex.: o percentual do contracheque, trocado pela regra da D36) fica no banco como histórico, fora da tela.
+  const parametros = consulta.data?.filter((p) => !p.aposentado);
   const grupos = [
     { titulo: "Benefícios", itens: parametros?.filter((p) => !CHAVES_EXTRA.has(p.chave) && !CHAVES_CONTRACHEQUE.has(p.chave)) },
     { titulo: "Extras", itens: parametros?.filter((p) => CHAVES_EXTRA.has(p.chave)) },
@@ -509,6 +515,8 @@ function FormValor({ p, aoFechar }: { p: Parametro; aoFechar: () => void }) {
   const avisar = useAvisar();
   const percentual = p.unidade === "percentual";
   const numero = p.unidade === "numero";
+  const opcao = p.unidade === "opcao";
+  const [escolha, setEscolha] = useState(p.vigente ? String(p.vigente.valor) : "");
   const [texto, setTexto] = useState("");
   const [aPartir, setAPartir] = useState<DataIso | null>(hoje());
   const [motivo, setMotivo] = useState("");
@@ -516,9 +524,10 @@ function FormValor({ p, aoFechar }: { p: Parametro; aoFechar: () => void }) {
   const [salvando, setSalvando] = useState(false);
 
   async function enviar() {
-    const valor = percentual ? lerPercentual(texto) : numero ? lerNumero(texto) : lerReais(texto);
+    const valor = opcao ? (escolha ? Number(escolha) : null) : percentual ? lerPercentual(texto) : numero ? lerNumero(texto) : lerReais(texto);
     const e: typeof erros = {};
-    if (valor == null) e.valor = percentual ? "Percentual não reconhecido." : numero ? "Informe um número inteiro." : "Valor não reconhecido.";
+    if (valor == null)
+      e.valor = opcao ? "Escolha uma opção." : percentual ? "Percentual não reconhecido." : numero ? "Informe um número inteiro." : "Valor não reconhecido.";
     if (!aPartir) e.data = "Informe a data.";
     setErros(e);
     if (Object.keys(e).length || valor == null || !aPartir) return;
@@ -545,6 +554,18 @@ function FormValor({ p, aoFechar }: { p: Parametro; aoFechar: () => void }) {
       }}
       className="flex flex-col gap-4"
     >
+      {opcao ? (
+        <div className="flex flex-col gap-1.5">
+          <Segmentos
+            rotulo={tituloParametro(p)}
+            opcoes={p.opcoes.map((o) => ({ valor: String(o.valor), rotulo: o.rotulo }))}
+            valor={escolha}
+            aoMudar={setEscolha}
+            className="w-full"
+          />
+          {erros.valor && <p className="text-sm text-perigo">{erros.valor}</p>}
+        </div>
+      ) : (
       <Campo
         rotulo={percentual ? "Percentual" : numero ? "Número" : "Valor"}
         inputMode={numero ? "numeric" : "decimal"}
@@ -554,6 +575,7 @@ function FormValor({ p, aoFechar }: { p: Parametro; aoFechar: () => void }) {
         erro={erros.valor}
         onChange={(e) => setTexto(e.target.value)}
       />
+      )}
       <CampoData rotulo="A partir de" valor={aPartir} aoMudar={setAPartir} erro={erros.data ?? null} />
       {aPartir && <PreviaImpacto chave={p.chave} em={aPartir} />}
       <Campo rotulo="Motivo (opcional)" autoComplete="off" value={motivo} onChange={(e) => setMotivo(e.target.value)} />

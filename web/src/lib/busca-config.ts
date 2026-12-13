@@ -43,7 +43,7 @@ const INDICE: Record<string, Entrada[]> = {
   "tipos-ocorrencia": [["Tipos lançados na grade", "tipo ocorrência falta atestado extra anotação atalho efeito desativar"]],
   fornecedores: [["Empresas do extra terceirizado", "fornecedor empresa terceirizado cnpj contato"]],
   valores: [
-    ["Benefícios", "va vt vale alimentação transporte adiantamento marmita valor por dia reajuste histórico"],
+    ["Benefícios", "va vt vale alimentação transporte adiantamento marmita valor por dia reajuste histórico base 12x36 calendário escala"],
     ["Extras", "valor extra plantão pix padrão reajuste histórico percentual contracheque"],
   ],
   sistema: [
