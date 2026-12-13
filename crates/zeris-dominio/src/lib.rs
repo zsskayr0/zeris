@@ -8,6 +8,7 @@ pub mod calendario;
 pub mod cpf;
 pub mod dinheiro;
 pub mod escala;
+pub mod extra_holerite;
 pub mod ficha;
 pub mod vigencia;
 pub mod vinculo;

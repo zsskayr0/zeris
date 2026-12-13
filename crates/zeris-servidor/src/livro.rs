@@ -14,12 +14,15 @@ use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use time::Date;
+use zeris_dominio::extra_holerite::{self, EntradaExtraHolerite};
 use zeris_dominio::ficha::ModalidadeExtra;
-use zeris_dominio::{formatar_data, ler_data};
+use zeris_dominio::{ClasseSensibilidade, formatar_data, ler_data};
 
+use crate::documentos::{Gravacao, NovoArquivo, OrigemDocumento};
 use crate::erro::Erro;
 use crate::exportacao::{Tabela, neutralizar};
 use crate::ficha::auditar;
+use crate::parametros::{self, Chave};
 use crate::pessoas::{data_obrigatoria, opcional};
 use crate::relogio;
 
@@ -149,9 +152,14 @@ pub struct NovoLancamento {
     /// Centavos, positivo. O sinal vem da natureza (o desconto de marmita fica negativo). Só a
     /// diferença de depósito aceita valor negativo.
     pub valor_centavos: i64,
-    /// Comprovante: documento já enviado (F1, fatia 3).
+    /// Comprovante: documento já existente no acervo. Exclusivo com `comprovante`.
     #[serde(default)]
     pub documento_id: Option<String>,
+    /// Comprovante novo: arquivo enviado por `POST /arquivos`. O servidor cria o documento
+    /// (categoria "Comprovante de pagamento", classe remuneração) ligado à pessoa do vínculo,
+    /// ou sem pessoa quando o lançamento é de fornecedor.
+    #[serde(default)]
+    pub comprovante: Option<NovoArquivo>,
     #[serde(default)]
     pub observacao: Option<String>,
 }
@@ -171,6 +179,8 @@ pub struct LancamentoVista {
     pub vinculo_id: Option<String>,
     pub fornecedor_id: Option<String>,
     pub natureza: Natureza,
+    /// Rótulo da natureza ("Crédito de VA", ...).
+    pub natureza_rotulo: String,
     pub meio: Meio,
     pub competencia: String,
     pub data: String,
@@ -216,6 +226,61 @@ fn conferir_documento(conn: &Connection, id: Option<&str>) -> Result<Option<Stri
     Ok(Some(id.to_string()))
 }
 
+/// Id da categoria técnica "Comprovante de pagamento" (migração 0021).
+const CATEGORIA_COMPROVANTE: &str = "01a25104-d1a4-7024-8024-000000000024";
+
+/// Comprovante do lançamento: o documento existente (`documento_id`) ou um novo, criado do
+/// arquivo enviado (`comprovante`), ligado à pessoa (ou sem pessoa, para fornecedor).
+fn comprovante(
+    tx: &Transaction<'_>,
+    usuario_id: &str,
+    documento_id: Option<&str>,
+    arquivo: Option<&NovoArquivo>,
+    pessoa_id: Option<&str>,
+    data: &str,
+) -> Result<Option<String>, Erro> {
+    match (documento_id.map(str::trim).filter(|d| !d.is_empty()), arquivo) {
+        (Some(_), Some(_)) => {
+            Err(Erro::Invalido("informe o comprovante existente ou um arquivo novo, não os dois".into()))
+        }
+        (d, None) => conferir_documento(tx, d),
+        (None, Some(a)) => {
+            let titulo = format!("Comprovante de pagamento de {}", data_br(data));
+            let g = Gravacao {
+                pessoa_id,
+                categoria_id: CATEGORIA_COMPROVANTE,
+                classe: ClasseSensibilidade::Remuneracao,
+                titulo: &titulo,
+                data_referencia: Some(data),
+                valido_ate: None,
+                observacao: None,
+                a_classificar: false,
+                origem: OrigemDocumento::Upload,
+                caminho_origem: None,
+                data_sugerida: None,
+            };
+            let id = crate::documentos::gravar(tx, usuario_id, &g, std::slice::from_ref(a), None)?;
+            auditar(
+                tx,
+                "criacao",
+                "documento",
+                &id,
+                usuario_id,
+                None,
+                Some(json!({ "categoria": "Comprovante de pagamento", "pessoa_id": pessoa_id,
+                             "arquivo": a.sha256, "classe": "remuneracao" })),
+            )?;
+            Ok(Some(id))
+        }
+    }
+}
+
+/// Pessoa do vínculo (para pendurar o comprovante).
+fn pessoa_do_vinculo(conn: &Connection, vinculo_id: Option<&str>) -> Result<Option<String>, Erro> {
+    let Some(v) = vinculo_id else { return Ok(None) };
+    Ok(conn.query_row("SELECT pessoa_id FROM vinculo WHERE id = ?1", [v], |r| r.get(0)).optional()?)
+}
+
 const SELECT_LANCAMENTO: &str =
     "SELECT l.id, l.vinculo_id, l.fornecedor_id, l.natureza, l.meio, l.competencia, l.data,
         l.valor_centavos, l.documento_id, l.observacao, l.estorno_de,
@@ -228,11 +293,13 @@ fn de_linha(r: &rusqlite::Row<'_>) -> rusqlite::Result<LancamentoVista> {
     let natureza: String = r.get(3)?;
     let meio: String = r.get(4)?;
     let ocorrencias: Option<String> = r.get(12)?;
+    let natureza = Natureza::de_codigo(&natureza).unwrap_or(Natureza::ValorDepositado);
     Ok(LancamentoVista {
         id: r.get(0)?,
         vinculo_id: r.get(1)?,
         fornecedor_id: r.get(2)?,
-        natureza: Natureza::de_codigo(&natureza).unwrap_or(Natureza::ValorDepositado),
+        natureza,
+        natureza_rotulo: natureza.rotulo().to_string(),
         meio: Meio::de_codigo(&meio).unwrap_or(Meio::Pix),
         competencia: r.get(5)?,
         data: r.get(6)?,
@@ -345,7 +412,15 @@ pub fn lancar(tx: &Transaction<'_>, usuario_id: &str, n: &NovoLancamento) -> Res
         (Natureza::DescontoMarmita, v) => -v,
         (_, v) => v,
     };
-    let documento_id = conferir_documento(tx, n.documento_id.as_deref())?;
+    let pessoa = pessoa_do_vinculo(tx, vinculo_id)?;
+    let documento_id = comprovante(
+        tx,
+        usuario_id,
+        n.documento_id.as_deref(),
+        n.comprovante.as_ref(),
+        pessoa.as_deref(),
+        &data,
+    )?;
     let observacao = opcional(n.observacao.as_deref(), 500, "observação")?;
     gravar(
         tx,
@@ -415,8 +490,8 @@ pub fn estornar(tx: &Transaction<'_>, usuario_id: &str, id: &str, p: &PedidoEsto
 pub enum SituacaoExtra {
     /// Sem lançamento.
     APagar,
-    /// Interno no contracheque: pago no holerite; sem valor nesta fatia (base do "dia comum"
-    /// pendente, D31).
+    /// Interno no contracheque: pago no holerite. Com valor pela regra `extra_holerite_v1`
+    /// (D36) quando o cargo está marcado; senão "a definir" (`holerite_a_definir`).
     APagarHolerite,
     /// Com lançamento ativo.
     Pago,
@@ -451,6 +526,26 @@ pub struct Beneficiario {
     pub nome: String,
     /// Chave PIX da pessoa (o fornecedor não tem).
     pub pix_chave: Option<String>,
+    /// Vínculo externo (extra avulso).
+    pub externo: bool,
+    /// Matrícula do vínculo (pessoa).
+    pub matricula: Option<i64>,
+}
+
+/// Memória de cálculo do extra no holerite (regra `extra_holerite_v1`, D36), copiada na
+/// ligação do extra com o lançamento.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct CalculoHolerite {
+    pub regra: String,
+    pub cargo_id: String,
+    pub cargo_nome: String,
+    /// Salário do cargo na data do extra.
+    pub salario_centavos: i64,
+    pub divisor: i64,
+    pub horas: i64,
+    /// Base 1/10000.
+    pub adicional: i64,
+    pub valor_centavos: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
@@ -471,8 +566,15 @@ pub struct ExtraLinha {
     pub modalidade: Option<ModalidadeExtra>,
     pub situacao: SituacaoExtra,
     /// Valor gravado no extra (o padrão do parâmetro vigente na data, ou o informado com
-    /// motivo). Nulo no interno no contracheque e no importado sem valor.
+    /// motivo); no holerite, o da regra `extra_holerite_v1`. Nulo no holerite "a definir" e no
+    /// importado sem valor.
     pub valor_sugerido_centavos: Option<i64>,
+    /// Holerite com valor: a memória de cálculo.
+    pub calculo_holerite: Option<CalculoHolerite>,
+    /// Holerite sem valor: por quê (cargo não marcado, sem salário ou sem parâmetro na data).
+    pub holerite_a_definir: Option<String>,
+    /// Quem faltou (a ausência que o extra cobre), se informado.
+    pub cobre_nome: Option<String>,
     /// Só no interno no contracheque (base 1/10000).
     pub percentual: Option<i64>,
     /// Com lançamento ativo.
@@ -531,7 +633,11 @@ fn extras(
         "SELECT o.id, o.inicio, o.vinculo_id, o.fornecedor_id, x.modalidade, x.valor_centavos, x.percentual,
                 x.pagamento, x.pago_em, lg.pago,
                 lo.lancamento_id, l.data, lo.valor_centavos,
-                p.id, p.nome, p.apelido, p.pix_chave, f.nome, o.observacao
+                p.id, p.nome, p.apelido, p.pix_chave, f.nome, o.observacao,
+                v.tipo, v.matricula,
+                (SELECT coalesce(nullif(trim(cp.apelido), ''), cp.nome) FROM ocorrencia co
+                   JOIN vinculo cv ON cv.id = co.vinculo_id JOIN pessoa cp ON cp.id = cv.pessoa_id
+                  WHERE co.id = o.cobre_ocorrencia_id)
          FROM ocorrencia o
          JOIN ocorrencia_tipo t ON t.id = o.tipo_id AND t.efeito = 'extra'
          LEFT JOIN ocorrencia_extra x ON x.ocorrencia_id = o.id
@@ -549,6 +655,7 @@ fn extras(
         (Option<String>, Option<String>, Option<i64>),
         (Option<String>, Option<String>, Option<i64>),
         (Option<String>, Option<String>, Option<String>, Option<String>, Option<String>, Option<String>),
+        (Option<String>, Option<i64>, Option<String>),
     );
     let brutos: Vec<Bruto> = stmt
         .query_map(params![de, ate], |r| {
@@ -557,6 +664,7 @@ fn extras(
                 (r.get(7)?, r.get(8)?, r.get(9)?),
                 (r.get(10)?, r.get(11)?, r.get(12)?),
                 (r.get(13)?, r.get(14)?, r.get(15)?, r.get(16)?, r.get(17)?, r.get(18)?),
+                (r.get(19)?, r.get(20)?, r.get(21)?),
             ))
         })?
         .collect::<Result<_, _>>()?;
@@ -566,6 +674,7 @@ fn extras(
         (pagamento, pago_em, legado_pago),
         (lanc_id, lanc_data, lanc_valor),
         (pessoa_id, nome, apelido, pix, fornecedor_nome, observacao),
+        (vinculo_tipo, matricula, cobre_nome),
     ) in brutos
     {
         if let Some(ids) = filtro_ids
@@ -597,6 +706,8 @@ fn extras(
                     id: f.clone(),
                     nome: fornecedor_nome.clone().unwrap_or_default(),
                     pix_chave: None,
+                    externo: false,
+                    matricula: None,
                 }
             }
             (_, Some(p)) => Beneficiario {
@@ -604,8 +715,19 @@ fn extras(
                 id: p.clone(),
                 nome: apelido.clone().filter(|a| !a.trim().is_empty()).or(nome.clone()).unwrap_or_default(),
                 pix_chave: pix.clone(),
+                externo: vinculo_tipo.as_deref() == Some("externo_extra"),
+                matricula,
             },
             _ => continue,
+        };
+        let holerite = modalidade == Some(ModalidadeExtra::InternoHolerite);
+        let (calculo_holerite, holerite_a_definir) = match (holerite, &vinculo_id) {
+            (true, Some(v)) => match calcular_holerite(conn, v, &data)? {
+                Ok(c) => (Some(c), None),
+                Err(motivo) => (None, Some(motivo)),
+            },
+            (true, None) => (None, Some("extra sem vínculo".to_string())),
+            (false, _) => (None, None),
         };
         saida.push(ExtraBd {
             linha: ExtraLinha {
@@ -615,8 +737,14 @@ fn extras(
                 fornecedor_id,
                 modalidade,
                 situacao,
-                valor_sugerido_centavos: valor
-                    .filter(|_| modalidade != Some(ModalidadeExtra::InternoHolerite)),
+                valor_sugerido_centavos: if holerite {
+                    calculo_holerite.as_ref().map(|c| c.valor_centavos)
+                } else {
+                    valor
+                },
+                calculo_holerite,
+                holerite_a_definir,
+                cobre_nome,
                 percentual,
                 pagamento: pagamento_livro,
                 pago_em: pago_em.filter(|_| situacao == SituacaoExtra::PagoLegado),
@@ -626,6 +754,65 @@ fn extras(
         });
     }
     Ok(saida)
+}
+
+/// Valor do extra no holerite pela regra `extra_holerite_v1` (D36), com o cargo do vínculo, o
+/// salário do cargo e os parâmetros vigentes na data do extra. `Err(motivo)` = "a definir".
+fn calcular_holerite(
+    conn: &Connection,
+    vinculo_id: &str,
+    data: &str,
+) -> Result<Result<CalculoHolerite, String>, Erro> {
+    let Ok(dia) = ler_data(data) else { return Ok(Err("data do extra inválida".into())) };
+    let cargo: Option<(String, String, i64)> = conn
+        .query_row(
+            "SELECT c.id, c.nome, c.extra_em_holerite FROM vinculo_cargo vc JOIN cargo c ON c.id = vc.cargo_id
+              WHERE vc.vinculo_id = ?1 AND vc.inicio <= ?2 AND (vc.fim IS NULL OR vc.fim > ?2)",
+            params![vinculo_id, data],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()?;
+    let Some((cargo_id, cargo_nome, marcado)) = cargo else {
+        return Ok(Err("o vínculo não tem cargo na data do extra".into()));
+    };
+    if marcado != 1 {
+        return Ok(Err(format!("o cargo {cargo_nome} não está marcado com extra em holerite")));
+    }
+    let salario: Option<i64> = conn
+        .query_row(
+            "SELECT valor_centavos FROM cargo_salario
+              WHERE cargo_id = ?1 AND inicio <= ?2 AND (fim IS NULL OR fim > ?2)",
+            params![cargo_id, data],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let Some(salario_centavos) = salario else {
+        return Ok(Err(format!("o cargo {cargo_nome} não tem salário na data do extra")));
+    };
+    let mut p = [0i64; 3];
+    for (i, chave) in [Chave::ExtraHoleriteDivisor, Chave::ExtraHoleriteHoras, Chave::ExtraHoleriteAdicional]
+        .into_iter()
+        .enumerate()
+    {
+        match parametros::vigente(conn, chave, dia)? {
+            Some((_, v)) => p[i] = v,
+            None => return Ok(Err(format!("sem {} na data do extra", chave.rotulo()))),
+        }
+    }
+    let entrada = EntradaExtraHolerite { salario_centavos, divisor: p[0], horas: p[1], adicional: p[2] };
+    let Some(valor_centavos) = extra_holerite::valor(entrada) else {
+        return Ok(Err("parâmetros do extra no holerite inválidos".into()));
+    };
+    Ok(Ok(CalculoHolerite {
+        regra: extra_holerite::REGRA.to_string(),
+        cargo_id,
+        cargo_nome,
+        salario_centavos,
+        divisor: entrada.divisor,
+        horas: entrada.horas,
+        adicional: entrada.adicional,
+        valor_centavos,
+    }))
 }
 
 /// Lista de extras de uma aba, por beneficiário. `ver_pix`: só quem vê a classe bancária.
@@ -689,8 +876,12 @@ pub struct PedidoQuitacao {
     /// `YYYY-MM`; padrão a competência da data do PIX.
     #[serde(default)]
     pub competencia: Option<String>,
+    /// Comprovante já no acervo. Exclusivo com `comprovante`.
     #[serde(default)]
     pub documento_id: Option<String>,
+    /// Comprovante novo, enviado por `POST /arquivos` (o servidor cria o documento).
+    #[serde(default)]
+    pub comprovante: Option<NovoArquivo>,
     #[serde(default)]
     pub observacao: Option<String>,
     /// Obrigatório quando algum valor difere do gravado no extra.
@@ -698,7 +889,9 @@ pub struct PedidoQuitacao {
     pub motivo: Option<String>,
 }
 
-/// Quita vários extras do mesmo beneficiário com um lançamento PIX (natureza `extra_por_fora`).
+/// Quita vários extras do mesmo beneficiário com um lançamento: PIX (natureza `extra_por_fora`)
+/// para os pagos por fora, ou holerite (natureza `extra_holerite`, meio holerite) para os
+/// internos no contracheque, com a memória de cálculo de cada um. Não mistura os dois.
 pub fn quitar(tx: &Transaction<'_>, usuario_id: &str, p: &PedidoQuitacao) -> Result<String, Erro> {
     if p.itens.is_empty() {
         return Err(Erro::Invalido("escolha ao menos um extra".into()));
@@ -740,16 +933,28 @@ pub fn quitar(tx: &Transaction<'_>, usuario_id: &str, p: &PedidoQuitacao) -> Res
         }
     };
     let motivo = opcional(p.motivo.as_deref(), 300, "motivo")?;
+    let no_holerite = primeiro.linha.situacao == SituacaoExtra::APagarHolerite;
+    if achados.iter().any(|e| {
+        matches!(e.linha.situacao, SituacaoExtra::APagar | SituacaoExtra::APagarHolerite)
+            && (e.linha.situacao == SituacaoExtra::APagarHolerite) != no_holerite
+    }) {
+        return Err(Erro::InvalidoCodigo {
+            codigo: "meios_diferentes",
+            mensagem: "extras no holerite e por fora não se quitam juntos".into(),
+        });
+    }
     let mut valores = Vec::with_capacity(achados.len());
     for e in &achados {
         let l = &e.linha;
         match l.situacao {
             SituacaoExtra::APagar => {}
             SituacaoExtra::APagarHolerite => {
-                return Err(Erro::InvalidoCodigo {
-                    codigo: "extra_no_holerite",
-                    mensagem: format!("o extra de {} é pago no holerite", data_br(&l.data)),
-                });
+                if let Some(porque) = &l.holerite_a_definir {
+                    return Err(Erro::InvalidoCodigo {
+                        codigo: "extra_holerite_a_definir",
+                        mensagem: format!("o extra de {} está a definir: {porque}", data_br(&l.data)),
+                    });
+                }
             }
             SituacaoExtra::Pago | SituacaoExtra::PagoLegado => {
                 return Err(Erro::ConflitoCodigo {
@@ -784,28 +989,50 @@ pub fn quitar(tx: &Transaction<'_>, usuario_id: &str, p: &PedidoQuitacao) -> Res
                 });
             }
         };
-        valores.push((l.ocorrencia_id.clone(), valor));
+        let memoria = l
+            .calculo_holerite
+            .as_ref()
+            .map(serde_json::to_string)
+            .transpose()
+            .map_err(|e| Erro::Interno(format!("memória de cálculo: {e}")))?;
+        valores.push((l.ocorrencia_id.clone(), valor, memoria));
     }
     let dia = data_obrigatoria(&p.data, "data do PIX")?;
     let competencia = match p.competencia.as_deref() {
         Some(c) => competencia_valida(c)?,
         None => competencia_da_data(dia),
     };
-    let documento_id = conferir_documento(tx, p.documento_id.as_deref())?;
+    let data = formatar_data(dia);
+    let pessoa = match primeiro.beneficiario.tipo {
+        TipoBeneficiario::Pessoa => Some(primeiro.beneficiario.id.clone()),
+        TipoBeneficiario::Fornecedor => None,
+    };
+    let documento_id = comprovante(
+        tx,
+        usuario_id,
+        p.documento_id.as_deref(),
+        p.comprovante.as_ref(),
+        pessoa.as_deref(),
+        &data,
+    )?;
     let observacao = match (opcional(p.observacao.as_deref(), 500, "observação")?, &motivo) {
         (Some(o), Some(m)) => Some(format!("{o} — {m}")),
         (o, m) => o.or(m.clone()),
     };
-    let total: i64 = valores.iter().map(|(_, v)| v).sum();
-    let data = formatar_data(dia);
+    let total: i64 = valores.iter().map(|(_, v, _)| v).sum();
+    let (natureza, meio) = if no_holerite {
+        (Natureza::ExtraHolerite, Meio::Holerite)
+    } else {
+        (Natureza::ExtraPorFora, Meio::Pix)
+    };
     let id = gravar(
         tx,
         usuario_id,
         &Gravar {
             vinculo_id: vinculo_id.as_deref(),
             fornecedor_id: fornecedor_id.as_deref(),
-            natureza: Natureza::ExtraPorFora,
-            meio: Meio::Pix,
+            natureza,
+            meio,
             competencia: &competencia,
             data: &data,
             valor_centavos: total,
@@ -814,10 +1041,11 @@ pub fn quitar(tx: &Transaction<'_>, usuario_id: &str, p: &PedidoQuitacao) -> Res
             estorno_de: None,
         },
     )?;
-    for (ocorrencia_id, valor) in &valores {
+    for (ocorrencia_id, valor, memoria) in &valores {
         let r = tx.execute(
-            "INSERT INTO lancamento_ocorrencia (lancamento_id, ocorrencia_id, valor_centavos) VALUES (?1, ?2, ?3)",
-            params![id, ocorrencia_id, valor],
+            "INSERT INTO lancamento_ocorrencia (lancamento_id, ocorrencia_id, valor_centavos, memoria)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![id, ocorrencia_id, valor, memoria],
         );
         if let Err(rusqlite::Error::SqliteFailure(e, _)) = &r
             && e.code == rusqlite::ErrorCode::ConstraintViolation

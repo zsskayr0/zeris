@@ -2507,8 +2507,15 @@ export interface components {
             tipo_conta?: components["schemas"]["TipoConta"] | null;
         };
         Beneficiario: {
+            /** @description Vínculo externo (extra avulso). */
+            externo: boolean;
             /** @description Id da pessoa ou do fornecedor. */
             id: string;
+            /**
+             * Format: int64
+             * @description Matrícula do vínculo (pessoa).
+             */
+            matricula?: number | null;
             nome: string;
             /** @description Chave PIX da pessoa (o fornecedor não tem). */
             pix_chave?: string | null;
@@ -2530,6 +2537,31 @@ export interface components {
         BuscaReadmissao: {
             /** @description Nome (parte dele) ou CPF. */
             busca: string;
+        };
+        /**
+         * @description Memória de cálculo do extra no holerite (regra `extra_holerite_v1`, D36), copiada na
+         *     ligação do extra com o lançamento.
+         */
+        CalculoHolerite: {
+            /**
+             * Format: int64
+             * @description Base 1/10000.
+             */
+            adicional: number;
+            cargo_id: string;
+            cargo_nome: string;
+            /** Format: int64 */
+            divisor: number;
+            /** Format: int64 */
+            horas: number;
+            regra: string;
+            /**
+             * Format: int64
+             * @description Salário do cargo na data do extra.
+             */
+            salario_centavos: number;
+            /** Format: int64 */
+            valor_centavos: number;
         };
         CalendarioMes: {
             /** @description `AAAA-MM`. */
@@ -2632,7 +2664,7 @@ export interface components {
          * @description Chave de parâmetro (enum fechado).
          * @enum {string}
          */
-        Chave: "extra_interno_por_fora" | "extra_externo_conhecido" | "extra_externo_emergencia" | "extra_terceirizado" | "extra_interno_holerite_percentual" | "va_dia" | "vt_dia" | "adiantamento_percentual" | "marmita_valor";
+        Chave: "extra_interno_por_fora" | "extra_externo_conhecido" | "extra_externo_emergencia" | "extra_terceirizado" | "extra_interno_holerite_percentual" | "va_dia" | "vt_dia" | "adiantamento_percentual" | "marmita_valor" | "extra_holerite_adicional" | "extra_holerite_divisor" | "extra_holerite_horas";
         /** @enum {string} */
         ClasseSensibilidade: "geral" | "pessoal" | "saude" | "beneficios" | "remuneracao" | "bancario" | "disciplinar" | "sensivel";
         Classificacao: {
@@ -3350,8 +3382,13 @@ export interface components {
             versao: number;
         };
         ExtraLinha: {
+            calculo_holerite?: components["schemas"]["CalculoHolerite"] | null;
+            /** @description Quem faltou (a ausência que o extra cobre), se informado. */
+            cobre_nome?: string | null;
             data: string;
             fornecedor_id?: string | null;
+            /** @description Holerite sem valor: por quê (cargo não marcado, sem salário ou sem parâmetro na data). */
+            holerite_a_definir?: string | null;
             modalidade?: components["schemas"]["ModalidadeExtra"] | null;
             observacao?: string | null;
             ocorrencia_id: string;
@@ -3367,7 +3404,8 @@ export interface components {
             /**
              * Format: int64
              * @description Valor gravado no extra (o padrão do parâmetro vigente na data, ou o informado com
-             *     motivo). Nulo no interno no contracheque e no importado sem valor.
+             *     motivo); no holerite, o da regra `extra_holerite_v1`. Nulo no holerite "a definir" e no
+             *     importado sem valor.
              */
             valor_sugerido_centavos?: number | null;
             vinculo_id?: string | null;
@@ -3657,6 +3695,8 @@ export interface components {
             id: string;
             meio: components["schemas"]["Meio"];
             natureza: components["schemas"]["Natureza"];
+            /** @description Rótulo da natureza ("Crédito de VA", ...). */
+            natureza_rotulo: string;
             observacao?: string | null;
             /** @description Extras quitados por este lançamento (mesmo depois de estornado). */
             ocorrencias: string[];
@@ -4173,9 +4213,10 @@ export interface components {
         NovoLancamento: {
             /** @description `YYYY-MM`. */
             competencia: string;
+            comprovante?: components["schemas"]["NovoArquivo"] | null;
             /** @description `YYYY-MM-DD`. */
             data: string;
-            /** @description Comprovante: documento já enviado (F1, fatia 3). */
+            /** @description Comprovante: documento já existente no acervo. Exclusivo com `comprovante`. */
             documento_id?: string | null;
             fornecedor_id?: string | null;
             meio: components["schemas"]["Meio"];
@@ -4317,6 +4358,11 @@ export interface components {
             departamento_padrao_id?: string | null;
             /** @description Texto livre ("Segunda a Sexta", "Primeira quinta do mês"). */
             dias_trabalho?: string | null;
+            /**
+             * @description O extra interno de quem tem este cargo sai no holerite, com valor pela regra
+             *     `extra_holerite_v1` (D36). Sem a marca, o extra no holerite fica "a definir".
+             */
+            extra_em_holerite?: boolean;
             hora_fim?: string | null;
             /** @description `HH:MM`. */
             hora_inicio?: string | null;
@@ -4508,8 +4554,10 @@ export interface components {
         PedidoQuitacao: {
             /** @description `YYYY-MM`; padrão a competência da data do PIX. */
             competencia?: string | null;
+            comprovante?: components["schemas"]["NovoArquivo"] | null;
             /** @description Dia do PIX (`YYYY-MM-DD`). */
             data: string;
+            /** @description Comprovante já no acervo. Exclusivo com `comprovante`. */
             documento_id?: string | null;
             /** @description Extras do mesmo beneficiário. */
             itens: components["schemas"]["ItemQuitacao"][];
@@ -5156,7 +5204,7 @@ export interface components {
          * @description Unidade do valor.
          * @enum {string}
          */
-        Unidade: "centavos" | "percentual";
+        Unidade: "centavos" | "percentual" | "numero";
         /** @enum {string} */
         UnidadeCarga: "semanal" | "mensal";
         /** @description Usuário vinculado a uma pessoa (no perfil da pessoa). */

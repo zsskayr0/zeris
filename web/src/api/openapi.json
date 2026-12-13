@@ -14097,12 +14097,25 @@
         "required": [
           "tipo",
           "id",
-          "nome"
+          "nome",
+          "externo"
         ],
         "properties": {
+          "externo": {
+            "type": "boolean",
+            "description": "Vínculo externo (extra avulso)."
+          },
           "id": {
             "type": "string",
             "description": "Id da pessoa ou do fornecedor."
+          },
+          "matricula": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Matrícula do vínculo (pessoa)."
           },
           "nome": {
             "type": "string"
@@ -14178,6 +14191,53 @@
           "busca": {
             "type": "string",
             "description": "Nome (parte dele) ou CPF."
+          }
+        }
+      },
+      "CalculoHolerite": {
+        "type": "object",
+        "description": "Memória de cálculo do extra no holerite (regra `extra_holerite_v1`, D36), copiada na\nligação do extra com o lançamento.",
+        "required": [
+          "regra",
+          "cargo_id",
+          "cargo_nome",
+          "salario_centavos",
+          "divisor",
+          "horas",
+          "adicional",
+          "valor_centavos"
+        ],
+        "properties": {
+          "adicional": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Base 1/10000."
+          },
+          "cargo_id": {
+            "type": "string"
+          },
+          "cargo_nome": {
+            "type": "string"
+          },
+          "divisor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "horas": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "regra": {
+            "type": "string"
+          },
+          "salario_centavos": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Salário do cargo na data do extra."
+          },
+          "valor_centavos": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -14551,7 +14611,10 @@
           "va_dia",
           "vt_dia",
           "adiantamento_percentual",
-          "marmita_valor"
+          "marmita_valor",
+          "extra_holerite_adicional",
+          "extra_holerite_divisor",
+          "extra_holerite_horas"
         ]
       },
       "ClasseSensibilidade": {
@@ -17036,6 +17099,24 @@
           "situacao"
         ],
         "properties": {
+          "calculo_holerite": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CalculoHolerite",
+                "description": "Holerite com valor: a memória de cálculo."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cobre_nome": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Quem faltou (a ausência que o extra cobre), se informado."
+          },
           "data": {
             "type": "string"
           },
@@ -17044,6 +17125,13 @@
               "string",
               "null"
             ]
+          },
+          "holerite_a_definir": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Holerite sem valor: por quê (cargo não marcado, sem salário ou sem parâmetro na data)."
           },
           "modalidade": {
             "oneOf": [
@@ -17100,7 +17188,7 @@
               "null"
             ],
             "format": "int64",
-            "description": "Valor gravado no extra (o padrão do parâmetro vigente na data, ou o informado com\nmotivo). Nulo no interno no contracheque e no importado sem valor."
+            "description": "Valor gravado no extra (o padrão do parâmetro vigente na data, ou o informado com\nmotivo); no holerite, o da regra `extra_holerite_v1`. Nulo no holerite \"a definir\" e no\nimportado sem valor."
           },
           "vinculo_id": {
             "type": [
@@ -18089,6 +18177,7 @@
         "required": [
           "id",
           "natureza",
+          "natureza_rotulo",
           "meio",
           "competencia",
           "data",
@@ -18146,6 +18235,10 @@
           },
           "natureza": {
             "$ref": "#/components/schemas/Natureza"
+          },
+          "natureza_rotulo": {
+            "type": "string",
+            "description": "Rótulo da natureza (\"Crédito de VA\", ...)."
           },
           "observacao": {
             "type": [
@@ -20196,6 +20289,17 @@
             "type": "string",
             "description": "`YYYY-MM`."
           },
+          "comprovante": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NovoArquivo",
+                "description": "Comprovante novo: arquivo enviado por `POST /arquivos`. O servidor cria o documento\n(categoria \"Comprovante de pagamento\", classe remuneração) ligado à pessoa do vínculo,\nou sem pessoa quando o lançamento é de fornecedor."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "data": {
             "type": "string",
             "description": "`YYYY-MM-DD`."
@@ -20205,7 +20309,7 @@
               "string",
               "null"
             ],
-            "description": "Comprovante: documento já enviado (F1, fatia 3)."
+            "description": "Comprovante: documento já existente no acervo. Exclusivo com `comprovante`."
           },
           "fornecedor_id": {
             "type": [
@@ -20649,6 +20753,10 @@
               "null"
             ],
             "description": "Texto livre (\"Segunda a Sexta\", \"Primeira quinta do mês\")."
+          },
+          "extra_em_holerite": {
+            "type": "boolean",
+            "description": "O extra interno de quem tem este cargo sai no holerite, com valor pela regra\n`extra_holerite_v1` (D36). Sem a marca, o extra no holerite fica \"a definir\"."
           },
           "hora_fim": {
             "type": [
@@ -21256,6 +21364,17 @@
             ],
             "description": "`YYYY-MM`; padrão a competência da data do PIX."
           },
+          "comprovante": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NovoArquivo",
+                "description": "Comprovante novo, enviado por `POST /arquivos` (o servidor cria o documento)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "data": {
             "type": "string",
             "description": "Dia do PIX (`YYYY-MM-DD`)."
@@ -21264,7 +21383,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "Comprovante já no acervo. Exclusivo com `comprovante`."
           },
           "itens": {
             "type": "array",
@@ -23455,7 +23575,8 @@
         "description": "Unidade do valor.",
         "enum": [
           "centavos",
-          "percentual"
+          "percentual",
+          "numero"
         ]
       },
       "UnidadeCarga": {

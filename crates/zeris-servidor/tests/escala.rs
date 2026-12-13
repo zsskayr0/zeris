@@ -726,7 +726,7 @@ async fn cargo_com_padroes_e_heranca_do_regime() {
     let padroes = json!({ "codigo": "13", "ordem": 2, "vinculo_padrao": "clt", "regime": "jornada_programada",
         "dias_trabalho": "Primeira quinta do mês", "hora_inicio": "08:00", "hora_fim": "12:00",
         "carga_horaria": { "minutos": 240, "unidade": "mensal" }, "observacao": "Fictício",
-        "departamento_padrao_id": null });
+        "departamento_padrao_id": null, "extra_em_holerite": false });
     let c = a
         .ok(
             "direcao",

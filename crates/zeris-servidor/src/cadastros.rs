@@ -243,6 +243,10 @@ pub struct PadroesCargo {
     /// Herdado pelo vínculo criado sem departamento (D35).
     #[serde(default)]
     pub departamento_padrao_id: Option<String>,
+    /// O extra interno de quem tem este cargo sai no holerite, com valor pela regra
+    /// `extra_holerite_v1` (D36). Sem a marca, o extra no holerite fica "a definir".
+    #[serde(default)]
+    pub extra_em_holerite: bool,
 }
 
 fn hora_valida(h: Option<&str>, rotulo: &str) -> Result<Option<String>, Erro> {
@@ -304,6 +308,7 @@ fn validar_padroes(conn: &Connection, p: &PadroesCargo, exceto: Option<&str>) ->
         }
     }
     Ok(PadroesCargo {
+        extra_em_holerite: p.extra_em_holerite,
         departamento_padrao_id: departamento_padrao_id.map(str::to_string),
         codigo,
         ordem: p.ordem,
@@ -321,7 +326,7 @@ fn gravar_padroes(tx: &Transaction<'_>, id: &str, p: &PadroesCargo) -> Result<()
     tx.execute(
         "UPDATE cargo SET codigo = ?2, ordem = ?3, vinculo_padrao = ?4, regime = ?5, dias_trabalho = ?6,
                 hora_inicio = ?7, hora_fim = ?8, carga_minutos = ?9, carga_unidade = ?10, observacao = ?11,
-                departamento_padrao_id = ?12
+                departamento_padrao_id = ?12, extra_em_holerite = ?13
          WHERE id = ?1",
         params![
             id,
@@ -338,7 +343,8 @@ fn gravar_padroes(tx: &Transaction<'_>, id: &str, p: &PadroesCargo) -> Result<()
                 UnidadeCarga::Mensal => "mensal",
             }),
             p.observacao,
-            p.departamento_padrao_id
+            p.departamento_padrao_id,
+            p.extra_em_holerite
         ],
     )?;
     Ok(())
@@ -361,10 +367,11 @@ pub fn padroes_cargo(conn: &Connection, id: &str) -> Result<PadroesCargo, Erro> 
         Option<String>,
         Option<String>,
         Option<String>,
+        bool,
     );
     let b: Bruto = conn.query_row(
         "SELECT codigo, ordem, vinculo_padrao, regime, dias_trabalho, hora_inicio, hora_fim, carga_minutos,
-                carga_unidade, observacao, departamento_padrao_id FROM cargo WHERE id = ?1",
+                carga_unidade, observacao, departamento_padrao_id, extra_em_holerite FROM cargo WHERE id = ?1",
         [id],
         |r| {
             Ok((
@@ -379,10 +386,12 @@ pub fn padroes_cargo(conn: &Connection, id: &str) -> Result<PadroesCargo, Erro> 
                 r.get(8)?,
                 r.get(9)?,
                 r.get(10)?,
+                r.get(11)?,
             ))
         },
     )?;
     Ok(PadroesCargo {
+        extra_em_holerite: b.11,
         departamento_padrao_id: b.10,
         codigo: b.0,
         ordem: b.1,

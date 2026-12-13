@@ -153,6 +153,22 @@ impl Ambiente {
         v["id"].as_str().unwrap().into()
     }
 
+    /// Envia um PDF sintético por `POST /arquivos`: o SHA-256.
+    async fn enviar_pdf(&self, login: &str, n: u32) -> String {
+        let req = Request::builder()
+            .method("POST")
+            .uri("/api/v1/arquivos")
+            .header(header::ORIGIN, ORIGEM)
+            .header(header::COOKIE, self.cookie(login))
+            .body(Body::from(format!("%PDF-1.4\n% comprovante sintetico {n}\n%%EOF\n").into_bytes()))
+            .unwrap();
+        let resp = rotas(self.estado.clone()).oneshot(req).await.unwrap();
+        let status = resp.status();
+        let v: Value = serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+        assert_eq!(status, StatusCode::CREATED, "{v}");
+        v["sha256"].as_str().unwrap().to_string()
+    }
+
     fn contar(&self, sql: &'static str) -> i64 {
         self.estado.banco.ler_sync(move |c| Ok(c.query_row(sql, [], |r| r.get(0))?)).unwrap()
     }
@@ -196,7 +212,8 @@ async fn extras_quitacao_em_lote_estorno_e_extrato() {
     .await;
     let e2 = a.extra(&ana, "2026-12-12", por_fora.clone()).await;
 
-    // A pagar: por beneficiário, com o holerite sem valor e a data sugerida (5 ou 20).
+    // A pagar: por beneficiário, com o holerite "a definir" (cargo não marcado, D36) e a data
+    // sugerida (5 ou 20).
     let (s, _) = a.pedir("consulta", "GET", "/api/v1/extras", None).await;
     assert_eq!(s, StatusCode::FORBIDDEN, "a Consulta não vê valores");
     let lista = a.ok("administrativo", "GET", "/api/v1/extras?aba=a_pagar", None).await;
@@ -206,6 +223,12 @@ async fn extras_quitacao_em_lote_estorno_e_extrato() {
     assert_eq!(valores, [json!(15000), Value::Null, json!(18000)]);
     assert_eq!(g["total_centavos"], 33000);
     assert_eq!(situacao(&lista, &holerite).as_deref(), Some("a_pagar_holerite"));
+    let linha_holerite = &g["extras"][1];
+    assert!(
+        linha_holerite["holerite_a_definir"].as_str().unwrap().contains("não está marcado"),
+        "{linha_holerite}"
+    );
+    assert_eq!(linha_holerite["calculo_holerite"], Value::Null);
     let dia: String = lista["data_sugerida"].as_str().unwrap().into();
     assert!(dia.ends_with("-05") || dia.ends_with("-20"), "{dia}");
 
@@ -257,7 +280,7 @@ async fn extras_quitacao_em_lote_estorno_e_extrato() {
             Some(json!({ "itens": [{ "ocorrencia_id": holerite }], "data": "2026-12-20" })),
         )
         .await;
-    assert_eq!((s, v["erro"].as_str()), (StatusCode::UNPROCESSABLE_ENTITY, Some("extra_no_holerite")));
+    assert_eq!((s, v["erro"].as_str()), (StatusCode::UNPROCESSABLE_ENTITY, Some("extra_holerite_a_definir")));
     let (s, v) = a
         .pedir(
             "direcao",
@@ -537,4 +560,164 @@ async fn a_impacto(a: &Ambiente, chave: &str) -> i64 {
         )
         .await;
     v["vinculos"].as_i64().unwrap()
+}
+
+/// D36: o extra no holerite tem valor pela regra `extra_holerite_v1` quando o cargo está
+/// marcado; a quitação vai para o holerite, com a memória de cálculo, e o comprovante pode ser
+/// enviado na hora (inclusive para fornecedor, sem pessoa).
+#[tokio::test]
+async fn extra_no_holerite_com_valor_memoria_e_comprovante() {
+    let a = ambiente();
+    let (ana, _) = a.pessoa("Ana Holerite Exemplo").await;
+    let h1 = a.extra(&ana, "2026-12-09", json!({ "modalidade": "interno_holerite" })).await;
+    let h2 = a.extra(&ana, "2026-12-10", json!({ "modalidade": "interno_holerite" })).await;
+    let fora = a.extra(&ana, "2026-12-11", json!({ "modalidade": "interno_por_fora" })).await;
+
+    // Sem a marca no cargo: "a definir".
+    let lista = a.ok("direcao", "GET", "/api/v1/extras", None).await;
+    assert!(grupo(&lista, "Ana Holerite Exemplo")["extras"][0]["holerite_a_definir"].is_string());
+
+    // Marca o cargo, mas sem salário: continua "a definir", com o motivo.
+    let cargo = a.cargo.clone();
+    a.ok(
+        "direcao",
+        "PATCH",
+        &format!("/api/v1/cargos/{cargo}"),
+        Some(json!({ "padroes": { "extra_em_holerite": true } })),
+    )
+    .await;
+    let lista = a.ok("direcao", "GET", "/api/v1/extras", None).await;
+    let x = &grupo(&lista, "Ana Holerite Exemplo")["extras"][0];
+    assert!(x["holerite_a_definir"].as_str().unwrap().contains("salário"), "{x}");
+
+    // Com salário de R$ 2.200,00: 2200 ÷ 220 × 12 × 1,6067 = R$ 192,80 (parâmetros de D36).
+    a.ok(
+        "direcao",
+        "POST",
+        &format!("/api/v1/cargos/{cargo}/salario"),
+        Some(json!({ "valor": 220000, "a_partir_de": "2026-01-01", "tipo": "mudanca" })),
+    )
+    .await;
+    let lista = a.ok("direcao", "GET", "/api/v1/extras", None).await;
+    let g = grupo(&lista, "Ana Holerite Exemplo");
+    let x = &g["extras"][0];
+    assert_eq!(x["valor_sugerido_centavos"], 19280, "{x}");
+    assert_eq!(x["holerite_a_definir"], Value::Null);
+    assert_eq!(
+        x["calculo_holerite"],
+        json!({ "regra": "extra_holerite_v1", "cargo_id": cargo, "cargo_nome": "Cargo Exemplo",
+                "salario_centavos": 220000, "divisor": 220, "horas": 12, "adicional": 6067,
+                "valor_centavos": 19280 })
+    );
+    assert_eq!(g["beneficiario"]["externo"], false);
+
+    // Holerite e por fora não se quitam juntos.
+    let (s, v) = a
+        .pedir(
+            "direcao",
+            "POST",
+            "/api/v1/extras/quitacoes",
+            Some(json!({ "itens": [{ "ocorrencia_id": h1 }, { "ocorrencia_id": fora }], "data": "2026-12-20" })),
+        )
+        .await;
+    assert_eq!((s, v["erro"].as_str()), (StatusCode::UNPROCESSABLE_ENTITY, Some("meios_diferentes")), "{v}");
+
+    // Quitação no holerite, com comprovante enviado na hora.
+    let sha = a.enviar_pdf("direcao", 1).await;
+    let l = a
+        .ok(
+            "direcao",
+            "POST",
+            "/api/v1/extras/quitacoes",
+            Some(json!({ "itens": [{ "ocorrencia_id": h1 }, { "ocorrencia_id": h2 }], "data": "2027-01-05",
+                         "competencia": "2026-12",
+                         "comprovante": { "sha256": sha, "nome_original": "holerite.pdf" } })),
+        )
+        .await;
+    assert_eq!(
+        (l["natureza"].clone(), l["meio"].clone(), l["valor_centavos"].clone(), l["competencia"].clone()),
+        (json!("extra_holerite"), json!("holerite"), json!(38560), json!("2026-12"))
+    );
+    assert_eq!(l["natureza_rotulo"], "Extra em holerite");
+    let doc = l["documento_id"].as_str().unwrap().to_string();
+    let (pessoa_doc, classe): (Option<String>, String) = {
+        let d = doc.clone();
+        a.estado
+            .banco
+            .ler_sync(move |c| {
+                Ok(c.query_row(
+                    "SELECT pessoa_id, classe_sensibilidade FROM documento WHERE id = ?1",
+                    [d],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )?)
+            })
+            .unwrap()
+    };
+    assert_eq!((pessoa_doc.as_deref(), classe.as_str()), (Some(ana.as_str()), "remuneracao"));
+    // A memória de cálculo fica na ligação, e não muda depois.
+    assert_eq!(
+        a.contar(
+            "SELECT count(*) FROM lancamento_ocorrencia
+              WHERE json_extract(memoria, '$.regra') = 'extra_holerite_v1'
+                AND json_extract(memoria, '$.salario_centavos') = 220000"
+        ),
+        2
+    );
+    assert!(a.sql_falha("UPDATE lancamento_ocorrencia SET memoria = NULL"));
+    let pagos = a.ok("direcao", "GET", "/api/v1/extras?aba=pagos", None).await;
+    assert_eq!(situacao(&pagos, &h1).as_deref(), Some("pago"));
+
+    // Documento existente e arquivo novo juntos: recusado.
+    let sha2 = a.enviar_pdf("direcao", 2).await;
+    let (s, _) = a
+        .pedir(
+            "direcao",
+            "POST",
+            "/api/v1/extras/quitacoes",
+            Some(json!({ "itens": [{ "ocorrencia_id": fora }], "data": "2026-12-20", "documento_id": doc,
+                         "comprovante": { "sha256": sha2 } })),
+        )
+        .await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // Comprovante de pagamento a fornecedor: documento sem pessoa.
+    let fornecedor: String = a
+        .estado
+        .banco
+        .escrever_sync(|tx| {
+            let id = relogio::novo_id();
+            tx.execute(
+                "INSERT INTO fornecedor (id, nome, criado_em, atualizado_em) VALUES (?1, 'Empresa Exemplo', ?2, ?2)",
+                rusqlite::params![id, relogio::agora()],
+            )?;
+            Ok(id)
+        })
+        .unwrap();
+    let l = a
+        .ok(
+            "direcao",
+            "POST",
+            "/api/v1/lancamentos",
+            Some(json!({ "fornecedor_id": fornecedor, "natureza": "pagamento_contratado", "meio": "pix",
+                         "competencia": "2026-12", "data": "2026-12-20", "valor_centavos": 50000,
+                         "comprovante": { "sha256": sha2, "nome_original": "pix.pdf" } })),
+        )
+        .await;
+    let d = l["documento_id"].as_str().unwrap().to_string();
+    let sem_pessoa: bool = a
+        .estado
+        .banco
+        .ler_sync(move |c| {
+            Ok(c.query_row(
+                "SELECT pessoa_id IS NULL AND estado = 'ativo' FROM documento WHERE id = ?1",
+                [d],
+                |r| r.get(0),
+            )?)
+        })
+        .unwrap();
+    assert!(sem_pessoa);
+    // Fora do comprovante, documento ativo sem pessoa continua proibido.
+    assert!(a.sql_falha(
+        "UPDATE documento SET categoria_id = '01a25104-d18e-700e-800e-00000000000e' WHERE pessoa_id IS NULL"
+    ));
 }

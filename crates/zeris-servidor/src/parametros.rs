@@ -31,6 +31,12 @@ pub enum Chave {
     AdiantamentoPercentual,
     /// Valor da marmita (D30).
     MarmitaValor,
+    /// Extra no holerite (D36): adicional sobre a hora, base 1/10000.
+    ExtraHoleriteAdicional,
+    /// Extra no holerite (D36): divisor de horas do mês.
+    ExtraHoleriteDivisor,
+    /// Extra no holerite (D36): horas de um extra.
+    ExtraHoleriteHoras,
 }
 
 /// Unidade do valor.
@@ -41,10 +47,12 @@ pub enum Unidade {
     Centavos,
     /// Base 1/10000 (6067 = 60,67%).
     Percentual,
+    /// Número inteiro (divisor, horas).
+    Numero,
 }
 
 impl Chave {
-    pub const TODAS: [Chave; 9] = [
+    pub const TODAS: [Chave; 12] = [
         Chave::VaDia,
         Chave::VtDia,
         Chave::AdiantamentoPercentual,
@@ -54,6 +62,9 @@ impl Chave {
         Chave::ExtraExternoEmergencia,
         Chave::ExtraTerceirizado,
         Chave::ExtraInternoHoleritePercentual,
+        Chave::ExtraHoleriteAdicional,
+        Chave::ExtraHoleriteDivisor,
+        Chave::ExtraHoleriteHoras,
     ];
 
     pub fn codigo(self) -> &'static str {
@@ -67,6 +78,9 @@ impl Chave {
             Chave::VtDia => "vt_dia",
             Chave::AdiantamentoPercentual => "adiantamento_percentual",
             Chave::MarmitaValor => "marmita_valor",
+            Chave::ExtraHoleriteAdicional => "extra_holerite_adicional",
+            Chave::ExtraHoleriteDivisor => "extra_holerite_divisor",
+            Chave::ExtraHoleriteHoras => "extra_holerite_horas",
         }
     }
 
@@ -81,12 +95,18 @@ impl Chave {
             Chave::VtDia => "VT por dia",
             Chave::AdiantamentoPercentual => "percentual do adiantamento",
             Chave::MarmitaValor => "valor da marmita",
+            Chave::ExtraHoleriteAdicional => "adicional do extra no holerite",
+            Chave::ExtraHoleriteDivisor => "divisor de horas do extra no holerite",
+            Chave::ExtraHoleriteHoras => "horas do extra no holerite",
         }
     }
 
     pub fn unidade(self) -> Unidade {
         match self {
-            Chave::ExtraInternoHoleritePercentual | Chave::AdiantamentoPercentual => Unidade::Percentual,
+            Chave::ExtraInternoHoleritePercentual
+            | Chave::AdiantamentoPercentual
+            | Chave::ExtraHoleriteAdicional => Unidade::Percentual,
+            Chave::ExtraHoleriteDivisor | Chave::ExtraHoleriteHoras => Unidade::Numero,
             _ => Unidade::Centavos,
         }
     }
@@ -205,6 +225,9 @@ pub fn alterar(
     if chave.unidade() == Unidade::Percentual && n.valor > 100_000 {
         return Err(Erro::Invalido("percentual acima de 1000%".into()));
     }
+    if chave.unidade() == Unidade::Numero && !(1..=1_000).contains(&n.valor) {
+        return Err(Erro::Invalido("informe um número de 1 a 1000".into()));
+    }
     if chave == Chave::AdiantamentoPercentual && n.valor > 10_000 {
         return Err(Erro::Invalido("o adiantamento não passa de 100%".into()));
     }
@@ -286,6 +309,14 @@ pub fn impacto(conn: &Connection, chave: Chave, dia: Date) -> Result<ImpactoPara
         Chave::MarmitaValor => {
             (format!("SELECT count(*) FROM vinculo v WHERE {ativo}"), "vínculos ativos (exceto externos)")
         }
+        Chave::ExtraHoleriteAdicional | Chave::ExtraHoleriteDivisor | Chave::ExtraHoleriteHoras => (
+            "SELECT count(DISTINCT o.vinculo_id) FROM ocorrencia o
+             JOIN ocorrencia_extra x ON x.ocorrencia_id = o.id
+             WHERE o.excluida_em IS NULL AND o.inicio >= ?1 AND x.modalidade = 'interno_holerite'
+               AND NOT EXISTS (SELECT 1 FROM lancamento_ocorrencia lo WHERE lo.ocorrencia_id = o.id AND lo.ativo = 1)"
+                .to_string(),
+            "vínculos com extra no holerite a pagar a partir da data",
+        ),
         c => (
             format!(
                 "SELECT count(DISTINCT coalesce(o.vinculo_id, o.fornecedor_id)) FROM ocorrencia o
