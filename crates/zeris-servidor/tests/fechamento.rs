@@ -417,6 +417,10 @@ async fn atestado_depois_de_enviado_deriva_e_levar_para_o_mes_seguinte() {
         (json!("alterado"), json!(v1), json!(v1 - 2000), json!(-2000))
     );
     assert!(i["mudancas"][0].as_str().unwrap().contains("desconta 1 dia"), "{i}");
+    assert_eq!(
+        (i["causas"][0]["tipo"].clone(), i["causas"][0]["data"].clone()),
+        (json!("ocorrencia"), json!("2026-11-10"))
+    );
     let f = a.fechamento("2026-12").await;
     assert_eq!((f["deriva"]["itens"].clone(), f["deriva"]["padrao"].clone()), (json!(1), json!("levar")));
     assert_eq!(f["totais"]["va_centavos"], json!(v1), "o aprovado não muda");

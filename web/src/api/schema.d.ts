@@ -2962,6 +2962,14 @@ export interface components {
             /** @description Preenchida pelo usuário depois de orientação jurídica ou contábil; nunca por padrão. */
             retencao?: string | null;
         };
+        CausaDeriva: {
+            /** @description Início da ocorrência ou data do lançamento. */
+            data: string;
+            id: string;
+            /** @description Tipo da ocorrência ("Atestado") ou natureza do lançamento. */
+            rotulo: string;
+            tipo: components["schemas"]["TipoCausa"];
+        };
         /**
          * @description Chave de parâmetro (enum fechado).
          * @enum {string}
@@ -4061,6 +4069,8 @@ export interface components {
              * @description Valor final aprovado.
              */
             antes_centavos?: number | null;
+            /** @description Ocorrências e lançamentos que entraram, saíram ou mudaram de efeito (para link). */
+            causas: components["schemas"]["CausaDeriva"][];
             /**
              * Format: int64
              * @description Valor final ao vivo.
@@ -5869,6 +5879,8 @@ export interface components {
          * @enum {string}
          */
         TipoBeneficio: "va" | "vt" | "outro";
+        /** @enum {string} */
+        TipoCausa: "ocorrencia" | "lancamento";
         /** @enum {string} */
         TipoChavePix: "cpf" | "telefone" | "email" | "aleatoria";
         /** @enum {string} */

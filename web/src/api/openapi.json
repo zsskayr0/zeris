@@ -16159,6 +16159,31 @@
           }
         }
       },
+      "CausaDeriva": {
+        "type": "object",
+        "required": [
+          "tipo",
+          "id",
+          "rotulo",
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "string",
+            "description": "Início da ocorrência ou data do lançamento."
+          },
+          "id": {
+            "type": "string"
+          },
+          "rotulo": {
+            "type": "string",
+            "description": "Tipo da ocorrência (\"Atestado\") ou natureza do lançamento."
+          },
+          "tipo": {
+            "$ref": "#/components/schemas/TipoCausa"
+          }
+        }
+      },
       "Chave": {
         "type": "string",
         "description": "Chave de parâmetro (enum fechado).",
@@ -19965,7 +19990,8 @@
           "situacao",
           "levado_centavos",
           "diferenca_centavos",
-          "mudancas"
+          "mudancas",
+          "causas"
         ],
         "properties": {
           "antes_centavos": {
@@ -19975,6 +20001,13 @@
             ],
             "format": "int64",
             "description": "Valor final aprovado."
+          },
+          "causas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CausaDeriva"
+            },
+            "description": "Ocorrências e lançamentos que entraram, saíram ou mudaram de efeito (para link)."
           },
           "depois_centavos": {
             "type": [
@@ -26214,6 +26247,13 @@
           "va",
           "vt",
           "outro"
+        ]
+      },
+      "TipoCausa": {
+        "type": "string",
+        "enum": [
+          "ocorrencia",
+          "lancamento"
         ]
       },
       "TipoChavePix": {

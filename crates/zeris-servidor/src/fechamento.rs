@@ -184,6 +184,25 @@ pub struct ItemDeriva {
     pub diferenca_centavos: i64,
     /// O que mudou na conta ("+ Atestado de 10/12/2026 a 11/12/2026: desconta 1 dia").
     pub mudancas: Vec<String>,
+    /// Ocorrências e lançamentos que entraram, saíram ou mudaram de efeito (para link).
+    pub causas: Vec<CausaDeriva>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum TipoCausa {
+    Ocorrencia,
+    Lancamento,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct CausaDeriva {
+    pub tipo: TipoCausa,
+    pub id: String,
+    /// Tipo da ocorrência ("Atestado") ou natureza do lançamento.
+    pub rotulo: String,
+    /// Início da ocorrência ou data do lançamento.
+    pub data: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
@@ -556,10 +575,26 @@ fn pessoa_de(conn: &Connection, vinculo_id: &str) -> Result<(String, String), Er
 }
 
 /// O que mudou entre a memória aprovada e a ao vivo, em frases curtas.
-fn mudancas(antes: Option<&MemoriaCalculo>, depois: Option<&MemoriaCalculo>) -> Vec<String> {
+fn mudancas(
+    antes: Option<&MemoriaCalculo>,
+    depois: Option<&MemoriaCalculo>,
+) -> (Vec<String>, Vec<CausaDeriva>) {
     let vazia = MemoriaCalculo::default();
     let (a, d) = (antes.unwrap_or(&vazia), depois.unwrap_or(&vazia));
     let mut m = Vec::new();
+    let mut causas = Vec::new();
+    let ocorrencia = |o: &apuracao::OcorrenciaConsiderada| CausaDeriva {
+        tipo: TipoCausa::Ocorrencia,
+        id: o.id.clone(),
+        rotulo: o.tipo.clone(),
+        data: o.inicio.clone(),
+    };
+    let lancamento = |l: &apuracao::LancamentoConsiderado| CausaDeriva {
+        tipo: TipoCausa::Lancamento,
+        id: l.id.clone(),
+        rotulo: l.natureza.clone(),
+        data: l.data.clone(),
+    };
     let periodo = |i: &str, f: &str| if i == f { br(i) } else { format!("{} a {}", br(i), br(f)) };
     let efeito = |o: &apuracao::OcorrenciaConsiderada| match o.efeito {
         apuracao::EfeitoNaConta::Soma => "soma 1 dia".to_string(),
@@ -568,21 +603,34 @@ fn mudancas(antes: Option<&MemoriaCalculo>, depois: Option<&MemoriaCalculo>) -> 
     };
     for o in &d.ocorrencias {
         match a.ocorrencias.iter().find(|x| x.id == o.id) {
-            None => m.push(format!("+ {} de {}: {}", o.tipo, periodo(&o.inicio, &o.fim), efeito(o))),
+            None => {
+                m.push(format!("+ {} de {}: {}", o.tipo, periodo(&o.inicio, &o.fim), efeito(o)));
+                causas.push(ocorrencia(o));
+            }
             Some(x) if x.dias != o.dias || x.efeito != o.efeito => {
-                m.push(format!("{} de {}: {} → {}", o.tipo, periodo(&o.inicio, &o.fim), efeito(x), efeito(o)))
+                m.push(format!(
+                    "{} de {}: {} → {}",
+                    o.tipo,
+                    periodo(&o.inicio, &o.fim),
+                    efeito(x),
+                    efeito(o)
+                ));
+                causas.push(ocorrencia(o));
             }
             Some(_) => {}
         }
     }
     for o in a.ocorrencias.iter().filter(|o| !d.ocorrencias.iter().any(|x| x.id == o.id)) {
         m.push(format!("− {} de {} (saiu)", o.tipo, periodo(&o.inicio, &o.fim)));
+        causas.push(ocorrencia(o));
     }
     for l in d.lancamentos.iter().filter(|l| !a.lancamentos.iter().any(|x| x.id == l.id)) {
         m.push(format!("+ lançamento {} de {} ({})", l.natureza, rs(l.valor_centavos), br(&l.data)));
+        causas.push(lancamento(l));
     }
     for l in a.lancamentos.iter().filter(|l| !d.lancamentos.iter().any(|x| x.id == l.id)) {
         m.push(format!("− lançamento {} de {} (saiu)", l.natureza, rs(l.valor_centavos)));
+        causas.push(lancamento(l));
     }
     if let (Some(x), Some(y)) = (&a.base, &d.base)
         && x.dias != y.dias
@@ -602,7 +650,7 @@ fn mudancas(antes: Option<&MemoriaCalculo>, depois: Option<&MemoriaCalculo>) -> 
     for l in d.levados.iter().filter(|l| !a.levados.iter().any(|x| x.id == l.id)) {
         m.push(format!("+ diferença levada de {}: {}", mes_br(&l.competencia), rs(l.diferenca_centavos)));
     }
-    m
+    (m, causas)
 }
 
 fn assinar(itens: &[ItemDeriva]) -> Result<String, Erro> {
@@ -672,6 +720,7 @@ pub fn deriva(conn: &Connection, c: Competencia) -> Result<Deriva, Erro> {
             Some((p, n, _)) => (p.clone(), n.clone()),
             None => pessoa_de(conn, &k.0)?,
         };
+        let (mudancas, causas) = mudancas(a.map(|(_, _, i)| &i.memoria), v.map(|x| &x.memoria));
         itens.push(ItemDeriva {
             vinculo_id: k.0.clone(),
             pessoa_id,
@@ -682,7 +731,8 @@ pub fn deriva(conn: &Connection, c: Competencia) -> Result<Deriva, Erro> {
             levado_centavos: levado,
             depois_centavos: depois_final,
             diferenca_centavos: depois_final.unwrap_or(0) - reconhecido,
-            mudancas: mudancas(a.map(|(_, _, i)| &i.memoria), v.map(|x| &x.memoria)),
+            mudancas,
+            causas,
         });
     }
     itens.sort_by(|x, y| {
