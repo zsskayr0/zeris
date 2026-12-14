@@ -1732,6 +1732,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/onvio/{competencia}/complemento": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["complemento_onvio"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/onvio/{competencia}/complemento/{vinculo_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["marcar_complemento_onvio"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/onvio/{competencia}/linhas/{vinculo_id}": {
         parameters: {
             query?: never;
@@ -3107,6 +3139,15 @@ export interface components {
             /** @description `hhh:mm`, como o Onvio pede; vazio quando é zero. */
             texto: string;
         };
+        /** @description As seis rubricas, na ordem do Onvio; nula = não mudou. */
+        CelulasComplemento: {
+            adicional_noturno?: components["schemas"]["DiferencaHoras"] | null;
+            dias_faltas?: components["schemas"]["DiferencaFaltas"] | null;
+            feriado_trabalhado?: components["schemas"]["DiferencaHoras"] | null;
+            horas_extras_100?: components["schemas"]["DiferencaHoras"] | null;
+            horas_extras_60?: components["schemas"]["DiferencaHoras"] | null;
+            horas_falta_parcial?: components["schemas"]["DiferencaHoras"] | null;
+        };
         /** @description As seis rubricas, na ordem da tela do Onvio. */
         CelulasOnvio: {
             /** @description 25, adicional noturno. */
@@ -3206,6 +3247,22 @@ export interface components {
         CompetenciaPrevista: {
             competencia: string;
             itens: components["schemas"]["PrevistoCreditado"][];
+        };
+        ComplementoOnvio: {
+            avisos: string[];
+            competencia: string;
+            /** @description Só quem mudou, em ordem alfabética. */
+            linhas: components["schemas"]["LinhaComplemento"][];
+            /**
+             * Format: int64
+             * @description Versão vigente.
+             */
+            versao?: number | null;
+            /**
+             * Format: int64
+             * @description Nula: ainda não foi enviada (não há complemento).
+             */
+            versao_enviada?: number | null;
         };
         /**
          * @description Conflito por campo (409 `conflito_campo`): outra pessoa alterou o campo depois da versão
@@ -3658,6 +3715,30 @@ export interface components {
             hora_inicio?: string | null;
             tipo: components["schemas"]["TipoDiaTrabalho"];
         };
+        /** @description Rubrica 8792 que mudou. */
+        DiferencaFaltas: {
+            /** Format: int64 */
+            agora_dias: number;
+            /** Format: int64 */
+            antes_dias: number;
+            /** @description `DD/MM/AAAA`. */
+            datas_novas: string[];
+            datas_removidas: string[];
+            /** Format: int64 */
+            diferenca_dias: number;
+        };
+        /** @description Uma célula em horas que mudou. Os textos são `hhh:mm`; a diferença negativa leva `-`. */
+        DiferencaHoras: {
+            agora: string;
+            /** Format: int64 */
+            agora_minutos: number;
+            antes: string;
+            /** Format: int64 */
+            antes_minutos: number;
+            diferenca: string;
+            /** Format: int64 */
+            diferenca_minutos: number;
+        };
         /** @description Diferença de uma competência aprovada levada para a seguinte. */
         DiferencaLevada: {
             /** @description Competência de origem. */
@@ -4019,6 +4100,11 @@ export interface components {
             enviado_data?: string | null;
             enviado_em?: string | null;
             enviado_por?: string | null;
+            /**
+             * Format: int64
+             * @description Versão que foi enviada. Menor que `versao`: há Complemento do pacote Onvio.
+             */
+            enviado_versao?: number | null;
             estado: components["schemas"]["EstadoFechamento"];
             /**
              * Format: int64
@@ -4546,6 +4632,18 @@ export interface components {
             tipo_id?: string | null;
             tipo_nome?: string | null;
         };
+        LinhaComplemento: {
+            celulas: components["schemas"]["CelulasComplemento"];
+            lancado?: components["schemas"]["MarcaComplemento"] | null;
+            nome: string;
+            pessoa_id: string;
+            /**
+             * Format: int64
+             * @description Versão cujos valores são o "antes" desta linha.
+             */
+            versao_base: number;
+            vinculo_id: string;
+        };
         /** @description Uma linha da conta, para o "Como chegou". */
         LinhaConta: {
             /** @description A conta por extenso ("R$ 20,00 × 22 dias"). */
@@ -4718,6 +4816,18 @@ export interface components {
         LoteDesfeito: {
             /** @description Documentos que voltaram a "a classificar" como estavam antes. */
             revertidos: number;
+        };
+        MarcaComplemento: {
+            em: string;
+            por?: string | null;
+        };
+        MarcarComplemento: {
+            lancado: boolean;
+            /**
+             * Format: int64
+             * @description A versão que estava na tela.
+             */
+            versao: number;
         };
         MarcarLancado: {
             lancado: boolean;
@@ -13866,6 +13976,121 @@ export interface operations {
             };
             /** @description Competência inválida */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    complemento_onvio: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `YYYY-MM` */
+                competencia: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description O que mudou desde a versão enviada (vazio se nada) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComplementoOnvio"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Competência inválida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    marcar_complemento_onvio: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `YYYY-MM` */
+                competencia: string;
+                /** @description Vínculo da linha */
+                vinculo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarcarComplemento"];
+            };
+        };
+        responses: {
+            /** @description Complemento com a marca atualizada */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComplementoOnvio"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Vínculo fora do complemento */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Há versão mais nova (`versao_mudou`) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -144,6 +144,8 @@ pub struct Fechamento {
     pub enviado_data: Option<String>,
     pub enviado_em: Option<String>,
     pub enviado_por: Option<String>,
+    /// Versão que foi enviada. Menor que `versao`: há Complemento do pacote Onvio.
+    pub enviado_versao: Option<i64>,
     /// Totais da apuração (do snapshot vigente, depois de aprovada).
     pub totais: TotaisApuracao,
     /// Itens apurados (0: ainda não calculada).
@@ -283,12 +285,13 @@ struct LinhaFechamento {
     enviado_data: Option<String>,
     enviado_em: Option<String>,
     enviado_por: Option<String>,
+    enviado_versao: Option<i64>,
 }
 
 fn ler(conn: &Connection, c: Competencia) -> Result<Option<LinhaFechamento>, Erro> {
     Ok(conn
         .query_row(
-            "SELECT f.estado, f.versao, f.aprovado_em, a.nome, f.enviado_data, f.enviado_em, e.nome
+            "SELECT f.estado, f.versao, f.aprovado_em, a.nome, f.enviado_data, f.enviado_em, e.nome, f.enviado_versao
                FROM fechamento f LEFT JOIN usuario a ON a.id = f.aprovado_por
                LEFT JOIN usuario e ON e.id = f.enviado_por
               WHERE f.competencia = ?1",
@@ -302,6 +305,7 @@ fn ler(conn: &Connection, c: Competencia) -> Result<Option<LinhaFechamento>, Err
                     enviado_data: r.get(4)?,
                     enviado_em: r.get(5)?,
                     enviado_por: r.get(6)?,
+                    enviado_versao: r.get(7)?,
                 })
             },
         )
@@ -561,6 +565,7 @@ pub fn fechamento(conn: &Connection, c: Competencia) -> Result<Fechamento, Erro>
         enviado_data: f.as_ref().and_then(|f| f.enviado_data.clone()),
         enviado_em: f.as_ref().and_then(|f| f.enviado_em.clone()),
         enviado_por: f.as_ref().and_then(|f| f.enviado_por.clone()),
+        enviado_versao: f.as_ref().and_then(|f| f.enviado_versao),
         totais: a.totais.clone(),
         itens,
         bloqueios,
@@ -934,7 +939,7 @@ pub fn marcar_enviado(
     let agora = relogio::agora();
     tx.execute(
         "UPDATE fechamento SET estado = 'enviado', enviado_data = ?2, enviado_em = ?3, enviado_por = ?4,
-                atualizado_em = ?3 WHERE competencia = ?1",
+                enviado_versao = versao, atualizado_em = ?3 WHERE competencia = ?1",
         params![c.to_string(), formatar_data(data), agora, usuario_id],
     )?;
     auditar(

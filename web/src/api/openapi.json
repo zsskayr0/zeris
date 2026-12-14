@@ -10047,6 +10047,167 @@
         ]
       }
     },
+    "/api/v1/onvio/{competencia}/complemento": {
+      "get": {
+        "tags": [
+          "fechamento"
+        ],
+        "operationId": "complemento_onvio",
+        "parameters": [
+          {
+            "name": "competencia",
+            "in": "path",
+            "description": "`YYYY-MM`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "O que mudou desde a versão enviada (vazio se nada)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComplementoOnvio"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Competência inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/onvio/{competencia}/complemento/{vinculo_id}": {
+      "put": {
+        "tags": [
+          "fechamento"
+        ],
+        "operationId": "marcar_complemento_onvio",
+        "parameters": [
+          {
+            "name": "competencia",
+            "in": "path",
+            "description": "`YYYY-MM`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vinculo_id",
+            "in": "path",
+            "description": "Vínculo da linha",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarcarComplemento"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Complemento com a marca atualizada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComplementoOnvio"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vínculo fora do complemento",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Há versão mais nova (`versao_mudou`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
     "/api/v1/onvio/{competencia}/linhas/{vinculo_id}": {
       "put": {
         "tags": [
@@ -16744,6 +16905,72 @@
           }
         }
       },
+      "CelulasComplemento": {
+        "type": "object",
+        "description": "As seis rubricas, na ordem do Onvio; nula = não mudou.",
+        "properties": {
+          "adicional_noturno": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DiferencaHoras"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dias_faltas": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DiferencaFaltas"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "feriado_trabalhado": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DiferencaHoras"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "horas_extras_100": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DiferencaHoras"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "horas_extras_60": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DiferencaHoras"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "horas_falta_parcial": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DiferencaHoras"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "CelulasOnvio": {
         "type": "object",
         "description": "As seis rubricas, na ordem da tela do Onvio.",
@@ -17067,6 +17294,48 @@
             "items": {
               "$ref": "#/components/schemas/PrevistoCreditado"
             }
+          }
+        }
+      },
+      "ComplementoOnvio": {
+        "type": "object",
+        "required": [
+          "competencia",
+          "avisos",
+          "linhas"
+        ],
+        "properties": {
+          "avisos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "competencia": {
+            "type": "string"
+          },
+          "linhas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinhaComplemento"
+            },
+            "description": "Só quem mudou, em ordem alfabética."
+          },
+          "versao": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Versão vigente."
+          },
+          "versao_enviada": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Nula: ainda não foi enviada (não há complemento)."
           }
         }
       },
@@ -18541,6 +18810,79 @@
           }
         }
       },
+      "DiferencaFaltas": {
+        "type": "object",
+        "description": "Rubrica 8792 que mudou.",
+        "required": [
+          "antes_dias",
+          "agora_dias",
+          "diferenca_dias",
+          "datas_novas",
+          "datas_removidas"
+        ],
+        "properties": {
+          "agora_dias": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "antes_dias": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "datas_novas": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "`DD/MM/AAAA`."
+          },
+          "datas_removidas": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "diferenca_dias": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "DiferencaHoras": {
+        "type": "object",
+        "description": "Uma célula em horas que mudou. Os textos são `hhh:mm`; a diferença negativa leva `-`.",
+        "required": [
+          "antes_minutos",
+          "agora_minutos",
+          "diferenca_minutos",
+          "antes",
+          "agora",
+          "diferenca"
+        ],
+        "properties": {
+          "agora": {
+            "type": "string"
+          },
+          "agora_minutos": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "antes": {
+            "type": "string"
+          },
+          "antes_minutos": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "diferenca": {
+            "type": "string"
+          },
+          "diferenca_minutos": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "DiferencaLevada": {
         "type": "object",
         "description": "Diferença de uma competência aprovada levada para a seguinte.",
@@ -19898,6 +20240,14 @@
               "string",
               "null"
             ]
+          },
+          "enviado_versao": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Versão que foi enviada. Menor que `versao`: há Complemento do pacote Onvio."
           },
           "estado": {
             "$ref": "#/components/schemas/EstadoFechamento"
@@ -21711,6 +22061,46 @@
           }
         }
       },
+      "LinhaComplemento": {
+        "type": "object",
+        "required": [
+          "vinculo_id",
+          "pessoa_id",
+          "nome",
+          "versao_base",
+          "celulas"
+        ],
+        "properties": {
+          "celulas": {
+            "$ref": "#/components/schemas/CelulasComplemento"
+          },
+          "lancado": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MarcaComplemento",
+                "description": "Marca desta linha na versão atual."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nome": {
+            "type": "string"
+          },
+          "pessoa_id": {
+            "type": "string"
+          },
+          "versao_base": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Versão cujos valores são o \"antes\" desta linha."
+          },
+          "vinculo_id": {
+            "type": "string"
+          }
+        }
+      },
       "LinhaConta": {
         "type": "object",
         "description": "Uma linha da conta, para o \"Como chegou\".",
@@ -22426,6 +22816,40 @@
             "type": "integer",
             "description": "Documentos que voltaram a \"a classificar\" como estavam antes.",
             "minimum": 0
+          }
+        }
+      },
+      "MarcaComplemento": {
+        "type": "object",
+        "required": [
+          "em"
+        ],
+        "properties": {
+          "em": {
+            "type": "string"
+          },
+          "por": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "MarcarComplemento": {
+        "type": "object",
+        "required": [
+          "lancado",
+          "versao"
+        ],
+        "properties": {
+          "lancado": {
+            "type": "boolean"
+          },
+          "versao": {
+            "type": "integer",
+            "format": "int64",
+            "description": "A versão que estava na tela."
           }
         }
       },

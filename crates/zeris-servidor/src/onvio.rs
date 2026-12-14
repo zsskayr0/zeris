@@ -519,6 +519,23 @@ fn congelado(conn: &Connection, c: Competencia) -> Result<Option<(i64, Calculo)>
         .transpose()
 }
 
+pub(crate) fn congelado_na_versao(
+    conn: &Connection,
+    c: Competencia,
+    versao: i64,
+) -> Result<Option<Calculo>, Erro> {
+    let texto: Option<String> = conn
+        .query_row(
+            "SELECT conteudo FROM fechamento_onvio WHERE competencia = ?1 AND versao = ?2",
+            params![c.to_string(), versao],
+            |r| r.get(0),
+        )
+        .optional()?;
+    texto
+        .map(|t| serde_json::from_str(&t).map_err(|e| Erro::interno(format!("pacote guardado: {e}"))))
+        .transpose()
+}
+
 /// Os números de uma linha (sem os textos), para saber se mudou.
 fn marca(c: &CelulasOnvio) -> String {
     json!([

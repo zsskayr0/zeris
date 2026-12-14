@@ -250,6 +250,13 @@ async fn pacote_onvio_do_rascunho_a_retificacao() {
     let p = a.onvio("2026-12").await;
     assert_eq!((p["situacao"].clone(), p["versao"].clone()), (json!("aprovado"), json!(1)), "{p}");
     let vinculo = linha(&p, "NOEL NOTURNO EXEMPLO")["vinculo_id"].as_str().unwrap().to_string();
+    let complemento = "/api/v1/onvio/2026-12/complemento";
+    let k = a.ok("direcao", "GET", complemento, None).await;
+    assert_eq!((k["versao_enviada"].clone(), k["linhas"].clone()), (Value::Null, json!([])), "{k}");
+    let f = a
+        .ok("direcao", "POST", "/api/v1/fechamentos/2026-12/enviado", Some(json!({ "data": "2026-12-01" })))
+        .await;
+    assert_eq!(f["enviado_versao"], 1);
     let marca = format!("/api/v1/onvio/2026-12/linhas/{vinculo}");
     let p = a.ok("administrativo", "PUT", &marca, Some(json!({ "lancado": true }))).await;
     assert_eq!(linha(&p, "NOEL NOTURNO EXEMPLO")["lancado"]["mudou"], false, "{p}");
@@ -287,6 +294,41 @@ async fn pacote_onvio_do_rascunho_a_retificacao() {
     );
     let p = a.ok("direcao", "PUT", &marca, Some(json!({ "lancado": false }))).await;
     assert_eq!(linha(&p, "NOEL NOTURNO EXEMPLO")["lancado"], Value::Null);
+
+    // Complemento: só quem mudou desde a v1 enviada, com antes, agora e a diferença.
+    let k = a.ok("administrativo", "GET", complemento, None).await;
+    assert_eq!((k["versao_enviada"].clone(), k["versao"].clone()), (json!(1), json!(2)));
+    assert_eq!(k["linhas"].as_array().unwrap().len(), 1, "{k}");
+    let l = linha(&k, "NOEL NOTURNO EXEMPLO");
+    let n = &l["celulas"]["adicional_noturno"];
+    assert_eq!(
+        (n["antes"].clone(), n["agora"].clone(), n["diferenca"].clone()),
+        (json!("105:00"), json!("098:00"), json!("-007:00"))
+    );
+    assert_eq!(l["celulas"]["dias_faltas"]["datas_novas"], json!(["16/12/2026"]));
+    assert_eq!(l["celulas"]["horas_extras_100"], Value::Null, "célula igual fica de fora");
+
+    let marca_k = format!("{complemento}/{vinculo}");
+    let (s, _) = a.pedir("direcao", "PUT", &marca_k, Some(json!({ "lancado": true, "versao": 1 }))).await;
+    assert_eq!(s, StatusCode::CONFLICT);
+    let k = a.ok("direcao", "PUT", &marca_k, Some(json!({ "lancado": true, "versao": 2 }))).await;
+    assert!(linha(&k, "NOEL NOTURNO EXEMPLO")["lancado"]["em"].is_string(), "{k}");
+
+    // Outra retificação: a base passa a ser a v2, já digitada.
+    a.ocorrencia(json!({ "pessoa_id": noel, "tipo_id": FALTA, "inicio": "2026-12-18" })).await;
+    let deriva = a.ok("direcao", "GET", "/api/v1/fechamentos/2026-12/deriva", None).await;
+    a.ok(
+        "direcao",
+        "POST",
+        "/api/v1/fechamentos/2026-12/retificar",
+        Some(json!({ "motivo": "mais uma falta", "assinatura": deriva["assinatura"] })),
+    )
+    .await;
+    let k = a.ok("direcao", "GET", complemento, None).await;
+    let l = linha(&k, "NOEL NOTURNO EXEMPLO");
+    assert_eq!((l["versao_base"].clone(), l["lancado"].clone()), (json!(2), Value::Null));
+    assert_eq!(l["celulas"]["adicional_noturno"]["diferenca"], "-007:00");
+    assert_eq!(l["celulas"]["dias_faltas"]["datas_novas"], json!(["18/12/2026"]));
 
     // Hora noturna reduzida (52min30s): 16 plantões de 7:00 em janeiro viram 128:00.
     assert_eq!(

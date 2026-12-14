@@ -72,6 +72,11 @@ pub const MIGRACOES: &[Migracao] = &[
     },
     Migracao { versao: 25, nome: "pacote_onvio", sql: include_str!("../migracoes/0025_pacote_onvio.sql") },
     Migracao { versao: 26, nome: "extra_turno", sql: include_str!("../migracoes/0026_extra_turno.sql") },
+    Migracao {
+        versao: 27,
+        nome: "onvio_complemento",
+        sql: include_str!("../migracoes/0027_onvio_complemento.sql"),
+    },
 ];
 
 /// Migrações que recriam tabela com filhas: rodam com as chaves estrangeiras desligadas

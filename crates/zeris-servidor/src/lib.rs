@@ -34,6 +34,7 @@ pub mod migracoes;
 pub mod municipios;
 pub mod ocorrencias;
 pub mod onvio;
+pub mod onvio_complemento;
 pub mod paginas;
 pub mod parametros;
 pub mod pessoas;

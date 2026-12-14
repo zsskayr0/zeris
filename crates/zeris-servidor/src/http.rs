@@ -244,6 +244,11 @@ pub fn rotas(estado: Estado) -> Router {
         .route("/api/v1/documentos/cruzamento", get(massa::cruzamento_de_atestados))
         .route("/api/v1/onvio/{competencia}", get(rotas_onvio::pacote_onvio))
         .route("/api/v1/onvio/{competencia}/linhas/{vinculo_id}", put(rotas_onvio::marcar_lancado_onvio))
+        .route("/api/v1/onvio/{competencia}/complemento", get(rotas_onvio::complemento_onvio))
+        .route(
+            "/api/v1/onvio/{competencia}/complemento/{vinculo_id}",
+            put(rotas_onvio::marcar_complemento_onvio),
+        )
         .route("/api/v1/documentos/{id}/sugestoes", get(docs::sugestoes))
         .route("/api/v1/documentos/{id}/classificar", post(docs::classificar))
         .route("/api/v1/documentos/{id}/fora-de-escopo", post(docs::fora_de_escopo))

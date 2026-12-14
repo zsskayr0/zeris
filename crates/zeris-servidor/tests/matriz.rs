@@ -170,6 +170,9 @@ const MATRIZ: &[(&str, &str, Acesso, u16)] = &[
     ("get", "/api/v1/documentos/cruzamento", Acesso::Edicao, 200),
     ("get", "/api/v1/onvio/{competencia}", Acesso::Edicao, 200),
     ("put", "/api/v1/onvio/{competencia}/linhas/{vinculo_id}", Acesso::Edicao, 200),
+    ("get", "/api/v1/onvio/{competencia}/complemento", Acesso::Edicao, 200),
+    // Sem fechamento na competência: a versão informada não é a vigente.
+    ("put", "/api/v1/onvio/{competencia}/complemento/{vinculo_id}", Acesso::Edicao, 409),
     ("get", "/api/v1/documentos/{id}/sugestoes", Acesso::Edicao, 200),
     ("post", "/api/v1/documentos/{id}/classificar", Acesso::Edicao, 200),
     ("post", "/api/v1/documentos/{id}/fora-de-escopo", Acesso::Edicao, 200),
@@ -1272,6 +1275,13 @@ fn preparar(a: &Ambiente, metodo: &str, caminho: &str, sessao_id: &str, n: usize
                 .unwrap();
             (format!("/api/v1/onvio/2026-12/linhas/{vinculo}"), Some(json!({ "lancado": true })))
         }
+        ("get", "/api/v1/onvio/{competencia}/complemento") => {
+            ("/api/v1/onvio/2026-12/complemento".into(), None)
+        }
+        ("put", "/api/v1/onvio/{competencia}/complemento/{vinculo_id}") => (
+            format!("/api/v1/onvio/2030-01/complemento/{}", a.pessoa_id),
+            Some(json!({ "lancado": true, "versao": 1 })),
+        ),
         ("get", "/api/v1/documentos/{id}/sugestoes") => {
             (format!("/api/v1/documentos/{}/sugestoes", a_classificar_novo(a, n)), None)
         }
