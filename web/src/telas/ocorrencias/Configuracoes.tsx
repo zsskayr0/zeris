@@ -31,6 +31,7 @@ import { formatarReais, lerReais } from "@/componentes/pessoas/edicao";
 import { Aviso } from "@/componentes/ui/aviso";
 import { useAvisar } from "@/componentes/ui/avisos";
 import { Botao } from "@/componentes/ui/botao";
+import { Segmentos } from "@/componentes/ui/segmentos";
 import { Campo } from "@/componentes/ui/campo";
 import { CampoData } from "@/componentes/ui/data";
 import { Dialogo } from "@/componentes/ui/dialogo";
@@ -388,7 +389,7 @@ function tituloParametro(p: Parametro): string {
   return m?.rotulo ?? `${p.rotulo[0]?.toUpperCase() ?? ""}${p.rotulo.slice(1)}`;
 }
 const formatarValor = (p: Parametro, v: number) =>
-  p.unidade === "percentual" ? formatarPercentual(v) : p.unidade === "numero" ? v.toLocaleString("pt-BR") : formatarReais(v);
+  p.unidade === "sim_nao" ? (v ? "Sim" : "Não") : p.unidade === "percentual" ? formatarPercentual(v) : p.unidade === "numero" ? v.toLocaleString("pt-BR") : formatarReais(v);
 /** Número inteiro positivo ("220", "12"). */
 const lerNumero = (t: string) => (/^\s*\d+\s*$/.test(t) && Number(t) > 0 ? Number(t) : null);
 
@@ -406,9 +407,10 @@ export function TelaValores() {
   // Aposentado (ex.: o percentual do contracheque, trocado pela regra da D36) fica no banco como histórico, fora da tela.
   const parametros = consulta.data?.filter((p) => !p.aposentado);
   const grupos = [
-    { titulo: "Benefícios", itens: parametros?.filter((p) => !CHAVES_EXTRA.has(p.chave) && !CHAVES_CONTRACHEQUE.has(p.chave)) },
+    { titulo: "Benefícios", itens: parametros?.filter((p) => !CHAVES_EXTRA.has(p.chave) && !CHAVES_CONTRACHEQUE.has(p.chave) && p.unidade !== "sim_nao") },
     { titulo: "Extras", itens: parametros?.filter((p) => CHAVES_EXTRA.has(p.chave)) },
     { titulo: "Extra em holerite", itens: parametros?.filter((p) => CHAVES_CONTRACHEQUE.has(p.chave)) },
+    { titulo: "Pacote Onvio", itens: parametros?.filter((p) => p.unidade === "sim_nao") },
   ];
   return (
     <div className="flex flex-col gap-6">
@@ -508,14 +510,15 @@ function FormValor({ p, aoFechar }: { p: Parametro; aoFechar: () => void }) {
   const avisar = useAvisar();
   const percentual = p.unidade === "percentual";
   const numero = p.unidade === "numero";
-  const [texto, setTexto] = useState("");
+  const simNao = p.unidade === "sim_nao";
+  const [texto, setTexto] = useState(simNao ? String(p.vigente?.valor ?? 0) : "");
   const [aPartir, setAPartir] = useState<DataIso | null>(hoje());
   const [motivo, setMotivo] = useState("");
   const [erros, setErros] = useState<{ valor?: string; data?: string; geral?: string }>({});
   const [salvando, setSalvando] = useState(false);
 
   async function enviar() {
-    const valor = percentual ? lerPercentual(texto) : numero ? lerNumero(texto) : lerReais(texto);
+    const valor = simNao ? Number(texto) : percentual ? lerPercentual(texto) : numero ? lerNumero(texto) : lerReais(texto);
     const e: typeof erros = {};
     if (valor == null) e.valor = percentual ? "Percentual não reconhecido." : numero ? "Informe um número inteiro." : "Valor não reconhecido.";
     if (!aPartir) e.data = "Informe a data.";
@@ -544,15 +547,28 @@ function FormValor({ p, aoFechar }: { p: Parametro; aoFechar: () => void }) {
       }}
       className="flex flex-col gap-4"
     >
-      <Campo
-        rotulo={percentual ? "Percentual" : numero ? "Número" : "Valor"}
-        inputMode={numero ? "numeric" : "decimal"}
-        autoComplete="off"
-        data-autofocus
-        value={texto}
-        erro={erros.valor}
-        onChange={(e) => setTexto(e.target.value)}
-      />
+      {simNao ? (
+        <Segmentos
+          rotulo={tituloParametro(p)}
+          opcoes={[
+            { valor: "0", rotulo: "Não" },
+            { valor: "1", rotulo: "Sim" },
+          ]}
+          valor={texto as "0" | "1"}
+          aoMudar={setTexto}
+          className="w-full"
+        />
+      ) : (
+        <Campo
+          rotulo={percentual ? "Percentual" : numero ? "Número" : "Valor"}
+          inputMode={numero ? "numeric" : "decimal"}
+          autoComplete="off"
+          data-autofocus
+          value={texto}
+          erro={erros.valor}
+          onChange={(e) => setTexto(e.target.value)}
+        />
+      )}
       <CampoData rotulo="A partir de" valor={aPartir} aoMudar={setAPartir} erro={erros.data ?? null} />
       {aPartir && <PreviaImpacto chave={p.chave} em={aPartir} />}
       <Campo rotulo="Motivo (opcional)" autoComplete="off" value={motivo} onChange={(e) => setMotivo(e.target.value)} />

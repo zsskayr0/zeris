@@ -2,7 +2,7 @@
 // Calcular e ajustar só a Direção; o Administrativo lê. Conta, pendências e "Como chegou" vêm do servidor.
 // Recalcular mantém os ajustes; um item que deixou de valer sai com o ajuste, então a tela confirma antes.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { useNavigate, useSearch, Link } from "@tanstack/react-router";
 import { Calculator, Download, RefreshCw } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import {
@@ -104,6 +104,13 @@ export function TelaBeneficios() {
           aoMudar={(c) => void navigate({ to: "/beneficios", search: { competencia: c }, replace: true } as never)}
         />
         <div className="flex flex-wrap items-center gap-2">
+          <Link
+            to="/beneficios/onvio"
+            search={{ competencia }}
+            className="inline-flex h-10 items-center rounded-xl px-3 font-semibold text-texto-suave transition-colors hover:bg-texto/8"
+          >
+            Pacote Onvio
+          </Link>
           {calculada && (
             <Botao variante="secundaria" onClick={() => void exportar()}>
               <Download aria-hidden className="size-4" />
