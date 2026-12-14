@@ -123,7 +123,7 @@ describe("grade de ocorrências", () => {
         pessoa_id: null,
         tipo_id: "to-extra",
         inicio: "2026-12-06",
-        extra: { modalidade: "externo_emergencia", valor_centavos: 18000, valor_motivo: "Chamado de madrugada", pagamento: "a_pagar", pago_em: null },
+        extra: { modalidade: "externo_emergencia", turno: "D", valor_centavos: 18000, valor_motivo: "Chamado de madrugada", pagamento: "a_pagar", pago_em: null },
         externo_novo: { nome: "Zélia Nova Externa", telefone: "00 0000-0000", pix_chave: "chave-ficticia-zelia" },
       }),
     );
@@ -148,11 +148,24 @@ describe("grade de ocorrências", () => {
     expect(await screen.findByText(/Não há valor padrão nesta data: informe o valor\./)).toBeInTheDocument();
     await user.type(within(extra).getByLabelText("Valor (PIX)"), "120");
     expect(within(extra).queryByLabelText("Motivo do valor diferente")).not.toBeInTheDocument();
+    expect(within(extra).getByRole("radio", { name: "Dia" })).toHaveAttribute("aria-checked", "true");
+    await user.click(within(extra).getByRole("radio", { name: "Noite" }));
     await user.click(within(entrada()).getByRole("button", { name: /Lançar/ }));
     await screen.findByText("Ocorrência lançada.");
     expect(corpos.at(-1)!.corpo).toEqual(
-      expect.objectContaining({ inicio: "2025-12-10", extra: { modalidade: "interno_por_fora", valor_centavos: 12000, pagamento: "a_pagar", pago_em: null } }),
+      expect.objectContaining({ inicio: "2025-12-10", extra: { modalidade: "interno_por_fora", turno: "N", valor_centavos: 12000, pagamento: "a_pagar", pago_em: null } }),
     );
+
+    // Na alteração, o turno lido volta junto (omitir apagaria).
+    await user.click(within(entrada()).getByLabelText("Data"));
+    await user.keyboard("{ArrowUp}{Enter}");
+    const editando = await screen.findByRole("row", { name: /^Editando / });
+    const painel = await screen.findByRole("group", { name: "Dados do extra" });
+    expect(within(painel).getByRole("radio", { name: "Noite" })).toHaveAttribute("aria-checked", "true");
+    await user.clear(within(painel).getByLabelText("Valor (PIX)"));
+    await user.type(within(painel).getByLabelText("Valor (PIX)"), "130");
+    await user.click(within(editando).getByRole("button", { name: /Salvar/ }));
+    await waitFor(() => expect((corpos.at(-1)!.corpo as { extra?: unknown }).extra).toMatchObject({ turno: "N", valor_centavos: 13000 }));
   });
 
   it("duplicata provável avisa (mesmo sem esperar a prévia) e só lança com \"Lançar mesmo assim\"", async () => {

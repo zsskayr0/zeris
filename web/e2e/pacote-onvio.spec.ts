@@ -53,7 +53,10 @@ test("aprovar → pacote Onvio → copiar → marcar lançado", async ({ page, c
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("2");
 
   const marca = page.getByRole("checkbox", { name: `Lançado no Onvio: ${maiusculas}` });
+  // A caixa marca na hora; recarregar antes da resposta cancelaria a gravação.
+  const gravado = page.waitForResponse((r) => r.request().method() === "PUT" && r.url().includes("/onvio/"));
   await marca.check();
+  expect((await gravado).ok()).toBe(true);
   await expect(marca).toBeChecked();
   await page.reload();
   await expect(marca).toBeChecked();

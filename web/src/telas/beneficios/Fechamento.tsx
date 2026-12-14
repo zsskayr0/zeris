@@ -269,9 +269,8 @@ export function BloqueiosEPendencias({ f, dirige }: { f: Fechamento; dirige: boo
 
 export function FaixaDeriva({ f, dirige }: { f: Fechamento; dirige: boolean }) {
   const [aberto, setAberto] = useState(false);
-  // O resumo do fechamento só fala de valores: se só o pacote Onvio mudou, quem diz é o diff.
-  const diff = useQuery({ ...consultaDeriva(f.competencia), enabled: !f.deriva && f.estado !== "rascunho" });
-  const soOnvio = !f.deriva && f.estado !== "rascunho" && (diff.data?.onvio_mudou.length ?? 0) > 0;
+  // `deriva` só fala de valores; o pacote Onvio pode mudar sozinho.
+  const soOnvio = !f.deriva && f.onvio_mudou.length > 0;
   if (!f.deriva && !soOnvio) return null;
   const n = f.deriva?.itens ?? 0;
   return (

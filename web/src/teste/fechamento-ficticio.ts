@@ -32,6 +32,7 @@ export function novoFechamento(comp: string, m: Partial<Fechamento> = {}): Fecha
     totais: { va_centavos: 34_000, vt_centavos: 21_420, adiantamento_centavos: 80_000, pendentes: 0 },
     itens: 3,
     deriva: null,
+    onvio_mudou: [],
     compensacoes_abertas: 0,
     versoes: [],
     ...m,
@@ -52,6 +53,7 @@ function obter(b: Banco, bf: BancoFechamento, comp: string): Fechamento {
     f.estado !== "rascunho" && itens.length
       ? { itens: itens.length, total_centavos: itens.reduce((t, i) => t + i.diferenca_centavos, 0), padrao: f.estado === "enviado" ? "levar" : "retificar" }
       : null;
+  f.onvio_mudou = f.estado !== "rascunho" ? (bf.onvio[comp] ?? []) : [];
   f.compensacoes_abertas = bf.compensacoes.filter((c) => c.competencia === comp && c.estado === "aberta").length;
   return f;
 }

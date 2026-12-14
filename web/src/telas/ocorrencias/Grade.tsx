@@ -75,7 +75,7 @@ const TEXTO_AVISO: Record<AvisoOcorrencia, string> = {
 // --- rascunho da linha -----------------------------------------------------------------------------------------------
 
 type PessoaEscolhida = { tipo: "casa"; s: PessoaSugerida } | { tipo: "novo"; nome: string; telefone: string; pix: string };
-type ExtraRascunho = { modalidade: ModalidadeExtra; valorTexto: string; motivo: string; fornecedorId: string | null; pagamento: SituacaoPagamento; pagoEm: DataIso | null };
+type ExtraRascunho = { modalidade: ModalidadeExtra; valorTexto: string; motivo: string; fornecedorId: string | null; pagamento: SituacaoPagamento; pagoEm: DataIso | null; turno: "D" | "N" | null };
 type Rascunho = {
   dataTexto: string;
   pessoaTexto: string;
@@ -118,7 +118,7 @@ const textoValor = (m: ModalidadeExtra, v: number | null) => (v == null ? "" : m
 const lerValor = (m: ModalidadeExtra, t: string) => (m === "interno_holerite" ? lerPercentual(t) : lerReais(t));
 
 function extraPadrao(m: ModalidadeExtra, ctx: Contexto, data: DataIso | null): ExtraRascunho {
-  return { modalidade: m, valorTexto: textoValor(m, padraoEm(ctx.parametros, m, data)), motivo: "", fornecedorId: null, pagamento: "a_pagar", pagoEm: null };
+  return { modalidade: m, valorTexto: textoValor(m, padraoEm(ctx.parametros, m, data)), motivo: "", fornecedorId: null, pagamento: "a_pagar", pagoEm: null, turno: "D" };
 }
 function modalidadeSugerida(p: PessoaEscolhida | null): ModalidadeExtra {
   if (p?.tipo === "novo") return "externo_emergencia";
@@ -166,6 +166,7 @@ function montar(r: Rascunho, ctx: Contexto): { dados: DadosOcorrencia | null; ex
       if (r.pessoa?.tipo === "novo" && !MODALIDADES.find((x) => x.valor === m)!.externo) erros.extra = "Pessoa nova de fora só faz extra externo.";
       dadosExtra = {
         modalidade: m,
+        turno: extra.turno,
         ...(enviar && m === "interno_holerite" ? { percentual: informado } : {}),
         ...(enviar && m !== "interno_holerite" ? { valor_centavos: informado } : {}),
         ...(diferente ? { valor_motivo: extra.motivo.trim() } : {}),
@@ -229,6 +230,8 @@ function rascunhoDe(l: LinhaGrade): Rascunho {
           fornecedorId: x?.fornecedor_id ?? null,
           pagamento: x?.pagamento ?? "a_pagar",
           pagoEm: x?.pago_em ?? null,
+          // A vista da linha não traz o turno; vem dos dados lidos (omitir na alteração apagaria).
+          turno: d?.extra?.turno ?? null,
         }
       : null,
     observacao: l.observacao ?? "",
@@ -1187,6 +1190,20 @@ function PainelExtra({
               opcoes={MODALIDADES.map((o) => ({ valor: o.valor, rotulo: o.curto }))}
               valor={x.modalidade}
               aoMudar={(v) => aoMudar({ ...x, ...extraModalidade(v, ctx, inicio, x) })}
+            />
+          </div>
+          <div className="flex flex-col gap-0.5">
+            <span aria-hidden className="text-xs text-texto-suave">
+              Turno
+            </span>
+            <Segmentos
+              rotulo="Turno"
+              opcoes={[
+                { valor: "D", rotulo: "Dia" },
+                { valor: "N", rotulo: "Noite" },
+              ]}
+              valor={x.turno ?? "D"}
+              aoMudar={(turno) => aoMudar({ ...x, turno })}
             />
           </div>
           <CampoLinha
