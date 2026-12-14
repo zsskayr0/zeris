@@ -188,6 +188,13 @@ export function TelaAcervo() {
           <h1 className="text-3xl font-bold tracking-tight">Documentos</h1>
           <p className="text-texto-suave">{acervo.data ? `${acervo.data.total} ${acervo.data.total === 1 ? "documento" : "documentos"}` : " "}</p>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+        <Link to="/documentos/importacoes" className="inline-flex h-10 items-center rounded-xl px-3 font-semibold text-texto-suave transition-colors hover:bg-texto/8">
+          Importações
+        </Link>
+        <Link to="/documentos/cruzamento" className="inline-flex h-10 items-center rounded-xl px-3 font-semibold text-texto-suave transition-colors hover:bg-texto/8">
+          Cruzamento
+        </Link>
         <Link
           to="/documentos/a-classificar"
           className="inline-flex h-10 items-center gap-2 rounded-xl bg-texto/8 px-4 font-semibold transition-colors hover:bg-texto/12"
@@ -196,6 +203,7 @@ export function TelaAcervo() {
           A classificar
           {pendentes > 0 && <span className="rounded-full bg-primaria px-2 text-sm text-sobre-primaria">{pendentes}</span>}
         </Link>
+        </div>
       </div>
 
       <div role="group" aria-label="Filtros" className="flex flex-wrap items-center gap-2">

@@ -7,6 +7,8 @@ import { TelaEscala } from "@/telas/escala/Calendario";
 import { TelaCapturar } from "@/telas/Capturar";
 import { TelaAClassificar } from "@/telas/documentos/AClassificar";
 import { TelaAcervo } from "@/telas/documentos/Acervo";
+import { TelaCruzamento } from "@/telas/documentos/Cruzamento";
+import { TelaImportacoesDocumentos } from "@/telas/documentos/Importacoes";
 import { Casca, Raiz } from "@/telas/Casca";
 import type { Secao } from "@/telas/Configuracoes";
 import { TelaConvite } from "@/telas/Convite";
@@ -169,6 +171,14 @@ const rotaAClassificar = createRoute({
   component: TelaAClassificar,
 });
 
+const rotaImportacoesDocumentos = createRoute({
+  getParentRoute: () => rotaApp,
+  path: "/documentos/importacoes",
+  beforeLoad: soQuemClassifica,
+  component: TelaImportacoesDocumentos,
+});
+const rotaCruzamento = createRoute({ getParentRoute: () => rotaApp, path: "/documentos/cruzamento", beforeLoad: soQuemClassifica, component: TelaCruzamento });
+
 const lista = <T extends z.ZodType>(t: T) => z.array(t).optional().catch(undefined);
 
 /** Pessoas: o estado da tabela (visão, data, filtros, colunas, ordem) fica na URL, para voltar e compartilhar. */
@@ -284,5 +294,5 @@ export const arvore = raiz.addChildren([
   rotaInstalacao,
   rotaConvite,
   rotaTrocarSenha,
-  rotaApp.addChildren([rotaInicio, rotaAgora, rotaEscala, rotaCapturar, rotaAcervo, rotaAClassificar, rotaPessoas, rotaMesclar, rotaPessoa, rotaOcorrencias, rotaImportar, rotaExtras, rotaBeneficios, ...atalhos]),
+  rotaApp.addChildren([rotaInicio, rotaAgora, rotaEscala, rotaCapturar, rotaAcervo, rotaAClassificar, rotaImportacoesDocumentos, rotaCruzamento, rotaPessoas, rotaMesclar, rotaPessoa, rotaOcorrencias, rotaImportar, rotaExtras, rotaBeneficios, ...atalhos]),
 ]);

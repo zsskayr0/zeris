@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { CircleCheck, Copy, Inbox, SkipForward, Sparkles, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { desfazerClassificacao } from "@/api/importarDocumentos";
 import {
   aplicarSelecionados,
   chavesFila,
@@ -23,12 +24,14 @@ import { consultaCategorias, consultaTiposOcorrencia } from "@/api/ficha";
 import { EscolhaPessoa, type PessoaEscolhivel, usePessoasEscolhiveis } from "@/componentes/documentos/EscolhaPessoa";
 import { Previa } from "@/componentes/documentos/Previa";
 import { Aviso } from "@/componentes/ui/aviso";
+import { useAvisar } from "@/componentes/ui/avisos";
 import { Botao } from "@/componentes/ui/botao";
 import { CampoData } from "@/componentes/ui/data";
 import { Seletor } from "@/componentes/ui/seletor";
 import { type DataIso, formatarDataCurta, hoje as hojeNaCasa } from "@/lib/datas";
 import { mensagemDeErro } from "@/lib/erros";
 import { cn } from "@/lib/utils";
+import { SugestoesDaPasta } from "./SugestoesDaPasta";
 
 const atual = (d: DocumentoVista) => d.versoes.find((v) => !v.derivado && v.n === Math.max(...d.versoes.filter((x) => !x.derivado).map((x) => x.n))) ?? d.versoes.at(-1)!;
 const nomeDoc = (d: DocumentoVista) => d.versoes.find((v) => v.nome_original)?.nome_original ?? d.titulo;
@@ -72,7 +75,11 @@ function Fila({
   selecionados,
   aoAbrir,
   aoMarcar,
+  aoMarcarPasta,
+  aoSugerir,
 }: {
+  aoMarcarPasta: (grupo: string, marcado: boolean) => void;
+  aoSugerir: (grupo: string) => void;
   linhas: LinhaFila[];
   atualId: string | null;
   selecionados: Set<string>;
@@ -83,7 +90,7 @@ function Fila({
   const v = useVirtualizer({
     count: linhas.length,
     getScrollElement: () => caixa.current,
-    estimateSize: (i) => (linhas[i]!.tipo === "grupo" ? 36 : 60),
+    estimateSize: (i) => (linhas[i]!.tipo === "grupo" ? 64 : 60),
     overscan: 8,
     initialRect: { width: 320, height: 640 },
   });
@@ -95,10 +102,22 @@ function Fila({
           return (
             <li key={it.key} className="absolute inset-x-0 top-0" style={{ transform: `translateY(${it.start}px)`, height: it.size }}>
               {l.tipo === "grupo" ? (
-                <p className="flex h-full items-end justify-between px-2 pb-1 text-xs font-semibold tracking-wide text-texto-fraco uppercase">
-                  <span className="truncate">{l.grupo}</span>
-                  <span>{l.total}</span>
-                </p>
+                <div className="flex h-full flex-col justify-end gap-0.5 px-2 pb-1">
+                  <label className="flex min-w-0 items-center gap-2 text-xs font-semibold tracking-wide text-texto-fraco uppercase">
+                    <input
+                      type="checkbox"
+                      aria-label={`Selecionar a pasta ${l.grupo}`}
+                      checked={linhas.every((x) => x.tipo !== "doc" || x.doc.grupo_origem !== l.grupo || selecionados.has(x.doc.id))}
+                      onChange={(e) => aoMarcarPasta(l.grupo, e.target.checked)}
+                      className="size-4 shrink-0 accent-primaria"
+                    />
+                    <span className="min-w-0 flex-1 truncate">{l.grupo}</span>
+                    <span>{l.total}</span>
+                  </label>
+                  <button type="button" onClick={() => aoSugerir(l.grupo)} className="self-start text-sm font-semibold text-primaria hover:underline">
+                    Aceitar sugestões
+                  </button>
+                </div>
               ) : (
                 <div
                   className={cn(
@@ -382,7 +401,7 @@ function PreviaExistente({ id, nome }: { id: string; nome: string }) {
 }
 
 /** Seleção múltipla: mesma pessoa e/ou categoria para vários, com o resultado por item. */
-function AplicarSelecionados({ ids, equipe, aoFeito }: { ids: string[]; equipe: PessoaEscolhivel[]; aoFeito: (ok: string[]) => void }) {
+function AplicarSelecionados({ ids, equipe, aoFeito }: { ids: string[]; equipe: PessoaEscolhivel[]; aoFeito: (r: ResultadoItem[]) => void }) {
   const qc = useQueryClient();
   const { data: categorias = [] } = useQuery(consultaCategorias);
   const [pessoa, setPessoa] = useState("");
@@ -393,7 +412,7 @@ function AplicarSelecionados({ ids, equipe, aoFeito }: { ids: string[]; equipe: 
     onSuccess: (r) => {
       setFalhas(r.filter((x) => !x.ok));
       void qc.invalidateQueries({ queryKey: ["documentos"] });
-      aoFeito(r.filter((x) => x.ok && x.estado === "ativo").map((x) => x.id));
+      aoFeito(r);
     },
   });
   const opcoesPessoas = useMemo(() => [{ valor: "", rotulo: "Mesma pessoa (opcional)" }, ...equipe.map((p) => ({ valor: p.id, rotulo: p.nome }))], [equipe]);
@@ -439,6 +458,8 @@ export function TelaAClassificar() {
   const [selecionados, setSelecionados] = useState<Set<string>>(() => new Set());
   const [erro, setErro] = useState<string | null>(null);
   const [foco, setFoco] = useState(0);
+  const [pastaSugerida, setPastaSugerida] = useState<string | null>(null);
+  const avisar = useAvisar();
 
   // A fila na ordem do servidor, sem o que já saiu nesta sessão; os pulados vão para o fim.
   const docs = useMemo(() => {
@@ -472,6 +493,53 @@ export function TelaAClassificar() {
     setPulados((p) => [...p.filter((x) => x !== doc.id), doc.id]);
     setAtualId(proximo?.id ?? null);
   };
+  /** Tira da fila o que ficou classificado e oferece desfazer o lote inteiro. */
+  const emMassa = (r: ResultadoItem[]) => {
+    const ok = r.filter((x) => x.ok && x.estado === "ativo").map((x) => x.id);
+    setFeitos((f) => new Set([...f, ...ok]));
+    setSelecionados(new Set());
+    void qc.invalidateQueries({ queryKey: chavesFila.total });
+    // Quem mudou traz o lote, mesmo que continue na fila (sugestão só de pessoa, por exemplo).
+    const lote = r.find((x) => x.lote_id)?.lote_id;
+    const mudaram = r.filter((x) => x.lote_id).length;
+    if (!ok.length && !mudaram) return;
+    const texto = ok.length ? (ok.length === 1 ? "1 documento classificado." : `${ok.length} documentos classificados.`) : `${mudaram} atualizados.`;
+    avisar(texto, "sucesso", {
+      acao: lote
+        ? {
+            rotulo: "Desfazer",
+            aoClicar: () =>
+              void desfazerClassificacao(lote).then(
+                () => {
+                  setFeitos((f) => new Set([...f].filter((id) => !ok.includes(id))));
+                  void qc.invalidateQueries({ queryKey: ["documentos"] });
+                  avisar("Desfeito.");
+                },
+                (e) => avisar(mensagemDeErro(e) ?? "Não foi possível desfazer.", "perigo"),
+              ),
+          }
+        : undefined,
+    });
+  };
+
+  // Alt+↓ / Alt+↑ andam na fila sem classificar (Enter classifica, Alt+P pula).
+  const mover = useRef<(n: number) => void>(() => {});
+  mover.current = (n: number) => {
+    const alvo = docs[docs.indexOf(doc!) + n];
+    if (!alvo) return;
+    setAtualId(alvo.id);
+    setFoco((x) => x + 1);
+  };
+  useEffect(() => {
+    function tecla(e: KeyboardEvent) {
+      if (!e.altKey || (e.key !== "ArrowDown" && e.key !== "ArrowUp")) return;
+      e.preventDefault();
+      mover.current(e.key === "ArrowDown" ? 1 : -1);
+    }
+    window.addEventListener("keydown", tecla);
+    return () => window.removeEventListener("keydown", tecla);
+  }, []);
+
   const fora = useMutation({
     mutationFn: (d: DocumentoVista) => foraDeEscopo(d.id, d.versao),
     onSuccess: (_r, d) => avancar(d.id),
@@ -493,6 +561,7 @@ export function TelaAClassificar() {
         </div>
       </div>
       {erro && <Aviso tom="perigo">{erro}</Aviso>}
+      <SugestoesDaPasta pasta={pastaSugerida} aoFechar={() => setPastaSugerida(null)} aoAplicar={emMassa} />
       {!doc ? (
         <div className="anima-item flex flex-col items-center gap-2 rounded-3xl bg-superficie px-5 py-10 text-center shadow-suave">
           <CircleCheck aria-hidden className="size-8 text-sucesso" />
@@ -509,6 +578,17 @@ export function TelaAClassificar() {
                 setAtualId(id);
                 setFoco((n) => n + 1);
               }}
+              aoSugerir={setPastaSugerida}
+              aoMarcarPasta={(grupo, marcado) =>
+                setSelecionados((s) => {
+                  const n = new Set(s);
+                  for (const d of docs.filter((x) => x.grupo_origem === grupo)) {
+                    if (marcado) n.add(d.id);
+                    else n.delete(d.id);
+                  }
+                  return n;
+                })
+              }
               aoMarcar={(id, marcado) =>
                 setSelecionados((s) => {
                   const n = new Set(s);
@@ -524,14 +604,7 @@ export function TelaAClassificar() {
           </section>
           <section aria-label="Classificação" className="flex flex-col gap-4 lg:col-span-4">
             {selecionados.size > 0 && (
-              <AplicarSelecionados
-                ids={[...selecionados]}
-                equipe={equipe}
-                aoFeito={(ok) => {
-                  setFeitos((f) => new Set([...f, ...ok]));
-                  setSelecionados(new Set());
-                }}
-              />
+              <AplicarSelecionados ids={[...selecionados]} equipe={equipe} aoFeito={emMassa} />
             )}
             <div className="flex flex-col gap-1">
               <p className="truncate text-lg font-semibold">{nomeDoc(doc)}</p>
