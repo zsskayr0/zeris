@@ -99,7 +99,7 @@ pub enum EfeitoNaConta {
     Soma,
     /// Falta ou atestado de M−1: desconta os dias que caem na base.
     Desconta,
-    /// Considerada e sem efeito (fora da base, ou sem regra: falta parcial).
+    /// Considerada e sem efeito (fora da base, ou falta parcial, que não desconta: D39).
     Ignorada,
 }
 
@@ -668,10 +668,8 @@ fn contexto(
                 let d = beneficios::dias_na_base(i.max(ini_m1), f.min(fim_m1), &dias_ant);
                 (if d.is_empty() { EfeitoNaConta::Ignorada } else { EfeitoNaConta::Desconta }, d)
             }
-            _ => {
-                cx.avisos.push(format!("falta parcial de {} sem efeito no VA/VT (sem regra)", br(&o.inicio)));
-                (EfeitoNaConta::Ignorada, Vec::new())
-            }
+            // Falta parcial não desconta VA/VT (D39): fica listada, sem efeito.
+            _ => (EfeitoNaConta::Ignorada, Vec::new()),
         };
         let n = datas.len() as i64;
         match (o.efeito.as_str(), efeito) {

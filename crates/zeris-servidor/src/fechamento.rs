@@ -87,7 +87,7 @@ pub struct Bloqueio {
 pub enum TipoPendencia {
     /// Do cálculo: admissão ou desligamento no mês, sem parâmetro, sem salário...
     Pendencia,
-    /// Aviso da memória (falta parcial sem efeito...).
+    /// Aviso da memória de cálculo.
     Aviso,
     /// Resultado negativo (crédito a mais).
     Negativo,
