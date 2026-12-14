@@ -48,6 +48,7 @@ function memoria(comp: string, rubrica: Rubrica, conta: Conta | null, extra: Par
     base_anterior: null,
     ocorrencias: [],
     lancamentos: [],
+    levados: [],
     parametros:
       rubrica === "adiantamento"
         ? [{ chave: "adiantamento_percentual", rotulo: "Adiantamento", valor: 4_000, parametro_id: "pa-adi", desde: "2026-01-01" }]

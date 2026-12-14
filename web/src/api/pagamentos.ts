@@ -94,7 +94,8 @@ export const NATUREZAS: Array<{ valor: Natureza; rotulo: string; meio: Meio }> =
   { valor: "extra_por_fora", rotulo: "Extra por fora", meio: "pix" },
   { valor: "pagamento_contratado", rotulo: "Pagamento a contratado", meio: "pix" },
 ];
-export const rotuloNatureza = (n: Natureza) => NATUREZAS.find((x) => x.valor === n)?.rotulo ?? n;
+/** "Compensação" só nasce pela pendência: não entra no "Lançar" avulso. */
+export const rotuloNatureza = (n: Natureza) => (n === "compensacao" ? "Compensação" : (NATUREZAS.find((x) => x.valor === n)?.rotulo ?? n));
 
 /** Motivo do estorno feito pelo "Desfazer" do aviso, logo depois de pagar. */
 export const MOTIVO_DESFAZER = "Desfeito logo após o pagamento.";

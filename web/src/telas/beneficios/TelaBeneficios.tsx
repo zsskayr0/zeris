@@ -18,6 +18,7 @@ import {
   type Rubrica,
 } from "@/api/apuracao";
 import { consultaEu } from "@/api/consultas";
+import { chavesFechamento, consultaCompensacoes, consultaFechamento } from "@/api/fechamento";
 import { salvarArquivo } from "@/api/exportacao";
 import { permissoesPagamento } from "@/api/pagamentos";
 import { BotaoComoChegou } from "@/componentes/apuracao/ComoChegou";
@@ -33,6 +34,7 @@ import { cn } from "@/lib/utils";
 import { SeletorCompetencia } from "@/telas/ocorrencias/Competencia";
 import { rotuloCompetencia } from "@/telas/ocorrencias/entrada";
 import { Valor } from "@/telas/pagamentos/pecas";
+import { BarraFechamento, BloqueiosEPendencias, Compensacoes, FaixaDeriva } from "./Fechamento";
 
 export type BuscaBeneficios = { competencia?: string | undefined };
 
@@ -44,8 +46,14 @@ export function TelaBeneficios() {
   const navigate = useNavigate();
   const competencia = busca.competencia ?? hoje().slice(0, 7);
   const { data: eu } = useQuery(consultaEu);
-  const { lancar: podeCalcular } = permissoesPagamento(eu);
+  const { lancar: dirige } = permissoesPagamento(eu);
   const q = useQuery(consultaApuracao(competencia));
+  // Sem fechamento (erro ou ainda sem rota), a tela segue como rascunho.
+  const fq = useQuery({ ...consultaFechamento(competencia), retry: false });
+  const comp = useQuery({ ...consultaCompensacoes, retry: false });
+  const f = fq.data ?? null;
+  // Depois de aprovar, M não se recalcula nem se ajusta: só pela retificação.
+  const podeCalcular = dirige && (!f || f.estado === "rascunho");
   const qc = useQueryClient();
   const avisar = useAvisar();
   const [calculando, setCalculando] = useState(false);
@@ -65,6 +73,7 @@ export function TelaBeneficios() {
       const r = await calcular(competencia, crypto.randomUUID());
       qc.setQueryData(chavesApuracao.competencia(competencia), r.apuracao);
       void qc.invalidateQueries({ queryKey: ["apuracao", "previsto"] });
+      void qc.invalidateQueries({ queryKey: chavesFechamento.todos }); // bloqueios, pendências e totais
       const nomes = new Map((antes?.linhas ?? []).map((l) => [l.vinculo_id, l.nome]));
       const perdidos = r.removidos.filter((x) => x.tinha_ajuste).map((x) => ({ nome: nomes.get(x.vinculo_id) ?? "—", rubrica: x.rubrica }));
       setRemovidos(perdidos.length ? { competencia, itens: perdidos } : null);
@@ -130,10 +139,14 @@ export function TelaBeneficios() {
               O calculado mudou em {mudaBase === 1 ? "1 valor ajustado" : `${mudaBase} valores ajustados`}: confira.
             </Aviso>
           )}
+          {f && <BarraFechamento f={f} dirige={dirige} />}
+          {f && <FaixaDeriva f={f} dirige={dirige} />}
+          {f && <BloqueiosEPendencias f={f} dirige={dirige} />}
           <Totais ap={ap} />
           <Tabela ap={ap} aoAjustar={podeCalcular ? (item, nome) => setAjustando({ item, nome }) : null} />
         </>
       )}
+      {comp.data && <Compensacoes lista={comp.data} dirige={dirige} />}
 
       <Dialogo aberto={confirmando} aoFechar={() => setConfirmando(false)} titulo={`Recalcular ${rotuloCompetencia(competencia)}?`} className="md:w-md">
         <div className="flex flex-col gap-4">
@@ -332,6 +345,7 @@ function FormAjuste({ item, aoFechar }: { item: ItemApuracao; aoFechar: () => vo
     // Os totais são do servidor.
     void qc.invalidateQueries({ queryKey: chavesApuracao.competencia(novo.competencia) });
     void qc.invalidateQueries({ queryKey: ["apuracao", "previsto"] });
+    void qc.invalidateQueries({ queryKey: chavesFechamento.todos });
   }
 
   async function enviar(tirar: boolean) {

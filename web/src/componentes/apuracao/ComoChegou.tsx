@@ -2,9 +2,10 @@
 // (escala, ocorrências do mês anterior com link, lançamentos, parâmetros com "desde"). Tudo vem da memória gravada pelo
 // servidor; a tela não refaz conta. Um componente só: Benefícios do mês hoje, o fechamento depois.
 import { Link } from "@tanstack/react-router";
-import { CircleAlert, Info, PencilLine, TriangleAlert } from "lucide-react";
+import { CircleAlert, Hand, Info, PencilLine, TriangleAlert } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { type BaseMemoria, type ItemApuracao, ROTULO_RUBRICA } from "@/api/apuracao";
+import { origemDoValor } from "@/api/fechamento";
 import { ROTULO_MEIO, rotuloNatureza, type Meio, type Natureza } from "@/api/pagamentos";
 import { ROTULO_ESCALA } from "@/api/pessoas";
 import { Balao } from "@/componentes/ui/balao";
@@ -29,8 +30,9 @@ export function ValorDoItem({ item, className }: { item: ItemApuracao; className
       ) : (
         <Valor centavos={item.valor_final} className={item.valor_final < 0 ? "font-bold" : undefined} />
       )}
-      {item.ajuste && <PencilLine aria-label="ajustado" className="size-3.5 shrink-0 text-texto-suave" />}
-      {item.base_mudou && <TriangleAlert aria-label="base mudou" className="size-3.5 shrink-0 text-aviso" />}
+      {origemDoValor(item) === "ajustado" && <PencilLine aria-label="ajustado" className="size-3.5 shrink-0 text-texto-suave" />}
+      {origemDoValor(item) === "manual" && <Hand aria-label="manual" className="size-3.5 shrink-0 text-texto-suave" />}
+      {item.base_mudou && <TriangleAlert aria-label={item.manual_convertido ? "revisar" : "base mudou"} className="size-3.5 shrink-0 text-aviso" />}
     </span>
   );
 }
@@ -133,7 +135,7 @@ export function ComoChegou({ item, titulo, pessoaId }: { item: ItemApuracao; tit
       {item.base_mudou && (
         <p className="flex items-start gap-2 text-aviso">
           <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
-          O calculado mudou depois do ajuste.
+          {item.manual_convertido ? "O valor digitado à mão passou a ter cálculo: revise o ajuste." : "O calculado mudou depois do ajuste."}
         </p>
       )}
 
@@ -234,7 +236,7 @@ function Secao({ titulo, children }: { titulo: string; children: ReactNode }) {
 
 function Base({ titulo, b }: { titulo: string; b: BaseMemoria }) {
   const partes = [
-    `${b.dias} ${ROTULO_REGRA_BASE[b.regra] ?? b.regra}`,
+    `${b.dias} ${b.regra_rotulo ?? ROTULO_REGRA_BASE[b.regra] ?? b.regra}`,
     rotuloEscala(b.escala),
     b.equipe ? `equipe ${b.equipe}` : null,
     b.ancora ? `âncora ${formatarData(b.ancora)}${b.ancora_desde ? ` (desde ${formatarData(b.ancora_desde)})` : ""}` : null,

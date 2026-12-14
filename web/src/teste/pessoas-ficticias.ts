@@ -23,6 +23,7 @@ import type {
 import type { Feriado, LinhaLider } from "../api/escala";
 import { rotasEscala } from "./escala-ficticia";
 import { type BancoApuracao, criarBancoApuracao, rotasApuracao } from "./apuracao-ficticia";
+import { type BancoFechamento, criarBancoFechamento, rotasFechamento } from "./fechamento-ficticio";
 import { type BancoPagamentos, criarBancoPagamentos, rotasPagamentos } from "./pagamentos-ficticios";
 import {
   afastadoEm,
@@ -94,6 +95,8 @@ export type Banco = {
   pagamentos?: BancoPagamentos;
   /** F3, fatia 2 (apuracao-ficticia.ts); criado na primeira chamada das rotas. */
   apuracao?: BancoApuracao;
+  /** F3, fatia 3 (fechamento-ficticio.ts). */
+  fechamento?: BancoFechamento;
 } & ReturnType<typeof cadastrosFicha>;
 
 const NOMES = [
@@ -1462,6 +1465,7 @@ export function rotasPessoas(
     ...rotasEscala(b, papel),
     ...rotasPagamentos(b, (b.pagamentos ??= criarBancoPagamentos(b)), papel),
     ...rotasApuracao(b, (b.apuracao ??= criarBancoApuracao(b)), papel),
+    ...rotasFechamento(b, (b.fechamento ??= criarBancoFechamento()), papel),
     ...rotasLote(b, { ...base, ...ficha }, papel),
     ...rotasMescla(b, base, papel),
     "POST /api/v1/pessoas/:id/revelar": async (req, params) => {

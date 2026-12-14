@@ -7,6 +7,7 @@ import { Download, FileSpreadsheet, FileText, Paperclip, Plus, Undo2 } from "luc
 import { useRef, useState } from "react";
 import { consultaPrevisto, type PrevistoDaPessoa, ROTULO_RUBRICA } from "@/api/apuracao";
 import { consultaEu } from "@/api/consultas";
+import { consultaCompensacoesDaPessoa } from "@/api/fechamento";
 import { salvarArquivo } from "@/api/exportacao";
 import { type PerfilCompleto, urlDocumento } from "@/api/ficha";
 import {
@@ -38,6 +39,7 @@ import { mensagemDeErro } from "@/lib/erros";
 import { cn } from "@/lib/utils";
 import { SeletorCompetencia } from "@/telas/ocorrencias/Competencia";
 import { ddmm, rotuloCompetencia } from "@/telas/ocorrencias/entrada";
+import { Compensacoes } from "@/telas/beneficios/Fechamento";
 import { Comprovante, Valor } from "@/telas/pagamentos/pecas";
 import { Bloco, Vazio } from "./comum";
 
@@ -59,6 +61,7 @@ export function PagamentosDaPessoa({ p }: { p: PerfilCompleto }) {
   const pode = permissoesPagamento(eu);
   const q = useQuery({ ...consultaExtrato(p.id), enabled: pode.ver });
   const previsto = useQuery({ ...consultaPrevisto(p.id), enabled: pode.ver });
+  const compensacoes = useQuery({ ...consultaCompensacoesDaPessoa(p.id), enabled: pode.ver, retry: false });
   const [lancando, setLancando] = useState(false);
   const [estornando, setEstornando] = useState<LancamentoVista | null>(null);
   const avisar = useAvisar();
@@ -108,6 +111,7 @@ export function PagamentosDaPessoa({ p }: { p: PerfilCompleto }) {
           </Botao>
         )}
       </div>
+      {compensacoes.data && <Compensacoes lista={compensacoes.data} dirige={pode.lancar} comNome={false} />}
       {previsto.data && previsto.data.competencias.length > 0 && <PrevistoCreditado d={previsto.data} />}
       {q.isError ? (
         <Aviso tom="perigo">{mensagemDeErro(q.error)}</Aviso>
