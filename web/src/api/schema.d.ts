@@ -3008,10 +3008,14 @@ export interface components {
             lote_id: string;
         };
         Compensacao: {
+            /**
+             * Format: int64
+             * @description Valor da versão aprovada anterior (o que foi enviado; com pendência aberta, o já
+             *     acertado).
+             */
+            anterior_centavos: number;
             /** @description Competência retificada. */
             competencia: string;
-            /** Format: int64 */
-            creditado_centavos: number;
             criado_em: string;
             estado: components["schemas"]["EstadoCompensacao"];
             id: string;
@@ -3030,7 +3034,7 @@ export interface components {
             rubrica: components["schemas"]["Rubrica"];
             /**
              * Format: int64
-             * @description Previsto − creditado: positivo, a pagar; negativo, a descontar.
+             * @description Previsto − anterior: positivo, a pagar; negativo, a descontar.
              */
             valor_centavos: number;
             /** Format: int64 */

@@ -16346,20 +16346,21 @@
           "pessoa_id",
           "nome",
           "rubrica",
+          "anterior_centavos",
           "previsto_centavos",
-          "creditado_centavos",
           "valor_centavos",
           "estado",
           "criado_em"
         ],
         "properties": {
+          "anterior_centavos": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Valor da versão aprovada anterior (o que foi enviado; com pendência aberta, o já\nacertado)."
+          },
           "competencia": {
             "type": "string",
             "description": "Competência retificada."
-          },
-          "creditado_centavos": {
-            "type": "integer",
-            "format": "int64"
           },
           "criado_em": {
             "type": "string"
@@ -16416,7 +16417,7 @@
           "valor_centavos": {
             "type": "integer",
             "format": "int64",
-            "description": "Previsto − creditado: positivo, a pagar; negativo, a descontar."
+            "description": "Previsto − anterior: positivo, a pagar; negativo, a descontar."
           },
           "versao": {
             "type": "integer",

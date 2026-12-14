@@ -5,7 +5,8 @@
 --   cálculo, em JSON canônico e com o hash SHA-256. O snapshot é imutável (trigger).
 -- - Deriva: depois de aprovada, o cálculo ao vivo é comparado com o snapshot. Cada item
 --   resolvido fica em `deriva_resolucao` (retificada numa versão nova ou levada para M+1).
--- - Retificar uma competência já enviada gera `pendencia_compensacao` (previsto − creditado).
+-- - Retificar uma competência já enviada gera `pendencia_compensacao` (versão nova − versão
+--   aprovada anterior).
 --   Nada se compensa sozinho: a Direção lança (natureza `compensacao`) ou dispensa com motivo.
 --
 -- `lancamento` é recriada para aceitar a natureza `compensacao` (SQLite não altera CHECK).
@@ -133,16 +134,16 @@ BEGIN SELECT RAISE(ABORT, 'deriva_resolucao é só por acréscimo'); END;
 CREATE TRIGGER deriva_resolucao_sem_delete BEFORE DELETE ON deriva_resolucao
 BEGIN SELECT RAISE(ABORT, 'deriva_resolucao é só por acréscimo'); END;
 
--- Pendência de compensação (ADR 0006): previsto da versão retificada − creditado.
--- Positivo: a pagar à pessoa; negativo: a descontar.
+-- Pendência de compensação (ADR 0006): valor da versão retificada − valor da versão aprovada
+-- anterior (o que foi enviado). Positivo: a pagar à pessoa; negativo: a descontar.
 CREATE TABLE pendencia_compensacao (
     id                 TEXT PRIMARY KEY,
     competencia        TEXT NOT NULL REFERENCES fechamento (competencia),
     versao             INTEGER NOT NULL CHECK (versao >= 2),
     vinculo_id         TEXT NOT NULL REFERENCES vinculo (id),
     rubrica            TEXT NOT NULL CHECK (rubrica IN ('va', 'vt', 'adiantamento')),
+    anterior_centavos  INTEGER NOT NULL,
     previsto_centavos  INTEGER NOT NULL,
-    creditado_centavos INTEGER NOT NULL,
     valor_centavos     INTEGER NOT NULL CHECK (valor_centavos <> 0),
     -- `substituida`: uma retificação seguinte refez a conta do mesmo item.
     estado             TEXT NOT NULL DEFAULT 'aberta'
@@ -153,6 +154,7 @@ CREATE TABLE pendencia_compensacao (
     resolvida_por      TEXT REFERENCES usuario (id),
     criado_em          TEXT NOT NULL,
     criado_por         TEXT NOT NULL REFERENCES usuario (id),
+    CHECK (valor_centavos = previsto_centavos - anterior_centavos),
     CHECK ((estado = 'lancada') = (lancamento_id IS NOT NULL)),
     CHECK (estado <> 'dispensada' OR motivo IS NOT NULL),
     CHECK ((estado = 'aberta') = (resolvida_em IS NULL) AND (resolvida_em IS NULL) = (resolvida_por IS NULL))

@@ -543,12 +543,12 @@ async fn retificar_depois_de_enviado_gera_compensacao_e_lancar_fecha() {
     let c = &lista[0];
     assert_eq!(
         (
+            c["anterior_centavos"].clone(),
             c["previsto_centavos"].clone(),
-            c["creditado_centavos"].clone(),
             c["valor_centavos"].clone(),
             c["versao"].clone()
         ),
-        (json!(v1 - 2000), json!(v1), json!(-2000), json!(2))
+        (json!(v1), json!(v1 - 2000), json!(-2000), json!(2))
     );
     let id = c["id"].as_str().unwrap().to_string();
     let (s, _) = a.pedir("consulta", "GET", "/api/v1/compensacoes", None).await;
@@ -622,4 +622,102 @@ async fn retificar_depois_de_enviado_gera_compensacao_e_lancar_fecha() {
         (c["estado"].clone(), c["resolvida_por"].clone()),
         (json!("dispensada"), json!("Pessoa Sintética"))
     );
+}
+
+#[tokio::test]
+async fn compensacao_e_a_diferenca_entre_versoes_mesmo_sem_credito_no_livro() {
+    let a = ambiente();
+    a.parametro("va_dia", 2000, "2026-11-01").await;
+    let (ana, _) = a.com_va("Ana Versões Exemplo").await;
+    a.calcular("2026-12").await;
+    a.ok("direcao", "POST", "/api/v1/fechamentos/2026-12/aprovar", None).await;
+    a.ok("direcao", "POST", "/api/v1/fechamentos/2026-12/enviado", Some(json!({ "data": hoje() }))).await;
+    let v1 = a.fechamento("2026-12").await["totais"]["va_centavos"].as_i64().unwrap();
+
+    let retificar = async |dia: &str| {
+        a.ocorrencia(json!({ "pessoa_id": ana, "tipo_id": ATESTADO, "inicio": dia })).await;
+        let d = a.deriva("2026-12").await;
+        a.ok(
+            "direcao",
+            "POST",
+            "/api/v1/fechamentos/2026-12/retificar",
+            Some(json!({ "motivo": "atestado tardio", "assinatura": d["assinatura"] })),
+        )
+        .await
+    };
+    retificar("2026-11-10").await;
+    let c = a.ok("direcao", "GET", "/api/v1/compensacoes?estado=aberta", None).await[0].clone();
+    assert_eq!(
+        (c["anterior_centavos"].clone(), c["previsto_centavos"].clone(), c["valor_centavos"].clone()),
+        (json!(v1), json!(v1 - 2000), json!(-2000)),
+        "sem crédito no livro, não cobra o valor inteiro"
+    );
+    // Segunda retificação com a primeira ainda aberta: uma pendência só, com o total.
+    retificar("2026-11-11").await;
+    let abertas = a.ok("direcao", "GET", "/api/v1/compensacoes?estado=aberta", None).await;
+    assert_eq!(abertas.as_array().unwrap().len(), 1, "{abertas}");
+    assert_eq!(
+        (abertas[0]["anterior_centavos"].clone(), abertas[0]["valor_centavos"].clone()),
+        (json!(v1), json!(-4000))
+    );
+    assert_eq!(a.contar("SELECT count(*) FROM pendencia_compensacao WHERE estado = 'substituida'"), 1);
+}
+
+#[tokio::test]
+async fn retificar_mantem_o_aprovado_no_que_nao_da_para_contar() {
+    const SEM_ESCALA_ANA: &str = "UPDATE vinculo_escala SET inicio = '2027-06-01' WHERE vinculo_id IN
+        (SELECT v.id FROM vinculo v JOIN pessoa p ON p.id = v.pessoa_id WHERE p.nome = 'Ana Mantida Exemplo')";
+    const SEM_ESCALA_DINO: &str = "UPDATE vinculo_escala SET inicio = '2027-06-01' WHERE vinculo_id IN
+        (SELECT v.id FROM vinculo v JOIN pessoa p ON p.id = v.pessoa_id WHERE p.nome = 'Dino Manual Exemplo')";
+    const COM_ESCALA_DINO: &str = "UPDATE vinculo_escala SET inicio = '2026-01-05' WHERE vinculo_id IN
+        (SELECT v.id FROM vinculo v JOIN pessoa p ON p.id = v.pessoa_id WHERE p.nome = 'Dino Manual Exemplo')";
+    let a = ambiente();
+    a.parametro("va_dia", 2000, "2026-11-01").await;
+    a.com_va("Ana Mantida Exemplo").await;
+    a.com_va("Dino Manual Exemplo").await;
+    a.sql(SEM_ESCALA_DINO).unwrap();
+    let r = a.calcular("2026-12").await;
+    let dino = linha(&r["apuracao"], "Dino Manual Exemplo")["va"].clone();
+    a.ok(
+        "direcao",
+        "POST",
+        &format!("/api/v1/apuracoes/itens/{}/ajuste", dino["id"].as_str().unwrap()),
+        Some(json!({ "valor_centavos": 30000, "motivo": "valor de exemplo", "versao": dino["versao"] })),
+    )
+    .await;
+    a.ok("direcao", "POST", "/api/v1/fechamentos/2026-12/aprovar", None).await;
+    a.ok("direcao", "POST", "/api/v1/fechamentos/2026-12/enviado", Some(json!({ "data": hoje() }))).await;
+    let total = a.fechamento("2026-12").await["totais"]["va_centavos"].as_i64().unwrap();
+
+    // Ana fica sem escala; Dino passa a ter (o calculado não se soma ao valor digitado).
+    a.sql(SEM_ESCALA_ANA).unwrap();
+    a.sql(COM_ESCALA_DINO).unwrap();
+    let d = a.deriva("2026-12").await;
+    assert_eq!(d["itens"].as_array().unwrap().len(), 1, "{d}");
+    let i = &d["itens"][0];
+    assert_eq!(
+        (i["nome"].clone(), i["situacao"].clone(), i["diferenca_centavos"].clone()),
+        (json!("Ana Mantida Exemplo"), json!("pendente"), json!(0))
+    );
+    assert_eq!(i["antes_centavos"], i["depois_centavos"]);
+    let f = a
+        .ok(
+            "direcao",
+            "POST",
+            "/api/v1/fechamentos/2026-12/retificar",
+            Some(json!({ "motivo": "escala removida", "assinatura": d["assinatura"] })),
+        )
+        .await;
+    assert_eq!(
+        (f["versao"].clone(), f["totais"]["va_centavos"].clone(), f["compensacoes_abertas"].clone()),
+        (json!(2), json!(total), json!(0)),
+        "{f}"
+    );
+    assert!(
+        f["pendencias"].as_array().unwrap().iter().any(|p| {
+            p["nome"] == "Ana Mantida Exemplo" && p["texto"].as_str().unwrap().contains("mantido o valor")
+        }),
+        "{f}"
+    );
+    assert_eq!(f["deriva"], Value::Null, "marcado: não volta a aparecer");
 }

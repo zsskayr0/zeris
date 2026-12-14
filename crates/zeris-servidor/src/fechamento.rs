@@ -6,7 +6,8 @@
 //!   base sem dia) e sem valor manual. O resto é pendência, com "ciente", que não bloqueia.
 //! - Depois de aprovada, M não se recalcula. O cálculo ao vivo é comparado com o snapshot:
 //!   a diferença é a **deriva**, com o diff por pessoa e duas resoluções da Direção:
-//!   **retificar** (versão nova; se já enviada, gera pendência de compensação) ou **levar para o
+//!   **retificar** (versão nova; se já enviada, gera pendência de compensação = versão nova −
+//!   anterior; item que não dá para recalcular mantém o valor aprovado) ou **levar para o
 //!   próximo mês** (a diferença entra no cálculo de M+1, "referente a M"). Nada se compensa sozinho.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -546,6 +547,21 @@ pub fn fechamento(conn: &Connection, c: Competencia) -> Result<Fechamento, Erro>
 
 type Chave = (String, Rubrica);
 
+/// Pendência do item que não dá para recalcular e mantém o valor aprovado.
+const MANTIDO: &str = "sem como recalcular na retificação: mantido o valor aprovado";
+
+/// Não dá para recalcular o item: sem valor, ou VA/VT com a base sem dia.
+fn sem_contagem(x: &Computado) -> bool {
+    x.valor.is_none()
+        || (x.rubrica != Rubrica::Adiantamento && x.memoria.base.as_ref().is_some_and(|b| b.dias == 0))
+}
+
+/// O item aprovado mantém o seu valor: o cálculo ao vivo não consegue contar, ou o valor foi
+/// digitado à mão (somar o calculado ao valor manual contaria duas vezes).
+fn mantem_o_aprovado(aprovado: &ItemApuracao, vivo: &Computado) -> bool {
+    aprovado.valor_final.is_some() && (sem_contagem(vivo) || aprovado.valor_calculado.is_none())
+}
+
 fn final_vivo(calc: &Computado, ajuste: Option<i64>) -> Option<i64> {
     match (calc.valor, ajuste) {
         (None, None) => None,
@@ -699,17 +715,27 @@ pub fn deriva(conn: &Connection, c: Competencia) -> Result<Deriva, Erro> {
         let v = vivo.get(&k);
         let ajuste = a.and_then(|(_, _, i)| i.ajuste.as_ref().map(|j| j.valor_centavos));
         let antes_final = a.and_then(|(_, _, i)| i.valor_final);
-        let depois_final = v.and_then(|x| final_vivo(x, ajuste));
+        let mantido = matches!((a, v), (Some((_, _, i)), Some(x)) if mantem_o_aprovado(i, x));
+        let depois_final = if mantido { antes_final } else { v.and_then(|x| final_vivo(x, ajuste)) };
         let levado = levados.get(&k).copied().unwrap_or(0);
         let reconhecido = antes_final.unwrap_or(0) + levado;
         let situacao = match (a, v) {
             (None, Some(_)) => SituacaoDeriva::Novo,
             (Some(_), None) | (None, None) => SituacaoDeriva::Removido,
-            (Some(_), Some(_)) if depois_final.is_none() => SituacaoDeriva::Pendente,
+            (Some((_, _, i)), Some(x))
+                if (mantido && i.valor_calculado.is_some() && sem_contagem(x)) || depois_final.is_none() =>
+            {
+                SituacaoDeriva::Pendente
+            }
             _ => SituacaoDeriva::Alterado,
         };
         let mudou = match situacao {
+            // Aparece uma vez, para a retificação marcar o item; depois de marcado, não volta.
+            SituacaoDeriva::Pendente if mantido => {
+                a.is_some_and(|(_, _, i)| !i.pendencias.iter().any(|p| p == MANTIDO))
+            }
             SituacaoDeriva::Pendente => antes_final.is_some() || levado != 0,
+            _ if mantido => false,
             SituacaoDeriva::Novo if depois_final.is_none() => false,
             _ => depois_final.unwrap_or(0) != reconhecido,
         };
@@ -720,7 +746,10 @@ pub fn deriva(conn: &Connection, c: Competencia) -> Result<Deriva, Erro> {
             Some((p, n, _)) => (p.clone(), n.clone()),
             None => pessoa_de(conn, &k.0)?,
         };
-        let (mudancas, causas) = mudancas(a.map(|(_, _, i)| &i.memoria), v.map(|x| &x.memoria));
+        let (mut mudancas, causas) = mudancas(a.map(|(_, _, i)| &i.memoria), v.map(|x| &x.memoria));
+        if mantido {
+            mudancas.push("sem como contar os dias agora: mantém o valor aprovado".into());
+        }
         itens.push(ItemDeriva {
             vinculo_id: k.0.clone(),
             pessoa_id,
@@ -730,7 +759,7 @@ pub fn deriva(conn: &Connection, c: Competencia) -> Result<Deriva, Erro> {
             antes_centavos: antes_final,
             levado_centavos: levado,
             depois_centavos: depois_final,
-            diferenca_centavos: depois_final.unwrap_or(0) - reconhecido,
+            diferenca_centavos: if mantido { 0 } else { depois_final.unwrap_or(0) - reconhecido },
             mudancas,
             causas,
         });
@@ -908,8 +937,40 @@ pub fn ciente(
     fechamento(tx, c)
 }
 
+/// Devolve ao rascunho o valor, o ajuste e a memória aprovados dos itens que mantêm o valor,
+/// marcados com pendência.
+fn manter_aprovados(
+    tx: &Transaction<'_>,
+    c: Competencia,
+    aprovada: &Apuracao,
+    vivo: &BTreeMap<Chave, Computado>,
+) -> Result<BTreeSet<Chave>, Erro> {
+    let mut mantidos = BTreeSet::new();
+    for (_, _, i) in itens_de(aprovada) {
+        let k = (i.vinculo_id.clone(), i.rubrica);
+        let Some(x) = vivo.get(&k) else { continue };
+        if !mantem_o_aprovado(i, x) {
+            continue;
+        }
+        let mut pendencias = x.pendencias.clone();
+        // Valor manual que agora daria para calcular não é problema: não precisa de marca.
+        if sem_contagem(x) {
+            pendencias.push(MANTIDO.to_string());
+        }
+        let memoria = serde_json::to_string(&i.memoria).map_err(|e| Erro::interno(e.to_string()))?;
+        let pendencias = serde_json::to_string(&pendencias).map_err(|e| Erro::interno(e.to_string()))?;
+        tx.execute(
+            "UPDATE apuracao_item SET valor_calculado = ?4, memoria = ?5, pendencias = ?6, base_mudou = 0
+              WHERE vinculo_id = ?1 AND competencia = ?2 AND rubrica = ?3",
+            params![i.vinculo_id, c.to_string(), i.rubrica.codigo(), i.valor_calculado, memoria, pendencias],
+        )?;
+        mantidos.insert(k);
+    }
+    Ok(mantidos)
+}
+
 /// Retifica: recalcula M, grava a versão seguinte e resolve a deriva. Se a competência já foi
-/// enviada, cada item que mudou vira pendência de compensação (previsto − creditado).
+/// enviada, cada item que mudou vira pendência de compensação (versão nova − anterior).
 pub fn retificar(
     tx: &Transaction<'_>,
     usuario_id: &str,
@@ -925,11 +986,15 @@ pub fn retificar(
     conferir_assinatura(&d, &p.assinatura)?;
     let antes = snapshot(tx, c, f.versao)?.apuracao;
     let levados = levados(tx, c, f.versao)?;
+    let vivo: BTreeMap<Chave, Computado> =
+        apuracao::computar(tx, c)?.into_iter().map(|x| ((x.vinculo_id.clone(), x.rubrica), x)).collect();
     apuracao::gravar_calculo(tx, usuario_id, c)?;
+    let mantidos = manter_aprovados(tx, c, &antes, &vivo)?;
     // O que já foi levado para M+1 fica fora da versão nova: vira ajuste negativo, com motivo.
     let destino = mes_br(&c.proxima().to_string());
     let agora = relogio::agora();
-    for ((vinculo_id, rubrica), levado) in levados.iter().filter(|(_, l)| **l != 0) {
+    let ajustar_levados = levados.iter().filter(|(k, l)| **l != 0 && !mantidos.contains(*k));
+    for ((vinculo_id, rubrica), levado) in ajustar_levados {
         let atual: Option<(String, Option<i64>, Option<String>)> = tx
             .query_row(
                 "SELECT id, ajuste_centavos, ajuste_motivo FROM apuracao_item
@@ -1004,10 +1069,11 @@ pub fn retificar(
                 Some(Some(v)) => v,
                 None => 0,
             };
-            if Some(previsto) == a {
+            let anterior = a.unwrap_or(0);
+            if previsto == anterior {
                 continue;
             }
-            compensacoes += gerar_compensacao(tx, usuario_id, c, nova, &k.0, k.1, previsto)?;
+            compensacoes += gerar_compensacao(tx, usuario_id, c, nova, &k.0, k.1, (anterior, previsto))?;
         }
     }
     auditar(
@@ -1023,30 +1089,8 @@ pub fn retificar(
     fechamento(tx, c)
 }
 
-/// Creditado de um item: créditos do livro na competência (crédito VA, crédito VT,
-/// adiantamento) mais as compensações já lançadas para ele.
-fn creditado(conn: &Connection, c: Competencia, vinculo_id: &str, r: Rubrica) -> Result<i64, Erro> {
-    let natureza = match r {
-        Rubrica::Va => "credito_va",
-        Rubrica::Vt => "credito_vt",
-        Rubrica::Adiantamento => "adiantamento",
-    };
-    let livro: i64 = conn.query_row(
-        "SELECT coalesce(sum(valor_centavos), 0) FROM lancamento
-          WHERE vinculo_id = ?1 AND competencia = ?2 AND natureza = ?3",
-        params![vinculo_id, c.to_string(), natureza],
-        |x| x.get(0),
-    )?;
-    let compensado: i64 = conn.query_row(
-        "SELECT coalesce(sum(l.valor_centavos), 0) FROM pendencia_compensacao p
-           JOIN lancamento l ON l.id = p.lancamento_id
-          WHERE p.vinculo_id = ?1 AND p.competencia = ?2 AND p.rubrica = ?3 AND p.estado = 'lancada'",
-        params![vinculo_id, c.to_string(), r.codigo()],
-        |x| x.get(0),
-    )?;
-    Ok(livro + compensado)
-}
-
+/// Compensação = versão nova − versão aprovada anterior (o que foi enviado). Se o item já tem
+/// pendência aberta, a nova a absorve: fica uma só, com o total ainda por acertar.
 fn gerar_compensacao(
     tx: &Transaction<'_>,
     usuario_id: &str,
@@ -1054,22 +1098,28 @@ fn gerar_compensacao(
     versao: i64,
     vinculo_id: &str,
     r: Rubrica,
-    previsto: i64,
+    (anterior, previsto): (i64, i64),
 ) -> Result<i64, Erro> {
     let agora = relogio::agora();
+    let aberto: i64 = tx.query_row(
+        "SELECT coalesce(sum(valor_centavos), 0) FROM pendencia_compensacao
+          WHERE competencia = ?1 AND vinculo_id = ?2 AND rubrica = ?3 AND estado = 'aberta'",
+        params![c.to_string(), vinculo_id, r.codigo()],
+        |x| x.get(0),
+    )?;
     tx.execute(
         "UPDATE pendencia_compensacao SET estado = 'substituida', resolvida_em = ?4, resolvida_por = ?5
           WHERE competencia = ?1 AND vinculo_id = ?2 AND rubrica = ?3 AND estado = 'aberta'",
         params![c.to_string(), vinculo_id, r.codigo(), agora, usuario_id],
     )?;
-    let creditado = creditado(tx, c, vinculo_id, r)?;
-    let valor = previsto - creditado;
+    let anterior = anterior - aberto;
+    let valor = previsto - anterior;
     if valor == 0 {
         return Ok(0);
     }
     tx.execute(
-        "INSERT INTO pendencia_compensacao (id, competencia, versao, vinculo_id, rubrica, previsto_centavos,
-                creditado_centavos, valor_centavos, criado_em, criado_por)
+        "INSERT INTO pendencia_compensacao (id, competencia, versao, vinculo_id, rubrica, anterior_centavos,
+                previsto_centavos, valor_centavos, criado_em, criado_por)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
         params![
             relogio::novo_id(),
@@ -1077,8 +1127,8 @@ fn gerar_compensacao(
             versao,
             vinculo_id,
             r.codigo(),
+            anterior,
             previsto,
-            creditado,
             valor,
             agora,
             usuario_id
@@ -1114,7 +1164,10 @@ pub fn levar(
                 if i.situacao == SituacaoDeriva::Pendente {
                     return Err(Erro::InvalidoCodigo {
                         codigo: "deriva_sem_valor",
-                        mensagem: format!("{}: o item ficou sem valor; só se resolve retificando", i.nome),
+                        mensagem: format!(
+                            "{}: sem como recalcular o item; só se resolve retificando",
+                            i.nome
+                        ),
                     });
                 }
                 v.push(i);
@@ -1217,10 +1270,12 @@ pub struct Compensacao {
     pub pessoa_id: String,
     pub nome: String,
     pub rubrica: Rubrica,
+    /// Valor da versão aprovada anterior (o que foi enviado; com pendência aberta, o já
+    /// acertado).
+    pub anterior_centavos: i64,
     /// Valor final da versão retificada.
     pub previsto_centavos: i64,
-    pub creditado_centavos: i64,
-    /// Previsto − creditado: positivo, a pagar; negativo, a descontar.
+    /// Previsto − anterior: positivo, a pagar; negativo, a descontar.
     pub valor_centavos: i64,
     pub estado: EstadoCompensacao,
     pub lancamento: Option<LancamentoCompensacao>,
@@ -1258,7 +1313,7 @@ pub struct PedidoDispensar {
 
 const SELECT_COMPENSACAO: &str =
     "SELECT p.id, p.competencia, p.versao, p.vinculo_id, v.pessoa_id, coalesce(nullif(trim(pe.apelido), ''), pe.nome),
-        p.rubrica, p.previsto_centavos, p.creditado_centavos, p.valor_centavos, p.estado, l.id, l.competencia,
+        p.rubrica, p.anterior_centavos, p.previsto_centavos, p.valor_centavos, p.estado, l.id, l.competencia,
         l.data, l.meio, p.motivo, p.resolvida_em, u.nome, p.criado_em
      FROM pendencia_compensacao p JOIN vinculo v ON v.id = p.vinculo_id JOIN pessoa pe ON pe.id = v.pessoa_id
      LEFT JOIN lancamento l ON l.id = p.lancamento_id LEFT JOIN usuario u ON u.id = p.resolvida_por";
@@ -1273,8 +1328,8 @@ fn de_linha(r: &rusqlite::Row<'_>) -> rusqlite::Result<Compensacao> {
         pessoa_id: r.get(4)?,
         nome: r.get(5)?,
         rubrica: Rubrica::de_codigo(&r.get::<_, String>(6)?).unwrap_or(Rubrica::Va),
-        previsto_centavos: r.get(7)?,
-        creditado_centavos: r.get(8)?,
+        anterior_centavos: r.get(7)?,
+        previsto_centavos: r.get(8)?,
         valor_centavos: r.get(9)?,
         estado: EstadoCompensacao::de_codigo(&r.get::<_, String>(10)?),
         lancamento: match lancamento_id {

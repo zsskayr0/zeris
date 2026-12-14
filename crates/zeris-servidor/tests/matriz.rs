@@ -1450,9 +1450,9 @@ fn preparar(a: &Ambiente, metodo: &str, caminho: &str, sessao_id: &str, n: usize
             let id = como_direcao(a, |tx, d| {
                 let id = zeris_servidor::relogio::novo_id();
                 tx.execute(
-                    "INSERT INTO pendencia_compensacao (id, competencia, versao, vinculo_id, rubrica, previsto_centavos,
-                            creditado_centavos, valor_centavos, criado_em, criado_por)
-                     VALUES (?1, ?2, 2, ?3, 'adiantamento', 100, 0, 100, ?4, ?5)",
+                    "INSERT INTO pendencia_compensacao (id, competencia, versao, vinculo_id, rubrica, anterior_centavos,
+                            previsto_centavos, valor_centavos, criado_em, criado_por)
+                     VALUES (?1, ?2, 2, ?3, 'adiantamento', 0, 100, 100, ?4, ?5)",
                     rusqlite::params![id, c, vinculo, zeris_servidor::relogio::agora(), d],
                 )?;
                 Ok(id)
