@@ -112,6 +112,10 @@ impl ArmazemBlobs {
         Ok(Self { raiz: raiz.to_path_buf(), tmp: tmp.to_path_buf(), limite_bytes })
     }
 
+    pub fn limite_bytes(&self) -> u64 {
+        self.limite_bytes
+    }
+
     pub fn caminho(&self, sha: &str) -> Result<PathBuf, ErroBlob> {
         if !hash_valido(sha) {
             return Err(ErroBlob::HashInvalido);

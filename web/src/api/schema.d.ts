@@ -500,6 +500,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/documentos/a-classificar/aceitar-sugestoes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["aceitar_sugestoes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/documentos/a-classificar/aplicar": {
         parameters: {
             query?: never;
@@ -510,6 +526,70 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["aplicar_selecionados"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documentos/a-classificar/sugestoes-da-pasta": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["sugestoes_da_pasta"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documentos/cruzamento": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["cruzamento_de_atestados"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documentos/importacoes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listar_importacoes_documentos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documentos/lotes/{id}/desfazer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["desfazer_lote_documentos"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2427,6 +2507,10 @@ export interface components {
         AcaoHistorico: "criacao" | "mudanca" | "correcao" | "agendada" | "desligamento" | "readmissao" | "exclusao";
         /** @enum {string} */
         AcaoNome: "pessoa" | "externo" | "ignorar";
+        AceitarSugestoes: {
+            /** @description Só os documentos que apareceram na prévia, com a versão vista. */
+            itens: components["schemas"]["DocumentoVersionado"][];
+        };
         Acervo: {
             /** @description Em ordem Pessoa › Categoria › data (mais nova antes); sem pessoa por último. */
             itens: components["schemas"]["DocumentoVista"][];
@@ -2751,6 +2835,10 @@ export interface components {
             sha256: string;
             /** Format: int64 */
             tamanho: number;
+        };
+        ArquivoIgnorado: {
+            caminho: string;
+            motivo: string;
         };
         AtestadoCriado: {
             afeta: components["schemas"]["Afeta"];
@@ -3199,6 +3287,15 @@ export interface components {
             duplicata_de: components["schemas"]["RefDuplicata"][];
             id: string;
         };
+        Cruzamento: {
+            /** @description Preenchido quando `lado = documentos`. */
+            documentos: components["schemas"]["DocumentoSemOcorrencia"][];
+            /** @description Preenchido quando `lado = ocorrencias`. */
+            ocorrencias: components["schemas"]["OcorrenciaSemDocumento"][];
+            proximo_cursor?: string | null;
+            total_documentos: number;
+            total_ocorrencias: number;
+        };
         /**
          * @description Só registro. [PENDENTE: o cálculo de cada adicional fica para a F3.]
          *
@@ -3505,6 +3602,24 @@ export interface components {
              * Format: int64
              * @description Versão aprovada de origem.
              */
+            versao: number;
+        };
+        DocumentoProximo: {
+            data: string;
+            documento_id: string;
+            titulo: string;
+        };
+        DocumentoSemOcorrencia: {
+            /** @description Data de referência do documento; sem ela, a data sugerida ou a do envio. */
+            data: string;
+            documento_id: string;
+            nome: string;
+            pessoa_id: string;
+            titulo: string;
+        };
+        DocumentoVersionado: {
+            id: string;
+            /** Format: int64 */
             versao: number;
         };
         DocumentoVista: {
@@ -3979,6 +4094,30 @@ export interface components {
              */
             vinculos: number;
         };
+        ImportacaoDocumentos: {
+            /**
+             * Format: int64
+             * @description Progresso dos documentos do lote.
+             */
+            a_classificar: number;
+            /** Format: int64 */
+            classificados: number;
+            criado_em: string;
+            criado_por?: string | null;
+            /**
+             * Format: int64
+             * @description Lixeira, fora de escopo, descartados.
+             */
+            descartados: number;
+            id: string;
+            ignorados: components["schemas"]["ArquivoIgnorado"][];
+            ja_existiam: number;
+            novos: number;
+            /** @description Nome da pasta importada. */
+            pasta?: string | null;
+            /** @description Pessoa sugerida pelo importador para os documentos do lote. */
+            por_pessoa: components["schemas"]["SugestaoPorPessoa"][];
+        };
         ImportacaoResumida: {
             aplicado_em?: string | null;
             criado_em: string;
@@ -4165,6 +4304,25 @@ export interface components {
              * @description Status HTTP equivalente do item (200, 409, 422…).
              */
             status: number;
+        };
+        ItemSugestaoPasta: {
+            /** @description Parte da sugestão que não entra (ex.: categoria que exige validade). */
+            aviso?: string | null;
+            /** @description Caminho do arquivo dentro da pasta importada. */
+            caminho: string;
+            categoria_id?: string | null;
+            categoria_nome?: string | null;
+            /** @description Como o documento fica depois de aceitar. */
+            fica: components["schemas"]["EstadoDocumento"];
+            id: string;
+            pessoa_id?: string | null;
+            pessoa_nome?: string | null;
+            titulo: string;
+            /**
+             * Format: int64
+             * @description Mandar de volta no aceite.
+             */
+            versao: number;
         };
         /** @enum {string} */
         Lado: "sobrevivente" | "duplicada";
@@ -4469,6 +4627,10 @@ export interface components {
             tipo_chave_pix: components["schemas"]["ItemLista"][];
             tipo_conta: components["schemas"]["ItemLista"][];
             uf: components["schemas"]["ItemLista"][];
+        };
+        LoteDesfeito: {
+            /** @description Documentos que voltaram a "a classificar" como estavam antes. */
+            revertidos: number;
         };
         /** @description Uma matrícula da pessoa e o período do vínculo a que pertence. */
         MatriculaVinculo: {
@@ -4881,6 +5043,17 @@ export interface components {
             pessoa_id?: string | null;
             /** Format: int64 */
             versao: number;
+        };
+        OcorrenciaSemDocumento: {
+            /** @description Atestados da pessoa a até 7 dias do período: candidatos a anexar. */
+            documentos_proximos: components["schemas"]["DocumentoProximo"][];
+            fim?: string | null;
+            inicio: string;
+            nome: string;
+            ocorrencia_id: string;
+            pessoa_id: string;
+            tipo_nome: string;
+            vinculo_id: string;
         };
         OcorrenciaTipoVista: {
             atalho?: string | null;
@@ -5515,6 +5688,15 @@ export interface components {
             duplicatas: components["schemas"]["RefOcorrencia"][];
             impacto: components["schemas"]["Impacto"];
         };
+        PreviaSugestoes: {
+            grupo: string;
+            /** @description Documentos da pasta com alguma sugestão a aceitar. */
+            itens: components["schemas"]["ItemSugestaoPasta"][];
+            /** @description Documentos da pasta sem nada a aceitar (ficam como estão). */
+            sem_sugestao: number;
+            /** @description A pasta tem mais de 500 documentos com sugestão: aceite e peça a prévia de novo. */
+            truncado: boolean;
+        };
         PreviaTroca: {
             /** @description Só avisos: nada aqui impede gravar. */
             avisos: components["schemas"]["AvisoTroca"][];
@@ -5667,6 +5849,8 @@ export interface components {
             erro?: string | null;
             estado?: components["schemas"]["EstadoDocumento"] | null;
             id: string;
+            /** @description Lote para desfazer (`POST /documentos/lotes/{id}/desfazer`); só nos itens que mudaram. */
+            lote_id?: string | null;
             ok: boolean;
         };
         ResultadoLote: {
@@ -5859,6 +6043,11 @@ export interface components {
              */
             partes: number;
             pessoa_id: string;
+        };
+        /** @description Quantos documentos novos têm cada pessoa sugerida (`None` = sem sugestão). */
+        SugestaoPorPessoa: {
+            pessoa?: string | null;
+            quantidade: number;
         };
         Sugestoes: {
             categoria?: components["schemas"]["SugestaoCategoria"] | null;
@@ -8554,6 +8743,57 @@ export interface operations {
             };
         };
     };
+    aceitar_sugestoes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AceitarSugestoes"];
+            };
+        };
+        responses: {
+            /** @description Resultado por documento, com o lote para desfazer */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResultadoItem"][];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Seleção vazia ou grande demais */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
     aplicar_selecionados: {
         parameters: {
             query?: never;
@@ -8596,6 +8836,187 @@ export interface operations {
             };
             /** @description Sem pessoa nem categoria, pessoa ou categoria inválida, ou seleção vazia */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    sugestoes_da_pasta: {
+        parameters: {
+            query: {
+                /** @description O `grupo` da fila "A classificar". */
+                grupo: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Prévia do que "aceitar sugestões" faria; não grava nada */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviaSugestoes"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    cruzamento_de_atestados: {
+        parameters: {
+            query?: {
+                /** @description Ausente = `documentos`. */
+                lado?: "documentos" | "ocorrencias";
+                cursor?: string;
+                limite?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Atestados sem ocorrência ou ocorrências sem atestado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Cruzamento"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só quem vê documentos de saúde */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    listar_importacoes_documentos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Importações de pasta, da mais nova para a mais antiga */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportacaoDocumentos"][];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    desfazer_lote_documentos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `lote_id` da classificação em massa */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Os documentos voltaram a como estavam */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoteDesfeito"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Lote inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Já desfeito, ou um documento mudou depois do lote */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

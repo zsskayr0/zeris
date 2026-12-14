@@ -3228,6 +3228,74 @@
         ]
       }
     },
+    "/api/v1/documentos/a-classificar/aceitar-sugestoes": {
+      "post": {
+        "tags": [
+          "documentos"
+        ],
+        "operationId": "aceitar_sugestoes",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AceitarSugestoes"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Resultado por documento, com o lote para desfazer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ResultadoItem"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Seleção vazia ou grande demais",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
     "/api/v1/documentos/a-classificar/aplicar": {
       "post": {
         "tags": [
@@ -3280,6 +3348,264 @@
           },
           "422": {
             "description": "Sem pessoa nem categoria, pessoa ou categoria inválida, ou seleção vazia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/documentos/a-classificar/sugestoes-da-pasta": {
+      "get": {
+        "tags": [
+          "documentos"
+        ],
+        "operationId": "sugestoes_da_pasta",
+        "parameters": [
+          {
+            "name": "grupo",
+            "in": "query",
+            "description": "O `grupo` da fila \"A classificar\".",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Prévia do que \"aceitar sugestões\" faria; não grava nada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviaSugestoes"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/documentos/cruzamento": {
+      "get": {
+        "tags": [
+          "documentos"
+        ],
+        "operationId": "cruzamento_de_atestados",
+        "parameters": [
+          {
+            "name": "lado",
+            "in": "query",
+            "description": "Ausente = `documentos`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "documentos",
+                "ocorrencias"
+              ]
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Atestados sem ocorrência ou ocorrências sem atestado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Cruzamento"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só quem vê documentos de saúde",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/documentos/importacoes": {
+      "get": {
+        "tags": [
+          "documentos"
+        ],
+        "operationId": "listar_importacoes_documentos",
+        "responses": {
+          "200": {
+            "description": "Importações de pasta, da mais nova para a mais antiga",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ImportacaoDocumentos"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/documentos/lotes/{id}/desfazer": {
+      "post": {
+        "tags": [
+          "documentos"
+        ],
+        "operationId": "desfazer_lote_documentos",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "`lote_id` da classificação em massa",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Os documentos voltaram a como estavam",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoteDesfeito"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Lote inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Já desfeito, ou um documento mudou depois do lote",
             "content": {
               "application/json": {
                 "schema": {
@@ -14220,6 +14546,21 @@
           "ignorar"
         ]
       },
+      "AceitarSugestoes": {
+        "type": "object",
+        "required": [
+          "itens"
+        ],
+        "properties": {
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentoVersionado"
+            },
+            "description": "Só os documentos que apareceram na prévia, com a versão vista."
+          }
+        }
+      },
       "Acervo": {
         "type": "object",
         "required": [
@@ -15434,6 +15775,21 @@
           "tamanho": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "ArquivoIgnorado": {
+        "type": "object",
+        "required": [
+          "caminho",
+          "motivo"
+        ],
+        "properties": {
+          "caminho": {
+            "type": "string"
+          },
+          "motivo": {
+            "type": "string"
           }
         }
       },
@@ -16862,6 +17218,45 @@
           }
         }
       },
+      "Cruzamento": {
+        "type": "object",
+        "required": [
+          "total_documentos",
+          "total_ocorrencias",
+          "documentos",
+          "ocorrencias"
+        ],
+        "properties": {
+          "documentos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentoSemOcorrencia"
+            },
+            "description": "Preenchido quando `lado = documentos`."
+          },
+          "ocorrencias": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OcorrenciaSemDocumento"
+            },
+            "description": "Preenchido quando `lado = ocorrencias`."
+          },
+          "proximo_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "total_documentos": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total_ocorrencias": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
       "DadosAdicional": {
         "type": "object",
         "description": "Só registro. [PENDENTE: o cálculo de cada adicional fica para a F3.]\n\nNa criação, uma linha aberta do mesmo tipo que começou antes é fechada na véspera da nova\n(mudança). Qualquer outra sobreposição do mesmo tipo é recusada com 409\n`adicional_sobreposto`. A alteração (`PATCH`) corrige no lugar.",
@@ -17917,6 +18312,69 @@
             "type": "integer",
             "format": "int64",
             "description": "Versão aprovada de origem."
+          }
+        }
+      },
+      "DocumentoProximo": {
+        "type": "object",
+        "required": [
+          "documento_id",
+          "titulo",
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "string"
+          },
+          "documento_id": {
+            "type": "string"
+          },
+          "titulo": {
+            "type": "string"
+          }
+        }
+      },
+      "DocumentoSemOcorrencia": {
+        "type": "object",
+        "required": [
+          "documento_id",
+          "titulo",
+          "pessoa_id",
+          "nome",
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "string",
+            "description": "Data de referência do documento; sem ela, a data sugerida ou a do envio."
+          },
+          "documento_id": {
+            "type": "string"
+          },
+          "nome": {
+            "type": "string"
+          },
+          "pessoa_id": {
+            "type": "string"
+          },
+          "titulo": {
+            "type": "string"
+          }
+        }
+      },
+      "DocumentoVersionado": {
+        "type": "object",
+        "required": [
+          "id",
+          "versao"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "versao": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -19652,6 +20110,76 @@
           }
         }
       },
+      "ImportacaoDocumentos": {
+        "type": "object",
+        "required": [
+          "id",
+          "criado_em",
+          "novos",
+          "ja_existiam",
+          "ignorados",
+          "a_classificar",
+          "classificados",
+          "descartados",
+          "por_pessoa"
+        ],
+        "properties": {
+          "a_classificar": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Progresso dos documentos do lote."
+          },
+          "classificados": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "criado_em": {
+            "type": "string"
+          },
+          "criado_por": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "descartados": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Lixeira, fora de escopo, descartados."
+          },
+          "id": {
+            "type": "string"
+          },
+          "ignorados": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArquivoIgnorado"
+            }
+          },
+          "ja_existiam": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "novos": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pasta": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nome da pasta importada."
+          },
+          "por_pessoa": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SugestaoPorPessoa"
+            },
+            "description": "Pessoa sugerida pelo importador para os documentos do lote."
+          }
+        }
+      },
       "ImportacaoResumida": {
         "type": "object",
         "required": [
@@ -20265,6 +20793,68 @@
             "format": "int32",
             "description": "Status HTTP equivalente do item (200, 409, 422…).",
             "minimum": 0
+          }
+        }
+      },
+      "ItemSugestaoPasta": {
+        "type": "object",
+        "required": [
+          "id",
+          "titulo",
+          "versao",
+          "caminho",
+          "fica"
+        ],
+        "properties": {
+          "aviso": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Parte da sugestão que não entra (ex.: categoria que exige validade)."
+          },
+          "caminho": {
+            "type": "string",
+            "description": "Caminho do arquivo dentro da pasta importada."
+          },
+          "categoria_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "categoria_nome": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fica": {
+            "$ref": "#/components/schemas/EstadoDocumento",
+            "description": "Como o documento fica depois de aceitar."
+          },
+          "id": {
+            "type": "string"
+          },
+          "pessoa_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pessoa_nome": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "titulo": {
+            "type": "string"
+          },
+          "versao": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Mandar de volta no aceite."
           }
         }
       },
@@ -21492,6 +22082,19 @@
             "items": {
               "$ref": "#/components/schemas/ItemLista"
             }
+          }
+        }
+      },
+      "LoteDesfeito": {
+        "type": "object",
+        "required": [
+          "revertidos"
+        ],
+        "properties": {
+          "revertidos": {
+            "type": "integer",
+            "description": "Documentos que voltaram a \"a classificar\" como estavam antes.",
+            "minimum": 0
           }
         }
       },
@@ -23000,6 +23603,51 @@
           "versao": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "OcorrenciaSemDocumento": {
+        "type": "object",
+        "required": [
+          "ocorrencia_id",
+          "pessoa_id",
+          "vinculo_id",
+          "nome",
+          "tipo_nome",
+          "inicio",
+          "documentos_proximos"
+        ],
+        "properties": {
+          "documentos_proximos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentoProximo"
+            },
+            "description": "Atestados da pessoa a até 7 dias do período: candidatos a anexar."
+          },
+          "fim": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "inicio": {
+            "type": "string"
+          },
+          "nome": {
+            "type": "string"
+          },
+          "ocorrencia_id": {
+            "type": "string"
+          },
+          "pessoa_id": {
+            "type": "string"
+          },
+          "tipo_nome": {
+            "type": "string"
+          },
+          "vinculo_id": {
+            "type": "string"
           }
         }
       },
@@ -25035,6 +25683,36 @@
           }
         }
       },
+      "PreviaSugestoes": {
+        "type": "object",
+        "required": [
+          "grupo",
+          "itens",
+          "sem_sugestao",
+          "truncado"
+        ],
+        "properties": {
+          "grupo": {
+            "type": "string"
+          },
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemSugestaoPasta"
+            },
+            "description": "Documentos da pasta com alguma sugestão a aceitar."
+          },
+          "sem_sugestao": {
+            "type": "integer",
+            "description": "Documentos da pasta sem nada a aceitar (ficam como estão).",
+            "minimum": 0
+          },
+          "truncado": {
+            "type": "boolean",
+            "description": "A pasta tem mais de 500 documentos com sugestão: aceite e peça a prévia de novo."
+          }
+        }
+      },
       "PreviaTroca": {
         "type": "object",
         "required": [
@@ -25556,6 +26234,13 @@
           },
           "id": {
             "type": "string"
+          },
+          "lote_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Lote para desfazer (`POST /documentos/lotes/{id}/desfazer`); só nos itens que mudaram."
           },
           "ok": {
             "type": "boolean"
@@ -26171,6 +26856,25 @@
           },
           "pessoa_id": {
             "type": "string"
+          }
+        }
+      },
+      "SugestaoPorPessoa": {
+        "type": "object",
+        "description": "Quantos documentos novos têm cada pessoa sugerida (`None` = sem sugestão).",
+        "required": [
+          "quantidade"
+        ],
+        "properties": {
+          "pessoa": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quantidade": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },

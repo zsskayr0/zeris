@@ -553,7 +553,7 @@ pub fn listar(conn: &Connection, abertos: bool) -> Result<Vec<ImportacaoResumida
         "SELECT l.id, l.nome_arquivo, l.estado, (SELECT count(*) FROM importacao_linha x WHERE x.lote_id = l.id),
                 l.criado_em, l.aplicado_em, u.nome
          FROM importacao_lote l LEFT JOIN usuario u ON u.id = l.criado_por
-         WHERE ?1 = 0 OR l.estado = 'analisado'
+         WHERE l.fonte = 'sentinela' AND (?1 = 0 OR l.estado = 'analisado')
          ORDER BY l.criado_em DESC",
     )?;
     let v = stmt
@@ -597,7 +597,7 @@ fn lote(conn: &Connection, id: &str) -> Result<Lote, Erro> {
         "SELECT l.nome_arquivo, l.arquivo_sha256, l.estado, l.versao, l.criado_em, l.aplicado_em, l.pago_sem_data,
                 c.nome, a.nome
          FROM importacao_lote l LEFT JOIN usuario c ON c.id = l.criado_por LEFT JOIN usuario a ON a.id = l.aplicado_por
-         WHERE l.id = ?1",
+         WHERE l.id = ?1 AND l.fonte = 'sentinela'",
         [id],
         |r| {
             Ok(Lote {

@@ -163,6 +163,11 @@ const MATRIZ: &[(&str, &str, Acesso, u16)] = &[
     ("post", "/api/v1/documentos/a-classificar", Acesso::Autenticado, 201),
     ("get", "/api/v1/documentos/a-classificar", Acesso::Edicao, 200),
     ("post", "/api/v1/documentos/a-classificar/aplicar", Acesso::Edicao, 200),
+    ("get", "/api/v1/documentos/a-classificar/sugestoes-da-pasta", Acesso::Edicao, 200),
+    ("post", "/api/v1/documentos/a-classificar/aceitar-sugestoes", Acesso::Edicao, 200),
+    ("post", "/api/v1/documentos/lotes/{id}/desfazer", Acesso::Edicao, 200),
+    ("get", "/api/v1/documentos/importacoes", Acesso::Edicao, 200),
+    ("get", "/api/v1/documentos/cruzamento", Acesso::Edicao, 200),
     ("get", "/api/v1/documentos/{id}/sugestoes", Acesso::Edicao, 200),
     ("post", "/api/v1/documentos/{id}/classificar", Acesso::Edicao, 200),
     ("post", "/api/v1/documentos/{id}/fora-de-escopo", Acesso::Edicao, 200),
@@ -1237,6 +1242,22 @@ fn preparar(a: &Ambiente, metodo: &str, caminho: &str, sessao_id: &str, n: usize
         }
         ("post", "/api/v1/documentos/a-classificar/aplicar") => {
             (caminho.into(), Some(json!({ "ids": [a_classificar_novo(a, n)], "pessoa_id": a.pessoa_id })))
+        }
+        ("get", "/api/v1/documentos/a-classificar/sugestoes-da-pasta") => {
+            (format!("{caminho}?grupo=Qualquer"), None)
+        }
+        ("post", "/api/v1/documentos/a-classificar/aceitar-sugestoes") => {
+            (caminho.into(), Some(json!({ "itens": [{ "id": a_classificar_novo(a, n), "versao": 1 }] })))
+        }
+        ("post", "/api/v1/documentos/lotes/{id}/desfazer") => {
+            let id = a_classificar_novo(a, n);
+            let pessoa = a.pessoa_id.clone();
+            let lote = como_direcao(a, |tx, d| {
+                let p = serde_json::from_value(json!({ "ids": [id], "pessoa_id": pessoa })).unwrap();
+                let vis = pessoas::Visibilidade::de(Papel::Direcao);
+                zeris_servidor::triagem::aplicar(tx, d, vis, &p)
+            });
+            (format!("/api/v1/documentos/lotes/{}/desfazer", lote[0].lote_id.clone().unwrap()), None)
         }
         ("get", "/api/v1/documentos/{id}/sugestoes") => {
             (format!("/api/v1/documentos/{}/sugestoes", a_classificar_novo(a, n)), None)

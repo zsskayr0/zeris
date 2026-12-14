@@ -674,7 +674,12 @@ async fn aplicar_a_selecionados_com_item_invalido_e_filtros_do_acervo() {
             Some(json!({ "ids": [ids[3]], "pessoa_id": p })),
         )
         .await;
-    assert_eq!(r, json!([{ "id": ids[3], "ok": true, "estado": "a_classificar", "erro": null }]));
+    let lote = r[0]["lote_id"].clone();
+    assert!(lote.is_string(), "{r}");
+    assert_eq!(
+        r,
+        json!([{ "id": ids[3], "ok": true, "estado": "a_classificar", "erro": null, "lote_id": lote }])
+    );
 
     // Pessoa e categoria: um item fora da fila e um inexistente não desfazem os outros.
     let r = a

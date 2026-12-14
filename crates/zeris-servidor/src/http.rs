@@ -27,6 +27,7 @@ use crate::foto;
 use crate::relogio;
 use crate::rotas_contas as contas;
 use crate::rotas_documentos as docs;
+use crate::rotas_documentos_massa as massa;
 use crate::rotas_escala as escala;
 use crate::rotas_ficha as ficha;
 use crate::rotas_pessoas as pessoas;
@@ -235,6 +236,11 @@ pub fn rotas(estado: Estado) -> Router {
             get(docs::fila_a_classificar).post(docs::enviar_a_classificar),
         )
         .route("/api/v1/documentos/a-classificar/aplicar", post(docs::aplicar_selecionados))
+        .route("/api/v1/documentos/a-classificar/sugestoes-da-pasta", get(massa::sugestoes_da_pasta))
+        .route("/api/v1/documentos/a-classificar/aceitar-sugestoes", post(massa::aceitar_sugestoes))
+        .route("/api/v1/documentos/lotes/{id}/desfazer", post(massa::desfazer_lote_documentos))
+        .route("/api/v1/documentos/importacoes", get(massa::listar_importacoes_documentos))
+        .route("/api/v1/documentos/cruzamento", get(massa::cruzamento_de_atestados))
         .route("/api/v1/documentos/{id}/sugestoes", get(docs::sugestoes))
         .route("/api/v1/documentos/{id}/classificar", post(docs::classificar))
         .route("/api/v1/documentos/{id}/fora-de-escopo", post(docs::fora_de_escopo))

@@ -93,7 +93,7 @@ pub struct CriadoAClassificar {
     pub duplicata_de: Vec<RefDuplicata>,
 }
 
-fn titulo_padrao(nome: Option<&str>) -> String {
+pub(crate) fn titulo_padrao(nome: Option<&str>) -> String {
     let base = nome.map(|n| n.rsplit(['/', '\\']).next().unwrap_or(n)).unwrap_or("");
     let sem_ext = match base.rfind('.') {
         Some(i) if i > 0 => &base[..i],
@@ -293,7 +293,7 @@ pub struct Sugestoes {
 }
 
 /// Palavras (minúsculas, sem acento) de um texto: tudo que não é letra ou dígito separa.
-fn palavras(texto: &str) -> Vec<String> {
+pub(crate) fn palavras(texto: &str) -> Vec<String> {
     normalizar_busca(texto)
         .split(|c: char| !c.is_alphanumeric())
         .filter(|p| !p.is_empty())
@@ -324,6 +324,26 @@ fn partes_encontradas(nome: &str, apelido: Option<&str>, alvo: &[String]) -> i64
 /// A palavra-chave casa com uma palavra igual ou que começa com ela (4+ letras: "atestados").
 fn casa_palavra(chave: &str, alvo: &[String]) -> bool {
     alvo.iter().any(|p| p == chave || (chave.chars().count() >= 4 && p.starts_with(chave)))
+}
+
+/// Palavras-chave de categorias ativas, a mais longa primeiro.
+pub(crate) fn chaves_de_categoria(conn: &Connection) -> Result<Vec<PalavraChave>, Erro> {
+    let mut chaves = listar_palavras(conn)?;
+    chaves.retain(|c| c.categoria_ativa);
+    chaves.sort_by(|a, b| b.palavra.len().cmp(&a.palavra.len()).then_with(|| a.palavra.cmp(&b.palavra)));
+    Ok(chaves)
+}
+
+/// A primeira palavra-chave que casar, no nome do arquivo antes da pasta.
+pub(crate) fn categoria_por_palavras<'a>(
+    chaves: &'a [PalavraChave],
+    do_arquivo: &[String],
+    da_pasta: &[String],
+) -> Option<&'a PalavraChave> {
+    chaves
+        .iter()
+        .find(|c| casa_palavra(&c.palavra, do_arquivo))
+        .or_else(|| chaves.iter().find(|c| casa_palavra(&c.palavra, da_pasta)))
 }
 
 /// Pessoa com vínculo aberto (sem encerramento passado nem encerramento desconhecido).
@@ -398,18 +418,12 @@ pub fn sugestoes(
     pessoas.truncate(MAX_SUGESTOES_PESSOA);
 
     // Categoria: a palavra-chave mais longa que casar (arquivo antes de pasta).
-    let mut chaves = listar_palavras(conn)?;
-    chaves.retain(|c| c.categoria_ativa);
-    chaves.sort_by(|a, b| b.palavra.len().cmp(&a.palavra.len()).then_with(|| a.palavra.cmp(&b.palavra)));
-    let categoria = chaves
-        .iter()
-        .find(|c| casa_palavra(&c.palavra, &do_arquivo))
-        .or_else(|| chaves.iter().find(|c| casa_palavra(&c.palavra, &da_pasta)))
-        .map(|c| SugestaoCategoria {
-            categoria_id: c.categoria_id.clone(),
-            nome: c.categoria_nome.clone(),
-            palavra: c.palavra.clone(),
-        });
+    let chaves = chaves_de_categoria(conn)?;
+    let categoria = categoria_por_palavras(&chaves, &do_arquivo, &da_pasta).map(|c| SugestaoCategoria {
+        categoria_id: c.categoria_id.clone(),
+        nome: c.categoria_nome.clone(),
+        palavra: c.palavra.clone(),
+    });
 
     // Data.
     let data = match (data_sug, origem_sug.as_deref()) {
@@ -679,6 +693,9 @@ pub struct ResultadoItem {
     pub estado: Option<EstadoDocumento>,
     /// Por que este item não mudou (os outros mudam assim mesmo).
     pub erro: Option<String>,
+    /// Lote para desfazer (`POST /documentos/lotes/{id}/desfazer`); só nos itens que mudaram.
+    #[serde(default)]
+    pub lote_id: Option<String>,
 }
 
 fn aplicar_um(
@@ -736,6 +753,81 @@ fn aplicar_um(
     Ok(depois.estado)
 }
 
+/// Lote de classificação em massa: guarda o estado anterior de cada documento que mudou.
+struct LoteDocumentos<'a> {
+    id: String,
+    tipo: &'static str,
+    usuario_id: &'a str,
+    criado: bool,
+}
+
+impl<'a> LoteDocumentos<'a> {
+    fn novo(tipo: &'static str, usuario_id: &'a str) -> Self {
+        Self { id: relogio::novo_id(), tipo, usuario_id, criado: false }
+    }
+
+    fn registrar(
+        &mut self,
+        tx: &Transaction<'_>,
+        id: &str,
+        antes: &documentos::DocumentoBd,
+    ) -> Result<(), Erro> {
+        if !self.criado {
+            tx.execute(
+                "INSERT INTO documento_lote (id, tipo, criado_em, criado_por) VALUES (?1, ?2, ?3, ?4)",
+                params![self.id, self.tipo, relogio::agora(), self.usuario_id],
+            )?;
+            self.criado = true;
+        }
+        tx.execute(
+            "INSERT INTO documento_lote_item (lote_id, documento_id, pessoa_antes, categoria_antes, classe_antes, versao_depois)
+             SELECT ?1, id, ?3, ?4, ?5, versao FROM documento WHERE id = ?2",
+            params![self.id, id, antes.pessoa_id, antes.categoria_id, antes.classe.como_str()],
+        )?;
+        Ok(())
+    }
+
+    /// Um item num savepoint: se falhar, só ele volta atrás.
+    fn aplicar(
+        &mut self,
+        tx: &Transaction<'_>,
+        id: &str,
+        fazer: impl FnOnce() -> Result<EstadoDocumento, Erro>,
+    ) -> Result<ResultadoItem, Erro> {
+        tx.execute_batch("SAVEPOINT item")?;
+        let antes = documentos::carregar(tx, id).ok();
+        match fazer() {
+            Ok(estado) => {
+                if let Some(a) = &antes {
+                    self.registrar(tx, id, a)?;
+                }
+                tx.execute_batch("RELEASE item")?;
+                Ok(ResultadoItem {
+                    id: id.to_string(),
+                    ok: true,
+                    estado: Some(estado),
+                    erro: None,
+                    lote_id: Some(self.id.clone()),
+                })
+            }
+            Err(e) => {
+                tx.execute_batch("ROLLBACK TO item; RELEASE item")?;
+                let erro = match e {
+                    Erro::NaoEncontrado => "documento inexistente".to_string(),
+                    e => e.mensagem_usuario(),
+                };
+                Ok(ResultadoItem {
+                    id: id.to_string(),
+                    ok: false,
+                    estado: None,
+                    erro: Some(erro),
+                    lote_id: None,
+                })
+            }
+        }
+    }
+}
+
 /// A mesma pessoa e/ou categoria em vários documentos "a classificar", numa transação; cada
 /// item tem o seu resultado (um item inválido não desfaz os outros).
 pub fn aplicar(
@@ -754,29 +846,268 @@ pub fn aplicar(
         documentos::existe_pessoa(tx, p).map_err(|_| Erro::Invalido("pessoa inexistente".into()))?;
     }
     let cat = a.categoria_id.as_deref().map(|c| documentos::categoria_escolhida(tx, c)).transpose()?;
+    let mut lote = LoteDocumentos::novo("aplicar", usuario_id);
     let mut saida = Vec::with_capacity(a.ids.len());
     let mut vistos = std::collections::HashSet::new();
     for id in &a.ids {
         if !vistos.insert(id.as_str()) {
             continue;
         }
-        tx.execute_batch("SAVEPOINT item")?;
-        match aplicar_um(tx, usuario_id, vis, id, a.pessoa_id.as_deref(), cat.as_ref()) {
-            Ok(estado) => {
-                tx.execute_batch("RELEASE item")?;
-                saida.push(ResultadoItem { id: id.clone(), ok: true, estado: Some(estado), erro: None });
-            }
-            Err(e) => {
-                tx.execute_batch("ROLLBACK TO item; RELEASE item")?;
-                let erro = match e {
-                    Erro::NaoEncontrado => "documento inexistente".to_string(),
-                    e => e.mensagem_usuario(),
-                };
-                saida.push(ResultadoItem { id: id.clone(), ok: false, estado: None, erro: Some(erro) });
-            }
-        }
+        saida.push(
+            lote.aplicar(tx, id, || {
+                aplicar_um(tx, usuario_id, vis, id, a.pessoa_id.as_deref(), cat.as_ref())
+            })?,
+        );
     }
     Ok(saida)
+}
+
+// =============================================================================================
+// Aceitar as sugestões de uma pasta (com prévia) e desfazer
+// =============================================================================================
+
+/// Máximo de documentos numa prévia (e num aceite).
+pub const MAX_PASTA: usize = 500;
+
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct ItemSugestaoPasta {
+    pub id: String,
+    pub titulo: String,
+    /// Mandar de volta no aceite.
+    pub versao: i64,
+    /// Caminho do arquivo dentro da pasta importada.
+    pub caminho: String,
+    pub pessoa_id: Option<String>,
+    pub pessoa_nome: Option<String>,
+    pub categoria_id: Option<String>,
+    pub categoria_nome: Option<String>,
+    /// Como o documento fica depois de aceitar.
+    pub fica: EstadoDocumento,
+    /// Parte da sugestão que não entra (ex.: categoria que exige validade).
+    pub aviso: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct PreviaSugestoes {
+    pub grupo: String,
+    /// Documentos da pasta com alguma sugestão a aceitar.
+    pub itens: Vec<ItemSugestaoPasta>,
+    /// Documentos da pasta sem nada a aceitar (ficam como estão).
+    pub sem_sugestao: usize,
+    /// A pasta tem mais de 500 documentos com sugestão: aceite e peça a prévia de novo.
+    pub truncado: bool,
+}
+
+/// O que entra ao aceitar: a sugestão que ainda falta no documento.
+struct Aceite {
+    pessoa: Option<(String, String)>,
+    categoria: Option<documentos::CategoriaVista>,
+    aviso: Option<String>,
+}
+
+fn aceite(
+    conn: &Connection,
+    vis: Visibilidade,
+    id: &str,
+    d: &documentos::DocumentoBd,
+) -> Result<Aceite, Erro> {
+    let (pessoa, categoria): (Option<String>, Option<String>) = conn
+        .query_row(
+            "SELECT pessoa_id, categoria_id FROM documento_importado WHERE documento_id = ?1",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?
+        .unwrap_or_default();
+    let pessoa = match pessoa.filter(|_| d.pessoa_id.is_none()) {
+        Some(p) => conn
+            .query_row("SELECT id, nome FROM pessoa WHERE id = ?1 AND mesclada_em IS NULL", [p], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .optional()?,
+        None => None,
+    };
+    let mut aviso = None;
+    let mut cat = None;
+    if let Some(c) = categoria.filter(|_| d.categoria_id == CATEGORIA_A_DEFINIR) {
+        let c = documentos::categoria(conn, &c)?;
+        if !c.ativa || !vis.ve(c.classe_sensibilidade) {
+            aviso = Some(format!("a categoria {} não pode ser aplicada", c.nome));
+        } else if c.exige_validade && d.valido_ate.is_none() && (pessoa.is_some() || d.pessoa_id.is_some()) {
+            aviso = Some(format!("a categoria {} exige validade: classifique este sozinho", c.nome));
+        } else {
+            cat = Some(c);
+        }
+    }
+    Ok(Aceite { pessoa, categoria: cat, aviso })
+}
+
+/// Só leitura: nada muda até o aceite.
+pub fn previa_sugestoes(conn: &Connection, vis: Visibilidade, grupo: &str) -> Result<PreviaSugestoes, Erro> {
+    if !vis.documentos {
+        return Err(Erro::Proibido);
+    }
+    let mut stmt = conn.prepare(&format!(
+        "SELECT d.id, coalesce(i.caminho, d.titulo) FROM documento d
+           LEFT JOIN documento_importado i ON i.documento_id = d.id
+          WHERE d.estado = 'a_classificar' AND {SQL_GRUPO} = ?1
+          ORDER BY d.criado_em, d.id"
+    ))?;
+    let docs: Vec<(String, String)> =
+        stmt.query_map([grupo], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
+    let mut itens = Vec::new();
+    let (mut sem_sugestao, mut truncado) = (0, false);
+    for (id, caminho) in docs {
+        let Ok(d) = documentos::carregar_visivel(conn, &id, vis) else {
+            continue;
+        };
+        let a = aceite(conn, vis, &id, &d)?;
+        if a.pessoa.is_none() && a.categoria.is_none() {
+            sem_sugestao += 1;
+            continue;
+        }
+        if itens.len() == MAX_PASTA {
+            truncado = true;
+            break;
+        }
+        let tem_pessoa = a.pessoa.is_some() || d.pessoa_id.is_some();
+        let tem_categoria = a.categoria.is_some() || d.categoria_id != CATEGORIA_A_DEFINIR;
+        let (pessoa_id, pessoa_nome) = a.pessoa.map_or((None, None), |(i, n)| (Some(i), Some(n)));
+        let (categoria_id, categoria_nome) = a.categoria.map_or((None, None), |c| (Some(c.id), Some(c.nome)));
+        itens.push(ItemSugestaoPasta {
+            id,
+            titulo: d.titulo,
+            versao: d.versao,
+            caminho,
+            pessoa_id,
+            pessoa_nome,
+            categoria_id,
+            categoria_nome,
+            fica: if tem_pessoa && tem_categoria {
+                EstadoDocumento::Ativo
+            } else {
+                EstadoDocumento::AClassificar
+            },
+            aviso: a.aviso,
+        });
+    }
+    Ok(PreviaSugestoes { grupo: grupo.to_string(), itens, sem_sugestao, truncado })
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, utoipa::ToSchema)]
+pub struct DocumentoVersionado {
+    pub id: String,
+    pub versao: i64,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, utoipa::ToSchema)]
+pub struct AceitarSugestoes {
+    /// Só os documentos que apareceram na prévia, com a versão vista.
+    pub itens: Vec<DocumentoVersionado>,
+}
+
+pub fn aceitar_sugestoes(
+    tx: &Transaction<'_>,
+    usuario_id: &str,
+    vis: Visibilidade,
+    a: &AceitarSugestoes,
+) -> Result<Vec<ResultadoItem>, Erro> {
+    if a.itens.is_empty() || a.itens.len() > MAX_PASTA {
+        return Err(Erro::Invalido(format!("selecione de 1 a {MAX_PASTA} documentos")));
+    }
+    let mut lote = LoteDocumentos::novo("aceitar_sugestoes", usuario_id);
+    let mut saida = Vec::with_capacity(a.itens.len());
+    let mut vistos = std::collections::HashSet::new();
+    for item in &a.itens {
+        if !vistos.insert(item.id.as_str()) {
+            continue;
+        }
+        saida.push(lote.aplicar(tx, &item.id, || {
+            let d = documentos::carregar_visivel(tx, &item.id, vis)?;
+            conferir_versao(Some(item.versao), d.versao)?;
+            let a = aceite(tx, vis, &item.id, &d)?;
+            if a.pessoa.is_none() && a.categoria.is_none() {
+                return Err(Erro::Invalido(
+                    a.aviso.unwrap_or_else(|| "nada a aceitar neste documento".into()),
+                ));
+            }
+            let pessoa = a.pessoa.map(|p| p.0);
+            aplicar_um(tx, usuario_id, vis, &item.id, pessoa.as_deref(), a.categoria.as_ref())
+        })?);
+    }
+    Ok(saida)
+}
+
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct LoteDesfeito {
+    /// Documentos que voltaram a "a classificar" como estavam antes.
+    pub revertidos: usize,
+}
+
+/// Desfaz o lote inteiro. Como nos outros lotes, se algum documento mudou depois, nada é desfeito.
+pub fn desfazer_lote(
+    tx: &Transaction<'_>,
+    usuario_id: &str,
+    vis: Visibilidade,
+    lote_id: &str,
+) -> Result<LoteDesfeito, Erro> {
+    let desfeito: Option<String> = tx
+        .query_row("SELECT desfeito_em FROM documento_lote WHERE id = ?1", [lote_id], |r| r.get(0))
+        .optional()?
+        .ok_or(Erro::NaoEncontrado)?;
+    if desfeito.is_some() {
+        return Err(Erro::ConflitoCodigo {
+            codigo: "lote_ja_desfeito",
+            mensagem: "este lote já foi desfeito".into(),
+        });
+    }
+    let mut stmt = tx.prepare(
+        "SELECT documento_id, pessoa_antes, categoria_antes, classe_antes, versao_depois
+           FROM documento_lote_item WHERE lote_id = ?1",
+    )?;
+    let itens: Vec<(String, Option<String>, String, String, i64)> = stmt
+        .query_map([lote_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?
+        .collect::<Result<_, _>>()?;
+    drop(stmt);
+    let mut mudaram = Vec::new();
+    for (id, .., versao) in &itens {
+        let d = documentos::carregar_visivel(tx, id, vis)?;
+        if d.versao != *versao {
+            mudaram.push(d.titulo);
+        }
+    }
+    if !mudaram.is_empty() {
+        mudaram.truncate(5);
+        return Err(Erro::ConflitoCodigo {
+            codigo: "lote_editado_depois",
+            mensagem: format!("não dá para desfazer: {} foi alterado depois do lote", mudaram.join(", ")),
+        });
+    }
+    for (id, pessoa, categoria, classe, _) in &itens {
+        let antes = documentos::carregar(tx, id)?;
+        let cat_antes = documentos::nome_da_categoria(tx, &antes.categoria_id)?;
+        tx.execute(
+            "UPDATE documento SET pessoa_id = ?2, categoria_id = ?3, classe_sensibilidade = ?4,
+                    estado = 'a_classificar', versao = versao + 1, atualizado_em = ?5 WHERE id = ?1",
+            params![id, pessoa, categoria, classe, relogio::agora()],
+        )?;
+        let depois = documentos::carregar(tx, id)?;
+        let cat = documentos::nome_da_categoria(tx, categoria)?;
+        auditar(
+            tx,
+            "mudanca",
+            "documento",
+            id,
+            usuario_id,
+            Some(documentos::resumo(&antes, &cat_antes, json!({}))),
+            Some(documentos::resumo(&depois, &cat, json!({ "acao": "desfazer_lote", "lote": lote_id }))),
+        )?;
+    }
+    tx.execute(
+        "UPDATE documento_lote SET desfeito_em = ?2, desfeito_por = ?3 WHERE id = ?1",
+        params![lote_id, relogio::agora(), usuario_id],
+    )?;
+    Ok(LoteDesfeito { revertidos: itens.len() })
 }
 
 // =============================================================================================

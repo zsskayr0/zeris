@@ -61,6 +61,11 @@ enum Comando {
         #[command(subcommand)]
         acao: AcaoCargos,
     },
+    /// Documentos em massa, a partir de uma pasta no disco (auditado com origem `cli`).
+    Documentos {
+        #[command(subcommand)]
+        acao: AcaoDocumentos,
+    },
     /// Define uma senha nova para o usuário e revoga as sessões dele.
     RedefinirSenha {
         #[arg(long)]
@@ -148,6 +153,21 @@ fn iniciar_logs() {
 }
 
 #[derive(Subcommand)]
+enum AcaoDocumentos {
+    /// Importa uma pasta (e subpastas) para a fila "A classificar". Só lê a origem; reimportar
+    /// não duplica. Pessoa e categoria ficam como sugestão.
+    Importar {
+        pasta: PathBuf,
+        /// Login do usuário Direção em nome de quem a importação fica na auditoria.
+        #[arg(long)]
+        usuario: String,
+        /// Só mostra o que faria, sem gravar.
+        #[arg(long)]
+        simular: bool,
+    },
+}
+
+#[derive(Subcommand)]
 enum AcaoCargos {
     /// Cria cargos e reajusta salários a partir de um CSV (colunas: nome; cbo; salario;
     /// a_partir_de). Tudo ou nada, numa transação; rodar de novo não muda nada. Não apaga cargo.
@@ -203,6 +223,32 @@ fn importar_cargos(
         println!("Gravado (lote {}).", r.lote_id);
     } else {
         println!("Simulação: nada foi gravado.");
+    }
+    Ok(())
+}
+
+fn importar_documentos(
+    config: &Config,
+    pasta: &std::path::Path,
+    usuario: &str,
+    simular: bool,
+) -> anyhow::Result<()> {
+    let (banco, blobs) = abrir(config)?;
+    let r = banco.com_conexao_escrita(|c| {
+        zeris_servidor::importacao_documentos::importar(c, &blobs, pasta, usuario, simular)
+    })?;
+    for i in &r.ignorados {
+        println!("ignorado  {}: {}", i.caminho, i.motivo);
+    }
+    println!("Sugestões de pessoa nos documentos novos:");
+    for s in &r.por_pessoa {
+        println!("  {:<40} {:>5}", s.pessoa.as_deref().unwrap_or("(sem sugestão)"), s.quantidade);
+    }
+    println!("{} novos, {} já existiam, {} ignorados.", r.novos, r.ja_existiam, r.ignorados.len());
+    match &r.lote_id {
+        Some(l) => println!("Gravado (lote {l}). Classifique em \"A classificar\"."),
+        None if r.simulado => println!("Simulação: nada foi gravado."),
+        None => println!("Nada novo: nada foi gravado."),
     }
     Ok(())
 }
@@ -309,6 +355,9 @@ fn executar(cli: Cli) -> anyhow::Result<ExitCode> {
         }
         Comando::Cargos { acao: AcaoCargos::Importar { arquivo, usuario, simular } } => {
             importar_cargos(&config, &arquivo, &usuario, simular)?;
+        }
+        Comando::Documentos { acao: AcaoDocumentos::Importar { pasta, usuario, simular } } => {
+            importar_documentos(&config, &pasta, &usuario, simular)?;
         }
         Comando::RedefinirSenha { login } => {
             let (banco, _) = abrir(&config)?;

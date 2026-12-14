@@ -89,7 +89,7 @@ pub fn importar(conn: &mut Connection, texto: &str, login: &str, simular: bool) 
     Ok(Relatorio { linhas, aplicado, lote_id })
 }
 
-fn autor_direcao(conn: &Connection, login: &str) -> Result<String, Erro> {
+pub(crate) fn autor_direcao(conn: &Connection, login: &str) -> Result<String, Erro> {
     let id = contas::usuario_por_login(conn, login)?;
     let (papel, ativo): (String, bool) =
         conn.query_row("SELECT papel, ativo FROM usuario WHERE id = ?1", [&id], |r| {

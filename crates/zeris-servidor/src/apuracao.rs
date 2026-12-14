@@ -531,7 +531,8 @@ pub(crate) fn br(d: &str) -> String {
 }
 
 pub(crate) fn rs(c: i64) -> String {
-    format!("R$ {}", reais(c))
+    let sinal = if c < 0 { "− " } else { "" };
+    format!("{sinal}R$ {}", reais(c.saturating_abs()))
 }
 
 /// Base de uma competência para a escala do vínculo. `Err(pendência)`.
