@@ -20,7 +20,7 @@ use zeris_dominio::{ClasseSensibilidade, formatar_data, ler_data};
 use crate::erro::Erro;
 use crate::escala::{self, TipoDiaTrabalho};
 use crate::ficha::{IdCriado, auditar, classe_bd, conferir_versao};
-use crate::pessoas::{self, Visibilidade, data_obrigatoria, data_opcional, opcional};
+use crate::pessoas::{self, Turno, Visibilidade, data_obrigatoria, data_opcional, opcional};
 use crate::triagem::{sem_vinculo, vinculo_na_data};
 use crate::{documentos, parametros, relogio};
 
@@ -248,6 +248,10 @@ pub struct DadosExtra {
     /// Dia do PIX (obrigatório quando pago).
     #[serde(default)]
     pub pago_em: Option<String>,
+    /// Dia (`D`, 07h–19h) ou Noite (`N`, 19h–07h). Ausente conta como Dia. No interno no
+    /// contracheque, a Noite soma o noturno no pacote Onvio (D40).
+    #[serde(default)]
+    pub turno: Option<Turno>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize, utoipa::ToSchema)]
@@ -460,6 +464,7 @@ pub(crate) struct ExtraValido {
     pub(crate) valor_motivo: Option<String>,
     pub(crate) pagamento: Option<SituacaoPagamento>,
     pub(crate) pago_em: Option<String>,
+    turno: Option<Turno>,
 }
 
 /// Ocorrência validada (ou lida do banco).
@@ -500,6 +505,7 @@ impl OcorrenciaValida {
                 fornecedor_id: self.fornecedor_id.clone(),
                 pagamento: e.pagamento,
                 pago_em: e.pago_em.clone(),
+                turno: e.turno,
             }),
             versao: None,
             anterior: None,
@@ -856,6 +862,7 @@ fn validar_extra(
             valor_motivo,
             pagamento,
             pago_em,
+            turno: x.turno,
         },
         fornecedor_id,
     ))
@@ -1185,8 +1192,8 @@ fn gravar_extra(tx: &Transaction<'_>, id: &str, e: Option<&ExtraValido>) -> Resu
     if let Some(e) = e {
         tx.execute(
             "INSERT INTO ocorrencia_extra (ocorrencia_id, modalidade, valor_centavos, percentual, parametro_id, padrao,
-                                           valor_motivo, pagamento, pago_em)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                                           valor_motivo, pagamento, pago_em, turno)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
             params![
                 id,
                 e.modalidade.codigo(),
@@ -1196,7 +1203,8 @@ fn gravar_extra(tx: &Transaction<'_>, id: &str, e: Option<&ExtraValido>) -> Resu
                 e.padrao,
                 e.valor_motivo,
                 e.pagamento.map(SituacaoPagamento::como_str),
-                e.pago_em
+                e.pago_em,
+                e.turno.map(Turno::como_str)
             ],
         )?;
     }
@@ -1305,30 +1313,45 @@ pub(crate) fn atual(conn: &Connection, id: &str) -> Result<(i64, OcorrenciaValid
         Option<String>,
         Option<String>,
         Option<String>,
+        Option<String>,
     );
     let extra: Option<BrutoExtra> = conn
         .query_row(
-            "SELECT modalidade, valor_centavos, percentual, parametro_id, padrao, valor_motivo, pagamento, pago_em
+            "SELECT modalidade, valor_centavos, percentual, parametro_id, padrao, valor_motivo, pagamento, pago_em, turno
              FROM ocorrencia_extra WHERE ocorrencia_id = ?1",
             [id],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?)),
         )
         .optional()?;
     let extra = extra
-        .map(|(m, valor_centavos, percentual, parametro_id, padrao, valor_motivo, pagamento, pago_em)| {
-            Ok::<_, Erro>(ExtraValido {
-                modalidade: ModalidadeExtra::de_codigo(&m)
-                    .ok_or_else(|| Erro::interno(format!("modalidade desconhecida: {m}")))?,
+        .map(
+            |(
+                m,
                 valor_centavos,
                 percentual,
                 parametro_id,
                 padrao,
                 valor_motivo,
-                pagamento: pagamento
-                    .map(|p| if p == "pago" { SituacaoPagamento::Pago } else { SituacaoPagamento::APagar }),
+                pagamento,
                 pago_em,
-            })
-        })
+                turno,
+            )| {
+                Ok::<_, Erro>(ExtraValido {
+                    modalidade: ModalidadeExtra::de_codigo(&m)
+                        .ok_or_else(|| Erro::interno(format!("modalidade desconhecida: {m}")))?,
+                    valor_centavos,
+                    percentual,
+                    parametro_id,
+                    padrao,
+                    valor_motivo,
+                    pagamento: pagamento.map(|p| {
+                        if p == "pago" { SituacaoPagamento::Pago } else { SituacaoPagamento::APagar }
+                    }),
+                    pago_em,
+                    turno: turno.map(|t| if t == "N" { Turno::N } else { Turno::D }),
+                })
+            },
+        )
         .transpose()?;
     let dias_manuais =
         if manuais { Some(dias_gravados(conn, id)?.into_iter().map(|d| d.data).collect()) } else { None };

@@ -17770,6 +17770,17 @@
             "format": "int64",
             "description": "Só no interno no contracheque: percentual acima do \"dia comum\", em 1/10000 (6067 =\n60,67%). Ausente = o padrão. Só registrado: a base do \"dia comum\" está pendente (D31)."
           },
+          "turno": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Turno",
+                "description": "Dia (`D`, 07h–19h) ou Noite (`N`, 19h–07h). Ausente conta como Dia. No interno no\ncontracheque, a Noite soma o noturno no pacote Onvio (D40)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "valor_centavos": {
             "type": [
               "integer",
@@ -19828,6 +19839,7 @@
           "itens",
           "bloqueios",
           "pendencias",
+          "onvio_mudou",
           "compensacoes_abertas",
           "versoes"
         ],
@@ -19894,6 +19906,13 @@
             "type": "integer",
             "format": "int64",
             "description": "Itens apurados (0: ainda não calculada)."
+          },
+          "onvio_mudou": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Quem teve o pacote Onvio mudado desde a versão aprovada (vale mesmo com `deriva` nula)."
           },
           "pendencias": {
             "type": "array",

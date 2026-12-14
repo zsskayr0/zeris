@@ -152,6 +152,8 @@ pub struct Fechamento {
     pub pendencias: Vec<PendenciaFechamento>,
     /// "Mudou desde a aprovação" (nulo sem deriva).
     pub deriva: Option<ResumoDeriva>,
+    /// Quem teve o pacote Onvio mudado desde a versão aprovada (vale mesmo com `deriva` nula).
+    pub onvio_mudou: Vec<String>,
     pub compensacoes_abertas: i64,
     /// Da mais nova para a mais antiga.
     pub versoes: Vec<VersaoFechamento>,
@@ -532,16 +534,17 @@ pub fn fechamento(conn: &Connection, c: Competencia) -> Result<Fechamento, Erro>
         None => apuracao::apuracao(conn, c)?,
     };
     let (bloqueios, pendencias) = listar(conn, c, &a)?;
-    let deriva = match &f {
+    let (deriva, onvio_mudou) = match &f {
         Some(_) => {
             let d = deriva(conn, c)?;
-            (!d.itens.is_empty()).then(|| ResumoDeriva {
+            let resumo = (!d.itens.is_empty()).then(|| ResumoDeriva {
                 itens: d.itens.len() as i64,
                 total_centavos: d.total_centavos,
                 padrao: d.padrao.unwrap_or(Resolucao::Retificar),
-            })
+            });
+            (resumo, d.onvio_mudou)
         }
-        None => None,
+        None => (None, Vec::new()),
     };
     let compensacoes_abertas: i64 = conn.query_row(
         "SELECT count(*) FROM pendencia_compensacao WHERE competencia = ?1 AND estado = 'aberta'",
@@ -563,6 +566,7 @@ pub fn fechamento(conn: &Connection, c: Competencia) -> Result<Fechamento, Erro>
         bloqueios,
         pendencias,
         deriva,
+        onvio_mudou,
         compensacoes_abertas,
         versoes: versoes(conn, c)?,
     })

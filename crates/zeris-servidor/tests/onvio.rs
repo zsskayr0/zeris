@@ -204,14 +204,18 @@ async fn pacote_onvio_do_rascunho_a_retificacao() {
             .await;
     }
     let holerite = json!({ "modalidade": "interno_holerite", "percentual": 6067 });
-    a.ocorrencia(json!({ "pessoa_id": noel, "tipo_id": extra, "inicio": "2026-12-25", "extra": holerite }))
-        .await;
+    let noite_extra = json!({ "modalidade": "interno_holerite", "percentual": 6067, "turno": "N" });
+    a.ocorrencia(
+        json!({ "pessoa_id": noel, "tipo_id": extra, "inicio": "2026-12-25", "extra": noite_extra }),
+    )
+    .await;
     a.ocorrencia(json!({ "pessoa_id": diana, "tipo_id": extra, "inicio": "2026-12-28", "extra": holerite }))
         .await;
 
     let p = a.onvio("2026-12").await;
     let n = linha(&p, "NOEL NOTURNO EXEMPLO");
-    assert_eq!(celula(n, "adicional_noturno"), "098:00", "a falta sai do noturno: {n}");
+    // 105h da escala, menos a falta, mais o extra de Noite.
+    assert_eq!(celula(n, "adicional_noturno"), "105:00", "{n}");
     assert_eq!(n["celulas"]["dias_faltas"], json!({ "dias": 1, "datas": ["10/12/2026"] }));
     assert_eq!(celula(n, "horas_falta_parcial"), "002:00");
     // Extra no feriado: rubrica 200, sem contar também na 326.
@@ -224,7 +228,7 @@ async fn pacote_onvio_do_rascunho_a_retificacao() {
         (celula(d, "horas_extras_100"), celula(d, "horas_extras_60")),
         (String::new(), "012:00".into())
     );
-    assert!(d["avisos"][0].as_str().unwrap().contains("não conta no noturno"), "{d}");
+    assert_eq!(celula(d, "adicional_noturno"), "", "extra sem turno é Dia: {d}");
 
     // Aprovar congela o pacote.
     // O fechamento precisa de ao menos um item apurado: VA para uma das duas.
@@ -254,7 +258,12 @@ async fn pacote_onvio_do_rascunho_a_retificacao() {
     a.ocorrencia(json!({ "pessoa_id": noel, "tipo_id": FALTA, "inicio": "2026-12-16" })).await;
     let p = a.onvio("2026-12").await;
     let n = linha(&p, "NOEL NOTURNO EXEMPLO");
-    assert_eq!(celula(n, "adicional_noturno"), "098:00", "continua o da versão aprovada");
+    assert_eq!(celula(n, "adicional_noturno"), "105:00", "continua o da versão aprovada");
+    let f = a.ok("direcao", "GET", "/api/v1/fechamentos/2026-12", None).await;
+    assert_eq!(
+        (f["deriva"].clone(), f["onvio_mudou"].clone()),
+        (Value::Null, json!(["NOEL NOTURNO EXEMPLO"]))
+    );
     assert_eq!(n["mudou_depois_da_aprovacao"], true);
     let deriva = a.ok("direcao", "GET", "/api/v1/fechamentos/2026-12/deriva", None).await;
     // Sem diferença de VA: só o pacote mudou, e a retificação é permitida.
@@ -271,7 +280,7 @@ async fn pacote_onvio_do_rascunho_a_retificacao() {
     .await;
     let p = a.onvio("2026-12").await;
     let n = linha(&p, "NOEL NOTURNO EXEMPLO");
-    assert_eq!((p["versao"].clone(), celula(n, "adicional_noturno")), (json!(2), "091:00".into()));
+    assert_eq!((p["versao"].clone(), celula(n, "adicional_noturno")), (json!(2), "098:00".into()));
     assert_eq!(
         (n["lancado"]["mudou"].clone(), n["mudou_depois_da_aprovacao"].clone()),
         (json!(true), json!(false))

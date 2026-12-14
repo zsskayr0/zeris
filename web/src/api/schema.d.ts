@@ -3442,6 +3442,7 @@ export interface components {
              *     60,67%). Ausente = o padrão. Só registrado: a base do "dia comum" está pendente (D31).
              */
             percentual?: number | null;
+            turno?: components["schemas"]["Turno"] | null;
             /**
              * Format: int64
              * @description Centavos. Ausente = o padrão do parâmetro vigente no dia. Não se aplica ao interno no
@@ -4024,6 +4025,8 @@ export interface components {
              * @description Itens apurados (0: ainda não calculada).
              */
             itens: number;
+            /** @description Quem teve o pacote Onvio mudado desde a versão aprovada (vale mesmo com `deriva` nula). */
+            onvio_mudou: string[];
             pendencias: components["schemas"]["PendenciaFechamento"][];
             /** @description Totais da apuração (do snapshot vigente, depois de aprovada). */
             totais: components["schemas"]["TotaisApuracao"];

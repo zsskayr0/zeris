@@ -260,18 +260,19 @@ pub fn calcular(conn: &Connection, c: Competencia) -> Result<Calculo, Erro> {
                 let Some(x) = por_pessoa.get(m.pessoa_id.as_str()).and_then(|v| acc.get_mut(*v)) else {
                     continue;
                 };
+                // O extra entra pelo lançamento (turno e rubrica 200), não pelo plantão.
+                if e_extra {
+                    continue;
+                }
                 if dia >= ini {
                     x.noturno.entry(dia).or_default().push((a, b));
                 }
-                // O extra em feriado vai para a rubrica 200, não para a 326.
-                if !e_extra {
-                    for f in [dia, dia.next_day().unwrap_or(dia)] {
-                        if f >= ini && f <= fim && feriados.contains_key(&f) {
-                            let meia_noite = PrimitiveDateTime::new(f, Time::MIDNIGHT);
-                            let corte = (a.max(meia_noite), b.min(meia_noite + Duration::days(1)));
-                            if corte.1 > corte.0 {
-                                x.feriado.entry(f).or_default().push(corte);
-                            }
+                for f in [dia, dia.next_day().unwrap_or(dia)] {
+                    if f >= ini && f <= fim && feriados.contains_key(&f) {
+                        let meia_noite = PrimitiveDateTime::new(f, Time::MIDNIGHT);
+                        let corte = (a.max(meia_noite), b.min(meia_noite + Duration::days(1)));
+                        if corte.1 > corte.0 {
+                            x.feriado.entry(f).or_default().push(corte);
                         }
                     }
                 }
@@ -306,7 +307,7 @@ fn ocorrencias(
     let ini = c.primeiro_dia();
     let fim = c.fim_exclusivo().previous_day().unwrap_or(ini);
     let mut stmt = conn.prepare(
-        "SELECT o.vinculo_id, t.efeito, d.data, d.hora_inicio, d.hora_fim
+        "SELECT o.vinculo_id, t.efeito, d.data, d.hora_inicio, d.hora_fim, x.turno
            FROM ocorrencia o JOIN ocorrencia_tipo t ON t.id = o.tipo_id
            JOIN ocorrencia_dia d ON d.ocorrencia_id = o.id
            LEFT JOIN ocorrencia_extra x ON x.ocorrencia_id = o.id
@@ -315,11 +316,13 @@ fn ocorrencias(
                  OR (t.efeito = 'extra' AND x.modalidade = 'interno_holerite'))
           ORDER BY d.data, o.id",
     )?;
-    type Dia = (String, String, String, Option<String>, Option<String>);
+    type Dia = (String, String, String, Option<String>, Option<String>, Option<String>);
     let dias: Vec<Dia> = stmt
-        .query_map([c.to_string()], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?
+        .query_map([c.to_string()], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?))
+        })?
         .collect::<Result<_, _>>()?;
-    for (vinculo, efeito, d, hora_inicio, hora_fim) in dias {
+    for (vinculo, efeito, d, hora_inicio, hora_fim, turno) in dias {
         let Some(x) = acc.get_mut(&vinculo) else { continue };
         let d = data(&d)?;
         let horario = match (&hora_inicio, &hora_fim) {
@@ -329,22 +332,17 @@ fn ocorrencias(
         match efeito.as_str() {
             "falta" => x.faltas.push(d),
             "extra" => {
-                let minutos = match horario {
-                    Some((a, b)) => (b - a).whole_minutes(),
-                    None => parametros::vigente(conn, Chave::ExtraHoleriteHoras, d)?
-                        .map(|(_, h)| h * 60)
-                        .unwrap_or_else(|| {
-                            x.avisos.push(format!("extra de {} sem horas definidas", dia_mes(d)));
-                            0
-                        }),
-                };
-                match horario {
-                    Some(h) => x.noturno.entry(d).or_default().push(h),
-                    None if !x.noturno.contains_key(&d) => x.avisos.push(format!(
-                        "extra de {} sem horário nem plantão: não conta no noturno",
-                        dia_mes(d)
-                    )),
-                    None => {}
+                let minutos = parametros::vigente(conn, Chave::ExtraHoleriteHoras, d)?
+                    .map(|(_, h)| h * 60)
+                    .unwrap_or_else(|| {
+                        x.avisos.push(format!("extra de {} sem horas definidas", dia_mes(d)));
+                        0
+                    });
+                // D40: o extra de Noite (19h–07h) conta no noturno; sem turno é Dia.
+                if turno.as_deref() == Some("N")
+                    && let Some(h) = Horario::ler("19:00", "07:00")
+                {
+                    x.noturno.entry(d).or_default().push(h.intervalo(d));
                 }
                 let feriado = feriados.get(&d);
                 let texto = match feriado {
