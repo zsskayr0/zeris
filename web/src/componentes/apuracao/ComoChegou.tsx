@@ -154,7 +154,8 @@ export function ComoChegou({ item, titulo, pessoaId }: { item: ItemApuracao; tit
                 {o.tipo} · {periodo(o.inicio, o.fim)}
               </Link>
               <span className={cn("shrink-0 tabular-nums", o.efeito === "ignorada" && "text-texto-fraco")}>
-                {o.efeito === "soma" ? `+${o.dias}` : o.efeito === "desconta" ? `−${o.dias}` : "sem efeito"}
+                {/* A falta parcial vai para a folha, mas não desconta VA/VT (D39). */}
+                {o.efeito === "soma" ? `+${o.dias}` : o.efeito === "desconta" ? `−${o.dias}` : /falta parcial/i.test(o.tipo) ? "não desconta" : "sem efeito"}
                 {o.efeito !== "ignorada" && (o.dias === 1 ? " dia" : " dias")}
               </span>
             </li>

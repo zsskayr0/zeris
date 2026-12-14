@@ -9,6 +9,8 @@ type Papel = "direcao" | "administrativo" | "consulta";
 export type BancoFechamento = {
   fechamentos: Record<string, Fechamento>;
   derivas: Record<string, ItemDeriva[]>;
+  /** Quem teve só o pacote Onvio mudado, por competência. */
+  onvio: Record<string, string[]>;
   compensacoes: Compensacao[];
   seq: number;
 };
@@ -17,7 +19,7 @@ const json = (status: number, corpo?: unknown): Resposta => ({ status, corpo });
 const proibido = () => json(403, { erro: "proibido", mensagem: "sem permissão" });
 
 export function criarBancoFechamento(): BancoFechamento {
-  return { fechamentos: {}, derivas: {}, compensacoes: [], seq: 0 };
+  return { fechamentos: {}, derivas: {}, onvio: {}, compensacoes: [], seq: 0 };
 }
 
 export function novoFechamento(comp: string, m: Partial<Fechamento> = {}): Fechamento {
@@ -64,6 +66,7 @@ export function rotasFechamento(b: Banco, bf: BancoFechamento, papel: Papel): Re
     const itens = bf.derivas[comp] ?? [];
     return {
       competencia: comp,
+      onvio_mudou: bf.onvio[comp] ?? [],
       estado: f.estado,
       versao: f.versao,
       padrao: f.deriva?.padrao ?? null,
@@ -129,6 +132,7 @@ export function rotasFechamento(b: Banco, bf: BancoFechamento, papel: Papel): Re
         );
       }
       bf.derivas[competencia!] = [];
+      bf.onvio[competencia!] = [];
       f.versao = versao;
       return json(200, obter(b, bf, competencia!));
     },

@@ -269,14 +269,17 @@ export function BloqueiosEPendencias({ f, dirige }: { f: Fechamento; dirige: boo
 
 export function FaixaDeriva({ f, dirige }: { f: Fechamento; dirige: boolean }) {
   const [aberto, setAberto] = useState(false);
-  if (!f.deriva) return null;
-  const n = f.deriva.itens;
+  // O resumo do fechamento só fala de valores: se só o pacote Onvio mudou, quem diz é o diff.
+  const diff = useQuery({ ...consultaDeriva(f.competencia), enabled: !f.deriva && f.estado !== "rascunho" });
+  const soOnvio = !f.deriva && f.estado !== "rascunho" && (diff.data?.onvio_mudou.length ?? 0) > 0;
+  if (!f.deriva && !soOnvio) return null;
+  const n = f.deriva?.itens ?? 0;
   return (
     <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-aviso-fundo px-4 py-3">
       <p className="flex items-center gap-2.5">
         <TriangleAlert aria-hidden className="size-5 shrink-0 text-aviso" />
         <span>
-          <span className="font-semibold">Mudou desde a aprovação</span> · {n === 1 ? "1 valor" : `${n} valores`}
+          <span className="font-semibold">Mudou desde a aprovação</span> · {soOnvio ? "pacote Onvio" : n === 1 ? "1 valor" : `${n} valores`}
         </span>
       </p>
       <Botao variante="secundaria" tamanho="pequeno" onClick={() => setAberto(true)}>
@@ -293,8 +296,11 @@ function DiffEResolucao({ f, dirige, aoFechar }: { f: Fechamento; dirige: boolea
   const q = useQuery(consultaDeriva(f.competencia));
   const gravar = useGravar(f.competencia);
   const avisar = useAvisar();
-  const sugestao = f.deriva!.padrao;
-  const [escolha, setEscolha] = useState<Resolucao>(sugestao);
+  const sugestao = f.deriva?.padrao ?? "retificar";
+  const [marcada, setEscolha] = useState<Resolucao>(sugestao);
+  // Sem diferença de valor não há o que levar: só retificar atualiza o pacote Onvio.
+  const soOnvio = !!q.data && q.data.itens.length === 0;
+  const escolha: Resolucao = soOnvio ? "retificar" : marcada;
   const [motivo, setMotivo] = useState("");
   const [semMotivo, setSemMotivo] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -343,8 +349,14 @@ function DiffEResolucao({ f, dirige, aoFechar }: { f: Fechamento; dirige: boolea
           ))}
         </ul>
       )}
+      {q.data && q.data.onvio_mudou.length > 0 && (
+        <p className="text-sm">
+          <span className="font-semibold">Pacote Onvio mudou:</span> {q.data.onvio_mudou.join(", ")}
+        </p>
+      )}
       {dirige && (
         <>
+          {!soOnvio && (
           <Segmentos
             rotulo="Resolução"
             opcoes={[
@@ -355,6 +367,7 @@ function DiffEResolucao({ f, dirige, aoFechar }: { f: Fechamento; dirige: boolea
             aoMudar={setEscolha}
             className="w-full"
           />
+          )}
           {escolha === "retificar" && (
             <Campo
               rotulo="Motivo"

@@ -64,6 +64,24 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("fechamento", () => {
+  it("só o pacote Onvio mudou: avisa e oferece apenas retificar", async () => {
+    const user = userEvent.setup();
+    abrir("/beneficios?competencia=2026-12", { preparar: (b) => {
+      const bf = (b.fechamento ??= criarBancoFechamento());
+      bf.fechamentos["2026-12"] = novoFechamento("2026-12", { estado: "aprovado", versao: 1 });
+      bf.onvio["2026-12"] = ["ALICE FICTÍCIA"];
+    } });
+    expect(await screen.findByText(/pacote Onvio/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Ver o que mudou" }));
+    const dlg = await screen.findByRole("dialog", { name: "Mudou desde a aprovação" });
+    expect(await within(dlg).findByText(/ALICE FICTÍCIA/)).toBeInTheDocument();
+    expect(within(dlg).queryByRole("radio", { name: /^Levar/ })).not.toBeInTheDocument();
+    await user.type(within(dlg).getByRole("textbox", { name: "Motivo" }), "pacote corrigido");
+    await user.click(within(dlg).getByRole("button", { name: "Retificar" }));
+    expect(await screen.findByText("Retificado.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(/pacote Onvio$/)).not.toBeInTheDocument());
+  });
+
   it("rascunho: pendências com ciente; Aprovar mostra os totais; aprovado some com Recalcular e Ajustar", async () => {
     const user = userEvent.setup();
     abrir("/beneficios?competencia=2026-12");
