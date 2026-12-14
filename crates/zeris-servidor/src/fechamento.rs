@@ -219,6 +219,9 @@ pub struct Deriva {
     pub assinatura: String,
     pub total_centavos: i64,
     pub itens: Vec<ItemDeriva>,
+    /// Quem teve o pacote Onvio mudado desde a versão aprovada (nomes, como no Onvio). Só a
+    /// retificação atualiza o pacote; vale mesmo sem diferença de valor.
+    pub onvio_mudou: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
@@ -364,6 +367,7 @@ fn gravar_versao(
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
         params![relogio::novo_id(), c.to_string(), versao, motivo, conteudo, hash, relogio::agora(), usuario_id],
     )?;
+    crate::onvio::congelar(tx, c, versao)?;
     Ok(hash)
 }
 
@@ -721,6 +725,7 @@ pub fn deriva(conn: &Connection, c: Competencia) -> Result<Deriva, Erro> {
             assinatura: assinar(&[])?,
             total_centavos: 0,
             itens: Vec::new(),
+            onvio_mudou: Vec::new(),
         });
     };
     let snap = snapshot(conn, c, f.versao)?.apuracao;
@@ -792,6 +797,7 @@ pub fn deriva(conn: &Connection, c: Competencia) -> Result<Deriva, Erro> {
             .cmp(&crate::pessoas::normalizar_busca(&y.nome))
             .then(x.rubrica.cmp(&y.rubrica))
     });
+    let onvio = crate::onvio::mudancas(conn, c)?;
     Ok(Deriva {
         competencia: c.to_string(),
         estado: f.estado,
@@ -801,20 +807,30 @@ pub fn deriva(conn: &Connection, c: Competencia) -> Result<Deriva, Erro> {
         } else {
             Resolucao::Retificar
         }),
-        assinatura: assinar(&itens)?,
+        assinatura: {
+            let base = assinar(&itens)?;
+            if onvio.is_empty() {
+                base
+            } else {
+                let linhas: Vec<String> = onvio.iter().map(|(n, m)| format!("{n}{m}")).collect();
+                hex::encode(Sha256::digest(format!("{base}{}", linhas.join("\n")).as_bytes()))
+            }
+        },
+        onvio_mudou: onvio.into_iter().map(|(n, _)| n).collect(),
         total_centavos: itens.iter().map(|i| i.diferenca_centavos).sum(),
         itens,
     })
 }
 
-fn conferir_assinatura(d: &Deriva, vista: &str) -> Result<(), Erro> {
+/// `aceita_onvio`: a mudança só no pacote Onvio também conta (retificar).
+fn conferir_assinatura(d: &Deriva, vista: &str, aceita_onvio: bool) -> Result<(), Erro> {
     if d.assinatura != vista.trim() {
         return Err(Erro::ConflitoCodigo {
             codigo: "deriva_mudou",
             mensagem: "o que mudou desde a aprovação mudou de novo: confira o diff e tente de novo".into(),
         });
     }
-    if d.itens.is_empty() {
+    if d.itens.is_empty() && !(aceita_onvio && !d.onvio_mudou.is_empty()) {
         return Err(Erro::ConflitoCodigo {
             codigo: "sem_deriva",
             mensagem: "nada mudou desde a aprovação".into(),
@@ -1023,7 +1039,7 @@ pub fn retificar(
         mensagem: "informe o motivo da retificação".into(),
     })?;
     let d = deriva(tx, c)?;
-    conferir_assinatura(&d, &p.assinatura)?;
+    conferir_assinatura(&d, &p.assinatura, true)?;
     let antes = snapshot(tx, c, f.versao)?.apuracao;
     let levados = levados(tx, c, f.versao)?;
     let vivo: BTreeMap<Chave, Computado> =
@@ -1187,7 +1203,7 @@ pub fn levar(
 ) -> Result<Deriva, Erro> {
     let f = aprovada(tx, c)?;
     let d = deriva(tx, c)?;
-    conferir_assinatura(&d, &p.assinatura)?;
+    conferir_assinatura(&d, &p.assinatura, false)?;
     let escolhidos: Vec<&ItemDeriva> = match &p.itens {
         None => d.itens.iter().filter(|i| i.situacao != SituacaoDeriva::Pendente).collect(),
         Some(lista) => {

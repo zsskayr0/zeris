@@ -37,6 +37,8 @@ pub enum Chave {
     ExtraHoleriteDivisor,
     /// Extra no holerite (D36): horas de um extra.
     ExtraHoleriteHoras,
+    /// Hora noturna de 52min30s no pacote Onvio (D40): 0 = não, 1 = sim.
+    NoturnoHoraReduzida,
 }
 
 /// Unidade do valor.
@@ -49,10 +51,12 @@ pub enum Unidade {
     Percentual,
     /// Número inteiro (divisor, horas).
     Numero,
+    /// 0 = não, 1 = sim.
+    SimNao,
 }
 
 impl Chave {
-    pub const TODAS: [Chave; 12] = [
+    pub const TODAS: [Chave; 13] = [
         Chave::VaDia,
         Chave::VtDia,
         Chave::AdiantamentoPercentual,
@@ -65,6 +69,7 @@ impl Chave {
         Chave::ExtraHoleriteAdicional,
         Chave::ExtraHoleriteDivisor,
         Chave::ExtraHoleriteHoras,
+        Chave::NoturnoHoraReduzida,
     ];
 
     pub fn codigo(self) -> &'static str {
@@ -81,6 +86,7 @@ impl Chave {
             Chave::ExtraHoleriteAdicional => "extra_holerite_adicional",
             Chave::ExtraHoleriteDivisor => "extra_holerite_divisor",
             Chave::ExtraHoleriteHoras => "extra_holerite_horas",
+            Chave::NoturnoHoraReduzida => "noturno_hora_reduzida",
         }
     }
 
@@ -98,6 +104,7 @@ impl Chave {
             Chave::ExtraHoleriteAdicional => "adicional do extra no holerite",
             Chave::ExtraHoleriteDivisor => "divisor de horas do extra no holerite",
             Chave::ExtraHoleriteHoras => "horas do extra no holerite",
+            Chave::NoturnoHoraReduzida => "hora noturna reduzida",
         }
     }
 
@@ -107,6 +114,7 @@ impl Chave {
             | Chave::AdiantamentoPercentual
             | Chave::ExtraHoleriteAdicional => Unidade::Percentual,
             Chave::ExtraHoleriteDivisor | Chave::ExtraHoleriteHoras => Unidade::Numero,
+            Chave::NoturnoHoraReduzida => Unidade::SimNao,
             _ => Unidade::Centavos,
         }
     }
@@ -243,6 +251,9 @@ pub fn alterar(
     if chave.unidade() == Unidade::Numero && !(1..=1_000).contains(&n.valor) {
         return Err(Erro::Invalido("informe um número de 1 a 1000".into()));
     }
+    if chave.unidade() == Unidade::SimNao && n.valor > 1 {
+        return Err(Erro::Invalido("informe 0 (não) ou 1 (sim)".into()));
+    }
     if chave == Chave::AdiantamentoPercentual && n.valor > 10_000 {
         return Err(Erro::Invalido("o adiantamento não passa de 100%".into()));
     }
@@ -323,6 +334,9 @@ pub fn impacto(conn: &Connection, chave: Chave, dia: Date) -> Result<ImpactoPara
         }
         Chave::MarmitaValor => {
             (format!("SELECT count(*) FROM vinculo v WHERE {ativo}"), "vínculos ativos (exceto externos)")
+        }
+        Chave::NoturnoHoraReduzida => {
+            (format!("SELECT count(*) FROM vinculo v WHERE {ativo} AND v.tipo = 'clt'"), "vínculos CLT ativos")
         }
         Chave::ExtraHoleriteAdicional | Chave::ExtraHoleriteDivisor | Chave::ExtraHoleriteHoras => (
             "SELECT count(DISTINCT o.vinculo_id) FROM ocorrencia o

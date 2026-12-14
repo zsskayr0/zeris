@@ -116,6 +116,8 @@ use crate::rotas_pessoas as pessoas;
         docs::enviar_a_classificar,
         docs::fila_a_classificar,
         docs::aplicar_selecionados,
+        crate::rotas_onvio::pacote_onvio,
+        crate::rotas_onvio::marcar_lancado_onvio,
         crate::rotas_documentos_massa::sugestoes_da_pasta,
         crate::rotas_documentos_massa::aceitar_sugestoes,
         crate::rotas_documentos_massa::desfazer_lote_documentos,

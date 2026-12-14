@@ -1245,6 +1245,11 @@ impl Quadro {
         self.0.nome(pessoa_id)
     }
 
+    /// Plantões que começam no dia, com as exceções.
+    pub(crate) fn plantoes_do_dia(&self, vis: Visibilidade, dia: Date) -> Vec<Plantao> {
+        self.0.plantoes_do_dia(vis, dia).into_iter().map(|(_, p)| p).collect()
+    }
+
     /// Posto da pessoa no dia pela escala-base; `None` se não trabalha no dia.
     pub(crate) fn posto(&self, vis: Visibilidade, pessoa_id: &str, dia: Date) -> Option<PostoDoDia> {
         for (_, p) in self.0.plantoes_do_dia(vis, dia) {

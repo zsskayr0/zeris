@@ -590,7 +590,7 @@ async fn extra_no_holerite_com_valor_memoria_e_comprovante() {
     let x = &grupo(&lista, "Ana Holerite Exemplo")["extras"][0];
     assert!(x["holerite_a_definir"].as_str().unwrap().contains("salário"), "{x}");
 
-    // Com salário de R$ 2.200,00: 2200 ÷ 220 × 12 × 1,6067 = R$ 192,80 (parâmetros de D36).
+    // Com salário de R$ 2.200,00: 2200 ÷ 220 × 12 × 1,60 = R$ 192,00 (parâmetros de D36, com o adicional de D40).
     a.ok(
         "direcao",
         "POST",
@@ -601,13 +601,13 @@ async fn extra_no_holerite_com_valor_memoria_e_comprovante() {
     let lista = a.ok("direcao", "GET", "/api/v1/extras", None).await;
     let g = grupo(&lista, "Ana Holerite Exemplo");
     let x = &g["extras"][0];
-    assert_eq!(x["valor_sugerido_centavos"], 19280, "{x}");
+    assert_eq!(x["valor_sugerido_centavos"], 19200, "{x}");
     assert_eq!(x["holerite_a_definir"], Value::Null);
     assert_eq!(
         x["calculo_holerite"],
         json!({ "regra": "extra_holerite_v1", "cargo_id": cargo, "cargo_nome": "Cargo Exemplo",
-                "salario_centavos": 220000, "divisor": 220, "horas": 12, "adicional": 6067,
-                "valor_centavos": 19280 })
+                "salario_centavos": 220000, "divisor": 220, "horas": 12, "adicional": 6000,
+                "valor_centavos": 19200 })
     );
     assert_eq!(g["beneficiario"]["externo"], false);
 
@@ -636,7 +636,7 @@ async fn extra_no_holerite_com_valor_memoria_e_comprovante() {
         .await;
     assert_eq!(
         (l["natureza"].clone(), l["meio"].clone(), l["valor_centavos"].clone(), l["competencia"].clone()),
-        (json!("extra_holerite"), json!("holerite"), json!(38560), json!("2026-12"))
+        (json!("extra_holerite"), json!("holerite"), json!(38400), json!("2026-12"))
     );
     assert_eq!(l["natureza_rotulo"], "Extra em holerite");
     let doc = l["documento_id"].as_str().unwrap().to_string();

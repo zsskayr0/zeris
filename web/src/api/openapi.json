@@ -9981,6 +9981,157 @@
         ]
       }
     },
+    "/api/v1/onvio/{competencia}": {
+      "get": {
+        "tags": [
+          "fechamento"
+        ],
+        "operationId": "pacote_onvio",
+        "parameters": [
+          {
+            "name": "competencia",
+            "in": "path",
+            "description": "`YYYY-MM`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pacote do \"Lançamento de Rubricas\": da versão aprovada, ou rascunho",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PacoteOnvio"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Competência inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/onvio/{competencia}/linhas/{vinculo_id}": {
+      "put": {
+        "tags": [
+          "fechamento"
+        ],
+        "operationId": "marcar_lancado_onvio",
+        "parameters": [
+          {
+            "name": "competencia",
+            "in": "path",
+            "description": "`YYYY-MM`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vinculo_id",
+            "in": "path",
+            "description": "Vínculo da linha",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarcarLancado"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Pacote com a marca atualizada; o fechamento não muda",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PacoteOnvio"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vínculo fora do pacote",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
     "/api/v1/parametros": {
       "get": {
         "tags": [
@@ -16547,6 +16698,90 @@
           }
         }
       },
+      "CelulaFaltas": {
+        "type": "object",
+        "description": "Rubrica 8792: quantidade e as datas que o diálogo do Onvio pede.",
+        "required": [
+          "dias",
+          "datas"
+        ],
+        "properties": {
+          "datas": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "`DD/MM/AAAA`."
+          },
+          "dias": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "CelulaHoras": {
+        "type": "object",
+        "description": "Célula em horas.",
+        "required": [
+          "minutos",
+          "texto",
+          "como_chegou"
+        ],
+        "properties": {
+          "como_chegou": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ParcelaOnvio"
+            }
+          },
+          "minutos": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "texto": {
+            "type": "string",
+            "description": "`hhh:mm`, como o Onvio pede; vazio quando é zero."
+          }
+        }
+      },
+      "CelulasOnvio": {
+        "type": "object",
+        "description": "As seis rubricas, na ordem da tela do Onvio.",
+        "required": [
+          "adicional_noturno",
+          "horas_extras_100",
+          "dias_faltas",
+          "horas_falta_parcial",
+          "horas_extras_60",
+          "feriado_trabalhado"
+        ],
+        "properties": {
+          "adicional_noturno": {
+            "$ref": "#/components/schemas/CelulaHoras",
+            "description": "25, adicional noturno."
+          },
+          "dias_faltas": {
+            "$ref": "#/components/schemas/CelulaFaltas",
+            "description": "8792, dias faltas."
+          },
+          "feriado_trabalhado": {
+            "$ref": "#/components/schemas/CelulaHoras",
+            "description": "326, feriado trabalhado."
+          },
+          "horas_extras_100": {
+            "$ref": "#/components/schemas/CelulaHoras",
+            "description": "200, horas extras 100%: extra em feriado."
+          },
+          "horas_extras_60": {
+            "$ref": "#/components/schemas/CelulaHoras",
+            "description": "160, horas extras 60%: extra comum."
+          },
+          "horas_falta_parcial": {
+            "$ref": "#/components/schemas/CelulaHoras",
+            "description": "8069, horas faltas parcial."
+          }
+        }
+      },
       "Chave": {
         "type": "string",
         "description": "Chave de parâmetro (enum fechado).",
@@ -16562,7 +16797,8 @@
           "marmita_valor",
           "extra_holerite_adicional",
           "extra_holerite_divisor",
-          "extra_holerite_horas"
+          "extra_holerite_horas",
+          "noturno_hora_reduzida"
         ]
       },
       "Ciente": {
@@ -17928,7 +18164,8 @@
           "estado",
           "assinatura",
           "total_centavos",
-          "itens"
+          "itens",
+          "onvio_mudou"
         ],
         "properties": {
           "assinatura": {
@@ -17946,6 +18183,13 @@
             "items": {
               "$ref": "#/components/schemas/ItemDeriva"
             }
+          },
+          "onvio_mudou": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Quem teve o pacote Onvio mudado desde a versão aprovada (nomes, como no Onvio). Só a\nretificação atualiza o pacote; vale mesmo sem diferença de valor."
           },
           "padrao": {
             "oneOf": [
@@ -20894,6 +21138,28 @@
           }
         }
       },
+      "LancadoOnvio": {
+        "type": "object",
+        "required": [
+          "em",
+          "mudou"
+        ],
+        "properties": {
+          "em": {
+            "type": "string"
+          },
+          "mudou": {
+            "type": "boolean",
+            "description": "Alguma célula mudou depois de marcada como lançada."
+          },
+          "por": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "LancamentoCompensacao": {
         "type": "object",
         "required": [
@@ -21836,6 +22102,52 @@
           }
         }
       },
+      "LinhaOnvio": {
+        "type": "object",
+        "required": [
+          "vinculo_id",
+          "pessoa_id",
+          "nome",
+          "celulas",
+          "avisos",
+          "mudou_depois_da_aprovacao"
+        ],
+        "properties": {
+          "avisos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "celulas": {
+            "$ref": "#/components/schemas/CelulasOnvio"
+          },
+          "lancado": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LancadoOnvio"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mudou_depois_da_aprovacao": {
+            "type": "boolean",
+            "description": "Aprovado: a escala ou as ocorrências mudaram depois (o pacote continua o da versão)."
+          },
+          "nome": {
+            "type": "string",
+            "description": "Em maiúsculas, como no Onvio."
+          },
+          "pessoa_id": {
+            "type": "string"
+          },
+          "vinculo_id": {
+            "type": "string"
+          }
+        }
+      },
       "LinhaParametro": {
         "type": "object",
         "required": [
@@ -22095,6 +22407,17 @@
             "type": "integer",
             "description": "Documentos que voltaram a \"a classificar\" como estavam antes.",
             "minimum": 0
+          }
+        }
+      },
+      "MarcarLancado": {
+        "type": "object",
+        "required": [
+          "lancado"
+        ],
+        "properties": {
+          "lancado": {
+            "type": "boolean"
           }
         }
       },
@@ -23797,6 +24120,43 @@
           "envio"
         ]
       },
+      "PacoteOnvio": {
+        "type": "object",
+        "required": [
+          "competencia",
+          "situacao",
+          "avisos",
+          "linhas"
+        ],
+        "properties": {
+          "avisos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "competencia": {
+            "type": "string"
+          },
+          "linhas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinhaOnvio"
+            },
+            "description": "Em ordem alfabética."
+          },
+          "situacao": {
+            "$ref": "#/components/schemas/SituacaoPacote"
+          },
+          "versao": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      },
       "PadroesCargo": {
         "type": "object",
         "description": "Padrões do cargo (todos opcionais). Só registro: nada é calculado com eles.",
@@ -24089,6 +24449,28 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "ParcelaOnvio": {
+        "type": "object",
+        "description": "Uma parcela do \"Como chegou\".",
+        "required": [
+          "data",
+          "texto",
+          "minutos"
+        ],
+        "properties": {
+          "data": {
+            "type": "string",
+            "description": "`YYYY-MM-DD`."
+          },
+          "minutos": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "texto": {
+            "type": "string"
           }
         }
       },
@@ -26612,6 +26994,13 @@
           "ambiguo"
         ]
       },
+      "SituacaoPacote": {
+        "type": "string",
+        "enum": [
+          "rascunho",
+          "aprovado"
+        ]
+      },
       "SituacaoPagamento": {
         "type": "string",
         "description": "Situação do pagamento do extra (D31: sempre PIX). O lançamento financeiro é da F3.",
@@ -27206,7 +27595,8 @@
         "enum": [
           "centavos",
           "percentual",
-          "numero"
+          "numero",
+          "sim_nao"
         ]
       },
       "UnidadeCarga": {

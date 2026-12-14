@@ -30,6 +30,7 @@ use crate::rotas_documentos as docs;
 use crate::rotas_documentos_massa as massa;
 use crate::rotas_escala as escala;
 use crate::rotas_ficha as ficha;
+use crate::rotas_onvio;
 use crate::rotas_pessoas as pessoas;
 use crate::sistema::{self, EstadoSistema, Protecao};
 
@@ -241,6 +242,8 @@ pub fn rotas(estado: Estado) -> Router {
         .route("/api/v1/documentos/lotes/{id}/desfazer", post(massa::desfazer_lote_documentos))
         .route("/api/v1/documentos/importacoes", get(massa::listar_importacoes_documentos))
         .route("/api/v1/documentos/cruzamento", get(massa::cruzamento_de_atestados))
+        .route("/api/v1/onvio/{competencia}", get(rotas_onvio::pacote_onvio))
+        .route("/api/v1/onvio/{competencia}/linhas/{vinculo_id}", put(rotas_onvio::marcar_lancado_onvio))
         .route("/api/v1/documentos/{id}/sugestoes", get(docs::sugestoes))
         .route("/api/v1/documentos/{id}/classificar", post(docs::classificar))
         .route("/api/v1/documentos/{id}/fora-de-escopo", post(docs::fora_de_escopo))

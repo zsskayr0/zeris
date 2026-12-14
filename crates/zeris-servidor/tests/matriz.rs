@@ -168,6 +168,8 @@ const MATRIZ: &[(&str, &str, Acesso, u16)] = &[
     ("post", "/api/v1/documentos/lotes/{id}/desfazer", Acesso::Edicao, 200),
     ("get", "/api/v1/documentos/importacoes", Acesso::Edicao, 200),
     ("get", "/api/v1/documentos/cruzamento", Acesso::Edicao, 200),
+    ("get", "/api/v1/onvio/{competencia}", Acesso::Edicao, 200),
+    ("put", "/api/v1/onvio/{competencia}/linhas/{vinculo_id}", Acesso::Edicao, 200),
     ("get", "/api/v1/documentos/{id}/sugestoes", Acesso::Edicao, 200),
     ("post", "/api/v1/documentos/{id}/classificar", Acesso::Edicao, 200),
     ("post", "/api/v1/documentos/{id}/fora-de-escopo", Acesso::Edicao, 200),
@@ -1258,6 +1260,17 @@ fn preparar(a: &Ambiente, metodo: &str, caminho: &str, sessao_id: &str, n: usize
                 zeris_servidor::triagem::aplicar(tx, d, vis, &p)
             });
             (format!("/api/v1/documentos/lotes/{}/desfazer", lote[0].lote_id.clone().unwrap()), None)
+        }
+        ("get", "/api/v1/onvio/{competencia}") => ("/api/v1/onvio/2026-12".into(), None),
+        ("put", "/api/v1/onvio/{competencia}/linhas/{vinculo_id}") => {
+            let (_, vinculo) = vinculo_novo(a, n);
+            a.estado
+                .banco
+                .escrever_sync(|tx| {
+                    Ok(tx.execute("UPDATE vinculo SET tipo = 'clt' WHERE id = ?1", [&vinculo])?)
+                })
+                .unwrap();
+            (format!("/api/v1/onvio/2026-12/linhas/{vinculo}"), Some(json!({ "lancado": true })))
         }
         ("get", "/api/v1/documentos/{id}/sugestoes") => {
             (format!("/api/v1/documentos/{}/sugestoes", a_classificar_novo(a, n)), None)

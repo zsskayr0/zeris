@@ -1716,6 +1716,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/onvio/{competencia}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["pacote_onvio"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/onvio/{competencia}/linhas/{vinculo_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["marcar_lancado_onvio"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/parametros": {
         parameters: {
             query?: never;
@@ -3060,11 +3092,41 @@ export interface components {
             rotulo: string;
             tipo: components["schemas"]["TipoCausa"];
         };
+        /** @description Rubrica 8792: quantidade e as datas que o diálogo do Onvio pede. */
+        CelulaFaltas: {
+            /** @description `DD/MM/AAAA`. */
+            datas: string[];
+            /** Format: int64 */
+            dias: number;
+        };
+        /** @description Célula em horas. */
+        CelulaHoras: {
+            como_chegou: components["schemas"]["ParcelaOnvio"][];
+            /** Format: int64 */
+            minutos: number;
+            /** @description `hhh:mm`, como o Onvio pede; vazio quando é zero. */
+            texto: string;
+        };
+        /** @description As seis rubricas, na ordem da tela do Onvio. */
+        CelulasOnvio: {
+            /** @description 25, adicional noturno. */
+            adicional_noturno: components["schemas"]["CelulaHoras"];
+            /** @description 8792, dias faltas. */
+            dias_faltas: components["schemas"]["CelulaFaltas"];
+            /** @description 326, feriado trabalhado. */
+            feriado_trabalhado: components["schemas"]["CelulaHoras"];
+            /** @description 200, horas extras 100%: extra em feriado. */
+            horas_extras_100: components["schemas"]["CelulaHoras"];
+            /** @description 160, horas extras 60%: extra comum. */
+            horas_extras_60: components["schemas"]["CelulaHoras"];
+            /** @description 8069, horas faltas parcial. */
+            horas_falta_parcial: components["schemas"]["CelulaHoras"];
+        };
         /**
          * @description Chave de parâmetro (enum fechado).
          * @enum {string}
          */
-        Chave: "extra_interno_por_fora" | "extra_externo_conhecido" | "extra_externo_emergencia" | "extra_terceirizado" | "extra_interno_holerite_percentual" | "va_dia" | "vt_dia" | "adiantamento_percentual" | "marmita_valor" | "extra_holerite_adicional" | "extra_holerite_divisor" | "extra_holerite_horas";
+        Chave: "extra_interno_por_fora" | "extra_externo_conhecido" | "extra_externo_emergencia" | "extra_terceirizado" | "extra_interno_holerite_percentual" | "va_dia" | "vt_dia" | "adiantamento_percentual" | "marmita_valor" | "extra_holerite_adicional" | "extra_holerite_divisor" | "extra_holerite_horas" | "noturno_hora_reduzida";
         Ciente: {
             autor?: string | null;
             em: string;
@@ -3508,6 +3570,11 @@ export interface components {
             competencia: string;
             estado: components["schemas"]["EstadoFechamento"];
             itens: components["schemas"]["ItemDeriva"][];
+            /**
+             * @description Quem teve o pacote Onvio mudado desde a versão aprovada (nomes, como no Onvio). Só a
+             *     retificação atualiza o pacote; vale mesmo sem diferença de valor.
+             */
+            onvio_mudou: string[];
             padrao?: components["schemas"]["Resolucao"] | null;
             /** Format: int64 */
             total_centavos: number;
@@ -4336,6 +4403,12 @@ export interface components {
              */
             versao: number;
         };
+        LancadoOnvio: {
+            em: string;
+            /** @description Alguma célula mudou depois de marcada como lançada. */
+            mudou: boolean;
+            por?: string | null;
+        };
         LancamentoCompensacao: {
             competencia: string;
             data: string;
@@ -4569,6 +4642,17 @@ export interface components {
             nome: string;
             pessoa_id: string;
         };
+        LinhaOnvio: {
+            avisos: string[];
+            celulas: components["schemas"]["CelulasOnvio"];
+            lancado?: components["schemas"]["LancadoOnvio"] | null;
+            /** @description Aprovado: a escala ou as ocorrências mudaram depois (o pacote continua o da versão). */
+            mudou_depois_da_aprovacao: boolean;
+            /** @description Em maiúsculas, como no Onvio. */
+            nome: string;
+            pessoa_id: string;
+            vinculo_id: string;
+        };
         LinhaParametro: {
             criado_em: string;
             /** @description Fim exclusivo; nulo = vigente. */
@@ -4631,6 +4715,9 @@ export interface components {
         LoteDesfeito: {
             /** @description Documentos que voltaram a "a classificar" como estavam antes. */
             revertidos: number;
+        };
+        MarcarLancado: {
+            lancado: boolean;
         };
         /** @description Uma matrícula da pessoa e o período do vínculo a que pertence. */
         MatriculaVinculo: {
@@ -5107,6 +5194,15 @@ export interface components {
         OrigemSalario: "individual" | "cargo";
         /** @enum {string} */
         OrigemSugestaoData: "exif" | "arquivo" | "envio";
+        PacoteOnvio: {
+            avisos: string[];
+            competencia: string;
+            /** @description Em ordem alfabética. */
+            linhas: components["schemas"]["LinhaOnvio"][];
+            situacao: components["schemas"]["SituacaoPacote"];
+            /** Format: int64 */
+            versao?: number | null;
+        };
         /** @description Padrões do cargo (todos opcionais). Só registro: nada é calculado com eles. */
         PadroesCargo: {
             carga_horaria?: components["schemas"]["CargaHoraria"] | null;
@@ -5199,6 +5295,14 @@ export interface components {
             rotulo: string;
             unidade: components["schemas"]["Unidade"];
             vigente?: components["schemas"]["LinhaParametro"] | null;
+        };
+        /** @description Uma parcela do "Como chegou". */
+        ParcelaOnvio: {
+            /** @description `YYYY-MM-DD`. */
+            data: string;
+            /** Format: int64 */
+            minutos: number;
+            texto: string;
         };
         /**
          * @description Paridade do dia do mês, como a casa chama o plantão ("PL4N, dias pares"). Só para mostrar:
@@ -5966,6 +6070,8 @@ export interface components {
         SituacaoLinha: "nova" | "igual" | "ignorada" | "pendente" | "erro" | "importada";
         /** @enum {string} */
         SituacaoNome: "reconhecido" | "decidido" | "sem_correspondencia" | "ambiguo";
+        /** @enum {string} */
+        SituacaoPacote: "rascunho" | "aprovado";
         /**
          * @description Situação do pagamento do extra (D31: sempre PIX). O lançamento financeiro é da F3.
          * @enum {string}
@@ -6155,7 +6261,7 @@ export interface components {
          * @description Unidade do valor.
          * @enum {string}
          */
-        Unidade: "centavos" | "percentual" | "numero";
+        Unidade: "centavos" | "percentual" | "numero" | "sim_nao";
         /** @enum {string} */
         UnidadeCarga: "semanal" | "mensal";
         /** @description Usuário vinculado a uma pessoa (no perfil da pessoa). */
@@ -13707,6 +13813,112 @@ export interface operations {
             };
             /** @description `ocorrencia_coberta`: um extra cobre esta ausência */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    pacote_onvio: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `YYYY-MM` */
+                competencia: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pacote do "Lançamento de Rubricas": da versão aprovada, ou rascunho */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PacoteOnvio"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Competência inválida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    marcar_lancado_onvio: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `YYYY-MM` */
+                competencia: string;
+                /** @description Vínculo da linha */
+                vinculo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarcarLancado"];
+            };
+        };
+        responses: {
+            /** @description Pacote com a marca atualizada; o fechamento não muda */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PacoteOnvio"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Vínculo fora do pacote */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

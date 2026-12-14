@@ -70,6 +70,7 @@ pub const MIGRACOES: &[Migracao] = &[
         nome: "documentos_em_massa",
         sql: include_str!("../migracoes/0024_documentos_em_massa.sql"),
     },
+    Migracao { versao: 25, nome: "pacote_onvio", sql: include_str!("../migracoes/0025_pacote_onvio.sql") },
 ];
 
 /// Migrações que recriam tabela com filhas: rodam com as chaves estrangeiras desligadas
