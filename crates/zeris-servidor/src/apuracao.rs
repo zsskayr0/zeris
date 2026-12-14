@@ -232,6 +232,10 @@ pub struct ItemApuracao {
     pub pendencias: Vec<String>,
     /// Recalcular mudou o valor calculado de um item com ajuste: revisar o ajuste.
     pub base_mudou: bool,
+    /// O valor digitado passou a ser calculável (ou o contrário): o valor final foi mantido, como
+    /// ajuste, e precisa de revisão antes de aprovar.
+    #[serde(default)]
+    pub manual_convertido: bool,
     /// Para o ajuste (409 `item_alterado` se mudou).
     pub versao: i64,
     pub memoria: MemoriaCalculo,
@@ -972,6 +976,37 @@ pub(crate) fn exigir_rascunho(conn: &Connection, c: Competencia) -> Result<(), E
     }
 }
 
+struct Gravado {
+    id: String,
+    valor: Option<i64>,
+    ajuste: Option<i64>,
+    motivo: Option<String>,
+    base_mudou: bool,
+    manual_convertido: bool,
+}
+
+/// O ajuste é a diferença sobre o calculado; num item sem cálculo, é o valor digitado. Quando o
+/// item muda de um para o outro, somar os dois contaria errado: o **valor final fica**, e o ajuste
+/// é refeito. Enquanto não houver revisão (`manual_convertido`), o final também se mantém nos
+/// recálculos seguintes. Devolve `(ajuste, motivo)` quando há o que refazer.
+fn converter_manual(g: &Gravado, novo: Option<i64>) -> Option<(i64, String)> {
+    let ajuste = g.ajuste?;
+    let virou = g.valor.is_some() != novo.is_some();
+    if g.valor == novo || !(virou || g.manual_convertido) {
+        return None;
+    }
+    let final_antes = g.valor.unwrap_or(0) + ajuste;
+    let motivo = g.motivo.as_deref().unwrap_or_default();
+    let marca = if novo.is_some() { "convertido de manual" } else { "virou valor manual" };
+    let motivo = if motivo.ends_with(marca) {
+        motivo.to_string()
+    } else {
+        let resto: String = motivo.chars().take(300 - marca.chars().count() - 2).collect();
+        format!("{resto}; {marca}")
+    };
+    Some((final_antes - novo.unwrap_or(0), motivo))
+}
+
 /// Calcula ou recalcula o rascunho da competência.
 pub fn calcular(tx: &Transaction<'_>, usuario_id: &str, c: Competencia) -> Result<ResultadoCalculo, Erro> {
     exigir_rascunho(tx, c)?;
@@ -993,25 +1028,50 @@ pub(crate) fn gravar_calculo(
         let r = calc.rubrica;
         let memoria = para_json(&calc.memoria)?;
         let pendencias = para_json(&calc.pendencias)?;
-        let antes: Option<(String, Option<i64>, bool, bool)> = tx
+        let antes: Option<Gravado> = tx
             .query_row(
-                "SELECT id, valor_calculado, ajuste_centavos IS NOT NULL, base_mudou FROM apuracao_item
-                  WHERE vinculo_id = ?1 AND competencia = ?2 AND rubrica = ?3",
+                "SELECT id, valor_calculado, ajuste_centavos, ajuste_motivo, base_mudou, manual_convertido
+                   FROM apuracao_item WHERE vinculo_id = ?1 AND competencia = ?2 AND rubrica = ?3",
                 params![calc.vinculo_id, comp, r.codigo()],
-                |x| Ok((x.get(0)?, x.get(1)?, x.get(2)?, x.get::<_, i64>(3)? == 1)),
+                |x| {
+                    Ok(Gravado {
+                        id: x.get(0)?,
+                        valor: x.get(1)?,
+                        ajuste: x.get(2)?,
+                        motivo: x.get(3)?,
+                        base_mudou: x.get::<_, i64>(4)? == 1,
+                        manual_convertido: x.get::<_, i64>(5)? == 1,
+                    })
+                },
             )
             .optional()?;
         match antes {
-            Some((id, valor_antes, tem_ajuste, mudou_antes)) => {
-                let mudou = tem_ajuste && (mudou_antes || valor_antes != calc.valor);
+            Some(g) => {
+                let mudou = g.ajuste.is_some() && (g.base_mudou || g.valor != calc.valor);
+                let convertido = converter_manual(&g, calc.valor);
                 tx.execute(
                     "UPDATE apuracao_item SET regra = ?2, valor_calculado = ?3, memoria = ?4, pendencias = ?5,
-                            base_mudou = ?6, versao = versao + 1, calculado_em = ?7, calculado_por = ?8
+                            base_mudou = ?6, versao = versao + 1, calculado_em = ?7, calculado_por = ?8,
+                            ajuste_centavos = coalesce(?9, ajuste_centavos),
+                            ajuste_motivo = coalesce(?10, ajuste_motivo),
+                            manual_convertido = ?11
                       WHERE id = ?1",
-                    params![id, r.regra(), calc.valor, memoria, pendencias, mudou, agora, usuario_id],
+                    params![
+                        g.id,
+                        r.regra(),
+                        calc.valor,
+                        memoria,
+                        pendencias,
+                        mudou,
+                        agora,
+                        usuario_id,
+                        convertido.as_ref().map(|c| c.0),
+                        convertido.as_ref().map(|c| c.1.as_str()),
+                        g.manual_convertido || convertido.is_some(),
+                    ],
                 )?;
-                if mudou && valor_antes != calc.valor {
-                    base_mudou.push(id);
+                if mudou && g.valor != calc.valor {
+                    base_mudou.push(g.id);
                 }
                 atualizados += 1;
             }
@@ -1075,7 +1135,8 @@ pub(crate) fn gravar_calculo(
 
 const SELECT_ITEM: &str = "SELECT i.id, i.vinculo_id, i.competencia, i.rubrica, i.regra, i.valor_calculado,
         i.ajuste_centavos, i.ajuste_motivo, u.nome, i.ajuste_em, i.valor_final, i.pendencias, i.base_mudou,
-        i.versao, i.memoria, i.calculado_em
+        i.versao, i.memoria, i.calculado_em,
+        i.manual_convertido
      FROM apuracao_item i LEFT JOIN usuario u ON u.id = i.ajuste_por";
 
 fn de_linha(r: &rusqlite::Row<'_>) -> rusqlite::Result<(ItemApuracao, String, String)> {
@@ -1101,6 +1162,7 @@ fn de_linha(r: &rusqlite::Row<'_>) -> rusqlite::Result<(ItemApuracao, String, St
             valor_final: r.get(10)?,
             pendencias: Vec::new(),
             base_mudou: r.get::<_, i64>(12)? == 1,
+            manual_convertido: r.get::<_, i64>(16)? == 1,
             versao: r.get(13)?,
             memoria: MemoriaCalculo::default(),
             calculado_em: r.get(15)?,
@@ -1199,14 +1261,14 @@ pub fn ajustar(tx: &Transaction<'_>, usuario_id: &str, id: &str, p: &PedidoAjust
             }
             tx.execute(
                 "UPDATE apuracao_item SET ajuste_centavos = ?2, ajuste_motivo = ?3, ajuste_por = ?4, ajuste_em = ?5,
-                        base_mudou = 0, versao = versao + 1 WHERE id = ?1",
+                        base_mudou = 0, manual_convertido = 0, versao = versao + 1 WHERE id = ?1",
                 params![id, v, motivo, usuario_id, relogio::agora()],
             )?;
         }
         None => {
             tx.execute(
                 "UPDATE apuracao_item SET ajuste_centavos = NULL, ajuste_motivo = NULL, ajuste_por = NULL,
-                        ajuste_em = NULL, base_mudou = 0, versao = versao + 1 WHERE id = ?1",
+                        ajuste_em = NULL, base_mudou = 0, manual_convertido = 0, versao = versao + 1 WHERE id = ?1",
                 [id],
             )?;
         }

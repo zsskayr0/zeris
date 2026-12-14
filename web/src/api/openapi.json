@@ -15725,6 +15725,13 @@
           "texto"
         ],
         "properties": {
+          "chave": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Bloqueio que o \"ciente\" libera: a `chave` da pendência correspondente."
+          },
           "nome": {
             "type": "string"
           },
@@ -19938,6 +19945,10 @@
           },
           "id": {
             "type": "string"
+          },
+          "manual_convertido": {
+            "type": "boolean",
+            "description": "O valor digitado passou a ser calculável (ou o contrário): o valor final foi mantido, como\najuste, e precisa de revisão antes de aprovar."
           },
           "memoria": {
             "$ref": "#/components/schemas/MemoriaCalculo"

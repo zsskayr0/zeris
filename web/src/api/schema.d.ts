@@ -2830,6 +2830,8 @@ export interface components {
         };
         /** @description Impede a aprovação: não dá para contar os dias (ADR 0008). */
         Bloqueio: {
+            /** @description Bloqueio que o "ciente" libera: a `chave` da pendência correspondente. */
+            chave?: string | null;
             nome: string;
             pessoa_id: string;
             rubrica: components["schemas"]["Rubrica"];
@@ -4045,6 +4047,11 @@ export interface components {
             calculado_em: string;
             competencia: string;
             id: string;
+            /**
+             * @description O valor digitado passou a ser calculável (ou o contrário): o valor final foi mantido, como
+             *     ajuste, e precisa de revisão antes de aprovar.
+             */
+            manual_convertido?: boolean;
             memoria: components["schemas"]["MemoriaCalculo"];
             /** @description O que impede o cálculo automático ("admissão no mês: revisar"...). */
             pendencias: string[];

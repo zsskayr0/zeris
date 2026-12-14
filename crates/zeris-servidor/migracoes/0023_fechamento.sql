@@ -163,3 +163,9 @@ CREATE INDEX pendencia_compensacao_por_estado ON pendencia_compensacao (estado, 
 CREATE INDEX pendencia_compensacao_por_vinculo ON pendencia_compensacao (vinculo_id);
 CREATE UNIQUE INDEX pendencia_compensacao_um_lancamento ON pendencia_compensacao (lancamento_id)
     WHERE lancamento_id IS NOT NULL;
+
+-- ---------- apuração: valor manual convertido em ajuste ----------
+-- Quando um item com valor digitado passa a ser calculável (ou o contrário), o recálculo mantém o
+-- valor final e marca o item. Aprovar fica bloqueado até o "ciente" ou um novo ajuste.
+ALTER TABLE apuracao_item ADD COLUMN manual_convertido INTEGER NOT NULL DEFAULT 0
+    CHECK (manual_convertido IN (0, 1));

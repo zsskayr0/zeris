@@ -721,3 +721,89 @@ async fn retificar_mantem_o_aprovado_no_que_nao_da_para_contar() {
     );
     assert_eq!(f["deriva"], Value::Null, "marcado: não volta a aparecer");
 }
+
+#[tokio::test]
+async fn manual_que_passa_a_ser_calculado_mantem_o_valor_e_bloqueia_ate_o_ciente() {
+    const SEM_ESCALA: &str = "UPDATE vinculo_escala SET inicio = '2027-06-01'";
+    const COM_ESCALA: &str = "UPDATE vinculo_escala SET inicio = '2026-01-05'";
+    let a = ambiente();
+    a.parametro("va_dia", 2000, "2026-11-01").await;
+    a.ok(
+        "direcao",
+        "POST",
+        "/api/v1/feriados",
+        Some(json!({ "data": "2026-12-25", "nome": "Natal", "abrangencia": "nacional" })),
+    )
+    .await;
+    a.com_va("Ana Manual Exemplo").await;
+    a.com_va("Bia Manual Exemplo").await;
+    a.sql(SEM_ESCALA).unwrap();
+    let r = a.calcular("2026-12").await;
+    for nome in ["Ana Manual Exemplo", "Bia Manual Exemplo"] {
+        let i = linha(&r["apuracao"], nome)["va"].clone();
+        a.ok(
+            "direcao",
+            "POST",
+            &format!("/api/v1/apuracoes/itens/{}/ajuste", i["id"].as_str().unwrap()),
+            Some(json!({ "valor_centavos": 30000, "motivo": "valor de exemplo", "versao": i["versao"] })),
+        )
+        .await;
+    }
+    a.sql(COM_ESCALA).unwrap();
+    let r = a.calcular("2026-12").await;
+    let i = &linha(&r["apuracao"], "Ana Manual Exemplo")["va"];
+    assert_eq!(
+        (
+            i["valor_calculado"].clone(),
+            i["ajuste"]["valor_centavos"].clone(),
+            i["valor_final"].clone(),
+            i["manual_convertido"].clone(),
+            i["base_mudou"].clone()
+        ),
+        (json!(44000), json!(-14000), json!(30000), json!(true), json!(true)),
+        "{i}"
+    );
+    assert_eq!(i["ajuste"]["motivo"], "valor de exemplo; convertido de manual");
+    // Recalcular de novo não soma nada.
+    let r = a.calcular("2026-12").await;
+    assert_eq!(linha(&r["apuracao"], "Ana Manual Exemplo")["va"]["valor_final"], 30000);
+    // Perde a escala de novo: o final segue o mesmo (o ajuste não vira o valor inteiro).
+    a.sql(SEM_ESCALA).unwrap();
+    let r = a.calcular("2026-12").await;
+    let i = &linha(&r["apuracao"], "Ana Manual Exemplo")["va"];
+    assert_eq!((i["valor_calculado"].clone(), i["valor_final"].clone()), (Value::Null, json!(30000)), "{i}");
+    a.sql(COM_ESCALA).unwrap();
+    let r = a.calcular("2026-12").await;
+    assert_eq!(linha(&r["apuracao"], "Ana Manual Exemplo")["va"]["valor_final"], 30000);
+
+    let f = a.fechamento("2026-12").await;
+    let bloqueios = f["bloqueios"].as_array().unwrap();
+    assert_eq!(bloqueios.len(), 2, "{f}");
+    let (s, v) = a.acao("/api/v1/fechamentos/2026-12/aprovar", None).await;
+    assert_eq!((s, v["erro"].clone()), (StatusCode::UNPROCESSABLE_ENTITY, json!("aprovacao_bloqueada")));
+    // Ana: "ciente". Bia: tira o ajuste e fica com o calculado.
+    let chave = bloqueios.iter().find(|b| b["nome"] == "Ana Manual Exemplo").unwrap()["chave"].clone();
+    let f = a
+        .ok(
+            "direcao",
+            "POST",
+            "/api/v1/fechamentos/2026-12/ciente",
+            Some(json!({ "chave": chave, "ciente": true })),
+        )
+        .await;
+    assert_eq!(f["bloqueios"].as_array().unwrap().len(), 1, "{f}");
+    let ap = a.ok("direcao", "GET", "/api/v1/apuracoes/2026-12", None).await;
+    let bia = &linha(&ap, "Bia Manual Exemplo")["va"];
+    a.ok(
+        "direcao",
+        "POST",
+        &format!("/api/v1/apuracoes/itens/{}/ajuste", bia["id"].as_str().unwrap()),
+        Some(json!({ "valor_centavos": null, "versao": bia["versao"] })),
+    )
+    .await;
+    let f = a.fechamento("2026-12").await;
+    assert_eq!(f["bloqueios"], json!([]), "{f}");
+    let f = a.ok("direcao", "POST", "/api/v1/fechamentos/2026-12/aprovar", None).await;
+    assert_eq!(f["totais"]["va_centavos"], json!(30000 + 44000));
+    assert_eq!(f["bloqueios"], json!([]));
+}

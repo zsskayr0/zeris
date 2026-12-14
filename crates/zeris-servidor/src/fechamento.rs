@@ -78,6 +78,8 @@ pub struct Bloqueio {
     pub nome: String,
     pub rubrica: Rubrica,
     pub texto: String,
+    /// Bloqueio que o "ciente" libera: a `chave` da pendência correspondente.
+    pub chave: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
@@ -461,6 +463,7 @@ fn listar(
                 nome: nome.to_string(),
                 rubrica: i.rubrica,
                 texto,
+                chave: None,
             }),
             None => textos.extend(i.pendencias.iter().map(|p| (TipoPendencia::Pendencia, p.clone()))),
         }
@@ -468,11 +471,31 @@ fn listar(
         if let Some(v) = i.valor_final.filter(|v| *v < 0) {
             textos.push((TipoPendencia::Negativo, format!("resultado negativo: {} (crédito a mais)", rs(v))));
         }
-        if i.base_mudou {
+        let mut revisar_manual = None;
+        if i.manual_convertido {
+            let texto = format!(
+                "valor manual e calculado se cruzaram: mantido {} (calculado {}, ajuste {}): revisar",
+                i.valor_final.map_or_else(|| "sem valor".into(), rs),
+                i.valor_calculado.map_or_else(|| "sem valor".into(), rs),
+                i.ajuste.as_ref().map_or_else(|| "sem ajuste".into(), |a| rs(a.valor_centavos)),
+            );
+            revisar_manual = Some(texto.clone());
+            textos.push((TipoPendencia::RevisarAjuste, texto));
+        } else if i.base_mudou {
             textos.push((TipoPendencia::RevisarAjuste, "o calculado mudou depois do ajuste: revisar".into()));
         }
         for (tipo, texto) in textos {
             let chave = format!("{}|{}|{}|{texto}", i.vinculo_id, i.rubrica.codigo(), codigo_tipo(tipo));
+            if revisar_manual.as_deref() == Some(texto.as_str()) && !cientes.contains_key(&chave) {
+                bloqueios.push(Bloqueio {
+                    vinculo_id: i.vinculo_id.clone(),
+                    pessoa_id: pessoa_id.to_string(),
+                    nome: nome.to_string(),
+                    rubrica: i.rubrica,
+                    texto: texto.clone(),
+                    chave: Some(chave.clone()),
+                });
+            }
             pendencias.push(PendenciaFechamento {
                 ciente: cientes.get(&chave).cloned(),
                 chave,
@@ -840,7 +863,7 @@ pub fn aprovar(tx: &Transaction<'_>, usuario_id: &str, c: Competencia) -> Result
         return Err(Erro::InvalidoCodigo {
             codigo: "aprovacao_bloqueada",
             mensagem: format!(
-                "{} item(ns) sem como contar os dias: cadastre a escala ou informe o valor manual",
+                "{} item(ns) bloqueiam a aprovação: sem como contar os dias, ou valor manual a revisar",
                 bloqueios.len()
             ),
         });
@@ -852,6 +875,12 @@ pub fn aprovar(tx: &Transaction<'_>, usuario_id: &str, c: Competencia) -> Result
         params![c.to_string(), agora, usuario_id],
     )?;
     let hash = gravar_versao(tx, usuario_id, c, 1, None)?;
+    // Revisado e aprovado: daqui em diante é um ajuste como os outros.
+    tx.execute(
+        "UPDATE apuracao_item SET manual_convertido = 0, versao = versao + 1
+          WHERE competencia = ?1 AND manual_convertido = 1",
+        [c.to_string()],
+    )?;
     auditar(
         tx,
         "aprovacao",
@@ -960,9 +989,20 @@ fn manter_aprovados(
         let memoria = serde_json::to_string(&i.memoria).map_err(|e| Erro::interno(e.to_string()))?;
         let pendencias = serde_json::to_string(&pendencias).map_err(|e| Erro::interno(e.to_string()))?;
         tx.execute(
-            "UPDATE apuracao_item SET valor_calculado = ?4, memoria = ?5, pendencias = ?6, base_mudou = 0
+            "UPDATE apuracao_item SET valor_calculado = ?4, memoria = ?5, pendencias = ?6, base_mudou = 0,
+                    ajuste_centavos = coalesce(?7, ajuste_centavos), ajuste_motivo = coalesce(?8, ajuste_motivo),
+                    manual_convertido = 0
               WHERE vinculo_id = ?1 AND competencia = ?2 AND rubrica = ?3",
-            params![i.vinculo_id, c.to_string(), i.rubrica.codigo(), i.valor_calculado, memoria, pendencias],
+            params![
+                i.vinculo_id,
+                c.to_string(),
+                i.rubrica.codigo(),
+                i.valor_calculado,
+                memoria,
+                pendencias,
+                i.ajuste.as_ref().map(|a| a.valor_centavos),
+                i.ajuste.as_ref().map(|a| a.motivo.as_str())
+            ],
         )?;
         mantidos.insert(k);
     }
