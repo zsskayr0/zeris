@@ -294,7 +294,6 @@ function Editar({
   const opcoes = useOpcoesValor(campo);
   const [valor, setValor] = useState("");
   const [eleg, setEleg] = useState({ va: false, vt: false, adiantamento: false });
-  const [passagens, setPassagens] = useState("2");
   const [data, setData] = useState(hj);
   const [tipo, setTipo] = useState<"mudanca" | "correcao">("mudanca");
   const [motivo, setMotivo] = useState("");
@@ -307,13 +306,10 @@ function Editar({
     setValor("");
     setData(def.vigencia === "hoje" ? hj : primeiroDoProximoMes(hj));
   }, [campo, def.vigencia, hj]);
-  useEffect(() => setErro(null), [campo, valor, eleg, passagens, data, tipo, motivo]);
-  const nPassagens = Number(passagens);
+  useEffect(() => setErro(null), [campo, valor, eleg, data, tipo, motivo]);
 
   async function verPrevia() {
-    if (campo === "elegibilidade") {
-      if (eleg.vt && !(Number.isInteger(nPassagens) && nPassagens >= 1)) return setErro("Informe as passagens por dia.");
-    } else if (!valor) return setErro(`Escolha ${campo === "cargo" ? "o novo cargo" : "o novo plantão"}.`);
+    if (campo !== "elegibilidade" && !valor) return setErro(`Escolha ${campo === "cargo" ? "o novo cargo" : "o novo plantão"}.`);
     const alvos = pessoas.flatMap((p) => (p.vinculoId ? [p.vinculoId] : []));
     if (alvos.length === 0) return setErro("Ninguém selecionado tem vínculo.");
     const vigencia = { a_partir_de: data, tipo, motivo: motivo.trim() || null };
@@ -321,7 +317,7 @@ function Editar({
       campo === "cargo"
         ? { campo: "cargo", cargo_id: valor, vigencia }
         : campo === "elegibilidade"
-          ? { campo: "elegibilidade", valor: { ...eleg, vt_passagens_dia: eleg.vt ? nPassagens : null }, vigencia }
+          ? { campo: "elegibilidade", valor: eleg, vigencia }
           : { campo: "escala", valor: escalaDeOpcao(valor), vigencia };
     setCarregando(true);
     try {
@@ -388,7 +384,6 @@ function Editar({
               <Interruptor rotulo={rotulo} ligado={eleg[k]} aoMudar={(l) => setEleg((e) => ({ ...e, [k]: l }))} />
             </div>
           ))}
-          {eleg.vt && <Campo rotulo="Passagens por dia" inputMode="numeric" autoComplete="off" value={passagens} onChange={(e) => setPassagens(e.target.value.replace(/\D/g, ""))} />}
         </fieldset>
       )}
       <fieldset className="flex flex-col gap-3 rounded-2xl bg-texto/4 p-4">

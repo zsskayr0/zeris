@@ -1,4 +1,4 @@
-// Ficha › Benefícios (F3, fatia 1): o que o vínculo recebe (VA, VT com passagens por dia, adiantamento), com vigência.
+// Ficha › Benefícios (F3, fatia 1): o que o vínculo recebe (VA, VT, adiantamento), com vigência.
 // Mudança abre uma linha nova a partir da data; correção troca no lugar. O valor em reais vem de Configurações › Valores.
 // A série vem no perfil (`vinculo.elegibilidade`, `versoes.elegibilidade`); a gravação devolve o perfil inteiro.
 import { useQueryClient } from "@tanstack/react-query";
@@ -22,12 +22,10 @@ import { mensagemDeErro } from "@/lib/erros";
 import { Trilha } from "@/telas/Cadastros";
 import { Bloco } from "./comum";
 
-const PASSAGENS_PADRAO = 2;
-
-/** "VA · VT (2 por dia) · Adiantamento"; "Nenhum" sem nada. */
+/** "VA · VT · Adiantamento"; "Nenhum" sem nada. */
 export function resumoAtribuicao(l: Elegibilidade | null | undefined): string {
   if (!l) return "Nenhum";
-  const partes = [l.va && "VA", l.vt && `VT (${l.vt_passagens_dia ?? PASSAGENS_PADRAO} por dia)`, l.adiantamento && "Adiantamento"].filter(Boolean);
+  const partes = [l.va && "VA", l.vt && "VT", l.adiantamento && "Adiantamento"].filter(Boolean);
   return partes.length ? partes.join(" · ") : "Nenhum";
 }
 
@@ -61,7 +59,7 @@ export function BeneficiosDoVinculo({ pessoaId, v, podeEditar }: { pessoaId: str
     >
       <>
           <Linha rotulo="VA">{sim(atual?.va)}</Linha>
-          <Linha rotulo="VT">{atual?.vt ? `Sim · ${atual.vt_passagens_dia ?? PASSAGENS_PADRAO} passagens por dia` : "Não"}</Linha>
+          <Linha rotulo="VT">{sim(atual?.vt)}</Linha>
           <Linha rotulo="Adiantamento">{sim(atual?.adiantamento)}</Linha>
           {(linhaAtual || futuras.length > 0) && (
             <p className="pt-1 text-sm text-texto-fraco tabular-nums">
@@ -103,19 +101,17 @@ function PainelAtribuicao({
   const hj = hoje();
   const [va, setVa] = useState(base?.va ?? false);
   const [vt, setVt] = useState(base?.vt ?? false);
-  const [passagens, setPassagens] = useState(String(base?.vt_passagens_dia ?? PASSAGENS_PADRAO));
   const [adiantamento, setAdiantamento] = useState(base?.adiantamento ?? false);
   const [data, setData] = useState(primeiroDoProximoMes(hj));
   const [tipo, setTipo] = useState<"mudanca" | "correcao">("mudanca");
   const [motivo, setMotivo] = useState("");
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
-  const nPassagens = /^\d{1,2}$/.test(passagens.trim()) ? Number(passagens) : null;
-  const novo: Elegibilidade = { va, vt, vt_passagens_dia: vt ? nPassagens : null, adiantamento };
+  // Passagens por dia saíram da tela (D38): o valor gravado segue como está.
+  const novo: Elegibilidade = { va, vt, vt_passagens_dia: vt ? (base?.vt_passagens_dia ?? null) : null, adiantamento };
   const igual = resumoAtribuicao(novo) === resumoAtribuicao(base);
 
   async function salvar() {
-    if (vt && !nPassagens) return setErro("Informe as passagens por dia.");
     if (igual) return setErro("Nada mudou.");
     setSalvando(true);
     setErro(null);
@@ -147,11 +143,6 @@ function PainelAtribuicao({
       <div className="flex flex-col divide-y divide-texto/6 rounded-xl bg-texto/4 px-3">
         <Chave rotulo="VA" ligado={va} aoMudar={setVa} />
         <Chave rotulo="VT" ligado={vt} aoMudar={setVt} />
-        {vt && (
-          <div className="py-2">
-            <Campo rotulo="Passagens por dia" inputMode="numeric" autoComplete="off" value={passagens} onChange={(e) => setPassagens(e.target.value)} className="w-24" />
-          </div>
-        )}
         <Chave rotulo="Adiantamento" ligado={adiantamento} aoMudar={setAdiantamento} />
       </div>
       <CampoData

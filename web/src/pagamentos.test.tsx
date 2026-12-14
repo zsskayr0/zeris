@@ -192,7 +192,7 @@ describe("Ficha › Pagamentos", () => {
 });
 
 describe("Ficha › Benefícios", () => {
-  it("VA, VT com passagens e adiantamento mudam a partir de uma data, com o mesmo popover de vigência", async () => {
+  it("VA, VT e adiantamento mudam a partir de uma data, com o mesmo popover de vigência", async () => {
     const user = userEvent.setup();
     const { corpos } = abrir("/pessoas/p-02?aba=beneficios");
     const bloco = (await screen.findByRole("heading", { name: "Recebe" })).closest("section")!;
@@ -201,17 +201,14 @@ describe("Ficha › Benefícios", () => {
     const painel = await screen.findByRole("dialog", { name: "Mudar benefícios" });
     await user.click(within(painel).getByRole("switch", { name: "VA" }));
     await user.click(within(painel).getByRole("switch", { name: "VT" }));
-    const passagens = within(painel).getByLabelText("Passagens por dia");
-    expect(passagens).toHaveValue("2");
-    await user.clear(passagens);
-    await user.type(passagens, "4");
-    expect(within(painel).getByText("VA · VT (4 por dia)")).toBeInTheDocument();
+    expect(within(painel).queryByLabelText("Passagens por dia")).not.toBeInTheDocument();
+    expect(within(painel).getByText("VA · VT")).toBeInTheDocument();
     await user.click(within(painel).getByRole("button", { name: "Salvar" }));
     await screen.findByText("Mudança agendada para 01/01/2027.");
     expect(corpos.at(-1)).toEqual({
       rota: "POST /api/v1/vinculos/:id/elegibilidade",
-      corpo: { valor: { va: true, vt: true, vt_passagens_dia: 4, adiantamento: false }, a_partir_de: "2027-01-01", tipo: "mudanca", motivo: null, versao: expect.any(String) },
+      corpo: { valor: { va: true, vt: true, vt_passagens_dia: null, adiantamento: false }, a_partir_de: "2027-01-01", tipo: "mudanca", motivo: null, versao: expect.any(String) },
     });
-    expect(within(bloco).getByText(/VA · VT \(4 por dia\) a partir de 01\/01\/27/)).toBeInTheDocument();
+    expect(within(bloco).getByText(/VA · VT a partir de 01\/01\/27/)).toBeInTheDocument();
   });
 });
