@@ -67,6 +67,15 @@ describe("casca", () => {
     expect(await screen.findByRole("heading", { name: "Benefícios do mês" })).toBeInTheDocument();
   });
 
+  it("celular, Consulta: \"Enviar documento\" fica na barra, fora do \"Mais\"", async () => {
+    servidorFalso({ ...rotasBasicas(), "GET /api/v1/eu": () => ({ status: 200, corpo: usuario("consulta") }) });
+    abrir("/");
+    await screen.findByRole("heading", { name: "Início" });
+    const nav = screen.getByRole("navigation", { name: "Principal" });
+    const enviar = within(nav).getByRole("link", { name: /Enviar/ });
+    expect(enviar.className).not.toContain("max-md:hidden");
+  });
+
   it("menu do perfil: abre pelo avatar, navega com setas, Esc fecha e devolve o foco", async () => {
     servidorFalso(rotasBasicas());
     abrir("/");

@@ -109,7 +109,8 @@ function ItemNav({
 type ItemPrincipal = { to: Destino; rotulo: string; curto?: string; icone: ReactNode };
 
 /** Na barra do celular cabem 5: os 4 primeiros desta ordem e o "Mais" com o resto. */
-const ORDEM_CELULAR: Destino[] = ["/", "/agora", "/pessoas", "/ocorrencias", "/escala", "/capturar", "/documentos", "/beneficios", "/extras"];
+// "/capturar" (Enviar documento) só existe para a Consulta, e é a ação principal desse papel: fica na barra.
+const ORDEM_CELULAR: Destino[] = ["/", "/agora", "/pessoas", "/capturar", "/ocorrencias", "/escala", "/documentos", "/beneficios", "/extras"];
 const CABEM_NO_CELULAR = 5;
 
 export function separarCelular(itens: ItemPrincipal[]): { barra: Set<Destino>; mais: ItemPrincipal[] } {
@@ -201,7 +202,7 @@ export function Casca() {
           { to: "/beneficios", rotulo: "Benefícios do mês", curto: "Benefícios", icone: icone(Calculator) },
           { to: "/documentos", rotulo: "Documentos", icone: <IconeDocumentos recolhido={recolhido} /> },
         ] satisfies ItemPrincipal[])
-      : ([{ to: "/capturar", rotulo: "Enviar documento", icone: icone(FileUp) }] satisfies ItemPrincipal[])),
+      : ([{ to: "/capturar", rotulo: "Enviar documento", curto: "Enviar", icone: icone(FileUp) }] satisfies ItemPrincipal[])),
   ] satisfies ItemPrincipal[];
   const celular = separarCelular(principais);
 
