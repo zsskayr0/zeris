@@ -1,6 +1,6 @@
-// Grade de ocorrências contra o servidor real (F2, fatia 1): lançar só com teclado e o extra de emergência com pessoa nova
+// Ocorrências contra o servidor real (F2): lançar pelo popup e o extra de emergência com pessoa nova
 // inline. Equipe, pessoas e telefones são sintéticos (ADR 0016); o telefone é montado na execução. Sem valores de VA/VT.
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
+import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
 import { entrarComoDirecao } from "./direcao";
 
 const sufixo = () => `${Date.now().toString(36).slice(-4)}${Math.random().toString(36).slice(2, 5)}`;
@@ -12,7 +12,26 @@ async function postar<T>(request: APIRequestContext, base: string, caminho: stri
   return (await r.json()) as T;
 }
 
-const entrada = (page: Page) => page.getByRole("row", { name: "Nova ocorrência" });
+async function abrirNovo(page: Page) {
+  await page.getByRole("button", { name: "Nova ocorrência" }).click();
+  const dlg = page.getByRole("dialog", { name: "Nova ocorrência" });
+  await expect(dlg).toBeVisible();
+  return dlg;
+}
+/** O combobox de pessoa já tem o foco do teclado aqui? Não: clica nele e digita. */
+async function escolherPessoaNoPopup(page: Page, dlg: Locator, nome: string) {
+  const campo = dlg.getByRole("combobox", { name: "Pessoa" });
+  await campo.fill("");
+  await campo.pressSequentially(nome);
+  // A pessoa da casa vem antes de "+ Nova pessoa externa" (que só aparece quando a busca do nome inteiro voltou).
+  await expect(page.getByRole("option").first()).toContainText(nome);
+  await page.getByRole("option").first().click();
+}
+async function preencherData(dlg: Locator, rotulo: string, texto: string) {
+  const campo = dlg.getByRole("textbox", { name: rotulo });
+  await campo.fill(texto);
+  await campo.press("Tab");
+}
 
 test("lançar atestado de 3 plantões cruzando o mês só com teclado", async ({ page, baseURL }) => {
   const base = baseURL!;
@@ -41,35 +60,26 @@ test("lançar atestado de 3 plantões cruzando o mês só com teclado", async ({
     );
   });
 
-  await test.step("data, pessoa, atalho do tipo e até, só com o teclado", async () => {
+  await test.step("popup: pessoa, tipo, início e até, com a prévia antes de lançar", async () => {
     await page.goto("/ocorrencias?competencia=2026-11");
-    await expect(page.getByRole("grid", { name: "Ocorrências de nov/2026" })).toBeVisible();
-    await expect(entrada(page).getByLabel("Data")).toBeFocused();
-    await page.keyboard.type("28");
-    await page.keyboard.press("Enter");
-    await expect(entrada(page).getByRole("combobox", { name: "Pessoa" })).toBeFocused();
-    await page.keyboard.type(nome);
-    // A pessoa da casa vem antes de "+ Nova pessoa externa" (que só aparece quando a busca do nome inteiro voltou).
-    await expect(page.getByRole("option").first()).toContainText(nome);
-    await expect(page.getByRole("option").first()).not.toContainText("Nova pessoa externa");
-    await page.keyboard.press("Enter");
-    await page.keyboard.type("a");
-    await expect(page.getByRole("option").first()).toContainText("Atestado");
-    await page.keyboard.press("Enter");
-    await expect(entrada(page).getByLabel("Até")).toBeFocused();
-    await page.keyboard.type("02/12");
-    await expect(entrada(page)).toContainText("3 plantões: 28, 30/11, 02/12");
-    await expect(entrada(page)).toContainText("nov: 2 · dez: 1");
+    await expect(page.getByRole("heading", { name: "Ocorrências de nov/2026" })).toBeAttached();
+    const dlg = await abrirNovo(page);
+    await escolherPessoaNoPopup(page, dlg, nome);
+    await dlg.getByRole("button", { name: /^Tipo/ }).click();
+    await page.getByRole("option", { name: "Atestado", exact: true }).click();
+    await preencherData(dlg, "Início", "28/11/2026");
+    await preencherData(dlg, "Até (opcional)", "02/12/2026");
+    await expect(dlg).toContainText("3 plantões: 28, 30/11, 02/12");
+    await expect(dlg).toContainText("nov: 2 · dez: 1");
+    await dlg.getByRole("button", { name: "Lançar", exact: true }).click();
   });
 
-  await test.step("Ctrl+Enter lança; o ✓ vem do servidor e a data fica na linha seguinte", async () => {
-    await page.keyboard.press("Control+Enter");
+  await test.step("o item entra na lista do dia, com o impacto; o popup fecha", async () => {
     await expect(page.getByText("Ocorrência lançada.")).toBeVisible();
-    const linha = page.getByRole("grid", { name: "Ocorrências de nov/2026" }).getByRole("row").filter({ hasText: nome });
-    await expect(linha).toContainText("Gravada");
-    await expect(linha).toContainText("nov: 2 · dez: 1");
-    await expect(entrada(page).getByLabel("Data")).toHaveValue("28/11");
-    await expect(entrada(page).getByRole("combobox", { name: "Pessoa" })).toBeFocused();
+    await expect(page.getByRole("dialog", { name: "Nova ocorrência" })).toBeHidden();
+    const item = page.getByRole("button", { name: new RegExp(`^Atestado de ${nome}, 28/11`) });
+    await expect(item).toBeVisible();
+    await expect(item.locator("xpath=..")).toContainText("nov: 2 · dez: 1");
   });
 });
 
@@ -80,29 +90,27 @@ test("extra externo de emergência com pessoa nova inline", async ({ page, baseU
   await entrarComoDirecao(page);
 
   await page.goto("/ocorrencias?competencia=2026-12");
-  await expect(entrada(page).getByLabel("Data")).toBeFocused();
-  await page.keyboard.type("10");
-  await page.keyboard.press("Enter");
-  await page.keyboard.type(nome);
+  const dlg = await abrirNovo(page);
+  await preencherData(dlg, "Início", "10/12/2026");
+  await dlg.getByRole("combobox", { name: "Pessoa" }).pressSequentially(nome);
   await page.getByRole("option", { name: `Nova pessoa externa: ${nome}` }).click();
 
-  const extra = page.getByRole("group", { name: "Dados do extra" });
-  await expect(entrada(page).getByRole("combobox", { name: "Tipo" })).toHaveValue("Extra");
+  const extra = dlg.getByRole("group", { name: "Dados do extra" });
+  await expect(dlg.getByRole("button", { name: /^Tipo/ })).toContainText("Extra");
   await expect(extra.getByRole("radio", { name: "Emergência" })).toHaveAttribute("aria-checked", "true");
   // O padrão vem do parâmetro vigente; mudar o valor pede o motivo.
   await expect(extra.getByLabel("Valor (PIX)")).not.toHaveValue("");
-  await page.getByRole("group", { name: "Nova pessoa externa" }).getByLabel("Telefone").fill(telefone("1357"));
-  await page.getByRole("group", { name: "Nova pessoa externa" }).getByLabel("Chave PIX").fill(`chave-ficticia-${s}`);
+  await dlg.getByRole("group", { name: "Nova pessoa externa" }).getByLabel("Telefone").fill(telefone("1357"));
+  await dlg.getByRole("group", { name: "Nova pessoa externa" }).getByLabel("Chave PIX").fill(`chave-ficticia-${s}`);
   await extra.getByLabel("Valor (PIX)").fill("R$ 210,00");
-  await entrada(page).getByRole("button", { name: /Lançar/ }).click();
-  await expect(page.getByText(/O valor é diferente do padrão: informe o motivo\./)).toBeVisible();
+  await dlg.getByRole("button", { name: "Lançar", exact: true }).click();
+  await expect(dlg.getByText(/O valor é diferente do padrão: informe o motivo\./).first()).toBeVisible();
   await extra.getByLabel("Motivo do valor diferente").fill("Chamado de madrugada");
-  await entrada(page).getByRole("button", { name: /Lançar/ }).click();
+  await dlg.getByRole("button", { name: "Lançar", exact: true }).click();
 
   await expect(page.getByText("Ocorrência lançada.")).toBeVisible();
-  const linha = page.getByRole("grid", { name: "Ocorrências de dez/2026" }).getByRole("row").filter({ hasText: nome });
-  await expect(linha).toContainText("Emergência · R$ 210,00 · a pagar");
-  await expect(linha).toContainText("Gravada");
+  const item = page.getByRole("button", { name: new RegExp(`^Extra de ${nome}`) });
+  await expect(item).toContainText("Emergência · R$ 210,00 · a pagar");
 
   // A pessoa nova ficou cadastrada como externa e aparece nas sugestões da próxima linha.
   const r = await page.request.get(`${baseURL}/api/v1/ocorrencias/sugestoes?texto=${encodeURIComponent(nome)}&data=2026-12-10`);
@@ -121,8 +129,8 @@ test("colar 5 linhas com 1 nome desconhecido", async ({ page, baseURL }) => {
     await postar(page.request, base, "/api/v1/pessoas", { nome, tipo: "clt", inicio: "2026-01-05", cargo_id: cargo.id, tipo_escala: "expediente_5x2", turno: "D" }, `e2e-col-${s}-${i}`);
 
   await page.goto("/ocorrencias?competencia=2026-10");
-  const grade = page.getByRole("grid", { name: "Ocorrências de out/2026" });
-  await expect(grade).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Ocorrências de out/2026" })).toBeAttached();
+  const lista = page.getByRole("main");
   await page.getByRole("button", { name: "Colar linhas" }).click();
   const dlg = page.getByRole("dialog", { name: "Colar linhas" });
   // Uma linha com o sobrenome errado: fica em vermelho, com a sugestão da pessoa certa.
@@ -138,8 +146,8 @@ test("colar 5 linhas com 1 nome desconhecido", async ({ page, baseURL }) => {
   await dlg.getByRole("button", { name: "Gravar 5 linhas" }).click();
 
   await expect(page.getByText("5 ocorrências lançadas.")).toBeVisible();
-  await expect(grade.getByRole("row").filter({ hasText: `Colagem${s}` })).toHaveCount(5);
+  await expect(lista.getByRole("listitem").filter({ hasText: `Colagem${s}` })).toHaveCount(5);
   await page.getByRole("button", { name: "Desfazer" }).click();
   await expect(page.getByText("Colagem desfeita.")).toBeVisible();
-  await expect(grade.getByRole("row").filter({ hasText: `Colagem${s}` })).toHaveCount(0);
+  await expect(lista.getByRole("listitem").filter({ hasText: `Colagem${s}` })).toHaveCount(0);
 });

@@ -69,15 +69,15 @@ const TEXTO_AVISO: Record<AvisoOcorrencia, string> = {
   sem_escala: "Sem escala no período: marque os dias.",
   cobre_outra_data: "O extra cobre uma ausência de outra data.",
   duplicata_provavel: "Já existe uma ocorrência parecida.",
-  periodo_aberto: "Sem data de volta: os dias contam quando o fim for informado.",
+  periodo_aberto: "Afastado: fora da escala, benefícios e folha.",
   fora_da_escala: "O período cai só em folga: a ausência não tira ninguém do plantão.",
 };
 
 // --- rascunho da linha -----------------------------------------------------------------------------------------------
 
-type PessoaEscolhida = { tipo: "casa"; s: PessoaSugerida } | { tipo: "novo"; nome: string; telefone: string; pix: string };
-type ExtraRascunho = { modalidade: ModalidadeExtra; valorTexto: string; motivo: string; fornecedorId: string | null; pagamento: SituacaoPagamento; pagoEm: DataIso | null; turno: "D" | "N" | null };
-type Rascunho = {
+export type PessoaEscolhida = { tipo: "casa"; s: PessoaSugerida } | { tipo: "novo"; nome: string; telefone: string; pix: string };
+export type ExtraRascunho = { modalidade: ModalidadeExtra; valorTexto: string; motivo: string; fornecedorId: string | null; pagamento: SituacaoPagamento; pagoEm: DataIso | null; turno: "D" | "N" | null };
+export type Rascunho = {
   dataTexto: string;
   pessoaTexto: string;
   pessoa: PessoaEscolhida | null;
@@ -90,9 +90,9 @@ type Rascunho = {
   extra: ExtraRascunho | null;
   observacao: string;
 };
-type Contexto = { competencia: string; hoje: DataIso; anterior: DataIso | null; tipos: TipoOcorrencia[]; parametros: Parametro[] };
+export type Contexto = { competencia: string; hoje: DataIso; anterior: DataIso | null; tipos: TipoOcorrencia[]; parametros: Parametro[] };
 
-const vazio = (dataTexto = "", fixa: PessoaSugerida | null = null): Rascunho => ({
+export const vazio = (dataTexto = "", fixa: PessoaSugerida | null = null): Rascunho => ({
   dataTexto,
   pessoaTexto: fixa?.nome ?? "",
   pessoa: fixa ? { tipo: "casa", s: fixa } : null,
@@ -107,7 +107,7 @@ const vazio = (dataTexto = "", fixa: PessoaSugerida | null = null): Rascunho => 
 });
 
 /** Padrão do parâmetro vigente na data (centavos ou base 1/10000). */
-function padraoEm(parametros: Parametro[], m: ModalidadeExtra, d: DataIso | null): number | null {
+export function padraoEm(parametros: Parametro[], m: ModalidadeExtra, d: DataIso | null): number | null {
   const p = parametros.find((x) => x.chave === PARAMETRO_DA_MODALIDADE[m]);
   if (!p) return null;
   const dia = d ?? hoje();
@@ -115,22 +115,22 @@ function padraoEm(parametros: Parametro[], m: ModalidadeExtra, d: DataIso | null
   const linhas = p.historico.length ? p.historico : p.vigente ? [p.vigente] : [];
   return linhas.find((l) => l.inicio <= dia && (l.fim == null || dia < l.fim))?.valor ?? null;
 }
-const textoValor = (m: ModalidadeExtra, v: number | null) => (v == null ? "" : m === "interno_holerite" ? formatarPercentual(v) : formatarReais(v));
-const lerValor = (m: ModalidadeExtra, t: string) => (m === "interno_holerite" ? lerPercentual(t) : lerReais(t));
+export const textoValor = (m: ModalidadeExtra, v: number | null) => (v == null ? "" : m === "interno_holerite" ? formatarPercentual(v) : formatarReais(v));
+export const lerValor = (m: ModalidadeExtra, t: string) => (m === "interno_holerite" ? lerPercentual(t) : lerReais(t));
 
-function extraPadrao(m: ModalidadeExtra, ctx: Contexto, data: DataIso | null): ExtraRascunho {
+export function extraPadrao(m: ModalidadeExtra, ctx: Contexto, data: DataIso | null): ExtraRascunho {
   return { modalidade: m, valorTexto: textoValor(m, padraoEm(ctx.parametros, m, data)), motivo: "", fornecedorId: null, pagamento: "a_pagar", pagoEm: null, turno: "D" };
 }
-function modalidadeSugerida(p: PessoaEscolhida | null): ModalidadeExtra {
+export function modalidadeSugerida(p: PessoaEscolhida | null): ModalidadeExtra {
   if (p?.tipo === "novo") return "externo_emergencia";
   if (p?.tipo === "casa" && p.s.tipo_vinculo === "externo_extra") return "externo_conhecido";
   return "interno_por_fora";
 }
 
-type Erros = Partial<Record<"data" | "pessoa" | "tipo" | "ate" | "extra" | "motivo" | "fornecedor" | "pago" | "externo", string>>;
+export type Erros = Partial<Record<"data" | "pessoa" | "tipo" | "ate" | "extra" | "motivo" | "fornecedor" | "pago" | "externo", string>>;
 
 /** Rascunho → dados do contrato, ou os erros de cada campo. */
-function montar(r: Rascunho, ctx: Contexto): { dados: DadosOcorrencia | null; externo: NovoExterno | null; erros: Erros; inicio: DataIso | null } {
+export function montar(r: Rascunho, ctx: Contexto): { dados: DadosOcorrencia | null; externo: NovoExterno | null; erros: Erros; inicio: DataIso | null } {
   const erros: Erros = {};
   const inicio = lerDataLinha(r.dataTexto, ctx);
   if (!inicio) erros.data = r.dataTexto.trim() ? "Data não reconhecida." : "Informe a data.";
@@ -196,7 +196,7 @@ function montar(r: Rascunho, ctx: Contexto): { dados: DadosOcorrencia | null; ex
 }
 
 /** Linha gravada → rascunho para editar. */
-function rascunhoDe(l: LinhaGrade): Rascunho {
+export function rascunhoDe(l: LinhaGrade): Rascunho {
   const d = l.dados;
   const x = l.extra;
   const m = x?.modalidade;
@@ -658,12 +658,19 @@ export function Impacto({ texto, avisos }: { texto: string; avisos: AvisoOcorren
   return (
     <span className="flex flex-col gap-0.5">
       {texto && <span>{texto}</span>}
-      {mostrar.map((a) => (
-        <span key={a} className="flex items-start gap-1 text-xs text-aviso">
-          <TriangleAlert aria-hidden className="mt-0.5 size-3 shrink-0" />
-          {TEXTO_AVISO[a]}
-        </span>
-      ))}
+      {mostrar.map((a) =>
+        a === "periodo_aberto" ? (
+          // Afastamento aberto já vale (D49): é informação, não alerta.
+          <span key={a} className="text-xs text-texto-fraco">
+            {TEXTO_AVISO[a]}
+          </span>
+        ) : (
+          <span key={a} className="flex items-start gap-1 text-xs text-aviso">
+            <TriangleAlert aria-hidden className="mt-0.5 size-3 shrink-0" />
+            {TEXTO_AVISO[a]}
+          </span>
+        ),
+      )}
     </span>
   );
 }
@@ -1117,7 +1124,7 @@ function verLinha(id: string) {
   alvo?.querySelector<HTMLElement>("[data-coluna]")?.focus();
 }
 
-function extraModalidade(m: ModalidadeExtra, ctx: Contexto, inicio: DataIso | null, atual: ExtraRascunho): Partial<ExtraRascunho> {
+export function extraModalidade(m: ModalidadeExtra, ctx: Contexto, inicio: DataIso | null, atual: ExtraRascunho): Partial<ExtraRascunho> {
   if (m === atual.modalidade) return {};
   return { modalidade: m, valorTexto: textoValor(m, padraoEm(ctx.parametros, m, inicio)), motivo: "", fornecedorId: null };
 }

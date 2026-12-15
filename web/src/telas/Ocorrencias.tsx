@@ -2,12 +2,12 @@
 // grade com a linha de entrada sempre no fim. No celular, cartões e "Lançar ocorrência" simples. Sem valores de VA/VT.
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { ClipboardPaste, Download, FileSpreadsheet, ShieldAlert } from "lucide-react";
+import { ClipboardPaste, Download, FileSpreadsheet, Plus, ShieldAlert } from "lucide-react";
 import { useState } from "react";
 import { consultaEu } from "@/api/consultas";
 import { salvarArquivo } from "@/api/exportacao";
 import { consultaTiposOcorrencia } from "@/api/ficha";
-import { baixarAnexosAtestados, consultaGrade, type FiltroGrade } from "@/api/ocorrencias";
+import { baixarAnexosAtestados, consultaGrade, type FiltroGrade, type LinhaGrade } from "@/api/ocorrencias";
 import { consultaEquipes } from "@/api/pessoas";
 import { useAvisar } from "@/componentes/ui/avisos";
 import { Botao } from "@/componentes/ui/botao";
@@ -19,7 +19,8 @@ import { ListaCelular, useCelular } from "@/telas/ocorrencias/Celular";
 import { ColarLinhas } from "@/telas/ocorrencias/Colar";
 import { SeletorCompetencia } from "@/telas/ocorrencias/Competencia";
 import { rotuloCompetencia } from "@/telas/ocorrencias/entrada";
-import { Grade } from "@/telas/ocorrencias/Grade";
+import { ListaOcorrencias } from "@/telas/ocorrencias/Lista";
+import { PopupOcorrencia } from "@/telas/ocorrencias/Popup";
 
 export type BuscaOcorrencias = {
   competencia?: string | undefined;
@@ -55,6 +56,8 @@ export function TelaOcorrencias() {
     ...(atestados ? { efeito: ["atestado"] } : {}),
   };
   const [colando, setColando] = useState(false);
+  const [popup, setPopup] = useState<{ linha: LinhaGrade | null } | null>(null);
+  const { data: doMes } = useQuery(consultaGrade({ competencia }));
   const rotulo = `${atestados ? "Atestados" : "Ocorrências"} de ${rotuloCompetencia(competencia)}`;
 
   return (
@@ -63,7 +66,15 @@ export function TelaOcorrencias() {
         <div className="flex flex-col gap-1">
           <h1 className="text-3xl font-bold tracking-tight">Ocorrências</h1>
         </div>
-        <SeletorCompetencia competencia={competencia} aoMudar={(c) => mudar({ competencia: c })} />
+        <div className="flex items-center gap-3">
+          <SeletorCompetencia competencia={competencia} aoMudar={(c) => mudar({ competencia: c })} />
+          {podeEditar && !celular && (
+            <Botao onClick={() => setPopup({ linha: null })}>
+              <Plus aria-hidden className="size-4" />
+              Nova ocorrência
+            </Botao>
+          )}
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -96,7 +107,15 @@ export function TelaOcorrencias() {
 
       {atestados && <ResumoAtestados filtro={filtro} competencia={competencia} podeBaixar={podeEditar} />}
 
-      {celular ? <ListaCelular filtro={filtro} podeEditar={podeEditar} /> : <Grade filtro={filtro} podeEditar={podeEditar} rotulo={rotulo} />}
+      {celular ? (
+        <ListaCelular filtro={filtro} podeEditar={podeEditar} />
+      ) : (
+        <>
+          <h2 className="sr-only">{rotulo}</h2>
+          <ListaOcorrencias filtro={filtro} podeEditar={podeEditar} aoAbrir={(linha) => setPopup({ linha })} />
+        </>
+      )}
+      <PopupOcorrencia aberto={!!popup} aoFechar={() => setPopup(null)} competencia={competencia} linha={popup?.linha ?? null} linhasDoMes={doMes?.itens ?? []} />
     </div>
   );
 }

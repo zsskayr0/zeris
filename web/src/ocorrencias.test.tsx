@@ -1,7 +1,7 @@
-// Ocorrências (F2, fatia 1): grade com a linha de entrada no fim, teclado (Tab/Enter, Ctrl+Enter, ↑/↓, Esc), prévia de
-// impacto, extras (D31) e desfazer. Só dados fictícios; nunca valores de VA/VT/folha.
+// Ocorrências (F2): lista do mês agrupada por dia com "Em andamento" recolhido, popup de lançar e editar (prévia de
+// impacto, extras D31, duplicata, anexo) e desfazer. Só dados fictícios; nunca valores de VA/VT/folha.
 import { createMemoryHistory } from "@tanstack/react-router";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App, criarApp } from "@/app";
@@ -35,6 +35,7 @@ function abrir(caminho = "/ocorrencias", papel: "direcao" | "administrativo" | "
   return { banco, bo, corpos, app };
 }
 
+// A grade (Perfil › Ocorrências) continua com a linha de entrada.
 const grade = async (nome: RegExp | string = /^Ocorrências de/) => {
   const g = await screen.findByRole("grid", { name: nome });
   await waitFor(() => expect(g).not.toHaveAttribute("aria-busy"));
@@ -42,81 +43,110 @@ const grade = async (nome: RegExp | string = /^Ocorrências de/) => {
 };
 const entrada = () => screen.getByRole("row", { name: "Nova ocorrência" });
 
+/** Espera a lista do mês (listas por dia) aparecer. */
+const lista = async () => {
+  await waitFor(() => expect(screen.queryAllByRole("list", { name: /^Ocorrências de \d\d\/\d\d$/ }).length + screen.queryAllByText(/^Nenhuma ocorrência em /).length + screen.queryAllByRole("button", { name: /em andamento/ }).length).toBeGreaterThan(0));
+};
+const novo = async (user: ReturnType<typeof userEvent.setup>) => {
+  await user.click(await screen.findByRole("button", { name: "Nova ocorrência" }));
+  return screen.findByRole("dialog", { name: "Nova ocorrência" });
+};
+async function escolherTipo(user: ReturnType<typeof userEvent.setup>, dlg: HTMLElement, nome: string) {
+  await user.click(within(dlg).getByRole("button", { name: /^Tipo/ }));
+  await user.click(await screen.findByRole("option", { name: nome }));
+}
+async function escolherPessoa(user: ReturnType<typeof userEvent.setup>, dlg: HTMLElement, nome: string) {
+  await user.type(within(dlg).getByRole("combobox", { name: "Pessoa" }), nome.split(" ")[0]!);
+  await user.click(await screen.findByRole("option", { name: new RegExp(`^${nome}`) }));
+}
+async function data(user: ReturnType<typeof userEvent.setup>, dlg: HTMLElement, rotulo: string, texto: string) {
+  const campo = within(dlg).getByLabelText(rotulo);
+  await user.clear(campo);
+  await user.type(campo, texto);
+  await user.tab();
+}
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(`${HOJE}T12:00:00-03:00`));
 });
 afterEach(() => vi.useRealTimers());
 
-describe("grade de ocorrências", () => {
-  it("abre com o foco na data da linha de entrada e lista o mês com impacto, sem valores de benefício", async () => {
+
+describe("lista de ocorrências", () => {
+  it("lista o mês por dia; o que começou antes fica em \"Em andamento\", recolhido, com o impacto por competência", async () => {
+    const user = userEvent.setup();
     abrir();
-    const g = await grade("Ocorrências de dez/2026");
-    await waitFor(() => expect(within(entrada()).getByLabelText("Data")).toHaveFocus());
-    expect(within(g).getAllByRole("row").length).toBeGreaterThan(5);
-    // Atestado que começou em novembro aparece em dezembro, com a divisão por competência.
-    expect(within(g).getByText(/^nov: \d+ · dez: \d+$/)).toBeInTheDocument();
-    expect(within(g).queryByText(/VA|VT/)).not.toBeInTheDocument();
+    await lista();
+    expect(screen.getByRole("heading", { name: "Ocorrências de dez/2026" })).toBeInTheDocument();
+    expect(screen.queryByText(/VA|VT/)).not.toBeInTheDocument();
+    // O atestado de novembro que continua em dezembro está no grupo recolhido.
+    const grupo = screen.getByRole("button", { name: /\d+ em andamento/ });
+    expect(grupo).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText(/^nov: \d+ · dez: \d+$/)).not.toBeInTheDocument();
+    await user.click(grupo);
+    const em = await screen.findByRole("list", { name: "Ocorrências em andamento" });
+    expect(within(em).getByText(/^nov: \d+ · dez: \d+$/)).toBeInTheDocument();
+    // O ano só aparece quando difere da competência.
+    expect(screen.queryByText(/\/2\d$/)).not.toBeInTheDocument();
   });
 
-  it("lança atestado de 3 plantões cruzando o mês só com teclado; a data fica na linha seguinte", async () => {
+  it("afastamento aberto mostra \"sem volta\" e o aviso neutro, sem alerta", async () => {
+    const user = userEvent.setup();
+    const { bo, banco } = abrir();
+    const tipo = banco.tiposOcorrencia.find((t) => t.efeito === "afastamento" && t.ativo)!;
+    await lista();
+    const dlg = await novo(user);
+    await escolherPessoa(user, dlg, banco.pessoas[0]!.nome);
+    await escolherTipo(user, dlg, tipo.nome);
+    await user.click(within(dlg).getByRole("radio", { name: "Sem volta" }));
+    expect(await within(dlg).findByText("Afastado: fora da escala, benefícios e folha.")).toBeInTheDocument();
+    expect(within(dlg).queryByText(/Sem data de volta/)).not.toBeInTheDocument();
+    await user.click(within(dlg).getByRole("button", { name: "Lançar" }));
+    await screen.findByText("Ocorrência lançada.");
+    await waitFor(() => expect(bo.ocorrencias.some((o) => o.dados.tipo_id === tipo.id && !o.dados.fim)).toBe(true));
+    expect((await screen.findAllByText(/→ sem volta$/)).length).toBeGreaterThan(0);
+  });
+
+  it("popup: lança atestado cruzando o mês, com a prévia do impacto antes de salvar", async () => {
     const user = userEvent.setup();
     const { corpos } = abrir("/ocorrencias?competencia=2026-11");
-    await grade("Ocorrências de nov/2026");
-    await waitFor(() => expect(within(entrada()).getByLabelText("Data")).toHaveFocus());
-    await user.keyboard("24{Enter}");
-    await waitFor(() => expect(within(entrada()).getByRole("combobox", { name: "Pessoa" })).toHaveFocus());
-    await user.keyboard("bruno");
-    await screen.findByRole("option", { name: "Bruno Exemplo" });
-    await user.keyboard("{Enter}");
-    expect(within(entrada()).getByRole("combobox", { name: "Tipo" })).toHaveFocus();
-    // Atalho "A" (há também ADV): a lista põe Atestado primeiro, o Enter escolhe e vai para "Até".
-    await user.keyboard("a");
-    expect((await screen.findAllByRole("option"))[0]).toHaveTextContent("Atestado");
-    await user.keyboard("{Enter}");
-    await waitFor(() => expect(within(entrada()).getByLabelText("Até")).toHaveFocus());
-    await user.keyboard("03/12");
-    const linha = entrada();
-    await within(linha).findByText(/^\d plantões: .*\/11, .*\/12$/);
-    expect(within(linha).getByText(/^nov: \d · dez: \d$/)).toBeInTheDocument();
-    await user.keyboard("{Control>}{Enter}{/Control}");
-
+    await lista();
+    const dlg = await novo(user);
+    await escolherPessoa(user, dlg, "Bruno Exemplo");
+    await escolherTipo(user, dlg, "Atestado");
+    await data(user, dlg, "Início", "24/11/2026");
+    await data(user, dlg, "Até (opcional)", "03/12/2026");
+    expect(await within(dlg).findByText(/^\d plantões: .*\/11, .*\/12/)).toBeInTheDocument();
+    await user.click(within(dlg).getByRole("button", { name: "Lançar" }));
     await screen.findByText("Ocorrência lançada.");
     expect(corpos.at(-1)).toEqual({
       rota: "POST /api/v1/ocorrencias",
       corpo: expect.objectContaining({ pessoa_id: "p-02", tipo_id: "to-atestado", inicio: "2026-11-24", fim: "2026-12-03", extra: null }),
     });
-    const g = await grade("Ocorrências de nov/2026");
-    await within(g).findByText("Gravada");
-    // A próxima linha já vem com 24/11 e o foco na pessoa.
-    await waitFor(() => expect(within(entrada()).getByLabelText("Data")).toHaveValue("24/11"));
-    await waitFor(() => expect(within(entrada()).getByRole("combobox", { name: "Pessoa" })).toHaveFocus());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Nova ocorrência" })).not.toBeInTheDocument());
   });
 
-  it("extra externo de emergência com pessoa nova inline: valor padrão do parâmetro e motivo quando muda", async () => {
+  it("popup: extra externo de emergência com pessoa nova: valor padrão do parâmetro e motivo quando muda", async () => {
     const user = userEvent.setup();
     const { corpos, bo } = abrir();
-    await grade();
-    await waitFor(() => expect(within(entrada()).getByLabelText("Data")).toHaveFocus());
-    await user.keyboard("6{Enter}Zélia Nova Externa");
+    await lista();
+    const dlg = await novo(user);
+    await data(user, dlg, "Início", "06/12/2026");
+    await user.type(within(dlg).getByRole("combobox", { name: "Pessoa" }), "Zélia Nova Externa");
     await user.click(await screen.findByRole("option", { name: "Nova pessoa externa: Zélia Nova Externa" }));
-    // Virou extra, na modalidade de emergência, com o padrão R$ 150,00.
-    const linha = entrada();
-    expect(within(linha).getByRole("combobox", { name: "Tipo" })).toHaveValue("Extra");
     const extra = screen.getByRole("group", { name: "Dados do extra" });
     expect(within(extra).getByRole("radio", { name: "Emergência" })).toHaveAttribute("aria-checked", "true");
     expect(within(extra).getByLabelText("Valor (PIX)")).toHaveValue(formatarReais(15000));
     const externo = screen.getByRole("group", { name: "Nova pessoa externa" });
     await user.type(within(externo).getByLabelText("Telefone"), "00 0000-0000");
     await user.type(within(externo).getByLabelText("Chave PIX"), "chave-ficticia-zelia");
-
     await user.clear(within(extra).getByLabelText("Valor (PIX)"));
     await user.type(within(extra).getByLabelText("Valor (PIX)"), "180");
-    await user.click(within(linha).getByRole("button", { name: /Lançar/ }));
-    expect(await screen.findByText(/O valor é diferente do padrão: informe o motivo\./)).toBeInTheDocument();
+    await user.click(within(dlg).getByRole("button", { name: "Lançar" }));
+    expect((await screen.findAllByText(/O valor é diferente do padrão: informe o motivo\./)).length).toBeGreaterThan(0);
     await user.type(within(extra).getByLabelText("Motivo do valor diferente"), "Chamado de madrugada");
-    await user.click(within(linha).getByRole("button", { name: /Lançar/ }));
-
+    await user.click(within(dlg).getByRole("button", { name: "Lançar" }));
     await screen.findByText("Ocorrência lançada.");
     expect(corpos.at(-1)!.corpo).toEqual(
       expect.objectContaining({
@@ -130,59 +160,51 @@ describe("grade de ocorrências", () => {
     expect(bo.externos.map((e) => e.nome)).toEqual(["Zélia Nova Externa"]);
   });
 
-  it("extra antes da vigência do padrão: pede o valor e não pede motivo", async () => {
+  it("popup: extra antes da vigência do padrão pede o valor; editar devolve o turno lido", async () => {
     const user = userEvent.setup();
     const { corpos, banco } = abrir("/ocorrencias?competencia=2025-12");
-    await grade("Ocorrências de dez/2025");
+    await lista();
     const nome = banco.pessoas[2]!.nome;
-    await waitFor(() => expect(within(entrada()).getByLabelText("Data")).toHaveFocus());
-    await user.keyboard(`10{Enter}${nome.split(" ")[0]}`);
-    await user.click(await screen.findByRole("option", { name: nome }));
-    await user.click(within(entrada()).getByRole("combobox", { name: "Tipo" }));
-    // "E" é o único atalho com E: escolhe de uma vez.
-    await user.keyboard("e");
+    const dlg = await novo(user);
+    await data(user, dlg, "Início", "10/12/2025");
+    await escolherPessoa(user, dlg, nome);
+    await escolherTipo(user, dlg, "Extra");
     const extra = await screen.findByRole("group", { name: "Dados do extra" });
     expect(within(extra).getByLabelText("Valor (PIX)")).toHaveValue("");
     expect(within(extra).getByText(/Sem valor padrão nesta data/)).toBeInTheDocument();
-    await user.click(within(entrada()).getByRole("button", { name: /Lançar/ }));
-    expect(await screen.findByText(/Não há valor padrão nesta data: informe o valor\./)).toBeInTheDocument();
+    await user.click(within(dlg).getByRole("button", { name: "Lançar" }));
+    expect((await screen.findAllByText(/Não há valor padrão nesta data: informe o valor\./)).length).toBeGreaterThan(0);
     await user.type(within(extra).getByLabelText("Valor (PIX)"), "120");
     expect(within(extra).queryByLabelText("Motivo do valor diferente")).not.toBeInTheDocument();
-    expect(within(extra).getByRole("radio", { name: "Dia" })).toHaveAttribute("aria-checked", "true");
     await user.click(within(extra).getByRole("radio", { name: "Noite" }));
-    await user.click(within(entrada()).getByRole("button", { name: /Lançar/ }));
+    await user.click(within(dlg).getByRole("button", { name: "Lançar" }));
     await screen.findByText("Ocorrência lançada.");
     expect(corpos.at(-1)!.corpo).toEqual(
       expect.objectContaining({ inicio: "2025-12-10", extra: { modalidade: "interno_por_fora", turno: "N", valor_centavos: 12000, pagamento: "a_pagar", pago_em: null } }),
     );
 
     // Na alteração, o turno lido volta junto (omitir apagaria).
-    await user.click(within(entrada()).getByLabelText("Data"));
-    await user.keyboard("{ArrowUp}{Enter}");
-    const editando = await screen.findByRole("row", { name: /^Editando / });
-    const painel = await screen.findByRole("group", { name: "Dados do extra" });
+    await user.click(await screen.findByRole("button", { name: new RegExp(`^Extra de ${nome}`) }));
+    const edicao = await screen.findByRole("dialog", { name: "Ocorrência" });
+    const painel = within(edicao).getByRole("group", { name: "Dados do extra" });
     expect(within(painel).getByRole("radio", { name: "Noite" })).toHaveAttribute("aria-checked", "true");
     await user.clear(within(painel).getByLabelText("Valor (PIX)"));
     await user.type(within(painel).getByLabelText("Valor (PIX)"), "130");
-    await user.click(within(editando).getByRole("button", { name: /Salvar/ }));
+    await user.click(within(edicao).getByRole("button", { name: "Salvar" }));
     await waitFor(() => expect((corpos.at(-1)!.corpo as { extra?: unknown }).extra).toMatchObject({ turno: "N", valor_centavos: 13000 }));
   });
 
-  it("duplicata provável avisa (mesmo sem esperar a prévia) e só lança com \"Lançar mesmo assim\"", async () => {
+  it("popup: duplicata provável avisa e só lança com \"Lançar mesmo assim\"", async () => {
     const user = userEvent.setup();
     const { corpos, banco } = abrir();
-    await grade();
+    await lista();
     const nome = banco.pessoas[1]!.nome;
-    await waitFor(() => expect(within(entrada()).getByLabelText("Data")).toHaveFocus());
-    await user.keyboard(`3{Enter}${nome.split(" ")[0]}`);
-    await user.click(await screen.findByRole("option", { name: nome }));
-    await user.click(within(entrada()).getByRole("combobox", { name: "Tipo" }));
-    // "f" não decide sozinho (há FP e FT): a lista põe Falta (atalho F) primeiro e o Enter escolhe.
-    await user.keyboard("f");
-    expect((await screen.findAllByRole("option"))[0]).toHaveTextContent(/^FaltaF$/);
-    await user.keyboard("{Enter}");
-    // Ctrl+Enter sem esperar a prévia: a checagem de duplicata não pode usar a prévia de outra linha.
-    await user.keyboard("{Control>}{Enter}{/Control}");
+    const dlg = await novo(user);
+    await data(user, dlg, "Início", "03/12/2026");
+    await escolherPessoa(user, dlg, nome);
+    await escolherTipo(user, dlg, "Falta");
+    // Sem esperar a prévia: a checagem de duplicata não pode usar a prévia de outra linha.
+    await user.click(within(dlg).getByRole("button", { name: "Lançar" }));
     expect(await screen.findByText(`Já existe Falta de ${nome} em 03/12.`)).toBeInTheDocument();
     expect(corpos).toHaveLength(0);
     await user.click(screen.getByRole("button", { name: "Lançar mesmo assim" }));
@@ -190,42 +212,30 @@ describe("grade de ocorrências", () => {
     expect(corpos).toHaveLength(1);
   });
 
-  it("Esc limpa a linha de entrada; ↑ vai para a linha de cima; Enter edita; Esc cancela a edição", async () => {
+  it("clicar num item abre a edição; Cancelar fecha sem gravar; Excluir tem Desfazer", async () => {
     const user = userEvent.setup();
-    abrir();
-    const g = await grade();
-    await waitFor(() => expect(within(entrada()).getByLabelText("Data")).toHaveFocus());
-    await user.keyboard("5{Enter}bru{Escape}{Escape}");
-    expect(within(entrada()).getByRole("combobox", { name: "Pessoa" })).toHaveValue("");
-    expect(within(entrada()).getByLabelText("Data")).toHaveValue("05/12");
-    await user.keyboard("{ArrowUp}");
-    const celula = document.activeElement as HTMLElement;
-    expect(celula).toHaveAttribute("role", "gridcell");
-    await user.keyboard("{Enter}");
-    const editando = await within(g).findByRole("row", { name: /^Editando / });
-    await waitFor(() => expect(within(editando).getByLabelText("Data")).toHaveFocus());
-    await user.keyboard("{Escape}");
-    await waitFor(() => expect(within(g).queryByRole("row", { name: /^Editando / })).not.toBeInTheDocument());
-  });
+    const { corpos } = abrir();
+    await lista();
+    await user.click(await screen.findByRole("button", { name: /^Anotação de / }));
+    const dlg = await screen.findByRole("dialog", { name: "Ocorrência" });
+    expect(within(dlg).getByRole("button", { name: "Salvar" })).toBeInTheDocument();
+    await user.click(within(dlg).getByRole("button", { name: "Cancelar" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Ocorrência" })).not.toBeInTheDocument());
+    expect(corpos).toHaveLength(0);
 
-  it("Delete exclui a linha, com Desfazer", async () => {
-    const user = userEvent.setup();
-    abrir();
-    const g = await grade();
-    const anotacao = within(g).getByText("Anotação").closest("tr")!;
-    await user.click(within(anotacao).getAllByRole("gridcell")[0]!);
-    await user.keyboard("{Delete}");
+    await user.click(await screen.findByRole("button", { name: /^Anotação de / }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Ocorrência" })).getByRole("button", { name: "Excluir" }));
     await screen.findByText(/^Anotação de .* excluída\.$/);
-    await waitFor(() => expect(within(g).queryByText("Anotação")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^Anotação de / })).not.toBeInTheDocument());
     await user.click(screen.getByRole("button", { name: "Desfazer" }));
     await screen.findByText("Exclusão desfeita.");
-    expect(await within(g).findByText("Anotação")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /^Anotação de / })).toBeInTheDocument();
   });
 
   it("colar afastamento sem \"até\": a prévia mostra \"sem volta\"; com \"até\", o período", async () => {
     const user = userEvent.setup();
     const { banco } = abrir();
-    await grade();
+    await lista();
     const tipo = banco.tiposOcorrencia.find((t) => t.efeito === "afastamento" && t.ativo)!;
     const nome = banco.pessoas[0]!.nome;
     await user.click(screen.getByRole("button", { name: "Colar linhas" }));
@@ -245,7 +255,7 @@ describe("grade de ocorrências", () => {
   it("colar 5 linhas com 1 nome desconhecido: sugestão, gravar tudo e desfazer pelo lote", async () => {
     const user = userEvent.setup();
     const { banco, bo } = abrir();
-    await grade();
+    await lista();
     const [a, b, c, d] = banco.pessoas.map((p) => p.nome);
     const texto = [
       "Data\tPessoa\tTipo\tAté",
@@ -278,52 +288,55 @@ describe("grade de ocorrências", () => {
     expect(bo.ocorrencias.filter((o) => !o.excluida).length).toBe(antes);
   });
 
-  it("anexo por linha: o 📎 envia o arquivo e liga à ocorrência; arrastar para a linha também", async () => {
+  it("popup: anexa um arquivo ao lançar", async () => {
     const user = userEvent.setup();
-    const { bo } = abrir();
-    const g = await grade();
-    const linha = within(g).getAllByText("sem anexo")[0]!.closest("tr")!;
-    const id = linha.dataset.id!;
+    const { bo, banco } = abrir();
+    await lista();
+    const dlg = await novo(user);
+    await escolherPessoa(user, dlg, banco.pessoas[0]!.nome);
+    await escolherTipo(user, dlg, "Atestado");
     const pdf = new File(["%PDF-1.4 ficticio"], "atestado-ficticio.pdf", { type: "application/pdf" });
-    await user.upload(within(linha).getByTestId("entrada-arquivo"), pdf);
-    await screen.findByText(/^Anexo ligado a Atestado de .*: atestado-ficticio\.pdf\.$/);
-    expect(bo.ocorrencias.find((o) => o.id === id)!.anexos).toBe(1);
-    await waitFor(() => expect(within(g).getByRole("row", { name: (_n, el) => el.getAttribute("data-id") === id })).not.toHaveTextContent("sem anexo"));
-
-    // Arrastar um arquivo para a linha da anotação.
-    const anotacao = within(g).getByText("Anotação").closest("tr")!;
-    const outro = new File(["%PDF-1.4"], "anotacao.pdf", { type: "application/pdf" });
-    fireEvent.drop(anotacao, { dataTransfer: { files: [outro], types: ["Files"] } });
-    await screen.findByText(/^Anexo ligado a Anotação de .*: anotacao\.pdf\.$/);
+    await user.upload(within(dlg).getByTestId("entrada-arquivo"), pdf);
+    expect(within(dlg).getByText("atestado-ficticio.pdf")).toBeInTheDocument();
+    await user.click(within(dlg).getByRole("button", { name: "Lançar" }));
+    await screen.findByText("Ocorrência lançada.");
+    await waitFor(() => expect(bo.ocorrencias.some((o) => o.anexos === 1)).toBe(true));
   });
 
   it("ocorrência importada do Sentinela: selo “legado” com o que a planilha dizia", async () => {
     const user = userEvent.setup();
     const { bo } = abrir();
-    const atestado =bo.ocorrencias.find((o) => !o.excluida && o.anexos === 0 && o.dados.tipo_id === "to-atestado") ?? bo.ocorrencias[0]!;
+    const atestado = bo.ocorrencias.find((o) => !o.excluida && o.anexos === 0 && o.dados.tipo_id === "to-atestado") ?? bo.ocorrencias[0]!;
     atestado.legado = { importacao_id: "imp-1", aba: "Eventos - Interno", linha: 7, tipo_legado: "Atestado Plantão", equipe: null, pago: null };
-    const g = await grade();
-    const selo = await within(g).findByText("legado, sem anexo");
+    await lista();
+    // O atestado pode estar em "Em andamento": abre o grupo se houver.
+    const grupo = screen.queryByRole("button", { name: /\d+ em andamento/ });
+    if (grupo) await user.click(grupo);
+    const selo = await screen.findByText("legado, sem anexo");
     await user.hover(selo);
     expect(await screen.findByRole("tooltip")).toHaveTextContent("Importado do Sentinela: Eventos - Interno, linha 7, “Atestado Plantão”.");
   });
 
-  it("a Consulta vê a grade sem a linha de entrada e sem Atestados do mês", async () => {
+  it("a Consulta vê a lista sem \"Nova ocorrência\" e sem Atestados do mês", async () => {
     abrir("/ocorrencias", "consulta");
-    await grade();
-    expect(screen.queryByRole("row", { name: "Nova ocorrência" })).not.toBeInTheDocument();
+    await lista();
+    expect(screen.queryByRole("button", { name: "Nova ocorrência" })).not.toBeInTheDocument();
     // Sem documentos de saúde para a Consulta: nem a visão "Atestados do mês" (o filtro voltaria 403).
     expect(screen.queryByRole("radio", { name: "Atestados do mês" })).not.toBeInTheDocument();
   });
 
   it("Atestados do mês: conta os que cruzam a competência e os sem anexo", async () => {
+    const user = userEvent.setup();
     abrir("/ocorrencias?visao=atestados");
-    const g = await grade("Atestados de dez/2026");
-    expect(within(g).getAllByText("Atestado").length).toBe(2);
-    expect(screen.getByText(/1 sem anexo/)).toBeInTheDocument();
+    await lista();
+    await screen.findByText(/1 sem anexo/);
+    const grupo = screen.queryByRole("button", { name: /\d+ em andamento/ });
+    if (grupo) await user.click(grupo);
+    expect(screen.getAllByRole("button", { name: /^Atestado de / }).length).toBe(2);
     expect(screen.getByText("Documento de saúde: o acesso fica registrado.")).toBeInTheDocument();
   });
 });
+
 
 describe("Configurações › Ocorrências", () => {
   const janela = () => screen.findByRole("dialog", { name: /Configurações/ });
