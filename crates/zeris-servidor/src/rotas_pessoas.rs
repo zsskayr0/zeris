@@ -527,6 +527,196 @@ pub async fn alterar_salario_vinculo(
     alterar_serie(estado, usuario, id, ValorVinculo::Salario(a.valor), comum).await
 }
 
+/// Período retroativo numa série do vínculo (cargo, escala, departamento, salário individual):
+/// "foi Auxiliar de 15/01/24 a 31/05/25". Grava como correção, com a mesma auditoria.
+#[allow(clippy::too_many_arguments)]
+async fn alterar_periodo(
+    estado: Estado,
+    usuario: UsuarioSessao,
+    vinculo_id: String,
+    valor: ValorVinculo,
+    inicio: String,
+    fim: Option<String>,
+    motivo: Option<String>,
+    versao: Option<String>,
+) -> Result<Json<PessoaPerfil>, Erro> {
+    exigir_edicao(&usuario)?;
+    let papel = usuario.papel;
+    Ok(Json(
+        estado
+            .banco
+            .escrever(move |tx| {
+                let como = pessoas::ComoPeriodo {
+                    inicio: &inicio,
+                    fim: fim.as_deref(),
+                    motivo: motivo.as_deref(),
+                    versao_vista: versao.as_deref(),
+                };
+                let pessoa = pessoas::alterar_periodo_vinculo(tx, &usuario.id, &vinculo_id, valor, como)?;
+                pessoas::perfil(tx, papel, &pessoa)
+            })
+            .await?,
+    ))
+}
+
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+pub struct PeriodoCargoVinculo {
+    /// Id do cargo.
+    pub valor: String,
+    /// Cargo de confiança (vale para o período, junto com o cargo).
+    #[serde(default)]
+    pub confianca: bool,
+    /// Primeiro dia do período (`AAAA-MM-DD`).
+    pub inicio: String,
+    /// Último dia do período, inclusive. Ausente = até hoje (sem fim).
+    #[serde(default)]
+    pub fim: Option<String>,
+    /// Obrigatório no salário (é uma correção de valor financeiro).
+    #[serde(default)]
+    pub motivo: Option<String>,
+    /// Versão da série lida no perfil; se mudou, 409 `vigencia_alterada`.
+    #[serde(default)]
+    pub versao: Option<String>,
+}
+
+#[utoipa::path(post, path = "/api/v1/vinculos/{id}/cargo/periodo", tag = "vínculos",
+    security(("sessao" = [])),
+    params(("id" = String, Path, description = "Id do vínculo")),
+    request_body = PeriodoCargoVinculo,
+    responses(
+        (status = 200, description = "Período gravado como correção; devolve o perfil atualizado", body = PessoaPerfil),
+        (status = 401, description = "Sem sessão válida", body = CorpoErro),
+        (status = 403, description = "Só Direção e Administrativo", body = CorpoErro),
+        (status = 404, description = "Vínculo inexistente", body = CorpoErro),
+        (status = 409, description = "`vigencia_alterada`", body = CorpoErro),
+        (status = 422, description = "Cargo inexistente ou inativo, período fora do vínculo, sem mudança, buraco…", body = CorpoErro),
+    ))]
+pub async fn periodo_cargo_vinculo(
+    State(estado): State<Estado>,
+    Autenticado(usuario): Autenticado,
+    Path(id): Path<String>,
+    Json(a): Json<PeriodoCargoVinculo>,
+) -> Result<Json<PessoaPerfil>, Erro> {
+    let valor = ValorVinculo::Cargo(Some((a.valor, a.confianca)));
+    alterar_periodo(estado, usuario, id, valor, a.inicio, a.fim, a.motivo, a.versao).await
+}
+
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+pub struct PeriodoEscalaVinculo {
+    pub valor: ValorEscala,
+    /// Primeiro dia do período (`AAAA-MM-DD`).
+    pub inicio: String,
+    /// Último dia do período, inclusive. Ausente = até hoje (sem fim).
+    #[serde(default)]
+    pub fim: Option<String>,
+    /// Obrigatório no salário (é uma correção de valor financeiro).
+    #[serde(default)]
+    pub motivo: Option<String>,
+    /// Versão da série lida no perfil; se mudou, 409 `vigencia_alterada`.
+    #[serde(default)]
+    pub versao: Option<String>,
+}
+
+#[utoipa::path(post, path = "/api/v1/vinculos/{id}/escala/periodo", tag = "vínculos",
+    security(("sessao" = [])),
+    params(("id" = String, Path, description = "Id do vínculo")),
+    request_body = PeriodoEscalaVinculo,
+    responses(
+        (status = 200, description = "Período gravado como correção; devolve o perfil atualizado", body = PessoaPerfil),
+        (status = 401, description = "Sem sessão válida", body = CorpoErro),
+        (status = 403, description = "Só Direção e Administrativo", body = CorpoErro),
+        (status = 404, description = "Vínculo inexistente", body = CorpoErro),
+        (status = 409, description = "`vigencia_alterada`", body = CorpoErro),
+        (status = 422, description = "Escala inválida, período fora do vínculo, sem mudança, buraco…", body = CorpoErro),
+    ))]
+pub async fn periodo_escala_vinculo(
+    State(estado): State<Estado>,
+    Autenticado(usuario): Autenticado,
+    Path(id): Path<String>,
+    Json(a): Json<PeriodoEscalaVinculo>,
+) -> Result<Json<PessoaPerfil>, Erro> {
+    let valor = ValorVinculo::Escala(Some((a.valor.tipo, a.valor.equipe_id, a.valor.turno)));
+    alterar_periodo(estado, usuario, id, valor, a.inicio, a.fim, a.motivo, a.versao).await
+}
+
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+pub struct PeriodoDepartamentoVinculo {
+    /// Id do departamento; `null` = sem departamento no período.
+    pub valor: Option<String>,
+    /// Primeiro dia do período (`AAAA-MM-DD`).
+    pub inicio: String,
+    /// Último dia do período, inclusive. Ausente = até hoje (sem fim).
+    #[serde(default)]
+    pub fim: Option<String>,
+    /// Obrigatório no salário (é uma correção de valor financeiro).
+    #[serde(default)]
+    pub motivo: Option<String>,
+    /// Versão da série lida no perfil; se mudou, 409 `vigencia_alterada`.
+    #[serde(default)]
+    pub versao: Option<String>,
+}
+
+#[utoipa::path(post, path = "/api/v1/vinculos/{id}/departamento/periodo", tag = "vínculos",
+    security(("sessao" = [])),
+    params(("id" = String, Path, description = "Id do vínculo")),
+    request_body = PeriodoDepartamentoVinculo,
+    responses(
+        (status = 200, description = "Período gravado como correção; devolve o perfil atualizado", body = PessoaPerfil),
+        (status = 401, description = "Sem sessão válida", body = CorpoErro),
+        (status = 403, description = "Só Direção e Administrativo", body = CorpoErro),
+        (status = 404, description = "Vínculo inexistente", body = CorpoErro),
+        (status = 409, description = "`vigencia_alterada`", body = CorpoErro),
+        (status = 422, description = "Departamento inexistente, período fora do vínculo ou sem mudança", body = CorpoErro),
+    ))]
+pub async fn periodo_departamento_vinculo(
+    State(estado): State<Estado>,
+    Autenticado(usuario): Autenticado,
+    Path(id): Path<String>,
+    Json(a): Json<PeriodoDepartamentoVinculo>,
+) -> Result<Json<PessoaPerfil>, Erro> {
+    let valor = ValorVinculo::Departamento(a.valor);
+    alterar_periodo(estado, usuario, id, valor, a.inicio, a.fim, a.motivo, a.versao).await
+}
+
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+pub struct PeriodoSalario {
+    /// Centavos. `null` = sem valor no período (volta a valer o do cargo).
+    pub valor: Option<i64>,
+    /// Primeiro dia do período (`AAAA-MM-DD`).
+    pub inicio: String,
+    /// Último dia do período, inclusive. Ausente = até hoje (sem fim).
+    #[serde(default)]
+    pub fim: Option<String>,
+    /// Obrigatório no salário (é uma correção de valor financeiro).
+    #[serde(default)]
+    pub motivo: Option<String>,
+    /// Versão da série lida no perfil; se mudou, 409 `vigencia_alterada`.
+    #[serde(default)]
+    pub versao: Option<String>,
+}
+
+#[utoipa::path(post, path = "/api/v1/vinculos/{id}/salario/periodo", tag = "vínculos",
+    security(("sessao" = [])),
+    params(("id" = String, Path, description = "Id do vínculo")),
+    request_body = PeriodoSalario,
+    responses(
+        (status = 200, description = "Período gravado como correção; devolve o perfil atualizado", body = PessoaPerfil),
+        (status = 401, description = "Sem sessão válida", body = CorpoErro),
+        (status = 403, description = "Só Direção e Administrativo", body = CorpoErro),
+        (status = 404, description = "Vínculo inexistente", body = CorpoErro),
+        (status = 409, description = "`vigencia_alterada`", body = CorpoErro),
+        (status = 422, description = "Sem motivo, valor negativo, período fora do vínculo ou sem mudança", body = CorpoErro),
+    ))]
+pub async fn periodo_salario_vinculo(
+    State(estado): State<Estado>,
+    Autenticado(usuario): Autenticado,
+    Path(id): Path<String>,
+    Json(a): Json<PeriodoSalario>,
+) -> Result<Json<PessoaPerfil>, Erro> {
+    let valor = ValorVinculo::Salario(a.valor);
+    alterar_periodo(estado, usuario, id, valor, a.inicio, a.fim, a.motivo, a.versao).await
+}
+
 /// Correção de uma linha de vigência: mover o início (a fronteira com a anterior) ou remover
 /// (cancelar uma mudança agendada; a linha anterior se estende).
 #[derive(Debug, Deserialize, utoipa::ToSchema)]

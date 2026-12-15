@@ -2811,16 +2811,9 @@ fn valor_elegibilidade(e: Elegibilidade) -> Result<Valor, Erro> {
     ])
 }
 
-/// Altera cargo, escala, salário individual ou departamento de um vínculo. Devolve o id da pessoa.
-pub fn alterar_serie_vinculo(
-    tx: &Transaction<'_>,
-    usuario_id: &str,
-    vinculo_id: &str,
-    valor: ValorVinculo,
-    como: ComoAlterar<'_>,
-) -> Result<String, Erro> {
-    let v = carregar_vinculo(tx, vinculo_id)?;
-    let (serie, valor) = match valor {
+/// A série e o valor já validado de um [`ValorVinculo`].
+fn serie_e_valor(tx: &Transaction<'_>, valor: ValorVinculo) -> Result<(Serie, Option<Valor>), Erro> {
+    Ok(match valor {
         ValorVinculo::Cargo(c) => {
             (Serie::VinculoCargo, c.map(|(c, conf)| valor_cargo(tx, &c, conf)).transpose()?)
         }
@@ -2834,7 +2827,19 @@ pub fn alterar_serie_vinculo(
         ValorVinculo::Elegibilidade(e) => {
             (Serie::VinculoElegibilidade, e.map(valor_elegibilidade).transpose()?)
         }
-    };
+    })
+}
+
+/// Altera cargo, escala, salário individual ou departamento de um vínculo. Devolve o id da pessoa.
+pub fn alterar_serie_vinculo(
+    tx: &Transaction<'_>,
+    usuario_id: &str,
+    vinculo_id: &str,
+    valor: ValorVinculo,
+    como: ComoAlterar<'_>,
+) -> Result<String, Erro> {
+    let v = carregar_vinculo(tx, vinculo_id)?;
+    let (serie, valor) = serie_e_valor(tx, valor)?;
     let limite = v.limite(serie)?;
     vigencias::alterar(
         tx,
@@ -2849,6 +2854,65 @@ pub fn alterar_serie_vinculo(
             origem: "ui",
         },
     )?;
+    Ok(v.pessoa_id)
+}
+
+/// Período retroativo: de `inicio` a `fim` (último dia, inclusive; ausente = até hoje).
+#[derive(Debug, Clone, Copy)]
+pub struct ComoPeriodo<'a> {
+    pub inicio: &'a str,
+    pub fim: Option<&'a str>,
+    pub motivo: Option<&'a str>,
+    pub versao_vista: Option<&'a str>,
+}
+
+/// "Pinta" um período da série de um vínculo com um valor (correção de um fato antigo): corta o
+/// que se sobrepõe, mantém o que valia depois do fim e funde com vizinhos iguais. Devolve o id
+/// da pessoa.
+pub fn alterar_periodo_vinculo(
+    tx: &Transaction<'_>,
+    usuario_id: &str,
+    vinculo_id: &str,
+    valor: ValorVinculo,
+    como: ComoPeriodo<'_>,
+) -> Result<String, Erro> {
+    let v = carregar_vinculo(tx, vinculo_id)?;
+    let (serie, valor) = serie_e_valor(tx, valor)?;
+    let inicio = data_obrigatoria(como.inicio, "início")?;
+    // O corpo traz o último dia; a vigência é meio-aberta.
+    let fim = como
+        .fim
+        .map(|f| {
+            let ultimo = data_obrigatoria(f, "fim")?;
+            if ultimo < inicio {
+                return Err(Erro::Invalido("o fim do período não pode ser antes do início".into()));
+            }
+            ultimo.next_day().ok_or_else(|| Erro::Invalido("fim fora do calendário".into()))
+        })
+        .transpose()?;
+    let limite = v.limite(serie)?;
+    vigencias::alterar(
+        tx,
+        Pedido {
+            serie,
+            dono_id: vinculo_id,
+            alteracao: Alteracao::Periodo { inicio, fim, valor },
+            limite,
+            motivo: como.motivo,
+            versao_vista: como.versao_vista,
+            usuario_id,
+            origem: "ui",
+        },
+    )?;
+    // A escala mudou no passado: os dias afetados das ocorrências são refeitos.
+    if serie == Serie::VinculoEscala {
+        tx.execute(
+            "UPDATE ocorrencia SET dias_derivados_em = NULL
+             WHERE vinculo_id = ?1 AND excluida_em IS NULL AND dias_manuais = 0",
+            [vinculo_id],
+        )?;
+        ocorrencias::derivar_faltantes(tx)?;
+    }
     Ok(v.pessoa_id)
 }
 

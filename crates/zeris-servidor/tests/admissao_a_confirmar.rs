@@ -414,3 +414,28 @@ fn importador_aceita_sem_cargo_e_escala_e_cargo_desativado_so_no_desligado() {
     let Situacao::Erro(e) = &r.linhas[0].situacao else { panic!("{r:?}") };
     assert!(e.contains("desativado"), "{e}");
 }
+
+#[tokio::test]
+async fn periodo_no_vinculo_sem_admissao_preenche_o_historico_sem_vazar_a_marca() {
+    let a = ambiente();
+    let (bia, v) = a.clt("Bia Histórico Exemplo", None).await;
+    let outro = a.ok("direcao", "POST", "/api/v1/cargos", Some(json!({ "nome": "Cargo Histórico" }))).await;
+    let outro = outro["id"].as_str().unwrap().to_string();
+
+    let perfil = a
+        .ok(
+            "administrativo",
+            "POST",
+            &format!("/api/v1/vinculos/{v}/cargo/periodo"),
+            Some(json!({ "valor": outro, "inicio": "2024-01-15", "fim": "2025-05-31" })),
+        )
+        .await;
+    let cargo = perfil["vinculos"][0]["cargo"].as_array().unwrap();
+    assert_eq!(cargo.len(), 3, "{perfil}");
+    // O começo "desde sempre" continua sem data; o período aparece com as datas dadas.
+    assert_eq!(cargo[0]["inicio"], Value::Null);
+    assert_eq!(cargo[1]["inicio"], "2024-01-15");
+    assert_eq!(cargo[2]["inicio"], "2025-06-01");
+    assert!(!perfil.to_string().contains("0001-01-01"), "a marca interna não sai da API: {perfil}");
+    assert!(!a.perfil(&bia).await.to_string().contains("0001-01-01"));
+}

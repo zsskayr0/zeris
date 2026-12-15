@@ -151,10 +151,29 @@ impl<K, T> Linha<K, T> {
 /// (só faz sentido em séries que admitem intervalo vazio, como a exceção de salário).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Alteracao<K, T> {
-    Mudanca { data: Date, valor: Option<T> },
-    Correcao { data: Date, valor: Option<T> },
-    MoverInicio { id: K, inicio: Date },
-    Remover { id: K },
+    Mudanca {
+        data: Date,
+        valor: Option<T>,
+    },
+    Correcao {
+        data: Date,
+        valor: Option<T>,
+    },
+    MoverInicio {
+        id: K,
+        inicio: Date,
+    },
+    Remover {
+        id: K,
+    },
+    /// "Pinta" `[inicio, fim)` com o valor (`fim` exclusivo; `None` = até hoje, sem fim). Corta
+    /// as linhas que se sobrepõem; o que valia depois do fim continua valendo a partir dele.
+    /// `valor: None` deixa o intervalo sem valor. É uma correção (fato antigo).
+    Periodo {
+        inicio: Date,
+        fim: Option<Date>,
+        valor: Option<T>,
+    },
 }
 
 impl<K, T> Alteracao<K, T> {
@@ -216,6 +235,10 @@ where
 {
     let linhas = ordenar(atuais);
     let e_mudanca = alteracao.e_mudanca();
+    let (e_periodo, data_periodo) = match &alteracao {
+        Alteracao::Periodo { inicio, .. } => (true, Some(*inicio)),
+        _ => (false, None),
+    };
     let mut novas: Vec<Linha<K, T>> = Vec::with_capacity(linhas.len() + 1);
 
     match alteracao {
@@ -266,6 +289,38 @@ where
                         valor: v,
                     });
                 }
+            }
+        }
+        Alteracao::Periodo { inicio, fim, valor } => {
+            // Confere `fim > inicio` antes de cortar qualquer coisa.
+            Vigencia::nova(inicio, fim)?;
+            for l in &linhas {
+                let v = l.vigencia;
+                // O pedaço antes do período mantém o id; o pedaço depois, quando a linha foi
+                // partida ao meio, vira linha nova.
+                let tem_antes = v.inicio < inicio;
+                if tem_antes {
+                    novas.push(Linha {
+                        id: l.id.clone(),
+                        vigencia: Vigencia {
+                            inicio: v.inicio,
+                            fim: Some(v.fim.map_or(inicio, |f| f.min(inicio))),
+                        },
+                        valor: l.valor.clone(),
+                    });
+                }
+                if let Some(fim) = fim
+                    && v.fim.is_none_or(|f| f > fim)
+                {
+                    novas.push(Linha {
+                        id: if tem_antes { None } else { l.id.clone() },
+                        vigencia: Vigencia { inicio: v.inicio.max(fim), fim: v.fim },
+                        valor: l.valor.clone(),
+                    });
+                }
+            }
+            if let Some(valor) = valor {
+                novas.push(Linha { id: None, vigencia: Vigencia { inicio, fim }, valor });
             }
         }
         Alteracao::MoverInicio { id, inicio } => {
@@ -321,6 +376,12 @@ where
     }
     let resultado = normalizar(novas);
     validar_sem_sobreposicao(&resultado.iter().map(|l| l.vigencia).collect::<Vec<_>>())?;
+    if e_periodo
+        && resultado.len() == linhas.len()
+        && resultado.iter().zip(&linhas).all(|(a, b)| a.vigencia == b.vigencia && a.valor == b.valor)
+    {
+        return Err(ErroVigencia::ValorIgual { data: data_periodo.expect("período") });
+    }
     let passos = diferenca(&linhas, &resultado);
     Ok(Plano { resultado, passos })
 }
@@ -670,5 +731,117 @@ mod testes {
         assert!(validar_dentro(&linhas, JAN, Some(MAR)).is_ok());
         assert!(validar_dentro(&linhas, MAR, None).is_err());
         assert!(validar_dentro(&[l(1, FEV, None, "x")], JAN, Some(MAR)).is_err());
+    }
+
+    // ----- período retroativo -----
+
+    #[test]
+    fn periodo_no_comeco_da_serie() {
+        let atuais = [l(1, JAN, None, "técnico")];
+        let p =
+            planejar(&atuais, Alteracao::Periodo { inicio: JAN, fim: Some(MAR), valor: Some("auxiliar") })
+                .unwrap();
+        assert_eq!(resumo(&p), [(None, JAN, Some(MAR), "auxiliar"), (Some(1), MAR, None, "técnico")]);
+    }
+
+    #[test]
+    fn periodo_no_meio_parte_a_linha_e_o_depois_continua_valendo() {
+        let atuais = [l(1, JAN, None, "técnico")];
+        let p =
+            planejar(&atuais, Alteracao::Periodo { inicio: FEV, fim: Some(MAR), valor: Some("auxiliar") })
+                .unwrap();
+        assert_eq!(
+            resumo(&p),
+            [
+                (Some(1), JAN, Some(FEV), "técnico"),
+                (None, FEV, Some(MAR), "auxiliar"),
+                (None, MAR, None, "técnico")
+            ]
+        );
+        // Ordem segura: o encolhimento da linha 1 vem antes das inserções.
+        assert!(matches!(p.passos[0], Passo::Ajustar { id: 1, .. }));
+        assert_eq!(p.passos.len(), 3);
+    }
+
+    #[test]
+    fn periodo_cobrindo_varias_linhas_remove_as_do_meio() {
+        let atuais = [l(1, JAN, Some(FEV), "a"), l(2, FEV, Some(MAR), "b"), l(3, MAR, None, "c")];
+        let p = planejar(
+            &atuais,
+            Alteracao::Periodo {
+                inicio: date!(2026 - 01 - 15),
+                fim: Some(date!(2026 - 03 - 15)),
+                valor: Some("x"),
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            resumo(&p),
+            [
+                (Some(1), JAN, Some(date!(2026 - 01 - 15)), "a"),
+                (None, date!(2026 - 01 - 15), Some(date!(2026 - 03 - 15)), "x"),
+                (Some(3), date!(2026 - 03 - 15), None, "c"),
+            ]
+        );
+        assert!(p.passos.contains(&Passo::Remover { id: 2 }));
+    }
+
+    #[test]
+    fn periodo_funde_com_vizinhos_de_mesmo_valor() {
+        let atuais = [l(1, JAN, Some(MAR), "a"), l(2, MAR, None, "b")];
+        // Pintar março com "a" encosta em janeiro-fevereiro: uma linha só até abril.
+        let p =
+            planejar(&atuais, Alteracao::Periodo { inicio: MAR, fim: Some(ABR), valor: Some("a") }).unwrap();
+        assert_eq!(resumo(&p), [(Some(1), JAN, Some(ABR), "a"), (Some(2), ABR, None, "b")]);
+    }
+
+    #[test]
+    fn periodo_aberto_vale_ate_hoje_e_apaga_o_que_vinha_depois() {
+        let atuais = [l(1, JAN, Some(MAR), "a"), l(2, MAR, None, "b")];
+        let p = planejar(&atuais, Alteracao::Periodo { inicio: FEV, fim: None, valor: Some("c") }).unwrap();
+        assert_eq!(resumo(&p), [(Some(1), JAN, Some(FEV), "a"), (None, FEV, None, "c")]);
+        assert!(p.passos.contains(&Passo::Remover { id: 2 }));
+    }
+
+    #[test]
+    fn periodo_igual_ao_existente_nao_muda_nada() {
+        let atuais = [l(1, JAN, Some(MAR), "a"), l(2, MAR, None, "b")];
+        assert_eq!(
+            planejar(&atuais, Alteracao::Periodo { inicio: FEV, fim: Some(MAR), valor: Some("a") })
+                .unwrap_err(),
+            ErroVigencia::ValorIgual { data: FEV }
+        );
+        assert_eq!(
+            planejar(&atuais, Alteracao::Periodo { inicio: JAN, fim: Some(MAR), valor: Some("a") })
+                .unwrap_err(),
+            ErroVigencia::ValorIgual { data: JAN }
+        );
+    }
+
+    #[test]
+    fn periodo_recusa_fim_antes_do_inicio_e_deixa_valor_nenhum_abrir_buraco() {
+        let atuais = [l(1, JAN, None, "a")];
+        assert!(matches!(
+            planejar(&atuais, Alteracao::Periodo { inicio: MAR, fim: Some(FEV), valor: Some("b") }),
+            Err(ErroVigencia::FimAntesDoInicio { .. })
+        ));
+        let p = planejar(&atuais, Alteracao::Periodo { inicio: FEV, fim: Some(MAR), valor: None }).unwrap();
+        assert_eq!(resumo(&p), [(Some(1), JAN, Some(FEV), "a"), (None, MAR, None, "a")]);
+    }
+
+    #[test]
+    fn periodo_fora_do_vinculo_e_erro_na_validacao_do_resultado() {
+        // Vínculo de fev a mai: um período que começa em janeiro sai do vínculo.
+        let atuais = [l(1, FEV, Some(date!(2026 - 05 - 01)), "a")];
+        let p =
+            planejar(&atuais, Alteracao::Periodo { inicio: JAN, fim: Some(MAR), valor: Some("b") }).unwrap();
+        assert_eq!(
+            validar_dentro(&p.resultado, FEV, Some(date!(2026 - 05 - 01))),
+            Err(ErroVigencia::AntesDoInicio { data: JAN, inicio: FEV })
+        );
+        assert_eq!(
+            validar_cobertura(&p.resultado, FEV, Some(date!(2026 - 05 - 01))),
+            Err(ErroVigencia::AntesDoInicio { data: JAN, inicio: FEV })
+        );
     }
 }

@@ -1205,3 +1205,76 @@ async fn correcao_libera_a_matricula_e_desligamento_nao() {
         .await;
     assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
 }
+
+#[tokio::test]
+async fn periodo_retroativo_pinta_o_intervalo_corta_e_funde() {
+    let a = ambiente();
+    let (p, v) = a.pessoa("Pessoa Período").await;
+    let outro =
+        a.ok("direcao", "POST", "/api/v1/cargos", Some(json!({ "nome": "Cargo Período Dois" }))).await;
+    let outro = outro["id"].as_str().unwrap().to_string();
+    let url = format!("/api/v1/vinculos/{v}/cargo/periodo");
+    let d = |i: &str, f: Option<&str>| (i.to_string(), f.map(str::to_string));
+
+    // No meio: a linha aberta é partida e o que valia depois do fim continua valendo.
+    let corpo = json!({ "valor": outro, "inicio": "2026-02-01", "fim": "2026-03-31" });
+    let (s, _) = a.pedir("consulta", "POST", &url, Some(corpo.clone())).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+    a.ok("administrativo", "POST", &url, Some(corpo.clone())).await;
+    assert_eq!(
+        a.linhas("vinculo_cargo", &v),
+        [d("2026-01-05", Some("2026-02-01")), d("2026-02-01", Some("2026-04-01")), d("2026-04-01", None)]
+    );
+
+    // Igual ao que já está: nada muda.
+    let (s, e) = a.pedir("administrativo", "POST", &url, Some(corpo)).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY, "{e}");
+
+    // Fora do vínculo (antes da admissão) e fim antes do início: recusa e nada muda.
+    for corpo in [
+        json!({ "valor": outro, "inicio": "2025-12-01", "fim": "2026-01-31" }),
+        json!({ "valor": outro, "inicio": "2026-05-10", "fim": "2026-05-01" }),
+    ] {
+        let (s, e) = a.pedir("administrativo", "POST", &url, Some(corpo)).await;
+        assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY, "{e}");
+    }
+    assert_eq!(a.linhas("vinculo_cargo", &v).len(), 3);
+
+    // Versão velha: conflito.
+    let (s, e) = a
+        .pedir(
+            "administrativo",
+            "POST",
+            &url,
+            Some(json!({ "valor": a.cargo, "inicio": "2026-03-01", "versao": "velha" })),
+        )
+        .await;
+    assert_eq!((s, e["erro"].as_str()), (StatusCode::CONFLICT, Some("vigencia_alterada")), "{e}");
+
+    // Sem fim: vale até hoje e apaga o que vinha depois.
+    a.ok("administrativo", "POST", &url, Some(json!({ "valor": a.cargo, "inicio": "2026-03-01" }))).await;
+    assert_eq!(
+        a.linhas("vinculo_cargo", &v),
+        [d("2026-01-05", Some("2026-02-01")), d("2026-02-01", Some("2026-03-01")), d("2026-03-01", None)]
+    );
+
+    // Salário individual: é correção de valor financeiro, então exige motivo.
+    let sal = format!("/api/v1/vinculos/{v}/salario/periodo");
+    let corpo = json!({ "valor": 300_000, "inicio": "2026-02-01", "fim": "2026-02-28" });
+    let (s, _) = a.pedir("administrativo", "POST", &sal, Some(corpo.clone())).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    let mut com_motivo = corpo;
+    com_motivo["motivo"] = json!("histórico informado pela contabilidade");
+    a.ok("administrativo", "POST", &sal, Some(com_motivo)).await;
+    assert_eq!(a.linhas("vinculo_salario_excecao", &v), [d("2026-02-01", Some("2026-03-01"))]);
+
+    // Auditado como correção, com o período.
+    assert_eq!(
+        a.contar(
+            "SELECT count(*) FROM auditoria WHERE acao = 'correcao'
+             AND json_extract(depois, '$.operacao.tipo') = 'periodo'"
+        ),
+        3
+    );
+    let _ = p;
+}
