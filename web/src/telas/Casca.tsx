@@ -184,6 +184,8 @@ export function Casca() {
   const { preferencias, mudar } = usePreferencias();
   const config = useConfiguracoes();
   const caminho = useRouterState({ select: (s) => s.location.pathname });
+  // Com o painel de uma pessoa aberto ao lado, a lista usa a largura toda.
+  const comPainel = useRouterState({ select: (s) => s.location.pathname === "/pessoas" && "p" in s.location.search });
   const sair = useSair();
   if (!eu) return null;
   const recolhido = preferencias.menu_recolhido;
@@ -297,7 +299,7 @@ export function Casca() {
           </div>
         </header>
         <main id="conteudo" className="min-w-0 flex-1 px-4 pt-4 pb-28 md:px-10 md:pt-2 md:pb-6">
-          <div key={caminho} className={cn("anima-rota mx-auto w-full", caminho.startsWith("/pessoas") || caminho.startsWith("/ocorrencias") || caminho.startsWith("/linha-do-tempo") || caminho.startsWith("/beneficios") || caminho.startsWith("/folha") ? "max-w-7xl" : caminho.startsWith("/escala") ? "max-w-none" : "max-w-5xl")}>
+          <div key={caminho} className={cn("anima-rota mx-auto w-full", comPainel ? "2xl:max-w-none" : "", caminho.startsWith("/pessoas") || caminho.startsWith("/ocorrencias") || caminho.startsWith("/linha-do-tempo") || caminho.startsWith("/beneficios") || caminho.startsWith("/folha") ? "max-w-7xl" : caminho.startsWith("/escala") ? "max-w-none" : "max-w-5xl")}>
             <Outlet />
           </div>
         </main>

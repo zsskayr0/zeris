@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowDown, ArrowUp, CalendarClock, ChevronRight, Columns3, Download, Eye, History, LayoutGrid, List, Phone, Search, UserRoundPlus, X } from "lucide-react";
-import { type CSSProperties, type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { consultaEu } from "@/api/consultas";
 import {
   consultaEquipes,
@@ -33,6 +33,7 @@ import { mensagemDeErro } from "@/lib/erros";
 import { cn } from "@/lib/utils";
 import { NovaPessoa } from "@/telas/NovaPessoa";
 import { Exportar } from "@/telas/pessoas/Exportar";
+import { PainelPessoa } from "@/telas/pessoas/Painel";
 import { AlterarEmLote, BarraSelecao, CaixaSelecao, useSelecao } from "@/telas/pessoas/Lote";
 import { Quadro } from "@/telas/pessoas/Quadro";
 
@@ -49,6 +50,7 @@ export type BuscaPessoas = {
   aba?: "quadro" | undefined;
   quadro?: "organograma" | undefined;
   agrupar?: "plantao" | undefined;
+  p?: string | undefined;
 };
 
 type Coluna = {
@@ -58,6 +60,8 @@ type Coluna = {
   ordenar?: (l: PessoaLinha) => string;
   celula: (l: PessoaLinha, extra: { cpf: (l: PessoaLinha) => ReactNode }) => ReactNode;
   className?: string;
+  /** Some quando o painel aperta a tabela. */
+  cede?: string;
 };
 
 const COLUNAS: Coluna[] = [
@@ -118,12 +122,14 @@ const COLUNAS: Coluna[] = [
     padrao: true,
     ordenar: (l) => l.vinculo?.inicio ?? "",
     celula: (l) => <span className="tabular-nums">{l.a_confirmar.includes("admissao") ? "a confirmar" : formatarDataCurta(l.vinculo?.inicio)}</span>,
+    cede: "@max-3xl:hidden",
   },
   {
     id: "telefone",
     titulo: "Telefone",
     padrao: true,
     celula: (l) => <span className="whitespace-nowrap tabular-nums">{l.telefone ?? "—"}</span>,
+    cede: "@max-4xl:hidden",
   },
   {
     id: "nascimento",
@@ -158,6 +164,11 @@ export function TelaPessoas() {
   function mudar(parcial: Partial<BuscaPessoas>, substituir = true) {
     void navigate({ to: "/pessoas", search: (s: BuscaPessoas) => ({ ...s, ...parcial }), replace: substituir } as never);
   }
+
+  // Abrir empilha no histórico (o "voltar" fecha o painel); trocar de pessoa substitui.
+  const aberta = busca.aba === "quadro" ? undefined : busca.p;
+  const abrir = (id: string) => mudar({ p: id }, !!busca.p);
+  const fechar = () => mudar({ p: undefined });
 
   const [campoOrdem, direcao] = (busca.ordem ?? "nome:asc").split(":") as [string, "asc" | "desc"];
   const linhas = useMemo(() => {
@@ -211,8 +222,26 @@ export function TelaPessoas() {
 
   const temFiltro = !!(busca.vinculo?.length || busca.equipe?.length || busca.situacao?.length);
 
+  const acoesDaTabela = (
+    <>
+      <EscolherColunas visiveis={colunas.map((c) => c.id)} aoMudar={(ids) => mudar({ colunas: ids })} />
+      <Dica texto="Exportar" lado="abaixo-fim">
+        <button
+          type="button"
+          aria-label="Exportar"
+          aria-haspopup="dialog"
+          onClick={() => setExportando(true)}
+          className="grid size-9 place-items-center rounded-full text-texto-suave transition-colors hover:bg-texto/6 hover:text-texto max-md:ml-auto"
+        >
+          <Download aria-hidden className="size-4.5" />
+        </button>
+      </Dica>
+    </>
+  );
+
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex items-start gap-4">
+    <div className="flex min-w-0 flex-1 flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-baseline gap-3">
           <h1 className="text-3xl font-bold tracking-tight">Pessoas</h1>
@@ -220,10 +249,14 @@ export function TelaPessoas() {
             {pessoas.isPending ? "Carregando…" : `${linhas.length} ${linhas.length === 1 ? "pessoa" : "pessoas"}`}
           </p>
         </div>
-        <Botao onClick={() => mudar({ novo: true }, false)}>
-          <UserRoundPlus aria-hidden className="size-4.5" />
-          Novo
-        </Botao>
+        <div className="flex items-center gap-2">
+          {/* Com o painel aberto a linha dos filtros fica curta: Colunas e Exportar sobem para junto do Novo. */}
+          {aberta && acoesDaTabela}
+          <Botao onClick={() => mudar({ novo: true }, false)}>
+            <UserRoundPlus aria-hidden className="size-4.5" />
+            Novo
+          </Botao>
+        </div>
       </div>
 
       {busca.aba === "quadro" ? (
@@ -308,18 +341,7 @@ export function TelaPessoas() {
             Limpar
           </button>
         )}
-        <EscolherColunas visiveis={colunas.map((c) => c.id)} aoMudar={(ids) => mudar({ colunas: ids })} />
-        <Dica texto="Exportar" lado="abaixo-fim">
-          <button
-            type="button"
-            aria-label="Exportar"
-            aria-haspopup="dialog"
-            onClick={() => setExportando(true)}
-            className="grid size-9 place-items-center rounded-full text-texto-suave transition-colors hover:bg-texto/6 hover:text-texto max-md:ml-auto"
-          >
-            <Download aria-hidden className="size-4.5" />
-          </button>
-        </Dica>
+        {!aberta && acoesDaTabela}
       </div>
 
       {em && (
@@ -344,6 +366,8 @@ export function TelaPessoas() {
       ) : (
         <>
           <Tabela
+            aberta={aberta}
+            aoAbrir={abrir}
             linhas={linhas}
             colunas={colunas}
             carregando={pessoas.isPending}
@@ -353,7 +377,7 @@ export function TelaPessoas() {
             em={em}
             selecao={podeEditar && !pessoas.isPending ? selecao : null}
           />
-          <Cartoes linhas={linhas} carregando={pessoas.isPending} em={em} />
+          <Cartoes linhas={linhas} carregando={pessoas.isPending} em={em} aoAbrir={abrir} />
           {!pessoas.isPending && linhas.length === 0 && (
             <p className="anima-item rounded-3xl bg-superficie px-5 py-8 text-center text-texto-suave">
               {termo || temFiltro ? "Ninguém com esses filtros." : "Ninguém nesta visão."}
@@ -391,6 +415,8 @@ export function TelaPessoas() {
         quantas={linhas.length}
       />
       <NovaPessoa aberto={!!busca.novo} aoFechar={() => mudar({ novo: undefined })} rapido={busca.aba === "quadro"} />
+    </div>
+      {aberta && <PainelPessoa id={aberta} em={em} aoFechar={fechar} />}
     </div>
   );
 }
@@ -511,8 +537,13 @@ function AvatarPessoa({ l, className }: { l: { id: string; nome: string }; class
   return <Avatar nome={l.nome} login={l.id} matiz={null} simbolo={null} className={className} />;
 }
 
-/** Computador: tabela; setas para cima/baixo andam pelas linhas, Enter abre o perfil. */
+/** Clique simples abre o painel; Ctrl, Cmd, Shift ou o botão do meio seguem o link para a ficha. */
+const cliqueSimples = (e: MouseEvent) => e.button === 0 && !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey);
+
+/** Computador: tabela; setas para cima/baixo andam pelas linhas, Enter abre o painel da pessoa. */
 function Tabela({
+  aberta,
+  aoAbrir,
   linhas,
   colunas,
   carregando,
@@ -522,6 +553,9 @@ function Tabela({
   em,
   selecao,
 }: {
+  /** Pessoa aberta no painel. */
+  aberta: string | undefined;
+  aoAbrir: (id: string) => void;
   linhas: PessoaLinha[];
   colunas: Coluna[];
   carregando: boolean;
@@ -532,7 +566,6 @@ function Tabela({
   /** Sem permissão de editar, não há seleção. */
   selecao: ReturnType<typeof useSelecao> | null;
 }) {
-  const navigate = useNavigate();
   const corpo = useRef<HTMLTableSectionElement>(null);
   const cartao = useRef<HTMLDivElement>(null);
   const [espaco, setEspaco] = useState(160);
@@ -561,14 +594,14 @@ function Tabela({
     links[Math.min(links.length - 1, Math.max(0, i + (e.key === "ArrowDown" ? 1 : -1)))]?.focus();
   }
 
-  const cabecalho = (id: string, titulo: string, ordenavel: boolean) => {
+  const cabecalho = (id: string, titulo: string, ordenavel: boolean, cede?: string) => {
     const ativa = ordem.campo === id;
     return (
       <th
         key={id}
         scope="col"
         aria-sort={ativa ? (ordem.direcao === "asc" ? "ascending" : "descending") : undefined}
-        className="sticky top-0 z-10 border-b border-texto/10 bg-fundo px-2 py-2 text-left text-xs font-semibold tracking-wide text-texto-fraco uppercase first:pl-4"
+        className={cn("sticky top-0 z-10 border-b border-texto/10 bg-fundo px-2 py-2 text-left text-xs font-semibold tracking-wide text-texto-fraco uppercase first:pl-4", aberta && cede)}
       >
         {ordenavel ? (
           <button type="button" onClick={() => aoOrdenar(id)} className="group relative inline-flex items-center gap-1 uppercase hover:text-texto">
@@ -596,7 +629,7 @@ function Tabela({
     <div
       ref={cartao}
       style={{ maxHeight: `max(14rem, calc(100dvh - ${espaco}px - 1.5rem))` }}
-      className="min-w-0 scroll-pt-10 overflow-auto overscroll-contain max-md:hidden"
+      className="@container min-w-0 scroll-pt-10 overflow-auto overscroll-contain max-md:hidden"
     >
       <table className="w-full border-separate border-spacing-0" aria-label="Pessoas" aria-busy={carregando || undefined}>
         <thead>
@@ -611,7 +644,7 @@ function Tabela({
               </th>
             )}
             {cabecalho("nome", "Nome", true)}
-            {colunas.map((c) => cabecalho(c.id, c.titulo, !!c.ordenar))}
+            {colunas.map((c) => cabecalho(c.id, c.titulo, !!c.ordenar, c.cede))}
             <th aria-hidden className="sticky top-0 z-10 border-b border-texto/10 bg-fundo w-8 max-2xl:hidden" />
           </tr>
         </thead>
@@ -629,10 +662,11 @@ function Tabela({
                   key={l.id}
                   onClick={(e) => {
                     if ((e.target as HTMLElement).closest("a, button")) return;
-                    void navigate({ to: "/pessoas/$id", params: { id: l.id } });
+                    aoAbrir(l.id);
                   }}
+                  aria-current={aberta === l.id ? "true" : undefined}
                   aria-selected={selecao ? selecao.marcada(l.id) : undefined}
-                  className="anima-item group cursor-pointer"
+                  className={cn("anima-item group cursor-pointer", aberta === l.id && "*:bg-primaria-fundo!")}
                   style={{ "--i": i } as CSSProperties}
                 >
                   {selecao && (
@@ -646,6 +680,11 @@ function Tabela({
                       params={{ id: l.id }}
                       search={em ? { em } : {}}
                       data-linha
+                      onClick={(e) => {
+                        if (!cliqueSimples(e)) return;
+                        e.preventDefault();
+                        aoAbrir(l.id);
+                      }}
                       className="flex items-center gap-3 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-foco"
                     >
                       <AvatarPessoa l={l} className="size-8 text-xs" />
@@ -658,7 +697,7 @@ function Tabela({
                   {colunas.map((c) => (
                     <td
                       key={c.id}
-                      className={cn("border-b border-texto/6 px-2 py-1.5 align-middle transition-colors group-hover:bg-texto/4", selecao?.marcada(l.id) && "bg-primaria-fundo group-hover:bg-primaria-fundo", c.className)}
+                      className={cn("border-b border-texto/6 px-2 py-1.5 align-middle transition-colors group-hover:bg-texto/4", selecao?.marcada(l.id) && "bg-primaria-fundo group-hover:bg-primaria-fundo", c.className, aberta && c.cede)}
                     >
                       {c.celula(l, { cpf })}
                     </td>
@@ -675,7 +714,7 @@ function Tabela({
 }
 
 /** Celular: cartões compactos com 3 campos e o botão de ligar. */
-function Cartoes({ linhas, carregando, em }: { linhas: PessoaLinha[]; carregando: boolean; em: string | undefined }) {
+function Cartoes({ linhas, carregando, em, aoAbrir }: { linhas: PessoaLinha[]; carregando: boolean; em: string | undefined; aoAbrir: (id: string) => void }) {
   if (carregando) {
     return (
       <div aria-hidden className="flex flex-col gap-2 md:hidden">
@@ -693,6 +732,11 @@ function Cartoes({ linhas, carregando, em }: { linhas: PessoaLinha[]; carregando
             to="/pessoas/$id"
             params={{ id: l.id }}
             search={em ? { em } : {}}
+            onClick={(e) => {
+              if (!cliqueSimples(e)) return;
+              e.preventDefault();
+              aoAbrir(l.id);
+            }}
             className="flex min-w-0 flex-1 items-center gap-3 rounded-xl p-1.5 transition-transform duration-200 ease-mola active:scale-98"
           >
             <AvatarPessoa l={l} className="size-10" />

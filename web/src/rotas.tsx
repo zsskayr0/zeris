@@ -204,6 +204,8 @@ const rotaPessoas = createRoute({
     aba: z.enum(["quadro"]).optional().catch(undefined),
     quadro: z.enum(["organograma"]).optional().catch(undefined),
     agrupar: z.enum(["plantao"]).optional().catch(undefined),
+    /** Pessoa aberta no painel ao lado da lista. */
+    p: z.string().max(40).optional().catch(undefined),
   }),
   component: TelaPessoas,
 });

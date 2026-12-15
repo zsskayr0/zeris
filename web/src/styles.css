@@ -339,6 +339,9 @@ html[data-tema="claro"] .amostra { background-color: oklch(0.5 0.085 var(--amost
 /* A rolagem de dentro de um modal não vaza para a página de trás. */
 dialog, dialog * { overscroll-behavior: contain; }
 .dialogo[open] { animation: subir 380ms var(--ease-mola) both; }
+/* Gaveta à direita (painel de Pessoas): entra de lado. */
+.dialogo.gaveta[open] { animation-name: entrar-de-lado; }
+@keyframes entrar-de-lado { from { opacity: 0; transform: translateX(2rem); } }
 .dialogo::backdrop {
   background-color: color-mix(in oklab, var(--color-veu, #000) 45%, transparent);
   -webkit-backdrop-filter: blur(6px);
