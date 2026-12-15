@@ -104,8 +104,8 @@ export function rotasPagamentos(b: Banco, bp: BancoPagamentos, papel: Papel): Re
     return { ...resto, situacao: situacao(e), pagamento: l ? { lancamento_id: l.id, data: l.data, valor_centavos: e.valor_sugerido_centavos ?? 0 } : null };
   };
   const donoDoVinculo = (vinculo: string | null | undefined) => b.pessoas.find((p) => p.vinculos.some((v) => v.id === vinculo))?.id ?? null;
-  const novo = (l: Omit<LancamentoInterno, "id" | "criado_em" | "criado_por" | "estorno_de" | "estornado_por" | "natureza_rotulo">): LancamentoInterno => {
-    const x: LancamentoInterno = { ...l, natureza_rotulo: rotuloNatureza(l.natureza), id: `l-${++bp.seq}`, criado_em: `${b.hoje}T12:00:00.000Z`, criado_por: "Pessoa Sintética", estorno_de: null, estornado_por: null };
+  const novo = (l: Omit<LancamentoInterno, "id" | "criado_em" | "criado_por" | "estorno_de" | "estornado_por" | "natureza_rotulo" | "do_fechamento">): LancamentoInterno => {
+    const x: LancamentoInterno = { ...l, do_fechamento: false, natureza_rotulo: rotuloNatureza(l.natureza), id: `l-${++bp.seq}`, criado_em: `${b.hoje}T12:00:00.000Z`, criado_por: "Pessoa Sintética", estorno_de: null, estornado_por: null };
     bp.lancamentos.push(x);
     return x;
   };
