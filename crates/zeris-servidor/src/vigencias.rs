@@ -340,6 +340,22 @@ pub fn mover_inicio(
     usuario_id: &str,
     motivo: Option<&str>,
 ) -> Result<bool, Erro> {
+    mover_inicio_como(tx, serie, dono_id, antigo, novo, usuario_id, motivo, "admissao")
+}
+
+/// Igual a [`mover_inicio`], com o `tipo` que a auditoria registra na operação (`admissao`,
+/// `inicio`…).
+#[allow(clippy::too_many_arguments)]
+pub fn mover_inicio_como(
+    tx: &Transaction<'_>,
+    serie: Serie,
+    dono_id: &str,
+    antigo: Date,
+    novo: Date,
+    usuario_id: &str,
+    motivo: Option<&str>,
+    tipo: &str,
+) -> Result<bool, Erro> {
     let antes = carregar(tx, serie, dono_id)?;
     if novo > antigo
         && let Some(l) = antes.iter().find(|l| l.vigencia.fim.is_some_and(|f| f <= novo))
@@ -388,7 +404,7 @@ pub fn mover_inicio(
             antes: Some(json!({ "campo": serie.campo(), "linhas": linhas_json(serie, &antes) })),
             depois: Some(json!({
                 "campo": serie.campo(),
-                "operacao": { "tipo": "admissao", "de": formatar_data(antigo), "para": formatar_data(novo) },
+                "operacao": { "tipo": tipo, "de": formatar_data(antigo), "para": formatar_data(novo) },
                 "linhas": linhas_json(serie, &depois),
             })),
             motivo,

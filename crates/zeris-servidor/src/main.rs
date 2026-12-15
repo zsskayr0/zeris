@@ -12,7 +12,9 @@ use zeris_servidor::blobs::ArmazemBlobs;
 use zeris_servidor::config::{Config, origens_locais};
 use zeris_servidor::db::Banco;
 use zeris_servidor::http::{Estado, rotas};
-use zeris_servidor::{auth, backup, contas, feriados_lote, migracoes, sintetico, snapshot, verificacao};
+use zeris_servidor::{
+    auth, backup, contas, escalas_lote, feriados_lote, migracoes, sintetico, snapshot, verificacao,
+};
 
 #[derive(Parser)]
 #[command(name = "zeris", version, about = "ZERIS — servidor e operação")]
@@ -66,6 +68,11 @@ enum Comando {
     Feriados {
         #[command(subcommand)]
         acao: AcaoFeriados,
+    },
+    /// Escalas e âncoras: correções em massa do histórico (auditadas com origem `cli`).
+    Escalas {
+        #[command(subcommand)]
+        acao: AcaoEscalas,
     },
     /// Pessoas e vínculos em massa, a partir de um CSV (auditado com origem `cli`).
     Pessoas {
@@ -250,6 +257,63 @@ enum AcaoCargos {
         #[arg(long)]
         simular: bool,
     },
+}
+
+#[derive(Subcommand)]
+enum AcaoEscalas {
+    /// Estende o começo do histórico até `--desde`: a primeira âncora de cada equipe e a primeira
+    /// escala de cada vínculo aberto passam a começar em `desde` (a escala, em
+    /// `max(desde, admissão)`), sem mudar a fase do ciclo nem o valor. Quem não tem escala é só
+    /// listado. Tudo numa transação.
+    EstenderInicio {
+        /// Primeiro dia que precisa ter âncora e escala (AAAA-MM-DD).
+        #[arg(long)]
+        desde: String,
+        /// Só estas equipes (repita a opção); sem ela, todas.
+        #[arg(long = "equipe")]
+        equipe: Vec<String>,
+        /// Login do usuário Direção em nome de quem as correções ficam na auditoria.
+        #[arg(long)]
+        usuario: String,
+        /// Só mostra o que faria, sem gravar.
+        #[arg(long)]
+        simular: bool,
+    },
+}
+
+fn imprimir_escalas(r: &zeris_servidor::escalas_lote::Relatorio) -> anyhow::Result<()> {
+    use zeris_servidor::escalas_lote::{Acao, Item};
+    for l in &r.linhas {
+        let o_que = match &l.acao {
+            Acao::Atualizar { de, para } => format!("atualizar: início {de} -> {para}"),
+            Acao::SemMudanca => "sem mudança".to_string(),
+            Acao::SemEscala => "sem escala, a definir".to_string(),
+            Acao::SemAncora => "sem âncora, a definir".to_string(),
+            Acao::Erro(e) => format!("ERRO: {e}"),
+        };
+        let (o_item, equipe) = match l.item {
+            Item::Ancora => ("âncora", String::new()),
+            Item::Escala => ("escala", l.equipe.clone().unwrap_or_else(|| "-".into())),
+        };
+        println!("{o_item:<7} {:<8} {:<40} {o_que}", equipe, l.quem);
+    }
+    let n = |f: fn(&Acao) -> bool| r.linhas.iter().filter(|l| f(&l.acao)).count();
+    println!(
+        "{} a atualizar, {} sem mudança, {} sem escala/âncora (a definir), {} com erro.",
+        n(|a| matches!(a, Acao::Atualizar { .. })),
+        n(|a| *a == Acao::SemMudanca),
+        n(|a| matches!(a, Acao::SemEscala | Acao::SemAncora)),
+        r.erros()
+    );
+    if r.erros() > 0 {
+        anyhow::bail!("nada foi gravado: corrija os erros e rode de novo");
+    }
+    if r.aplicado {
+        println!("Gravado (lote {}).", r.lote_id);
+    } else {
+        println!("Simulação: nada foi gravado.");
+    }
+    Ok(())
 }
 
 #[derive(Subcommand)]
@@ -481,6 +545,14 @@ fn executar(cli: Cli) -> anyhow::Result<ExitCode> {
         }
         Comando::Cargos { acao: AcaoCargos::Importar { arquivo, usuario, simular } } => {
             importar_cargos(&config, &arquivo, &usuario, simular)?;
+        }
+        Comando::Escalas { acao: AcaoEscalas::EstenderInicio { desde, equipe, usuario, simular } } => {
+            let desde = zeris_dominio::ler_data(&desde).map_err(|e| anyhow::anyhow!("--desde: {e}"))?;
+            let (banco, _) = abrir(&config)?;
+            let r = banco.com_conexao_escrita(|c| {
+                escalas_lote::estender_inicio(c, desde, &equipe, &usuario, simular)
+            })?;
+            imprimir_escalas(&r)?;
         }
         Comando::Feriados { acao: AcaoFeriados::Gerar { ano, usuario, simular } } => {
             let (banco, _) = abrir(&config)?;

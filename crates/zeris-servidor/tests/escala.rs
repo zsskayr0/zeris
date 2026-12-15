@@ -1317,3 +1317,158 @@ fn importar_feriados_do_csv_cria_atualiza_e_e_tudo_ou_nada() {
     assert!(!r.aplicado);
     assert_eq!(linhas_de_feriados(&a).len(), 2);
 }
+
+fn inicios(a: &Ambiente, sql: &str, id: &str) -> Vec<String> {
+    a.estado
+        .banco
+        .ler_sync(|c| {
+            let mut st = c.prepare(sql)?;
+            Ok(st.query_map([id], |r| r.get(0))?.collect::<Result<Vec<String>, _>>()?)
+        })
+        .unwrap()
+}
+
+fn valor_da_escala(a: &Ambiente, vinculo: &str) -> (String, Option<String>, Option<String>) {
+    a.estado
+        .banco
+        .ler_sync(|c| {
+            Ok(c.query_row(
+                "SELECT tipo_escala, equipe_id, turno FROM vinculo_escala WHERE vinculo_id = ?1",
+                [vinculo],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )?)
+        })
+        .unwrap()
+}
+
+#[tokio::test]
+async fn estender_inicio_move_ancora_e_escala_sem_mudar_a_fase_do_ciclo() {
+    use zeris_servidor::escalas_lote::{self, Acao, Item};
+    let a = ambiente();
+    // E1: âncora 08/12 (trabalha 08, 10, ..., 20). E2: âncora 09/12 (09, 11, ..., 21).
+    let e1 = a.equipe("E1", "D", "2026-12-08").await;
+    let e2 = a.equipe("E2", "D", "2026-12-09").await;
+    let (_, v_antiga) = a.pessoa("Ana Antiga", "plantao_12x36", Some(&e1), "(00) 0000-0041").await;
+    let (_, v_nova) = a.pessoa("Bia Nova", "plantao_12x36", Some(&e1), "(00) 0000-0042").await;
+    let (_, v_cedo) = a.pessoa("Caio Cedo", "plantao_12x36", Some(&e1), "(00) 0000-0043").await;
+    let (_, v_sem) = a.pessoa("Dani Sem", "plantao_12x36", Some(&e1), "(00) 0000-0044").await;
+    let (_, v_e2) = a.pessoa("Eva Dois", "plantao_12x36", Some(&e2), "(00) 0000-0045").await;
+    let sql_e = "SELECT inicio FROM vinculo_escala WHERE vinculo_id = ?1 ORDER BY inicio";
+    let sql_a = "SELECT inicio FROM equipe_ancora WHERE equipe_id = ?1 ORDER BY inicio";
+    // Bia foi admitida em 10/12 (a escala nasce com a admissão); Ana e Eva passam a ter escala
+    // só a partir de 15/12; Caio começa em 02/11; Dani não tem escala.
+    a.estado
+        .banco
+        .escrever_sync(|tx| {
+            tx.execute("UPDATE vinculo SET inicio = '2026-12-10' WHERE id = ?1", [&v_nova])?;
+            tx.execute("UPDATE vinculo_escala SET inicio = '2026-12-10' WHERE vinculo_id = ?1", [&v_nova])?;
+            tx.execute("UPDATE vinculo_escala SET inicio = '2026-12-15' WHERE vinculo_id = ?1", [&v_antiga])?;
+            tx.execute("UPDATE vinculo_escala SET inicio = '2026-12-15' WHERE vinculo_id = ?1", [&v_e2])?;
+            tx.execute("DELETE FROM vinculo_escala WHERE vinculo_id = ?1", [&v_sem])?;
+            Ok(())
+        })
+        .unwrap();
+    let desde = zeris_dominio::ler_data("2026-12-01").unwrap();
+    let trabalha = |dia: Value, equipe: &str| -> Vec<String> {
+        {
+            let m = &plantao(&dia["plantoes"], equipe)["membros"];
+            if m.is_array() { nomes(m) } else { vec![] }
+        }
+    };
+    let valor_antes = valor_da_escala(&a, &v_antiga);
+    assert_eq!(valor_antes.1.as_deref(), Some(e1.as_str()));
+    let antes20 = trabalha(a.dia("direcao", "2026-12-20").await, "E1");
+    assert_eq!(antes20, ["Ana Antiga", "Bia Nova", "Caio Cedo"]);
+    // Sem estender, 12/12 não tem escala de Ana.
+    assert!(trabalha(a.dia("direcao", "2026-12-12").await, "E1").iter().all(|n| n != "Ana Antiga"));
+
+    // Simulação: lista tudo e não grava.
+    let r = a
+        .estado
+        .banco
+        .com_conexao_escrita(|c| escalas_lote::estender_inicio(c, desde, &[], "direcao", true))
+        .unwrap();
+    assert!(!r.aplicado && r.erros() == 0);
+    assert_eq!(inicios(&a, sql_a, &e1), ["2026-12-08"]);
+    assert_eq!(inicios(&a, sql_e, &v_antiga), ["2026-12-15"]);
+    let atualizar = |r: &escalas_lote::Relatorio| {
+        r.linhas.iter().filter(|l| matches!(l.acao, Acao::Atualizar { .. })).count()
+    };
+    assert_eq!(atualizar(&r), 4, "2 âncoras + Ana + Eva (Bia já começa na admissão)");
+    let sem: Vec<&str> =
+        r.linhas.iter().filter(|l| l.acao == Acao::SemEscala).map(|l| l.quem.as_str()).collect();
+    assert_eq!(sem, ["Dani Sem"]);
+
+    // Só a equipe E1: E2 e a Eva ficam como estão.
+    let r = a
+        .estado
+        .banco
+        .com_conexao_escrita(|c| {
+            escalas_lote::estender_inicio(c, desde, &["e1".to_string()], "direcao", false)
+        })
+        .unwrap();
+    assert!(r.aplicado);
+    assert_eq!(inicios(&a, sql_a, &e1), ["2026-12-01"], "âncora estendida");
+    assert_eq!(inicios(&a, sql_a, &e2), ["2026-12-09"], "E2 intacta");
+    assert_eq!(inicios(&a, sql_e, &v_antiga), ["2026-12-01"], "max(desde, admissão)");
+    assert_eq!(inicios(&a, sql_e, &v_nova), ["2026-12-10"], "admitida depois: começa na admissão");
+    assert_eq!(inicios(&a, sql_e, &v_cedo), ["2026-11-02"], "já começava antes: não muda");
+    assert_eq!(inicios(&a, sql_e, &v_e2), ["2026-12-15"], "outra equipe: intacta");
+    assert!(r.linhas.iter().all(|l| l.acao != Acao::SemEscala), "com filtro, não lista quem não tem escala");
+
+    // A fase do ciclo é a mesma: 20/12 segue sendo dia de trabalho, 19/12 não, e o 02/12 passa a ter plantão.
+    assert_eq!(trabalha(a.dia("direcao", "2026-12-20").await, "E1"), antes20);
+    assert!(trabalha(a.dia("direcao", "2026-12-19").await, "E1").is_empty());
+    assert_eq!(trabalha(a.dia("direcao", "2026-12-02").await, "E1"), ["Ana Antiga", "Caio Cedo"]);
+    // O valor da escala ficou igual (tipo, equipe e turno).
+    assert_eq!(valor_da_escala(&a, &v_antiga), valor_antes);
+
+    // Auditoria: correção, origem cli, operação "inicio"; âncora de E1 + Ana = 2.
+    let (n, origem_ok): (i64, bool) = a
+        .estado
+        .banco
+        .ler_sync(|c| {
+            Ok(c.query_row(
+                "SELECT count(*), coalesce(min(origem = 'cli' AND acao = 'correcao'), 0)
+                   FROM auditoria WHERE depois LIKE '%\"tipo\":\"inicio\"%'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )?)
+        })
+        .unwrap();
+    assert_eq!((n, origem_ok), (2, true));
+
+    // Sem filtro: E2 e Eva se ajustam; E1 e as demais, sem mudança; Dani é listada; idempotente.
+    let r = a
+        .estado
+        .banco
+        .com_conexao_escrita(|c| escalas_lote::estender_inicio(c, desde, &[], "direcao", false))
+        .unwrap();
+    assert_eq!(atualizar(&r), 2, "âncora E2 + Eva");
+    assert_eq!(inicios(&a, sql_a, &e2), ["2026-12-01"]);
+    assert_eq!(inicios(&a, sql_e, &v_e2), ["2026-12-01"]);
+    assert!(r.linhas.iter().any(|l| l.item == Item::Escala && l.acao == Acao::SemEscala));
+    let r = a
+        .estado
+        .banco
+        .com_conexao_escrita(|c| escalas_lote::estender_inicio(c, desde, &[], "direcao", false))
+        .unwrap();
+    assert_eq!(atualizar(&r), 0);
+    assert_eq!(trabalha(a.dia("direcao", "2026-12-21").await, "E2"), ["Eva Dois"]);
+
+    // Equipe inexistente: erro e nada é gravado; quem não é Direção não roda.
+    let r = a
+        .estado
+        .banco
+        .com_conexao_escrita(|c| {
+            escalas_lote::estender_inicio(c, desde, &["zzz".to_string()], "direcao", false)
+        })
+        .unwrap();
+    assert!(!r.aplicado && r.erros() == 1);
+    assert!(
+        a.estado
+            .banco
+            .com_conexao_escrita(|c| escalas_lote::estender_inicio(c, desde, &[], "consulta", true))
+            .is_err()
+    );
+}
