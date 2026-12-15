@@ -1597,6 +1597,20 @@ pub(crate) fn valor_em_json(serie: Serie, linhas: &Value, d: Date, cat: &Catalog
     Some(cat.texto_valor(serie, &valor))
 }
 
+/// "Auxiliar, início em 15/01/2024"; o começo "desde a admissão" ainda sem data vira
+/// "admissão a confirmar".
+fn com_inicio(nome: Option<&str>, inicio: Date) -> String {
+    let desde = if inicio == inicio_a_confirmar() {
+        "admissão a confirmar".to_string()
+    } else {
+        format!("início em {}", br(inicio))
+    };
+    match nome {
+        Some(n) => format!("{n}, {desde}"),
+        None => desde,
+    }
+}
+
 pub(crate) fn serie_do_campo(campo: &str) -> Option<Serie> {
     match campo {
         "cargo" => Some(Serie::VinculoCargo),
@@ -1775,14 +1789,13 @@ fn historico(
                             .and_then(|ls| ls.iter().find(|l| l["id"] == id))
                             .and_then(|l| l["inicio"].as_str())
                             .and_then(|s| ler_data(s).ok());
-                        ev.antes = antigo.map(|a| {
-                            if a == inicio_a_confirmar() {
-                                "admissão a confirmar".to_string()
-                            } else {
-                                format!("início em {}", br(a))
-                            }
-                        });
-                        ev.depois = Some(format!("início em {}", br(d)));
+                        let nome_antes = antes["linhas"]
+                            .as_array()
+                            .and_then(|ls| ls.iter().find(|l| l["id"] == id))
+                            .and_then(|l| antigo.and_then(|a| valor_em_json(serie, &json!([l]), a, cat)));
+                        let nome_depois = valor_em_json(serie, &depois["linhas"], d, cat);
+                        ev.antes = antigo.map(|a| com_inicio(nome_antes.as_deref(), a));
+                        ev.depois = Some(com_inicio(nome_depois.as_deref(), d));
                     }
                     ("remover", _) => {
                         ev.acao = AcaoHistorico::Correcao;
@@ -1799,7 +1812,38 @@ fn historico(
                             ev.depois = valor_em_json(serie, &depois["linhas"], d, cat);
                         }
                     }
-                    _ => {}
+                    ("admissao", _) => {
+                        // A admissão foi corrigida e a primeira linha da série andou junto: o valor
+                        // (cargo, escala...) e a data de início, antes e depois.
+                        ev.acao = AcaoHistorico::Correcao;
+                        let lido = |k: &str| op[k].as_str().and_then(|d| ler_data(d).ok());
+                        if let (Some(de), Some(para)) = (lido("de"), lido("para")) {
+                            ev.antes = Some(com_inicio(
+                                valor_em_json(serie, &antes["linhas"], de, cat).as_deref(),
+                                de,
+                            ));
+                            ev.depois = Some(com_inicio(
+                                valor_em_json(serie, &depois["linhas"], para, cat).as_deref(),
+                                para,
+                            ));
+                            if para != inicio_a_confirmar() {
+                                ev.data = formatar_data(para);
+                            }
+                        }
+                    }
+                    ("periodo", Some(d)) => {
+                        // Período retroativo: o valor no primeiro dia do período, antes e depois.
+                        ev.acao = AcaoHistorico::Correcao;
+                        ev.data = formatar_data(d);
+                        ev.antes = valor_em_json(serie, &antes["linhas"], d, cat);
+                        ev.depois = valor_em_json(serie, &depois["linhas"], d, cat);
+                    }
+                    _ => {
+                        // Desfazer lote e o que vier: o valor de hoje, antes e depois.
+                        ev.acao = AcaoHistorico::Correcao;
+                        ev.antes = valor_em_json(serie, &antes["linhas"], hoje, cat);
+                        ev.depois = valor_em_json(serie, &depois["linhas"], hoje, cat);
+                    }
                 }
                 if !real {
                     ev.data = data_mostrada;

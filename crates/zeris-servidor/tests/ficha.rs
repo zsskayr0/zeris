@@ -898,6 +898,22 @@ async fn admissao_corrigida_leva_as_primeiras_linhas_junto() {
         )
         .await;
     assert_eq!(perfil["vinculos"][0]["inicio"], "2024-01-15");
+    // O Registro mostra o valor (nome do cargo, escala) e o início, antes e depois; nunca "vazio".
+    for campo in ["cargo", "escala"] {
+        let ev = perfil["historico"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["campo"] == campo && e["acao"] == "correcao")
+            .unwrap_or_else(|| panic!("sem evento de {campo}: {perfil}"));
+        let (antes, depois) = (ev["antes"].as_str().unwrap(), ev["depois"].as_str().unwrap());
+        assert!(antes.ends_with("início em 12/12/2026"), "{campo}: {antes}");
+        assert!(depois.ends_with("início em 15/01/2024"), "{campo}: {depois}");
+        assert!(antes.len() > "início em 12/12/2026".len() + 2, "{campo} sem o valor: {antes}");
+        assert_eq!(ev["data"], "2024-01-15");
+    }
+    let cargo_ev = perfil["historico"].as_array().unwrap().iter().find(|e| e["campo"] == "cargo").unwrap();
+    assert!(!cargo_ev.to_string().contains("inexistente"), "{cargo_ev}");
     // Quem leu a versão anterior e tenta de novo: conflito no campo.
     let (s, e) =
         a.pedir("direcao", "POST", &adm, Some(json!({ "inicio": "2024-01-10", "versao": versao }))).await;
