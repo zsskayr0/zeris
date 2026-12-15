@@ -112,6 +112,8 @@ const MATRIZ: &[(&str, &str, Acesso, u16)] = &[
     ("get", "/api/v1/feriados", Acesso::Autenticado, 200),
     ("post", "/api/v1/feriados", Acesso::Direcao, 201),
     ("get", "/api/v1/feriados/sugestoes", Acesso::Autenticado, 200),
+    ("get", "/api/v1/instituicao/local", Acesso::Autenticado, 200),
+    ("patch", "/api/v1/instituicao/local", Acesso::Direcao, 200),
     ("patch", "/api/v1/feriados/{id}", Acesso::Direcao, 200),
     ("delete", "/api/v1/feriados/{id}", Acesso::Direcao, 204),
     ("post", "/api/v1/vinculos/{id}/adicionais", Acesso::Edicao, 201),
@@ -1018,6 +1020,7 @@ fn preparar(a: &Ambiente, metodo: &str, caminho: &str, sessao_id: &str, n: usize
         ("get", "/api/v1/agora") => ("/api/v1/agora?em=2026-12-08T02:00".into(), None),
         ("get", "/api/v1/escala/{dia}") => ("/api/v1/escala/2026-12-08".into(), None),
         ("get", "/api/v1/feriados/sugestoes") => ("/api/v1/feriados/sugestoes?ano=2026".into(), None),
+        ("patch", "/api/v1/instituicao/local") => (caminho.into(), Some(json!({ "uf": "ES" }))),
         ("get", "/api/v1/municipios") => ("/api/v1/municipios?uf=ES&q=vi".into(), None),
         ("get", "/api/v1/cep/{cep}") => ("/api/v1/cep/00000-000".into(), None),
         ("post", "/api/v1/feriados") => (

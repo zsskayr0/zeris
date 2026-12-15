@@ -1030,3 +1030,285 @@ async fn afastado_sai_da_escala_do_quadro_e_da_lista_ate_voltar() {
         a.ok("direcao", "GET", "/api/v1/pessoas?visao=equipe_atual&em=2026-12-14", None).await;
     assert_eq!(nomes(&ativos_depois).len(), 2);
 }
+
+/// Um município qualquer da tabela estática (código IBGE e UF).
+fn um_municipio(a: &Ambiente) -> (String, String) {
+    a.estado
+        .banco
+        .ler_sync(|c| {
+            Ok(c.query_row("SELECT codigo_ibge, uf FROM municipio ORDER BY codigo_ibge LIMIT 1", [], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })?)
+        })
+        .unwrap()
+}
+
+#[tokio::test]
+async fn feriado_facultativo_nao_tira_o_dia_util_e_mudar_o_tipo_muda_o_5x2() {
+    let a = ambiente();
+    a.pessoa("Ana Expediente", "expediente_5x2", None, "(00) 0000-0041").await;
+    // Quarta, 9/12/2026.
+    let f = a
+        .ok(
+            "direcao",
+            "POST",
+            "/api/v1/feriados",
+            Some(json!({ "data": "2026-12-09", "nome": "Dia de exemplo", "abrangencia": "municipal" })),
+        )
+        .await;
+    assert_eq!(f["tipo"], "feriado", "sem o campo, vale como feriado");
+    let id = f["id"].as_str().unwrap().to_string();
+    let dia = a.dia("direcao", "2026-12-09").await;
+    assert_eq!(dia["expediente"]["dia_util"], false, "{dia}");
+    assert_eq!(nomes(&dia["expediente"]["membros"]), Vec::<String>::new());
+
+    // Facultativo: o dia volta a ser útil, com o selo (tipo) na lista do dia.
+    let f = a
+        .ok(
+            "direcao",
+            "PATCH",
+            &format!("/api/v1/feriados/{id}"),
+            Some(json!({ "tipo": "facultativo", "versao": f["versao"] })),
+        )
+        .await;
+    assert_eq!(f["tipo"], "facultativo");
+    let dia = a.dia("consulta", "2026-12-09").await;
+    assert_eq!(dia["expediente"]["dia_util"], true, "{dia}");
+    assert_eq!(nomes(&dia["expediente"]["membros"]), ["Ana Expediente"]);
+    assert_eq!(dia["expediente"]["feriados"][0]["tipo"], "facultativo");
+
+    // De volta a feriado: o efeito volta e a mudança fica na auditoria.
+    a.ok(
+        "direcao",
+        "PATCH",
+        &format!("/api/v1/feriados/{id}"),
+        Some(json!({ "tipo": "feriado", "versao": f["versao"] })),
+    )
+    .await;
+    assert_eq!(a.dia("direcao", "2026-12-09").await["expediente"]["dia_util"], false);
+    let n: i64 = a
+        .estado
+        .banco
+        .ler_sync(|c| {
+            Ok(c.query_row(
+                "SELECT count(*) FROM auditoria WHERE entidade = 'feriado' AND acao = 'correcao'
+                   AND json_extract(depois, '$.tipo') IS NOT json_extract(antes, '$.tipo')",
+                [],
+                |r| r.get(0),
+            )?)
+        })
+        .unwrap();
+    assert_eq!(n, 2);
+}
+
+#[tokio::test]
+async fn feriado_com_uf_municipio_e_fonte_e_com_as_regras_de_lugar() {
+    let a = ambiente();
+    let (ibge, uf) = um_municipio(&a);
+    let f = a
+        .ok(
+            "direcao",
+            "POST",
+            "/api/v1/feriados",
+            Some(json!({ "data": "2026-12-10", "nome": "Padroeiro de exemplo", "abrangencia": "municipal",
+                         "municipio_ibge": ibge, "fonte": "  Lei municipal de exemplo  " })),
+        )
+        .await;
+    assert_eq!((f["uf"].as_str(), f["municipio_ibge"].as_str()), (Some(uf.as_str()), Some(ibge.as_str())));
+    assert_eq!(f["fonte"], "Lei municipal de exemplo");
+    let (s, _) = a
+        .pedir(
+            "direcao",
+            "POST",
+            "/api/v1/feriados",
+            Some(json!({ "data": "2026-12-11", "nome": "Nacional com lugar", "abrangencia": "nacional", "uf": uf })),
+        )
+        .await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    let (s, _) = a
+        .pedir(
+            "direcao",
+            "POST",
+            "/api/v1/feriados",
+            Some(
+                json!({ "data": "2026-12-11", "nome": "Município que não existe", "abrangencia": "municipal",
+                         "municipio_ibge": "0000000" }),
+            ),
+        )
+        .await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    // Texto vazio apaga; o campo ausente mantém.
+    let id = f["id"].as_str().unwrap();
+    let g = a
+        .ok(
+            "direcao",
+            "PATCH",
+            &format!("/api/v1/feriados/{id}"),
+            Some(json!({ "fonte": "", "versao": f["versao"] })),
+        )
+        .await;
+    assert!(g["fonte"].is_null() && g["municipio_ibge"] == ibge.as_str(), "{g}");
+}
+
+#[tokio::test]
+async fn local_da_instituicao_so_a_direcao_muda_e_o_municipio_tem_de_ser_da_uf() {
+    let a = ambiente();
+    let (ibge, uf) = um_municipio(&a);
+    let v = a.ok("consulta", "GET", "/api/v1/instituicao/local", None).await;
+    assert!(v["uf"].is_null() && v["municipio_ibge"].is_null());
+    let (s, _) =
+        a.pedir("administrativo", "PATCH", "/api/v1/instituicao/local", Some(json!({ "uf": uf }))).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+    // Só o município: a UF vem dele.
+    let v =
+        a.ok("direcao", "PATCH", "/api/v1/instituicao/local", Some(json!({ "municipio_ibge": ibge }))).await;
+    assert_eq!((v["uf"].as_str(), v["municipio_ibge"].as_str()), (Some(uf.as_str()), Some(ibge.as_str())));
+    assert!(v["municipio_nome"].is_string());
+    // UF de outro lugar com o mesmo município: recusa.
+    let outra = if uf == "SP" { "RJ" } else { "SP" };
+    let (s, _) = a
+        .pedir(
+            "direcao",
+            "PATCH",
+            "/api/v1/instituicao/local",
+            Some(json!({ "uf": outra, "municipio_ibge": ibge })),
+        )
+        .await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    let v = a.ok("direcao", "PATCH", "/api/v1/instituicao/local", Some(json!({}))).await;
+    assert!(v["uf"].is_null() && v["municipio_ibge"].is_null(), "pedido vazio apaga: {v}");
+}
+
+fn linhas_de_feriados(a: &Ambiente) -> Vec<(String, String, String)> {
+    a.estado
+        .banco
+        .ler_sync(|c| {
+            let mut stmt = c.prepare("SELECT data, nome, tipo FROM feriado ORDER BY data, nome")?;
+            Ok(stmt
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                .collect::<Result<Vec<_>, _>>()?)
+        })
+        .unwrap()
+}
+
+#[test]
+fn gerar_feriados_do_ano_cria_fixos_e_moveis_sem_duplicar_e_sem_sexta_santa() {
+    use zeris_servidor::feriados_lote::{self, Acao};
+    let a = ambiente();
+    // A Direção já cadastrou o Natal com outra grafia: não se duplica.
+    a.estado
+        .banco
+        .escrever_sync(|tx| {
+            let u = contas::usuario_por_login(tx, "direcao")?;
+            zeris_servidor::escala::criar_feriado(
+                tx,
+                &u,
+                &serde_json::from_value(json!({ "data": "2026-12-25", "nome": "Natal (cadastro antigo)",
+                                                "abrangencia": "nacional" }))
+                .unwrap(),
+            )
+        })
+        .unwrap();
+    let antes = linhas_de_feriados(&a).len();
+
+    let r = a.estado.banco.com_conexao_escrita(|c| feriados_lote::gerar(c, 2026, "direcao", true)).unwrap();
+    assert!(!r.aplicado, "simulação não grava");
+    assert_eq!(linhas_de_feriados(&a).len(), antes);
+
+    let r = a.estado.banco.com_conexao_escrita(|c| feriados_lote::gerar(c, 2026, "direcao", false)).unwrap();
+    assert!(r.aplicado);
+    let criados = r.linhas.iter().filter(|l| l.acao == Acao::Criar).count();
+    // Nove fixos no ano (Consciência Negra é nacional desde 2024), menos o Natal já cadastrado, mais
+    // quatro móveis.
+    assert_eq!(criados, 8 + 4, "{:?}", r.linhas.iter().map(|l| (&l.data, &l.acao)).collect::<Vec<_>>());
+    let todos = linhas_de_feriados(&a);
+    let tem = |d: &str, nome: &str, tipo: &str| {
+        todos.iter().any(|(x, n, t)| x == d && n.starts_with(nome) && t == tipo)
+    };
+    assert!(
+        tem("2026-04-21", "Tiradentes", "feriado") && tem("2026-11-20", "Dia Nacional de Zumbi", "feriado")
+    );
+    assert!(tem("2026-02-16", "Carnaval", "facultativo") && tem("2026-02-17", "Carnaval", "facultativo"));
+    assert!(
+        tem("2026-02-18", "Quarta-feira de Cinzas", "facultativo")
+            && tem("2026-06-04", "Corpus Christi", "facultativo")
+    );
+    assert!(!todos.iter().any(|(_, n, _)| n.contains("Sexta")), "Sexta-feira Santa é do município");
+    assert_eq!(todos.iter().filter(|(d, ..)| d == "2026-12-25").count(), 1, "Natal não duplica");
+
+    // De novo: nada a criar. Auditoria com origem `cli`.
+    let r = a.estado.banco.com_conexao_escrita(|c| feriados_lote::gerar(c, 2026, "direcao", false)).unwrap();
+    assert!(r.linhas.iter().all(|l| l.acao == Acao::SemMudanca));
+    let cli: i64 = a
+        .estado
+        .banco
+        .ler_sync(|c| {
+            Ok(c.query_row(
+                "SELECT count(*) FROM auditoria WHERE entidade = 'feriado' AND origem = 'cli' AND lote_id IS NOT NULL",
+                [],
+                |r| r.get(0),
+            )?)
+        })
+        .unwrap();
+    assert_eq!(cli, 12);
+    // Antes de 2024 a Consciência Negra não é nacional.
+    let r = a.estado.banco.com_conexao_escrita(|c| feriados_lote::gerar(c, 2023, "direcao", true)).unwrap();
+    assert!(!r.linhas.iter().any(|l| l.nome.starts_with("Dia Nacional de Zumbi")));
+    // Quem não é Direção não gera.
+    assert!(
+        a.estado
+            .banco
+            .com_conexao_escrita(|c| feriados_lote::gerar(c, 2026, "administrativo", true))
+            .is_err()
+    );
+}
+
+#[test]
+fn importar_feriados_do_csv_cria_atualiza_e_e_tudo_ou_nada() {
+    use zeris_servidor::feriados_lote::{self, Acao};
+    let a = ambiente();
+    let (ibge, uf) = um_municipio(&a);
+    let csv = format!(
+        "data;nome;tipo;abrangencia;uf;municipio_ibge;fonte\n\
+         03/04/2026;Sexta-feira Santa;feriado;municipal;;{ibge};Lei municipal de exemplo\n\
+         2026-09-08;Data estadual de exemplo;facultativo;estadual;{uf};;Lei estadual de exemplo\n"
+    );
+    let r =
+        a.estado.banco.com_conexao_escrita(|c| feriados_lote::importar(c, &csv, "direcao", false)).unwrap();
+    assert!(r.aplicado);
+    assert_eq!(r.linhas.iter().filter(|l| l.acao == Acao::Criar).count(), 2);
+    assert_eq!(
+        linhas_de_feriados(&a),
+        [
+            ("2026-04-03".into(), "Sexta-feira Santa".into(), "feriado".into()),
+            ("2026-09-08".into(), "Data estadual de exemplo".into(), "facultativo".into()),
+        ]
+    );
+    // A UF do município veio do cadastro.
+    let uf_gravada: String = a
+        .estado
+        .banco
+        .ler_sync(|c| {
+            Ok(c.query_row("SELECT uf FROM feriado WHERE nome = 'Sexta-feira Santa'", [], |r| r.get(0))?)
+        })
+        .unwrap();
+    assert_eq!(uf_gravada, uf);
+
+    // Mesmo arquivo: sem mudança. Outro tipo na mesma data e nome: atualiza.
+    let r =
+        a.estado.banco.com_conexao_escrita(|c| feriados_lote::importar(c, &csv, "direcao", false)).unwrap();
+    assert!(r.linhas.iter().all(|l| l.acao == Acao::SemMudanca));
+    let csv2 = csv.replace("feriado;municipal", "facultativo;municipal");
+    let r =
+        a.estado.banco.com_conexao_escrita(|c| feriados_lote::importar(c, &csv2, "direcao", false)).unwrap();
+    assert_eq!(r.linhas.iter().filter(|l| l.acao == Acao::Atualizar).count(), 1);
+    assert_eq!(linhas_de_feriados(&a)[0].2, "facultativo");
+
+    // Uma linha com erro: nada é gravado, nem as boas.
+    let ruim = "data;nome;abrangencia\n2026-10-01;Boa;nacional\n2026-13-45;Ruim;nacional\n";
+    let r =
+        a.estado.banco.com_conexao_escrita(|c| feriados_lote::importar(c, ruim, "direcao", false)).unwrap();
+    assert_eq!(r.erros(), 1);
+    assert!(!r.aplicado);
+    assert_eq!(linhas_de_feriados(&a).len(), 2);
+}

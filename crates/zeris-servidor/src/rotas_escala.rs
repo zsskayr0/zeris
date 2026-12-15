@@ -10,6 +10,7 @@ use zeris_dominio::ler_data;
 use crate::erro::{CorpoErro, Erro};
 use crate::escala::{self, Agora, AlteracaoFeriado, EscalaDia, FeriadoVista, NovoFeriado, SugestaoFeriado};
 use crate::http::{Autenticado, Estado};
+use crate::instituicao::{self, AlteracaoLocal, LocalInstituicao};
 use crate::pessoas::Visibilidade;
 use crate::relogio;
 use crate::rotas_pessoas::exigir_direcao;
@@ -457,4 +458,35 @@ pub async fn registrar_troca(
         })
         .await?;
     Ok((StatusCode::CREATED, Json(de_json(v)?)))
+}
+
+#[utoipa::path(get, path = "/api/v1/instituicao/local", tag = "escala",
+    security(("sessao" = [])),
+    responses(
+        (status = 200, description = "UF e município da casa (escolhem os feriados estaduais e municipais)", body = LocalInstituicao),
+        (status = 401, description = "Sem sessão válida", body = CorpoErro),
+    ))]
+pub async fn ver_local_instituicao(
+    State(estado): State<Estado>,
+    _: Autenticado,
+) -> Result<Json<LocalInstituicao>, Erro> {
+    Ok(Json(estado.banco.ler(instituicao::ler).await?))
+}
+
+#[utoipa::path(patch, path = "/api/v1/instituicao/local", tag = "escala",
+    security(("sessao" = [])),
+    request_body = AlteracaoLocal,
+    responses(
+        (status = 200, description = "Local alterado", body = LocalInstituicao),
+        (status = 401, description = "Sem sessão válida", body = CorpoErro),
+        (status = 403, description = "Só Direção", body = CorpoErro),
+        (status = 422, description = "UF ou município desconhecido, ou município de outra UF", body = CorpoErro),
+    ))]
+pub async fn alterar_local_instituicao(
+    State(estado): State<Estado>,
+    Autenticado(usuario): Autenticado,
+    Json(a): Json<AlteracaoLocal>,
+) -> Result<Json<LocalInstituicao>, Erro> {
+    exigir_direcao(&usuario)?;
+    Ok(Json(estado.banco.escrever(move |tx| instituicao::alterar(tx, &usuario.id, &a)).await?))
 }

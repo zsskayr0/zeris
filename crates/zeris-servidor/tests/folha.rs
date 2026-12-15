@@ -164,6 +164,42 @@ fn celula(l: &Value, nome: &str) -> String {
 }
 
 #[tokio::test]
+async fn feriado_facultativo_nao_conta_como_feriado_trabalhado_e_voltar_a_feriado_conta() {
+    let a = ambiente();
+    let f = a
+        .ok(
+            "direcao",
+            "POST",
+            "/api/v1/feriados",
+            Some(json!({ "data": "2026-12-25", "nome": "Natal", "abrangencia": "nacional" })),
+        )
+        .await;
+    let dia = a.equipe("PLD", "D", "2026-01-07").await;
+    a.pessoa("Diana Diurno Exemplo", "clt", &dia).await;
+    let horas = |p: &Value| celula(linha(p, "DIANA DIURNO EXEMPLO"), "feriado_trabalhado");
+    assert_eq!(horas(&a.folha("2026-12").await), "012:00");
+
+    let id = f["id"].as_str().unwrap();
+    let g = a
+        .ok(
+            "direcao",
+            "PATCH",
+            &format!("/api/v1/feriados/{id}"),
+            Some(json!({ "tipo": "facultativo", "versao": f["versao"] })),
+        )
+        .await;
+    assert_eq!(horas(&a.folha("2026-12").await), "", "facultativo é só registro");
+    a.ok(
+        "direcao",
+        "PATCH",
+        &format!("/api/v1/feriados/{id}"),
+        Some(json!({ "tipo": "feriado", "versao": g["versao"] })),
+    )
+    .await;
+    assert_eq!(horas(&a.folha("2026-12").await), "012:00");
+}
+
+#[tokio::test]
 async fn folha_do_mes_do_rascunho_a_retificacao() {
     let a = ambiente();
     a.ok(

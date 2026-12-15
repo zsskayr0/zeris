@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use time::{Date, Duration, PrimitiveDateTime, Time};
 use zeris_dominio::escala::{self as dominio_escala, Horario};
+use zeris_dominio::ficha::TipoFeriado;
 use zeris_dominio::{Competencia, Papel, formatar_data};
 
 use crate::apuracao::ConcessaoAplicada;
@@ -408,7 +409,7 @@ fn sem_valores(conn: &Connection, c: Competencia, concedidas: &[Concessao]) -> R
 
     let mut feriados: BTreeMap<Date, String> = BTreeMap::new();
     for ano in [ini.year(), fim.year()] {
-        for f in listar_feriados(conn, Some(ano))? {
+        for f in listar_feriados(conn, Some(ano))?.into_iter().filter(|f| f.tipo == TipoFeriado::Feriado) {
             feriados.insert(data(&f.data)?, f.nome);
         }
     }
