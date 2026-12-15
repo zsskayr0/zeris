@@ -25,7 +25,7 @@ pub struct MunicipioVista {
     pub uf: Uf,
 }
 
-fn uf_valida(uf: &str) -> Result<Uf, Erro> {
+pub(crate) fn uf_valida(uf: &str) -> Result<Uf, Erro> {
     Uf::de_codigo(&uf.trim().to_uppercase())
         .ok_or_else(|| Erro::InvalidoCodigo { codigo: "uf_desconhecida", mensagem: "UF desconhecida".into() })
 }

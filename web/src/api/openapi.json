@@ -8944,6 +8944,104 @@
         ]
       }
     },
+    "/api/v1/instituicao/local": {
+      "get": {
+        "tags": [
+          "escala"
+        ],
+        "operationId": "ver_local_instituicao",
+        "responses": {
+          "200": {
+            "description": "UF e município da casa (escolhem os feriados estaduais e municipais)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalInstituicao"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "escala"
+        ],
+        "operationId": "alterar_local_instituicao",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlteracaoLocal"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Local alterado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalInstituicao"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "UF ou município desconhecido, ou município de outra UF",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
     "/api/v1/lancamentos": {
       "post": {
         "tags": [
@@ -17315,11 +17413,43 @@
               "null"
             ]
           },
+          "fonte": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Texto vazio apaga."
+          },
+          "municipio_ibge": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Texto vazio apaga."
+          },
           "nome": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "tipo": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TipoFeriado",
+                "description": "Muda o efeito a partir daí (fechamentos já aprovados não mudam)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "uf": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Texto vazio apaga."
           },
           "versao": {
             "type": "integer",
@@ -17398,6 +17528,25 @@
               "null"
             ],
             "description": "`versao_lideres` lida."
+          }
+        }
+      },
+      "AlteracaoLocal": {
+        "type": "object",
+        "properties": {
+          "municipio_ibge": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Código IBGE. Vazio ou nulo apaga. Precisa ser da UF."
+          },
+          "uf": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Sigla da UF. Vazio ou nulo apaga (e apaga o município)."
           }
         }
       },
@@ -22001,6 +22150,9 @@
         "description": "Ajustes › Estado do sistema (só Direção).",
         "required": [
           "versao_app",
+          "commit",
+          "versao_completa",
+          "publicado_em_fonte",
           "versao_banco",
           "versao_banco_suportada",
           "banco_integro",
@@ -22023,6 +22175,10 @@
             "type": "boolean",
             "description": "Resultado de `PRAGMA quick_check` agora."
           },
+          "commit": {
+            "type": "string",
+            "description": "Commit curto do build (`ZERIS_COMMIT`); \"dev\" quando não informado."
+          },
           "disco_livre_bytes": {
             "type": [
               "integer",
@@ -22040,10 +22196,29 @@
             "format": "int64"
           },
           "iniciado_em": {
-            "type": "string"
+            "type": "string",
+            "description": "Início do processo atual (\"no ar desde\")."
+          },
+          "instalado_em": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Quando o servidor foi instalado: o registro mais antigo do banco, gravado uma vez."
           },
           "protecao": {
             "$ref": "#/components/schemas/Protecao"
+          },
+          "publicado_em": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Quando esta versão foi construída (`ZERIS_PUBLICADO_EM`); sem isso, o primeiro arranque\ndesta versão (ver `publicado_em_fonte`)."
+          },
+          "publicado_em_fonte": {
+            "type": "string",
+            "description": "`build` ou `primeiro_arranque`."
           },
           "sessoes_ativas": {
             "type": "integer",
@@ -22073,6 +22248,10 @@
           "versao_banco_suportada": {
             "type": "integer",
             "format": "int64"
+          },
+          "versao_completa": {
+            "type": "string",
+            "description": "`0.1.0 · abc1234`, pronto para mostrar."
           }
         }
       },
@@ -22210,7 +22389,7 @@
           },
           "dia_util": {
             "type": "boolean",
-            "description": "Segunda a sexta, fora dos feriados cadastrados."
+            "description": "Segunda a sexta, fora dos feriados de `tipo = feriado` (o facultativo não tira o dia útil)."
           },
           "entradas": {
             "type": "array",
@@ -22689,6 +22868,7 @@
           "data",
           "nome",
           "abrangencia",
+          "tipo",
           "versao"
         ],
         "properties": {
@@ -22698,11 +22878,36 @@
           "data": {
             "type": "string"
           },
+          "fonte": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Lei ou ato que institui."
+          },
           "id": {
             "type": "string"
           },
+          "municipio_ibge": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Código IBGE (7 dígitos), nos municipais."
+          },
           "nome": {
             "type": "string"
+          },
+          "tipo": {
+            "$ref": "#/components/schemas/TipoFeriado",
+            "description": "`feriado` tem efeito; `facultativo` é só registro (selo), sem efeito."
+          },
+          "uf": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "UF (sigla), nos estaduais e municipais."
           },
           "versao": {
             "type": "integer",
@@ -25382,6 +25587,32 @@
           }
         }
       },
+      "LocalInstituicao": {
+        "type": "object",
+        "properties": {
+          "municipio_ibge": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Código IBGE (7 dígitos)."
+          },
+          "municipio_nome": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nome do município, para mostrar."
+          },
+          "uf": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Sigla da UF."
+          }
+        }
+      },
       "LoteDesfeito": {
         "type": "object",
         "required": [
@@ -26708,8 +26939,37 @@
           "data": {
             "type": "string"
           },
+          "fonte": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "municipio_ibge": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "nome": {
             "type": "string"
+          },
+          "tipo": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TipoFeriado",
+                "description": "Sem o campo: `feriado`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "uf": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -29297,12 +29557,19 @@
           "equipe": {
             "$ref": "#/components/schemas/RefEquipeEscala"
           },
+          "facultativo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nome do ponto facultativo no dia de início, se houver (só registro, sem efeito)."
+          },
           "feriado": {
             "type": [
               "string",
               "null"
             ],
-            "description": "Nome do feriado no dia de início, se houver."
+            "description": "Nome do feriado no dia de início, se houver (só `tipo = feriado`, o que tem efeito)."
           },
           "fim": {
             "type": "string",
@@ -31040,6 +31307,14 @@
           "salario",
           "ferias",
           "afastamento"
+        ]
+      },
+      "TipoFeriado": {
+        "type": "string",
+        "description": "Tipo de um feriado (D50). Só `Feriado` tem efeito (5x2 não trabalha; plantão tem feriado\ntrabalhado); `Facultativo` é só registro, mostrado com selo.",
+        "enum": [
+          "feriado",
+          "facultativo"
         ]
       },
       "TipoPendencia": {

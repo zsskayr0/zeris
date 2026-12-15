@@ -434,8 +434,9 @@ fn ancoras(conn: &Connection, equipe_id: &str) -> Result<Vec<Ancora>, Erro> {
 }
 
 fn feriados(conn: &Connection, c: Competencia) -> Result<Vec<(Date, String)>, Erro> {
-    let mut stmt =
-        conn.prepare_cached("SELECT data, nome FROM feriado WHERE data >= ?1 AND data < ?2 ORDER BY data")?;
+    let mut stmt = conn.prepare_cached(
+        "SELECT data, nome FROM feriado WHERE tipo = 'feriado' AND data >= ?1 AND data < ?2 ORDER BY data",
+    )?;
     let brutos: Vec<(String, String)> = stmt
         .query_map(params![formatar_data(c.primeiro_dia()), formatar_data(c.fim_exclusivo())], |r| {
             Ok((r.get(0)?, r.get(1)?))

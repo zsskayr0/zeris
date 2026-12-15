@@ -1540,6 +1540,22 @@ export interface paths {
         patch: operations["renomear_instituicao"];
         trace?: never;
     };
+    "/api/v1/instituicao/local": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ver_local_instituicao"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["alterar_local_instituicao"];
+        trace?: never;
+    };
     "/api/v1/lancamentos": {
         parameters: {
             query?: never;
@@ -3085,7 +3101,14 @@ export interface components {
         AlteracaoFeriado: {
             abrangencia?: components["schemas"]["AbrangenciaFeriado"] | null;
             data?: string | null;
+            /** @description Texto vazio apaga. */
+            fonte?: string | null;
+            /** @description Texto vazio apaga. */
+            municipio_ibge?: string | null;
             nome?: string | null;
+            tipo?: components["schemas"]["TipoFeriado"] | null;
+            /** @description Texto vazio apaga. */
+            uf?: string | null;
             /**
              * Format: int64
              * @description Versão lida.
@@ -3110,6 +3133,12 @@ export interface components {
             tipo: components["schemas"]["TipoAlteracao"];
             /** @description `versao_lideres` lida. */
             versao?: string | null;
+        };
+        AlteracaoLocal: {
+            /** @description Código IBGE. Vazio ou nulo apaga. Precisa ser da UF. */
+            municipio_ibge?: string | null;
+            /** @description Sigla da UF. Vazio ou nulo apaga (e apaga o município). */
+            uf?: string | null;
         };
         /** @description O campo e o valor novo. `pessoa` age sobre pessoas; os demais, sobre vínculos. */
         AlteracaoLote: {
@@ -4429,14 +4458,26 @@ export interface components {
             backups: components["schemas"]["DestinoBackup"][];
             /** @description Resultado de `PRAGMA quick_check` agora. */
             banco_integro: boolean;
+            /** @description Commit curto do build (`ZERIS_COMMIT`); "dev" quando não informado. */
+            commit: string;
             /** Format: int64 */
             disco_livre_bytes?: number | null;
             /** Format: int64 */
             documentos_bytes: number;
             /** Format: int64 */
             documentos_registrados: number;
+            /** @description Início do processo atual ("no ar desde"). */
             iniciado_em: string;
+            /** @description Quando o servidor foi instalado: o registro mais antigo do banco, gravado uma vez. */
+            instalado_em?: string | null;
             protecao: components["schemas"]["Protecao"];
+            /**
+             * @description Quando esta versão foi construída (`ZERIS_PUBLICADO_EM`); sem isso, o primeiro arranque
+             *     desta versão (ver `publicado_em_fonte`).
+             */
+            publicado_em?: string | null;
+            /** @description `build` ou `primeiro_arranque`. */
+            publicado_em_fonte: string;
             /** Format: int64 */
             sessoes_ativas: number;
             ultimo_snapshot?: components["schemas"]["Snapshot"] | null;
@@ -4447,6 +4488,8 @@ export interface components {
             versao_banco: number;
             /** Format: int64 */
             versao_banco_suportada: number;
+            /** @description `0.1.0 · abc1234`, pronto para mostrar. */
+            versao_completa: string;
         };
         /** @description Item do histórico, derivado da auditoria e das vigências. */
         EventoHistorico: {
@@ -4488,7 +4531,7 @@ export interface components {
         };
         ExpedienteDia: {
             dia: string;
-            /** @description Segunda a sexta, fora dos feriados cadastrados. */
+            /** @description Segunda a sexta, fora dos feriados de `tipo = feriado` (o facultativo não tira o dia útil). */
             dia_util: boolean;
             /** @description Quem entrou no expediente (extra ou troca). */
             entradas: components["schemas"]["EntradaPlantao"][];
@@ -4636,8 +4679,16 @@ export interface components {
         FeriadoVista: {
             abrangencia: components["schemas"]["AbrangenciaFeriado"];
             data: string;
+            /** @description Lei ou ato que institui. */
+            fonte?: string | null;
             id: string;
+            /** @description Código IBGE (7 dígitos), nos municipais. */
+            municipio_ibge?: string | null;
             nome: string;
+            /** @description `feriado` tem efeito; `facultativo` é só registro (selo), sem efeito. */
+            tipo: components["schemas"]["TipoFeriado"];
+            /** @description UF (sigla), nos estaduais e municipais. */
+            uf?: string | null;
             /** Format: int64 */
             versao: number;
         };
@@ -5380,6 +5431,14 @@ export interface components {
             tipo_conta: components["schemas"]["ItemLista"][];
             uf: components["schemas"]["ItemLista"][];
         };
+        LocalInstituicao: {
+            /** @description Código IBGE (7 dígitos). */
+            municipio_ibge?: string | null;
+            /** @description Nome do município, para mostrar. */
+            municipio_nome?: string | null;
+            /** @description Sigla da UF. */
+            uf?: string | null;
+        };
         LoteDesfeito: {
             /** @description Documentos que voltaram a "a classificar" como estavam antes. */
             revertidos: number;
@@ -5749,7 +5808,11 @@ export interface components {
         NovoFeriado: {
             abrangencia: components["schemas"]["AbrangenciaFeriado"];
             data: string;
+            fonte?: string | null;
+            municipio_ibge?: string | null;
             nome: string;
+            tipo?: components["schemas"]["TipoFeriado"] | null;
+            uf?: string | null;
         };
         NovoFornecedor: {
             contato?: string | null;
@@ -6507,7 +6570,9 @@ export interface components {
             /** @description Quem entrou: extra que cobre alguém do plantão, ou troca. */
             entradas: components["schemas"]["EntradaPlantao"][];
             equipe: components["schemas"]["RefEquipeEscala"];
-            /** @description Nome do feriado no dia de início, se houver. */
+            /** @description Nome do ponto facultativo no dia de início, se houver (só registro, sem efeito). */
+            facultativo?: string | null;
+            /** @description Nome do feriado no dia de início, se houver (só `tipo = feriado`, o que tem efeito). */
             feriado?: string | null;
             /** @description Hora local `YYYY-MM-DDTHH:MM` (no noturno, no dia seguinte). */
             fim: string;
@@ -7068,6 +7133,12 @@ export interface components {
          * @enum {string}
          */
         TipoFaixa: "vinculo" | "cargo" | "escala" | "departamento" | "salario" | "ferias" | "afastamento";
+        /**
+         * @description Tipo de um feriado (D50). Só `Feriado` tem efeito (5x2 não trabalha; plantão tem feriado
+         *     trabalhado); `Facultativo` é só registro, mostrado com selo.
+         * @enum {string}
+         */
+        TipoFeriado: "feriado" | "facultativo";
         /** @enum {string} */
         TipoPendencia: "pendencia" | "aviso" | "negativo" | "revisar_ajuste";
         /**
@@ -13926,6 +13997,86 @@ export interface operations {
                 };
             };
             /** @description Nome vazio ou longo demais */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    ver_local_instituicao: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description UF e município da casa (escolhem os feriados estaduais e municipais) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalInstituicao"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    alterar_local_instituicao: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlteracaoLocal"];
+            };
+        };
+        responses: {
+            /** @description Local alterado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalInstituicao"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description UF ou município desconhecido, ou município de outra UF */
             422: {
                 headers: {
                     [name: string]: unknown;

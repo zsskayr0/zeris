@@ -204,6 +204,15 @@ lista! {
 }
 
 lista! {
+    /// Tipo de um feriado (D50). Só `Feriado` tem efeito (5x2 não trabalha; plantão tem feriado
+    /// trabalhado); `Facultativo` é só registro, mostrado com selo.
+    TipoFeriado {
+        Feriado = "feriado": "Feriado",
+        Facultativo = "facultativo": "Ponto facultativo",
+    }
+}
+
+lista! {
     /// Efeito de um tipo de ocorrência (arquitetura §6). Fechado no código; imutável depois do
     /// primeiro uso. `ferias` é acréscimo desta fatia.
     EfeitoOcorrencia {

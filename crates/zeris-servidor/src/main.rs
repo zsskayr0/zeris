@@ -12,7 +12,7 @@ use zeris_servidor::blobs::ArmazemBlobs;
 use zeris_servidor::config::{Config, origens_locais};
 use zeris_servidor::db::Banco;
 use zeris_servidor::http::{Estado, rotas};
-use zeris_servidor::{auth, backup, contas, migracoes, sintetico, snapshot, verificacao};
+use zeris_servidor::{auth, backup, contas, feriados_lote, migracoes, sintetico, snapshot, verificacao};
 
 #[derive(Parser)]
 #[command(name = "zeris", version, about = "ZERIS — servidor e operação")]
@@ -60,6 +60,12 @@ enum Comando {
     Cargos {
         #[command(subcommand)]
         acao: AcaoCargos,
+    },
+    /// Feriados em massa: gera os nacionais do ano e importa estaduais e municipais de um CSV
+    /// (auditado com origem `cli`).
+    Feriados {
+        #[command(subcommand)]
+        acao: AcaoFeriados,
     },
     /// Pessoas e vínculos em massa, a partir de um CSV (auditado com origem `cli`).
     Pessoas {
@@ -246,6 +252,61 @@ enum AcaoCargos {
     },
 }
 
+#[derive(Subcommand)]
+enum AcaoFeriados {
+    /// Cria os feriados nacionais fixos do ano, cada um com a lei, e as datas móveis pela Páscoa
+    /// (Carnaval, Quarta-feira de Cinzas e Corpus Christi) como `facultativo`. Não duplica. A
+    /// Sexta-feira Santa não entra: é feriado religioso definido pelo município (Lei 9.093/1995).
+    Gerar {
+        ano: i32,
+        /// Login do usuário Direção em nome de quem os feriados ficam na auditoria.
+        #[arg(long)]
+        usuario: String,
+        /// Só mostra o que faria, sem gravar.
+        #[arg(long)]
+        simular: bool,
+    },
+    /// Importa feriados de um CSV (colunas: data;nome;tipo;abrangencia;uf;municipio_ibge;fonte).
+    /// Tudo ou nada, numa transação; rodar de novo não muda nada.
+    Importar {
+        arquivo: PathBuf,
+        #[arg(long)]
+        usuario: String,
+        #[arg(long)]
+        simular: bool,
+    },
+}
+
+fn imprimir_feriados(r: &zeris_servidor::feriados_lote::Relatorio) -> anyhow::Result<()> {
+    use zeris_servidor::feriados_lote::Acao;
+    for l in &r.linhas {
+        let o_que = match &l.acao {
+            Acao::Criar => "criar".to_string(),
+            Acao::Atualizar => "atualizar".to_string(),
+            Acao::SemMudanca => "sem mudança".to_string(),
+            Acao::Erro(e) => format!("ERRO: {e}"),
+        };
+        println!("linha {:>4}  {}  {:<12} {:<44} {o_que}", l.numero, l.data, l.tipo.codigo(), l.nome);
+    }
+    let n = |f: fn(&Acao) -> bool| r.linhas.iter().filter(|l| f(&l.acao)).count();
+    println!(
+        "{} a criar, {} a atualizar, {} sem mudança, {} com erro.",
+        n(|a| *a == Acao::Criar),
+        n(|a| *a == Acao::Atualizar),
+        n(|a| *a == Acao::SemMudanca),
+        r.erros()
+    );
+    if r.erros() > 0 {
+        anyhow::bail!("nada foi gravado: corrija as linhas com erro e rode de novo");
+    }
+    if r.aplicado {
+        println!("Gravado (lote {}).", r.lote_id);
+    } else {
+        println!("Simulação: nada foi gravado.");
+    }
+    Ok(())
+}
+
 fn importar_cargos(
     config: &Config,
     arquivo: &std::path::Path,
@@ -334,6 +395,7 @@ fn migrar(banco: &Banco, config: &Config) -> anyhow::Result<()> {
     } else {
         tracing::info!(de = r.versao_anterior, aplicadas = ?r.aplicadas, "migrações aplicadas");
     }
+    banco.escrever_sync(zeris_servidor::sistema::registrar_arranque)?;
     // Ocorrências anteriores à 0011: os dias afetados vêm da escala, em Rust.
     let n = banco.escrever_sync(zeris_servidor::ocorrencias::derivar_faltantes)?;
     if n > 0 {
@@ -419,6 +481,18 @@ fn executar(cli: Cli) -> anyhow::Result<ExitCode> {
         }
         Comando::Cargos { acao: AcaoCargos::Importar { arquivo, usuario, simular } } => {
             importar_cargos(&config, &arquivo, &usuario, simular)?;
+        }
+        Comando::Feriados { acao: AcaoFeriados::Gerar { ano, usuario, simular } } => {
+            let (banco, _) = abrir(&config)?;
+            let r = banco.com_conexao_escrita(|c| feriados_lote::gerar(c, ano, &usuario, simular))?;
+            imprimir_feriados(&r)?;
+        }
+        Comando::Feriados { acao: AcaoFeriados::Importar { arquivo, usuario, simular } } => {
+            let texto =
+                std::fs::read_to_string(&arquivo).with_context(|| format!("lendo {}", arquivo.display()))?;
+            let (banco, _) = abrir(&config)?;
+            let r = banco.com_conexao_escrita(|c| feriados_lote::importar(c, &texto, &usuario, simular))?;
+            imprimir_feriados(&r)?;
         }
         Comando::Pessoas { acao: AcaoPessoas::Modelo } => {
             print!("{}", zeris_servidor::importacao_pessoas::modelo());

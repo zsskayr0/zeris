@@ -326,6 +326,10 @@ pub fn rotas(estado: Estado) -> Router {
         .route("/api/v1/escala/{dia}", get(escala::escala_do_dia))
         .route("/api/v1/feriados", get(escala::listar_feriados).post(escala::criar_feriado))
         .route("/api/v1/feriados/sugestoes", get(escala::sugestoes_feriados))
+        .route(
+            "/api/v1/instituicao/local",
+            get(escala::ver_local_instituicao).patch(escala::alterar_local_instituicao),
+        )
         .route("/api/v1/feriados/{id}", patch(escala::alterar_feriado).delete(escala::excluir_feriado))
         .route(
             "/api/v1/instalacao",

@@ -164,6 +164,8 @@ use crate::rotas_pessoas as pessoas;
         escala::criar_feriado,
         escala::alterar_feriado,
         escala::excluir_feriado,
+        escala::ver_local_instituicao,
+        escala::alterar_local_instituicao,
         escala::quadro,
         escala::mover,
         crate::rotas_lote::previa_lote,

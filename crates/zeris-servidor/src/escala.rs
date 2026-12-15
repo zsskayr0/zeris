@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use time::{Date, Duration, PrimitiveDateTime};
 use zeris_dominio::escala::{self, Horario, ParidadeDia};
-use zeris_dominio::ficha::{AbrangenciaFeriado, EfeitoOcorrencia};
+use zeris_dominio::ficha::{AbrangenciaFeriado, EfeitoOcorrencia, TipoFeriado};
 use zeris_dominio::{ClasseSensibilidade, formatar_data, ler_data};
 
 use crate::auditoria::{self, Registro};
@@ -40,6 +40,14 @@ pub struct FeriadoVista {
     pub data: String,
     pub nome: String,
     pub abrangencia: AbrangenciaFeriado,
+    /// `feriado` tem efeito; `facultativo` é só registro (selo), sem efeito.
+    pub tipo: TipoFeriado,
+    /// UF (sigla), nos estaduais e municipais.
+    pub uf: Option<String>,
+    /// Código IBGE (7 dígitos), nos municipais.
+    pub municipio_ibge: Option<String>,
+    /// Lei ou ato que institui.
+    pub fonte: Option<String>,
     pub versao: i64,
 }
 
@@ -48,6 +56,15 @@ pub struct NovoFeriado {
     pub data: String,
     pub nome: String,
     pub abrangencia: AbrangenciaFeriado,
+    /// Sem o campo: `feriado`.
+    #[serde(default)]
+    pub tipo: Option<TipoFeriado>,
+    #[serde(default)]
+    pub uf: Option<String>,
+    #[serde(default)]
+    pub municipio_ibge: Option<String>,
+    #[serde(default)]
+    pub fonte: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, utoipa::ToSchema)]
@@ -58,6 +75,18 @@ pub struct AlteracaoFeriado {
     pub nome: Option<String>,
     #[serde(default)]
     pub abrangencia: Option<AbrangenciaFeriado>,
+    /// Muda o efeito a partir daí (fechamentos já aprovados não mudam).
+    #[serde(default)]
+    pub tipo: Option<TipoFeriado>,
+    /// Texto vazio apaga.
+    #[serde(default)]
+    pub uf: Option<String>,
+    /// Texto vazio apaga.
+    #[serde(default)]
+    pub municipio_ibge: Option<String>,
+    /// Texto vazio apaga.
+    #[serde(default)]
+    pub fonte: Option<String>,
     /// Versão lida.
     pub versao: i64,
 }
@@ -78,7 +107,7 @@ pub struct SugestaoFeriado {
 /// `(mês, dia, nome, fonte, desde o ano)`. Só feriados nacionais de data fixa, com a lei citada.
 /// Os móveis (Carnaval, Sexta-feira Santa, Corpus Christi) e os estaduais e municipais ficam com a
 /// Direção.
-const NACIONAIS_FIXOS: &[(u8, u8, &str, &str, i32)] = &[
+pub(crate) const NACIONAIS_FIXOS: &[(u8, u8, &str, &str, i32)] = &[
     (1, 1, "Confraternização Universal", LEI_662, 1949),
     (4, 21, "Tiradentes", LEI_662, 2002),
     (5, 1, "Dia do Trabalho", LEI_662, 1949),
@@ -95,14 +124,33 @@ fn abrangencia_bd(s: &str) -> Result<AbrangenciaFeriado, Erro> {
     AbrangenciaFeriado::de_codigo(s).ok_or_else(|| Erro::interno(format!("abrangência desconhecida: {s}")))
 }
 
-fn feriado_de(r: &rusqlite::Row<'_>) -> rusqlite::Result<(String, String, String, String, i64)> {
-    Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+fn tipo_bd(s: &str) -> Result<TipoFeriado, Erro> {
+    TipoFeriado::de_codigo(s).ok_or_else(|| Erro::interno(format!("tipo de feriado desconhecido: {s}")))
+}
+
+type FeriadoBruto =
+    (String, String, String, String, i64, String, Option<String>, Option<String>, Option<String>);
+
+const COLUNAS_FERIADO: &str = "id, data, nome, abrangencia, versao, tipo, uf, municipio_ibge, fonte";
+
+fn feriado_de(r: &rusqlite::Row<'_>) -> rusqlite::Result<FeriadoBruto> {
+    Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?))
 }
 
 fn vista_feriado(
-    (id, data, nome, abrangencia, versao): (String, String, String, String, i64),
+    (id, data, nome, abrangencia, versao, tipo, uf, municipio_ibge, fonte): FeriadoBruto,
 ) -> Result<FeriadoVista, Erro> {
-    Ok(FeriadoVista { id, data, nome, abrangencia: abrangencia_bd(&abrangencia)?, versao })
+    Ok(FeriadoVista {
+        id,
+        data,
+        nome,
+        abrangencia: abrangencia_bd(&abrangencia)?,
+        tipo: tipo_bd(&tipo)?,
+        uf,
+        municipio_ibge,
+        fonte,
+        versao,
+    })
 }
 
 /// Feriados em ordem de data; com `ano`, só os desse ano.
@@ -111,28 +159,86 @@ pub fn listar_feriados(conn: &Connection, ano: Option<i32>) -> Result<Vec<Feriad
         Some(a) => (format!("{a:04}-01-01"), format!("{a:04}-12-31")),
         None => ("0000-01-01".into(), "9999-12-31".into()),
     };
-    let mut stmt = conn.prepare_cached(
-        "SELECT id, data, nome, abrangencia, versao FROM feriado WHERE data BETWEEN ?1 AND ?2 ORDER BY data, nome",
-    )?;
+    let mut stmt = conn.prepare_cached(&format!(
+        "SELECT {COLUNAS_FERIADO} FROM feriado WHERE data BETWEEN ?1 AND ?2 ORDER BY data, nome"
+    ))?;
     let brutos: Vec<_> = stmt.query_map([de, ate], feriado_de)?.collect::<Result<_, _>>()?;
     brutos.into_iter().map(vista_feriado).collect()
 }
 
 pub fn feriado(conn: &Connection, id: &str) -> Result<FeriadoVista, Erro> {
     let bruto = conn
-        .query_row("SELECT id, data, nome, abrangencia, versao FROM feriado WHERE id = ?1", [id], feriado_de)
+        .query_row(&format!("SELECT {COLUNAS_FERIADO} FROM feriado WHERE id = ?1"), [id], feriado_de)
         .optional()?
         .ok_or(Erro::NaoEncontrado)?;
     vista_feriado(bruto)
 }
 
-fn validar_feriado(data: &str, nome: &str) -> Result<(String, String), Erro> {
-    let data = ler_data(data).map_err(|_| Erro::Invalido("data inválida (use AAAA-MM-DD)".into()))?;
-    let nome = nome.trim();
+/// Os dados de um feriado, já conferidos.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DadosFeriado {
+    pub data: String,
+    pub nome: String,
+    pub abrangencia: AbrangenciaFeriado,
+    pub tipo: TipoFeriado,
+    pub uf: Option<String>,
+    pub municipio_ibge: Option<String>,
+    pub fonte: Option<String>,
+}
+
+impl DadosFeriado {
+    fn de_vista(f: &FeriadoVista) -> Self {
+        Self {
+            data: f.data.clone(),
+            nome: f.nome.clone(),
+            abrangencia: f.abrangencia,
+            tipo: f.tipo,
+            uf: f.uf.clone(),
+            municipio_ibge: f.municipio_ibge.clone(),
+            fonte: f.fonte.clone(),
+        }
+    }
+}
+
+fn texto_opcional(t: Option<&str>) -> Option<String> {
+    t.map(str::trim).filter(|s| !s.is_empty()).map(str::to_string)
+}
+
+/// Confere data, nome, UF, município e fonte. O município precisa existir e ser da UF; sem UF,
+/// a UF vem do município. Nacional não leva UF nem município.
+pub fn validar_dados_feriado(conn: &Connection, d: DadosFeriado) -> Result<DadosFeriado, Erro> {
+    let data = ler_data(&d.data).map_err(|_| Erro::Invalido("data inválida (use AAAA-MM-DD)".into()))?;
+    let nome = d.nome.trim();
     if nome.is_empty() || nome.chars().count() > 120 {
         return Err(Erro::Invalido("informe o nome do feriado (até 120 caracteres)".into()));
     }
-    Ok((formatar_data(data), nome.to_string()))
+    let fonte = texto_opcional(d.fonte.as_deref());
+    if fonte.as_ref().is_some_and(|f| f.chars().count() > 300) {
+        return Err(Erro::Invalido("a fonte pode ter até 300 caracteres".into()));
+    }
+    let mut uf = match texto_opcional(d.uf.as_deref()) {
+        Some(u) => Some(crate::municipios::uf_valida(&u)?.codigo().to_string()),
+        None => None,
+    };
+    let municipio = texto_opcional(d.municipio_ibge.as_deref());
+    if let Some(m) = &municipio {
+        crate::municipios::conferir(conn, m, uf.as_deref())?;
+        if uf.is_none() {
+            uf = crate::municipios::vista(conn, m)?.map(|v| v.uf.codigo().to_string());
+        }
+    }
+    if d.abrangencia == AbrangenciaFeriado::Nacional && (uf.is_some() || municipio.is_some()) {
+        return Err(Erro::Invalido("feriado nacional não leva UF nem município".into()));
+    }
+    Ok(DadosFeriado {
+        data: formatar_data(data),
+        nome: nome.to_string(),
+        abrangencia: d.abrangencia,
+        tipo: d.tipo,
+        uf,
+        municipio_ibge: municipio,
+        fonte,
+    })
 }
 
 fn conferir_livre(conn: &Connection, data: &str, nome: &str, exceto: Option<&str>) -> Result<(), Erro> {
@@ -148,8 +254,11 @@ fn conferir_livre(conn: &Connection, data: &str, nome: &str, exceto: Option<&str
     }
 }
 
-fn json_feriado(data: &str, nome: &str, abrangencia: AbrangenciaFeriado) -> serde_json::Value {
-    json!({ "data": data, "nome": nome, "abrangencia": abrangencia.codigo() })
+fn json_feriado(d: &DadosFeriado) -> serde_json::Value {
+    json!({
+        "data": d.data, "nome": d.nome, "abrangencia": d.abrangencia.codigo(), "tipo": d.tipo.codigo(),
+        "uf": d.uf, "municipio_ibge": d.municipio_ibge, "fonte": d.fonte,
+    })
 }
 
 fn auditar_feriado(
@@ -177,15 +286,51 @@ fn auditar_feriado(
 }
 
 pub fn criar_feriado(tx: &Transaction<'_>, usuario_id: &str, n: &NovoFeriado) -> Result<String, Erro> {
-    let (data, nome) = validar_feriado(&n.data, &n.nome)?;
-    conferir_livre(tx, &data, &nome, None)?;
+    inserir_feriado(
+        tx,
+        usuario_id,
+        DadosFeriado {
+            data: n.data.clone(),
+            nome: n.nome.clone(),
+            abrangencia: n.abrangencia,
+            tipo: n.tipo.unwrap_or(TipoFeriado::Feriado),
+            uf: n.uf.clone(),
+            municipio_ibge: n.municipio_ibge.clone(),
+            fonte: n.fonte.clone(),
+        },
+    )
+}
+
+/// Confere e grava um feriado novo, com auditoria. Usado pela API e pelos comandos.
+pub fn inserir_feriado(tx: &Transaction<'_>, usuario_id: &str, d: DadosFeriado) -> Result<String, Erro> {
+    let d = validar_dados_feriado(tx, d)?;
+    conferir_livre(tx, &d.data, &d.nome, None)?;
     let id = relogio::novo_id();
     tx.execute(
-        "INSERT INTO feriado (id, data, nome, abrangencia, criado_em, atualizado_em) VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
-        params![id, data, nome, n.abrangencia.codigo(), relogio::agora()],
+        "INSERT INTO feriado (id, data, nome, abrangencia, tipo, uf, municipio_ibge, fonte, criado_em, atualizado_em)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9)",
+        params![
+            id,
+            d.data,
+            d.nome,
+            d.abrangencia.codigo(),
+            d.tipo.codigo(),
+            d.uf,
+            d.municipio_ibge,
+            d.fonte,
+            relogio::agora()
+        ],
     )?;
-    auditar_feriado(tx, "criacao", &id, usuario_id, None, Some(json_feriado(&data, &nome, n.abrangencia)))?;
+    auditar_feriado(tx, "criacao", &id, usuario_id, None, Some(json_feriado(&d)))?;
     Ok(id)
+}
+
+/// Texto vazio apaga; ausente mantém.
+fn campo_opcional(novo: &Option<String>, atual: &Option<String>) -> Option<String> {
+    match novo {
+        Some(t) => texto_opcional(Some(t)),
+        None => atual.clone(),
+    }
 }
 
 pub fn alterar_feriado(
@@ -196,27 +341,40 @@ pub fn alterar_feriado(
 ) -> Result<(), Erro> {
     let atual = feriado(tx, id)?;
     conferir_versao(Some(a.versao), atual.versao)?;
-    let (data, nome) =
-        validar_feriado(a.data.as_deref().unwrap_or(&atual.data), a.nome.as_deref().unwrap_or(&atual.nome))?;
+    let antes = DadosFeriado::de_vista(&atual);
     let abrangencia = a.abrangencia.unwrap_or(atual.abrangencia);
-    if (data.as_str(), nome.as_str(), abrangencia)
-        == (atual.data.as_str(), atual.nome.as_str(), atual.abrangencia)
-    {
+    let depois = validar_dados_feriado(
+        tx,
+        DadosFeriado {
+            data: a.data.clone().unwrap_or_else(|| atual.data.clone()),
+            nome: a.nome.clone().unwrap_or_else(|| atual.nome.clone()),
+            abrangencia,
+            tipo: a.tipo.unwrap_or(atual.tipo),
+            uf: campo_opcional(&a.uf, &atual.uf),
+            municipio_ibge: campo_opcional(&a.municipio_ibge, &atual.municipio_ibge),
+            fonte: campo_opcional(&a.fonte, &atual.fonte),
+        },
+    )?;
+    if depois == antes {
         return Ok(());
     }
-    conferir_livre(tx, &data, &nome, Some(id))?;
+    conferir_livre(tx, &depois.data, &depois.nome, Some(id))?;
     tx.execute(
-        "UPDATE feriado SET data = ?2, nome = ?3, abrangencia = ?4, versao = versao + 1, atualizado_em = ?5 WHERE id = ?1",
-        params![id, data, nome, abrangencia.codigo(), relogio::agora()],
+        "UPDATE feriado SET data = ?2, nome = ?3, abrangencia = ?4, tipo = ?5, uf = ?6, municipio_ibge = ?7,
+                fonte = ?8, versao = versao + 1, atualizado_em = ?9 WHERE id = ?1",
+        params![
+            id,
+            depois.data,
+            depois.nome,
+            depois.abrangencia.codigo(),
+            depois.tipo.codigo(),
+            depois.uf,
+            depois.municipio_ibge,
+            depois.fonte,
+            relogio::agora()
+        ],
     )?;
-    auditar_feriado(
-        tx,
-        "correcao",
-        id,
-        usuario_id,
-        Some(json_feriado(&atual.data, &atual.nome, atual.abrangencia)),
-        Some(json_feriado(&data, &nome, abrangencia)),
-    )
+    auditar_feriado(tx, "correcao", id, usuario_id, Some(json_feriado(&antes)), Some(json_feriado(&depois)))
 }
 
 /// Exclusão física; a auditoria guarda o que era.
@@ -228,7 +386,7 @@ pub fn excluir_feriado(tx: &Transaction<'_>, usuario_id: &str, id: &str) -> Resu
         "exclusao_logica",
         id,
         usuario_id,
-        Some(json_feriado(&atual.data, &atual.nome, atual.abrangencia)),
+        Some(json_feriado(&DadosFeriado::de_vista(&atual))),
         None,
     )
 }
@@ -360,8 +518,10 @@ pub struct Plantao {
     pub paridade: ParidadeDia,
     /// Âncora vigente no dia de início.
     pub ancora: String,
-    /// Nome do feriado no dia de início, se houver.
+    /// Nome do feriado no dia de início, se houver (só `tipo = feriado`, o que tem efeito).
     pub feriado: Option<String>,
+    /// Nome do ponto facultativo no dia de início, se houver (só registro, sem efeito).
+    pub facultativo: Option<String>,
     /// Líder vigente no dia de início (`null` = equipe sem líder). Sai da lista de membros.
     pub lider: Option<PessoaNaEscala>,
     /// Membros em ordem de nome, sem a líder. Quem saiu continua aqui, com `saida`.
@@ -375,7 +535,7 @@ pub struct Plantao {
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct ExpedienteDia {
     pub dia: String,
-    /// Segunda a sexta, fora dos feriados cadastrados.
+    /// Segunda a sexta, fora dos feriados de `tipo = feriado` (o facultativo não tira o dia útil).
     pub dia_util: bool,
     pub feriados: Vec<FeriadoVista>,
     /// Quem tem expediente 5x2 vigente no dia (vazio se não é dia útil).
@@ -686,9 +846,17 @@ impl Carga {
         })
     }
 
+    /// Tudo o que está cadastrado no dia (para mostrar, com o tipo).
     fn feriados_em(&self, dia: Date) -> Vec<FeriadoVista> {
         let d = formatar_data(dia);
         self.feriados.iter().filter(|f| f.data == d).cloned().collect()
+    }
+
+    /// Só os de `tipo = feriado`: os que têm efeito (D50).
+    fn feriados_com_efeito_em(&self, dia: Date) -> Vec<FeriadoVista> {
+        let mut v = self.feriados_em(dia);
+        v.retain(|f| f.tipo == TipoFeriado::Feriado);
+        v
     }
 
     fn pessoa(
@@ -907,7 +1075,12 @@ impl Carga {
             hora_fim: equipe.hora_fim.clone(),
             paridade: ParidadeDia::do_dia(dia),
             ancora: formatar_data(ancora),
-            feriado: self.feriados_em(dia).into_iter().map(|f| f.nome).next(),
+            feriado: self.feriados_com_efeito_em(dia).into_iter().map(|f| f.nome).next(),
+            facultativo: self
+                .feriados_em(dia)
+                .into_iter()
+                .find(|f| f.tipo == TipoFeriado::Facultativo)
+                .map(|f| f.nome),
             lider,
             membros,
             entradas,
@@ -927,7 +1100,11 @@ impl Carga {
 
     fn expediente(&self, vis: Visibilidade, dia: Date) -> ExpedienteDia {
         let feriados = self.feriados_em(dia);
-        let datas: Vec<Date> = feriados.iter().filter_map(|f| ler_data(&f.data).ok()).collect();
+        let datas: Vec<Date> = feriados
+            .iter()
+            .filter(|f| f.tipo == TipoFeriado::Feriado)
+            .filter_map(|f| ler_data(&f.data).ok())
+            .collect();
         let dia_util = escala::dia_util(dia, &datas);
         let mut membros: Vec<PessoaNaEscala> = if dia_util {
             self.escalas_em(dia)
@@ -1097,8 +1274,11 @@ impl Carga {
         for e in self.escalas_previstas_em(dia).filter(|e| e.vinculo_id == vinculo_id) {
             match e.tipo_escala.as_str() {
                 "expediente_5x2" => {
-                    let feriados: Vec<Date> =
-                        self.feriados_em(dia).iter().filter_map(|f| ler_data(&f.data).ok()).collect();
+                    let feriados: Vec<Date> = self
+                        .feriados_com_efeito_em(dia)
+                        .iter()
+                        .filter_map(|f| ler_data(&f.data).ok())
+                        .collect();
                     if escala::dia_util(dia, &feriados) {
                         saida.push(DiaDeTrabalho {
                             data: formatar_data(dia),
