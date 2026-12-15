@@ -1,5 +1,6 @@
 import { X } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef } from "react";
+import { useTravaRolagem } from "@/lib/trava-rolagem";
 import { cn } from "@/lib/utils";
 
 /**
@@ -25,6 +26,7 @@ export function Dialogo({
   const ref = useRef<HTMLDialogElement>(null);
   const idTitulo = useId();
   const idDescricao = useId();
+  useTravaRolagem(aberto);
 
   useEffect(() => {
     const d = ref.current;
@@ -76,7 +78,7 @@ export function Dialogo({
               <X aria-hidden className="size-4" />
             </button>
           </header>
-          <div className="flex flex-col gap-5 overflow-y-auto px-6 pt-2 pb-6">{children}</div>
+          <div className="flex flex-col gap-5 overflow-y-auto overscroll-contain px-6 pt-2 pb-6">{children}</div>
         </div>
       )}
     </dialog>

@@ -38,6 +38,7 @@ import { Botao } from "@/componentes/ui/botao";
 import { Segmentos } from "@/componentes/ui/segmentos";
 import { formatarData, hoje } from "@/lib/datas";
 import { mensagemDeErro } from "@/lib/erros";
+import { useTravaRolagem } from "@/lib/trava-rolagem";
 import { cn } from "@/lib/utils";
 import { SeletorCompetencia } from "@/telas/ocorrencias/Competencia";
 import { ddmm, rotuloCompetencia } from "@/telas/ocorrencias/entrada";
@@ -72,6 +73,7 @@ export function TelaFolha() {
   const complemento = useQuery({ ...consultaComplemento(competencia), enabled: aba === "complemento" });
   const q = aba === "folha" ? folha : complemento;
   const [meia, setMeia] = useState(false);
+  useTravaRolagem(meia);
   const [atual, setAtual] = useState(0);
   const d = folha.data;
   const comp = complemento.data;

@@ -23,6 +23,7 @@ import {
 import { type ComponentType, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { consultaEu } from "@/api/consultas";
 import { buscarConfiguracoes, type Resultado } from "@/lib/busca-config";
+import { useTravaRolagem } from "@/lib/trava-rolagem";
 import { cn } from "@/lib/utils";
 import { CampoBusca, ResultadosBusca } from "@/telas/BuscaConfiguracoes";
 
@@ -173,6 +174,7 @@ export function JanelaConfiguracoes() {
   const [fase, setFase] = useState<"fechada" | "aberta">("fechada");
   const montada = aberto || fase === "aberta";
   const saindo = !aberto && montada;
+  useTravaRolagem(montada);
 
   const [consulta, setConsulta] = useState("");
   const [destacar, setDestacar] = useState<{ ancora: string } | null>(null);

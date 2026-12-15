@@ -336,6 +336,8 @@ html[data-tema="claro"] .amostra { background-color: oklch(0.5 0.085 var(--amost
 .anima-item { animation: surgir 360ms var(--ease-mola) both; animation-delay: calc(min(var(--i, 0), 12) * 28ms); }
 
 /* Diálogo: vidro sobre um véu desfocado; no celular vira painel que sobe de baixo. */
+/* A rolagem de dentro de um modal não vaza para a página de trás. */
+dialog, dialog * { overscroll-behavior: contain; }
 .dialogo[open] { animation: subir 380ms var(--ease-mola) both; }
 .dialogo::backdrop {
   background-color: color-mix(in oklab, var(--color-veu, #000) 45%, transparent);

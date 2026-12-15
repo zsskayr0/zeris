@@ -23,6 +23,7 @@ import { Segmentos } from "@/componentes/ui/segmentos";
 import { Seletor } from "@/componentes/ui/seletor";
 import { type DataIso, formatarData } from "@/lib/datas";
 import { mensagemDeErro } from "@/lib/erros";
+import { useTravaRolagem } from "@/lib/trava-rolagem";
 import {
   type CartaoQuadro,
   type ColunaQuadro,
@@ -727,6 +728,7 @@ export function Quadro({
   const { arraste, alvo, fantasma } = useArrastar(todas, setMovimento);
 
   const [cheia, setCheia] = useState(false);
+  useTravaRolagem(cheia);
   const [recolhido, setRecolhido] = useState(false);
   const botaoCheia = useRef<HTMLButtonElement>(null);
 
