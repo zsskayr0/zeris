@@ -250,7 +250,7 @@ export function BloqueiosEPendencias({ f, dirige }: { f: Fechamento; dirige: boo
       {avisos.length > 0 && (
         <div className="flex flex-col gap-2 rounded-2xl bg-aviso-fundo px-4 py-2.5 text-sm">
           {avisos.map((c) => (
-            <BlocoDeCausa key={c.chave} causa={c} aberto={false} />
+            <BlocoDeCausa key={c.chave} causa={c} />
           ))}
         </div>
       )}

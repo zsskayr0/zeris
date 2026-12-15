@@ -571,7 +571,7 @@ function Tabela({
         className="sticky top-0 z-10 border-b border-texto/10 bg-fundo px-2 py-2 text-left text-xs font-semibold tracking-wide text-texto-fraco uppercase first:pl-4"
       >
         {ordenavel ? (
-          <button type="button" onClick={() => aoOrdenar(id)} className="group inline-flex items-center gap-1 uppercase hover:text-texto">
+          <button type="button" onClick={() => aoOrdenar(id)} className="group relative inline-flex items-center gap-1 uppercase hover:text-texto">
             {titulo}
             {ativa ? (
               ordem.direcao === "asc" ? (
@@ -580,7 +580,7 @@ function Tabela({
                 <ArrowDown aria-hidden className="size-3.5" />
               )
             ) : (
-              <ArrowUp aria-hidden className="size-3.5 opacity-0 transition-opacity group-hover:opacity-50" />
+              <ArrowUp aria-hidden className="absolute left-full ml-1 size-3.5 opacity-0 transition-opacity group-hover:opacity-50" />
             )}
           </button>
         ) : (
@@ -612,7 +612,7 @@ function Tabela({
             )}
             {cabecalho("nome", "Nome", true)}
             {colunas.map((c) => cabecalho(c.id, c.titulo, !!c.ordenar))}
-            <th aria-hidden className="sticky top-0 z-10 border-b border-texto/10 bg-fundo w-8" />
+            <th aria-hidden className="sticky top-0 z-10 border-b border-texto/10 bg-fundo w-8 max-2xl:hidden" />
           </tr>
         </thead>
         <tbody ref={corpo} onKeyDown={teclas}>
@@ -663,7 +663,7 @@ function Tabela({
                       {c.celula(l, { cpf })}
                     </td>
                   ))}
-                  <td className={cn("border-b border-texto/6 pr-2 text-texto-fraco transition-colors group-hover:bg-texto/4", selecao?.marcada(l.id) && "bg-primaria-fundo group-hover:bg-primaria-fundo")}>
+                  <td className={cn("border-b border-texto/6 pr-2 text-texto-fraco transition-colors group-hover:bg-texto/4 max-2xl:hidden", selecao?.marcada(l.id) && "bg-primaria-fundo group-hover:bg-primaria-fundo")}>
                     <ChevronRight aria-hidden className="size-4 opacity-0 transition-all duration-200 group-hover:translate-x-0.5 group-hover:opacity-100" />
                   </td>
                 </tr>

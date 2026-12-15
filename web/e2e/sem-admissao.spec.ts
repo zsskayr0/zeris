@@ -28,7 +28,7 @@ test("pessoa sem data de admissão: a confirmar na lista, na ficha e em Benefíc
 
   await page.goto("/beneficios?competencia=2026-09");
   await page.getByRole("button", { name: /^(Calcular|Recalcular)$/ }).click();
-  await expect(page.getByText("Admissão a confirmar:")).toBeVisible();
+  await expect(page.getByText("Admissão a confirmar", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: nome }).first()).toBeVisible();
   expect(erros).toEqual([]);
 });
