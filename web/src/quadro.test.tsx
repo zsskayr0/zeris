@@ -185,6 +185,27 @@ describe("tela do quadro", () => {
     return { app, envios };
   }
 
+  it("Tela cheia: controles num painel recolhível, Esc sai; sem 'Novo funcionário' repetido", async () => {
+    const user = userEvent.setup();
+    abrir("/pessoas?aba=quadro&quadro=organograma");
+    await screen.findByText(/^\d+%$/);
+    expect(screen.queryByRole("button", { name: "Novo funcionário" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Tela cheia" }));
+    const cheia = await screen.findByRole("dialog", { name: "Quadro em tela cheia" });
+    expect(within(cheia).getByRole("radio", { name: "Colunas" })).toBeInTheDocument();
+    expect(within(cheia).getByRole("searchbox", { name: "Buscar no quadro" })).toBeInTheDocument();
+    expect(within(cheia).getByText(/^\d+%$/)).toBeInTheDocument();
+    await user.click(within(cheia).getByRole("button", { name: "Recolher controles" }));
+    expect(within(cheia).queryByRole("searchbox", { name: "Buscar no quadro" })).not.toBeInTheDocument();
+    await user.click(within(cheia).getByRole("button", { name: "Mostrar controles" }));
+    expect(within(cheia).getByRole("searchbox", { name: "Buscar no quadro" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Quadro em tela cheia" })).not.toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "Tela cheia" }));
+    await user.click(await screen.findByRole("button", { name: "Sair da tela cheia" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Quadro em tela cheia" })).not.toBeInTheDocument());
+  });
+
   it("Lista e Quadro trocam pela aba, e o organograma tem zoom", async () => {
     const user = userEvent.setup();
     const { app } = abrir("/pessoas?aba=quadro&agrupar=plantao");

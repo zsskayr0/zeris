@@ -1,7 +1,10 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { afterEach, vi } from "vitest";
 import { esquecerFalha } from "@/lib/conexao";
+
+// As telas são carregadas sob demanda: a primeira importação de cada uma é lenta quando a máquina está ocupada.
+configure({ asyncUtilTimeout: 5000 });
 
 afterEach(() => {
   cleanup();

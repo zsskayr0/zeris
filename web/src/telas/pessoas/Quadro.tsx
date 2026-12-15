@@ -6,7 +6,7 @@
 // e, no celular, por toque longo. O mesmo menu leva a "Trocar um plantão…" (F2, fatia 2) para quem é 12x36.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeftRight, Crown, Maximize2, Minus, MoveRight, Plus, Search, UserRoundPlus, UsersRound } from "lucide-react";
+import { ArrowLeftRight, ChevronDown, ChevronUp, Crown, Expand, Maximize2, Minus, MoveRight, Plus, Search, UsersRound, X } from "lucide-react";
 import { type CSSProperties, createContext, type PointerEvent as EventoPonteiro, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { consultaEu, consultaInstalacao } from "@/api/consultas";
@@ -335,7 +335,7 @@ function VisaoColunas({ colunas, todas, arraste, alvo, aoMover }: { colunas: Col
 const ZOOM_MIN = 0.4;
 const ZOOM_MAX = 1.6;
 
-function VisaoOrganograma({ colunas, todas, arraste, alvo, aoMover }: { colunas: ColunaQuadro[]; todas: ColunaQuadro[]; arraste: Arraste; alvo: Alvo | null; aoMover: (m: Movimento) => void }) {
+function VisaoOrganograma({ colunas, todas, arraste, alvo, aoMover, cheia = false }: { colunas: ColunaQuadro[]; todas: ColunaQuadro[]; arraste: Arraste; alvo: Alvo | null; aoMover: (m: Movimento) => void; cheia?: boolean }) {
   const { data: instalacao } = useQuery(consultaInstalacao);
   const area = useRef<HTMLDivElement>(null);
   const conteudo = useRef<HTMLDivElement>(null);
@@ -413,7 +413,7 @@ function VisaoOrganograma({ colunas, todas, arraste, alvo, aoMover }: { colunas:
   const sem = colunas.find((c) => !c.id);
 
   return (
-    <div className="relative">
+    <div className={cn("relative", cheia && "h-full")}>
       <div className="absolute top-3 right-3 z-10 flex items-center gap-1 rounded-xl bg-superficie-elevada p-1 shadow-suave">
         <button type="button" aria-label="Afastar" onClick={() => aproximar(1 / 1.2)} className="grid size-8 place-items-center rounded-lg hover:bg-texto/8">
           <Minus aria-hidden className="size-4" />
@@ -433,7 +433,7 @@ function VisaoOrganograma({ colunas, todas, arraste, alvo, aoMover }: { colunas:
         tabIndex={0}
         onPointerDown={arrastarFundo}
         onKeyDown={teclas}
-        className="fundo-pontilhado relative h-176 cursor-grab touch-none overflow-hidden rounded-3xl bg-superficie shadow-suave active:cursor-grabbing"
+        className={cn("fundo-pontilhado relative cursor-grab touch-none overflow-hidden rounded-3xl bg-superficie shadow-suave active:cursor-grabbing", cheia ? "h-full min-h-96" : "h-176")}
       >
         <div
           ref={conteudo}
@@ -700,14 +700,15 @@ export function Quadro({
   aoMudarVisao,
   agrupar,
   aoMudarAgrupar,
-  aoNovo,
+  filtroEm,
 }: {
   em: DataIso;
   visao: VisaoQuadro;
   aoMudarVisao: (v: VisaoQuadro) => void;
   agrupar: Agrupamento;
   aoMudarAgrupar: (a: Agrupamento) => void;
-  aoNovo: () => void;
+  /** "Quadro em" (data), que fica com os demais controles. */
+  filtroEm?: ReactNode;
 }) {
   const quadro = useQuery(consultaQuadro(em, agrupar));
   const [busca, setBusca] = useState("");
@@ -722,77 +723,144 @@ export function Quadro({
   const colunas = useMemo(() => filtrarQuadro(todas, { busca, departamento, cargo }), [todas, busca, departamento, cargo]);
   const { arraste, alvo, fantasma } = useArrastar(todas, setMovimento);
 
+  const [cheia, setCheia] = useState(false);
+  const [recolhido, setRecolhido] = useState(false);
+  const botaoCheia = useRef<HTMLButtonElement>(null);
+
+  // Esc sai da tela cheia (a não ser que o Esc seja de um menu ou diálogo aberto, que o tratam antes).
+  useEffect(() => {
+    if (!cheia) return;
+    const tecla = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector("dialog[open], [data-flutuante]")) return;
+      setCheia(false);
+      requestAnimationFrame(() => botaoCheia.current?.focus());
+    };
+    document.addEventListener("keydown", tecla);
+    return () => document.removeEventListener("keydown", tecla);
+  }, [cheia]);
+
+  const controles = (compacto: boolean) => (
+    <>
+      {filtroEm}
+      <Segmentos
+        rotulo="Agrupar por"
+        opcoes={[
+          { valor: "departamento", rotulo: "Departamento" },
+          { valor: "plantao", rotulo: "Plantão" },
+        ]}
+        valor={agrupar}
+        aoMudar={(a) => {
+          setDepartamento("");
+          aoMudarAgrupar(a);
+        }}
+        className={compacto ? "w-full" : undefined}
+      />
+      <Segmentos
+        rotulo="Visão do quadro"
+        opcoes={[
+          { valor: "colunas", rotulo: "Colunas" },
+          { valor: "organograma", rotulo: "Organograma" },
+        ]}
+        valor={visao}
+        aoMudar={aoMudarVisao}
+        className={compacto ? "w-full" : undefined}
+      />
+      <div className={cn("flex h-10 items-center gap-2 rounded-xl bg-texto/6 px-3 transition-colors focus-within:bg-texto/10", compacto ? "w-full" : "min-w-48 flex-1 md:max-w-64")}>
+        <Search aria-hidden className="size-4 shrink-0 text-texto-fraco" />
+        <input
+          type="search"
+          aria-label="Buscar no quadro"
+          placeholder="Nome ou #matrícula"
+          value={busca}
+          onChange={(e) => setBusca(e.target.value)}
+          className="h-full min-w-0 flex-1 bg-transparent outline-none placeholder:text-texto-fraco"
+        />
+      </div>
+      {agrupar === "plantao" && (
+        <Seletor
+          rotulo="Departamento"
+          opcoes={[{ valor: "", rotulo: "Departamento: todos" }, ...departamentos.map((d) => ({ valor: d, rotulo: d }))]}
+          valor={departamento}
+          aoMudar={setDepartamento}
+          className={compacto ? "w-full" : "w-auto"}
+        />
+      )}
+      <Seletor
+        rotulo="Cargo"
+        opcoes={[{ valor: "", rotulo: "Cargo: todos" }, ...cargos.map((c) => ({ valor: c, rotulo: c }))]}
+        valor={cargo}
+        aoMudar={setCargo}
+        className={compacto ? "w-full" : "w-auto"}
+      />
+    </>
+  );
+
   const erro = quadro.error;
+  const grafico = (alta: boolean) =>
+    erro ? (
+      <p role="alert" className="text-perigo">
+        {mensagemDeErro(erro)}
+      </p>
+    ) : quadro.isPending ? (
+      <div aria-busy="true" aria-label="Carregando o quadro" className="h-96 animate-pulse rounded-3xl bg-texto/6" />
+    ) : (
+      <TrocaNoQuadro value={eu?.capacidades.editar_dados ? setTrocando : null}>
+        {visao === "colunas" ? (
+          <VisaoColunas colunas={colunas} todas={todas} arraste={arraste} alvo={alvo} aoMover={setMovimento} />
+        ) : (
+          <VisaoOrganograma colunas={colunas} todas={todas} arraste={arraste} alvo={alvo} aoMover={setMovimento} cheia={alta} />
+        )}
+      </TrocaNoQuadro>
+    );
+
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <Segmentos
-          rotulo="Agrupar por"
-          opcoes={[
-            { valor: "departamento", rotulo: "Departamento" },
-            { valor: "plantao", rotulo: "Plantão" },
-          ]}
-          valor={agrupar}
-          aoMudar={(a) => {
-            setDepartamento("");
-            aoMudarAgrupar(a);
-          }}
-        />
-        <Segmentos
-          rotulo="Visão do quadro"
-          opcoes={[
-            { valor: "colunas", rotulo: "Colunas" },
-            { valor: "organograma", rotulo: "Organograma" },
-          ]}
-          valor={visao}
-          aoMudar={aoMudarVisao}
-        />
-        <div className="flex h-10 min-w-48 flex-1 items-center gap-2 rounded-xl bg-texto/6 px-3 transition-colors focus-within:bg-texto/10 md:max-w-64">
-          <Search aria-hidden className="size-4 shrink-0 text-texto-fraco" />
-          <input
-            type="search"
-            aria-label="Buscar no quadro"
-            placeholder="Nome ou #matrícula"
-            value={busca}
-            onChange={(e) => setBusca(e.target.value)}
-            className="h-full min-w-0 flex-1 bg-transparent outline-none placeholder:text-texto-fraco"
-          />
-        </div>
-        {agrupar === "plantao" && (
-          <Seletor
-            rotulo="Departamento"
-            opcoes={[{ valor: "", rotulo: "Departamento: todos" }, ...departamentos.map((d) => ({ valor: d, rotulo: d }))]}
-            valor={departamento}
-            aoMudar={setDepartamento}
-            className="w-auto"
-          />
-        )}
-        <Seletor
-          rotulo="Cargo"
-          opcoes={[{ valor: "", rotulo: "Cargo: todos" }, ...cargos.map((c) => ({ valor: c, rotulo: c }))]}
-          valor={cargo}
-          aoMudar={setCargo}
-          className="w-auto"
-        />
-        <Botao variante="secundaria" className="ml-auto" onClick={aoNovo}>
-          <UserRoundPlus aria-hidden className="size-4" />
-          Novo funcionário
-        </Botao>
-      </div>
-      {erro ? (
-        <p role="alert" className="text-perigo">
-          {mensagemDeErro(erro)}
-        </p>
-      ) : quadro.isPending ? (
-        <div aria-busy="true" aria-label="Carregando o quadro" className="h-96 animate-pulse rounded-3xl bg-texto/6" />
+      {cheia ? (
+        createPortal(
+          <div role="dialog" aria-label="Quadro em tela cheia" className="fixed inset-0 z-40 flex flex-col bg-fundo">
+            <div className="relative min-h-0 flex-1 overflow-auto p-3">{grafico(true)}</div>
+            <div className="absolute top-5 left-5 z-20 flex w-72 flex-col gap-2 rounded-2xl bg-superficie-elevada/95 p-2 shadow-elevada ring-1 ring-borda backdrop-blur">
+              <div className="flex items-center justify-between gap-2 pl-2">
+                <span className="font-display text-sm font-semibold">Quadro</span>
+                <span className="flex gap-1">
+                  <button
+                    type="button"
+                    aria-label={recolhido ? "Mostrar controles" : "Recolher controles"}
+                    aria-expanded={!recolhido}
+                    onClick={() => setRecolhido((r) => !r)}
+                    className="grid size-8 place-items-center rounded-lg hover:bg-texto/8"
+                  >
+                    {recolhido ? <ChevronDown aria-hidden className="size-4" /> : <ChevronUp aria-hidden className="size-4" />}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Sair da tela cheia"
+                    onClick={() => {
+                      setCheia(false);
+                      requestAnimationFrame(() => botaoCheia.current?.focus());
+                    }}
+                    className="grid size-8 place-items-center rounded-lg hover:bg-texto/8"
+                  >
+                    <X aria-hidden className="size-4" />
+                  </button>
+                </span>
+              </div>
+              {!recolhido && <div className="flex max-h-96 flex-col gap-2 overflow-y-auto p-1">{controles(true)}</div>}
+            </div>
+          </div>,
+          document.body,
+        )
       ) : (
-        <TrocaNoQuadro value={eu?.capacidades.editar_dados ? setTrocando : null}>
-          {visao === "colunas" ? (
-            <VisaoColunas colunas={colunas} todas={todas} arraste={arraste} alvo={alvo} aoMover={setMovimento} />
-          ) : (
-            <VisaoOrganograma colunas={colunas} todas={todas} arraste={arraste} alvo={alvo} aoMover={setMovimento} />
-          )}
-        </TrocaNoQuadro>
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            {controles(false)}
+            <Botao ref={botaoCheia} variante="secundaria" className="ml-auto" onClick={() => setCheia(true)}>
+              <Expand aria-hidden className="size-4" />
+              Tela cheia
+            </Botao>
+          </div>
+          {grafico(false)}
+        </>
       )}
       {fantasma}
       <Confirmacao m={movimento} em={em} todas={todas} aoFechar={() => setMovimento(null)} />

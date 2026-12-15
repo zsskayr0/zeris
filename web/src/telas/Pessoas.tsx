@@ -238,16 +238,13 @@ export function TelaPessoas() {
 
       {busca.aba === "quadro" ? (
         <>
-          <div className="flex flex-wrap items-center gap-2">
-            <SituacaoEm em={em} aoMudar={(d) => mudar({ em: d === hj ? undefined : d })} rotulo="Quadro em" />
-          </div>
           <Quadro
+            filtroEm={<SituacaoEm em={em} aoMudar={(d) => mudar({ em: d === hj ? undefined : d })} rotulo="Quadro em" />}
             em={em ?? hj}
             visao={busca.quadro ?? "colunas"}
             aoMudarVisao={(v) => mudar({ quadro: v === "organograma" ? v : undefined })}
             agrupar={busca.agrupar ?? "departamento"}
             aoMudarAgrupar={(a) => mudar({ agrupar: a === "plantao" ? a : undefined })}
-            aoNovo={() => mudar({ novo: true }, false)}
           />
         </>
       ) : (
