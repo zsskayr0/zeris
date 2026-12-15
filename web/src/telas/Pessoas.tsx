@@ -211,9 +211,9 @@ export function TelaPessoas() {
   const temFiltro = !!(busca.vinculo?.length || busca.equipe?.length || busca.situacao?.length);
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-baseline gap-3">
           <h1 className="text-3xl font-bold tracking-tight">Pessoas</h1>
           <p aria-live="polite" className="text-texto-suave tabular-nums">
             {pessoas.isPending ? "Carregando…" : `${linhas.length} ${linhas.length === 1 ? "pessoa" : "pessoas"}`}
@@ -225,19 +225,20 @@ export function TelaPessoas() {
         </Botao>
       </div>
 
-      <Segmentos
-        rotulo="Lista ou quadro"
-        opcoes={[
-          { valor: "lista", rotulo: "Lista", icone: <List aria-hidden className="size-4" /> },
-          { valor: "quadro", rotulo: "Quadro", icone: <LayoutGrid aria-hidden className="size-4" /> },
-        ]}
-        valor={busca.aba ?? "lista"}
-        aoMudar={(a) => mudar({ aba: a === "quadro" ? "quadro" : undefined })}
-        className="w-full sm:w-72"
-      />
-
       {busca.aba === "quadro" ? (
         <>
+          <div className="flex flex-wrap items-center gap-2">
+        <Segmentos
+          rotulo="Lista ou quadro"
+          opcoes={[
+            { valor: "lista", rotulo: "Lista", icone: <List aria-hidden className="size-4" /> },
+            { valor: "quadro", rotulo: "Quadro", icone: <LayoutGrid aria-hidden className="size-4" /> },
+          ]}
+          valor={busca.aba ?? "lista"}
+          aoMudar={(a) => mudar({ aba: a === "quadro" ? "quadro" : undefined })}
+          className="max-md:w-full"
+        />
+          </div>
           <Quadro
             filtroEm={<SituacaoEm em={em} aoMudar={(d) => mudar({ em: d === hj ? undefined : d })} rotulo="Quadro em" />}
             em={em ?? hj}
@@ -251,6 +252,16 @@ export function TelaPessoas() {
         <>
       <div className="flex flex-wrap items-center gap-2">
         <Segmentos
+          rotulo="Lista ou quadro"
+          opcoes={[
+            { valor: "lista", rotulo: "Lista", icone: <List aria-hidden className="size-4" /> },
+            { valor: "quadro", rotulo: "Quadro", icone: <LayoutGrid aria-hidden className="size-4" /> },
+          ]}
+          valor={busca.aba ?? "lista"}
+          aoMudar={(a) => mudar({ aba: a === "quadro" ? "quadro" : undefined })}
+          className="max-md:w-full"
+        />
+        <Segmentos
           rotulo="Visão"
           opcoes={VISOES.map((v) => ({ valor: v, rotulo: ROTULO_VISAO[v] }))}
           valor={visao}
@@ -258,10 +269,7 @@ export function TelaPessoas() {
           className="max-md:w-full"
         />
         <SituacaoEm em={em} aoMudar={(d) => mudar({ em: d === hj ? undefined : d })} />
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex h-10 min-w-56 flex-1 items-center gap-2 rounded-xl bg-texto/6 px-3 transition-colors focus-within:bg-texto/10 md:max-w-80">
+        <div className="flex h-10 min-w-48 flex-1 items-center gap-2 rounded-xl bg-texto/6 px-3 transition-colors focus-within:bg-texto/10 md:max-w-64">
           <Search aria-hidden className="size-4 shrink-0 text-texto-fraco" />
           <input
             type="text"
@@ -554,7 +562,7 @@ function Tabela({
         key={id}
         scope="col"
         aria-sort={ativa ? (ordem.direcao === "asc" ? "ascending" : "descending") : undefined}
-        className="sticky top-0 z-10 border-b border-texto/6 bg-superficie px-2 py-2.5 text-left text-xs font-semibold tracking-wide text-texto-fraco uppercase first:pl-4"
+        className="sticky top-0 z-10 border-b border-texto/10 bg-fundo px-2 py-2 text-left text-xs font-semibold tracking-wide text-texto-fraco uppercase first:pl-4"
       >
         {ordenavel ? (
           <button type="button" onClick={() => aoOrdenar(id)} className="group inline-flex items-center gap-1 uppercase hover:text-texto">
@@ -581,14 +589,14 @@ function Tabela({
     // nunca depende da altura da barra do topo, do zoom ou do conteúdo acima.
     <div
       ref={cartao}
-      style={{ maxHeight: `max(14rem, calc(100dvh - ${espaco}px - 1rem))` }}
-      className="min-w-0 scroll-pt-12 overflow-auto overscroll-contain rounded-3xl bg-superficie pb-2 shadow-suave max-md:hidden"
+      style={{ maxHeight: `max(14rem, calc(100dvh - ${espaco}px - 0.5rem))` }}
+      className="min-w-0 scroll-pt-10 overflow-auto overscroll-contain max-md:hidden"
     >
       <table className="w-full border-separate border-spacing-0" aria-label="Pessoas" aria-busy={carregando || undefined}>
         <thead>
           <tr>
             {selecao && (
-              <th scope="col" className="sticky top-0 z-10 border-b border-texto/6 bg-superficie w-10 py-1 pl-1">
+              <th scope="col" className="sticky top-0 z-10 border-b border-texto/10 bg-fundo w-10 py-1 pl-1">
                 <CaixaSelecao
                   marcada={selecao.estadoCabecalho}
                   rotulo={`Selecionar todas as ${linhas.length} pessoas filtradas`}
@@ -598,15 +606,15 @@ function Tabela({
             )}
             {cabecalho("nome", "Nome", true)}
             {colunas.map((c) => cabecalho(c.id, c.titulo, !!c.ordenar))}
-            <th aria-hidden className="sticky top-0 z-10 border-b border-texto/6 bg-superficie w-8" />
+            <th aria-hidden className="sticky top-0 z-10 border-b border-texto/10 bg-fundo w-8" />
           </tr>
         </thead>
         <tbody ref={corpo} onKeyDown={teclas}>
           {carregando
             ? Array.from({ length: 6 }, (_, i) => (
                 <tr key={i} aria-hidden>
-                  <td colSpan={colunas.length + (selecao ? 3 : 2)} className="px-3 py-2">
-                    <div className="esqueleto h-9 rounded-xl" style={{ animationDelay: `${i * 80}ms` }} />
+                  <td colSpan={colunas.length + (selecao ? 3 : 2)} className="px-3 py-1.5">
+                    <div className="esqueleto h-8 rounded-xl" style={{ animationDelay: `${i * 80}ms` }} />
                   </td>
                 </tr>
               ))
@@ -622,11 +630,11 @@ function Tabela({
                   style={{ "--i": i } as CSSProperties}
                 >
                   {selecao && (
-                    <td className={cn("rounded-l-2xl py-2 pl-1 transition-colors group-hover:bg-texto/4", selecao.marcada(l.id) && "bg-primaria-fundo group-hover:bg-primaria-fundo")}>
+                    <td className={cn("border-b border-texto/6 py-1.5 pl-1 transition-colors group-hover:bg-texto/4", selecao.marcada(l.id) && "bg-primaria-fundo group-hover:bg-primaria-fundo")}>
                       <CaixaSelecao marcada={selecao.marcada(l.id)} rotulo={`Selecionar ${l.nome}`} aoMudar={(m, e) => selecao.alternar(l.id, m, e.shiftKey)} />
                     </td>
                   )}
-                  <td className={cn("w-full max-w-0 py-2 pr-3 pl-2 transition-colors group-hover:bg-texto/4", !selecao && "rounded-l-2xl", selecao?.marcada(l.id) && "bg-primaria-fundo group-hover:bg-primaria-fundo")}>
+                  <td className={cn("w-full min-w-32 max-w-0 border-b border-texto/6 py-1.5 pr-3 pl-2 transition-colors group-hover:bg-texto/4", selecao?.marcada(l.id) && "bg-primaria-fundo group-hover:bg-primaria-fundo")}>
                     <Link
                       to="/pessoas/$id"
                       params={{ id: l.id }}
@@ -644,12 +652,12 @@ function Tabela({
                   {colunas.map((c) => (
                     <td
                       key={c.id}
-                      className={cn("px-2 py-2 align-middle transition-colors group-hover:bg-texto/4", selecao?.marcada(l.id) && "bg-primaria-fundo group-hover:bg-primaria-fundo", c.className)}
+                      className={cn("border-b border-texto/6 px-2 py-1.5 align-middle transition-colors group-hover:bg-texto/4", selecao?.marcada(l.id) && "bg-primaria-fundo group-hover:bg-primaria-fundo", c.className)}
                     >
                       {c.celula(l, { cpf })}
                     </td>
                   ))}
-                  <td className={cn("rounded-r-2xl pr-2 text-texto-fraco transition-colors group-hover:bg-texto/4", selecao?.marcada(l.id) && "bg-primaria-fundo group-hover:bg-primaria-fundo")}>
+                  <td className={cn("border-b border-texto/6 pr-2 text-texto-fraco transition-colors group-hover:bg-texto/4", selecao?.marcada(l.id) && "bg-primaria-fundo group-hover:bg-primaria-fundo")}>
                     <ChevronRight aria-hidden className="size-4 opacity-0 transition-all duration-200 group-hover:translate-x-0.5 group-hover:opacity-100" />
                   </td>
                 </tr>
