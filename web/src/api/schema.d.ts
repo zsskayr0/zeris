@@ -6406,6 +6406,8 @@ export interface components {
              *     "Ausência" para quem não vê a classe do tipo. Igual a `saida.rotulo`.
              */
             ausencia?: string | null;
+            /** @description Nome do cargo vigente no dia (`null` se não houver). */
+            cargo?: string | null;
             /** @description Tem "feriado trabalhado" lançado no dia. */
             feriado_trabalhado: boolean;
             /**

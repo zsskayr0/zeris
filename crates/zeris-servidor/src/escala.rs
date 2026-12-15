@@ -277,6 +277,8 @@ pub struct PessoaNaEscala {
     pub apelido: Option<String>,
     /// Matrícula `#N` do vínculo.
     pub matricula: Option<i64>,
+    /// Nome do cargo vigente no dia (`null` se não houver).
+    pub cargo: Option<String>,
     /// Visível a todos os papéis (arquitetura §10).
     pub telefone: Option<String>,
     /// O telefone, se a ficha marca "WhatsApp no mesmo número"; senão o número de WhatsApp
@@ -477,6 +479,8 @@ struct Carga {
     /// Afastamentos por vínculo `[início, fim]` (fim inclusive; `None` = sem volta). Quem está
     /// afastado sai da escala como se estivesse desligado (D49).
     afastamentos: HashMap<String, Vec<(Date, Option<Date>)>>,
+    /// Cargos por pessoa `[início, fim)` com o nome (fim exclusivo; `None` = aberto).
+    cargos: HashMap<String, Vec<(Date, Option<Date>, String)>>,
     equipes: Vec<EquipeBd>,
     escalas: Vec<EscalaBd>,
     pessoas: HashMap<String, PessoaBd>,
@@ -649,6 +653,22 @@ impl Carga {
         }
         drop(linhas);
 
+        let mut stmt = conn.prepare_cached(
+            "SELECT v.pessoa_id, x.inicio, x.fim, c.nome
+             FROM vinculo_cargo x JOIN cargo c ON c.id = x.cargo_id JOIN vinculo v ON v.id = x.vinculo_id
+             ORDER BY x.inicio",
+        )?;
+        let mut cargos: HashMap<String, Vec<(Date, Option<Date>, String)>> = HashMap::new();
+        let mut linhas = stmt.query([])?;
+        while let Some(r) = linhas.next()? {
+            cargos.entry(r.get(0)?).or_default().push((
+                data_bd(&r.get::<_, String>(1)?)?,
+                data_bd_opcional(r.get(2)?)?,
+                r.get(3)?,
+            ));
+        }
+        drop(linhas);
+
         let mut afastamentos: HashMap<String, Vec<(Date, Option<Date>)>> = HashMap::new();
         for x in excecoes.iter().filter(|x| x.efeito == EfeitoOcorrencia::Afastamento) {
             if let Some(v) = &x.vinculo_id {
@@ -657,6 +677,7 @@ impl Carga {
         }
         Ok(Carga {
             afastamentos,
+            cargos,
             equipes,
             escalas,
             pessoas,
@@ -717,6 +738,11 @@ impl Carga {
             nome: p.map(|p| p.nome.clone()).unwrap_or_default(),
             apelido: p.and_then(|p| p.apelido.clone()),
             matricula: escala.and_then(|e| e.matricula),
+            cargo: self
+                .cargos
+                .get(pessoa_id)
+                .and_then(|v| v.iter().find(|(i, f, _)| *i <= dia && f.is_none_or(|f| dia < f)))
+                .map(|(_, _, n)| n.clone()),
             telefone,
             whatsapp,
             ausencia: saida.as_ref().map(|s| s.rotulo.clone()),
