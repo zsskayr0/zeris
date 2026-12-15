@@ -36,6 +36,7 @@ import { cn } from "@/lib/utils";
 import { SeletorCompetencia } from "@/telas/ocorrencias/Competencia";
 import { rotuloCompetencia, somarCompetencia } from "@/telas/ocorrencias/entrada";
 import { Valor } from "@/telas/pagamentos/pecas";
+import { agruparCausas, BlocoDeCausa, type Causa } from "./Causas";
 
 const ETAPAS: Array<{ estado: EstadoFechamento; rotulo: string }> = [
   { estado: "rascunho", rotulo: "Rascunho" },
@@ -187,24 +188,6 @@ function FormEnviado({ f, aoFechar }: { f: Fechamento; aoFechar: () => void }) {
 
 // ── Bloqueios e pendências ──────────────────────────────────────────────────────────────────────────────────────────
 
-/** Linha de aviso com os nomes, cada um para a ficha. */
-function Pessoas({ titulo, lista }: { titulo: string; lista: Array<{ vinculo_id: string; pessoa_id: string; nome: string }> }) {
-  if (!lista.length) return null;
-  return (
-    <p className="rounded-3xl bg-aviso-fundo px-5 py-3 text-sm">
-      <span className="font-semibold">{titulo}</span>{" "}
-      {lista.map((v, i) => (
-        <span key={v.vinculo_id}>
-          {i > 0 && ", "}
-          <Link to="/pessoas/$id" params={{ id: v.pessoa_id }} className="hover:underline">
-            {v.nome}
-          </Link>
-        </span>
-      ))}
-    </p>
-  );
-}
-
 export function BloqueiosEPendencias({ f, dirige }: { f: Fechamento; dirige: boolean }) {
   const gravar = useGravar(f.competencia);
   const avisar = useAvisar();
@@ -232,32 +215,45 @@ export function BloqueiosEPendencias({ f, dirige }: { f: Fechamento; dirige: boo
   const semAdmissao = f.admissao_a_confirmar;
   // D48: sem escala, o CLT fica fora dos benefícios e da folha.
   const semEscala = f.escala_a_definir ?? [];
-  if (f.bloqueios.length === 0 && pendencias.length === 0 && semAdmissao.length === 0 && semEscala.length === 0) return null;
+  const totalBloqueios = new Set(f.bloqueios.map((b) => b.vinculo_id)).size;
+  const dePessoas = (l: Array<{ pessoa_id: string; nome: string }>) => l.map((v) => ({ pessoa_id: v.pessoa_id, nome: v.nome, rubricas: [] as string[] }));
+  const avisos = [
+    semAdmissao.length > 0 && { chave: "admissao", titulo: "Admissão a confirmar", resumo: `${semAdmissao.length} ${semAdmissao.length === 1 ? "pessoa" : "pessoas"}`, pessoas: dePessoas(semAdmissao) },
+    semEscala.length > 0 && { chave: "sem-escala-fora", titulo: "Sem escala, fora dos benefícios e da folha", resumo: `${semEscala.length} ${semEscala.length === 1 ? "pessoa" : "pessoas"}`, pessoas: dePessoas(semEscala) },
+  ].filter((c) => !!c) as Causa[];
+  if (f.bloqueios.length === 0 && pendencias.length === 0 && avisos.length === 0) return null;
   return (
     <div className="flex flex-col gap-3">
       {f.bloqueios.length > 0 && (
-        <Aviso tom="perigo" titulo={f.bloqueios.length === 1 ? "1 bloqueio para aprovar" : `${f.bloqueios.length} bloqueios para aprovar`}>
-          <ul className="flex flex-col gap-0.5">
-            {f.bloqueios.map((b) => (
-              <li key={`${b.vinculo_id}-${b.rubrica}`} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                <span>
-                  {b.chave ? (
-                    <span className="font-medium">{b.nome}</span>
-                  ) : (
-                    <Link to="/pessoas/$id" params={{ id: b.pessoa_id }} search={{ aba: "escala" }} className="font-medium hover:underline">
-                      {b.nome}
-                    </Link>
-                  )}{" "}
-                  · {ROTULO_RUBRICA[b.rubrica]} · {b.texto}
-                </span>
-                {b.chave && dirige && botaoCiente(b.chave, b.nome, b.texto)}
-              </li>
+        <Aviso tom="perigo" titulo={totalBloqueios === 1 ? "1 bloqueio para aprovar" : `${totalBloqueios} bloqueios para aprovar`} className="gap-2.5 py-2.5">
+          <div className="flex flex-col gap-2">
+            {agruparCausas(f.bloqueios.filter((b) => !b.chave)).map((c) => (
+              <BlocoDeCausa key={c.chave} causa={c} />
             ))}
-          </ul>
+            {f.bloqueios.filter((b) => b.chave).length > 0 && (
+              <ul className="flex flex-col gap-0.5">
+                {f.bloqueios
+                  .filter((b) => b.chave)
+                  .map((b) => (
+                    <li key={`${b.vinculo_id}-${b.rubrica}`} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                      <span>
+                        <span className="font-medium">{b.nome}</span> · {ROTULO_RUBRICA[b.rubrica]} · {b.texto}
+                      </span>
+                      {dirige && botaoCiente(b.chave!, b.nome, b.texto)}
+                    </li>
+                  ))}
+              </ul>
+            )}
+          </div>
         </Aviso>
       )}
-      <Pessoas titulo="Admissão a confirmar:" lista={semAdmissao} />
-      <Pessoas titulo="Sem escala, fora dos benefícios e da folha:" lista={semEscala} />
+      {avisos.length > 0 && (
+        <div className="flex flex-col gap-2 rounded-2xl bg-aviso-fundo px-4 py-2.5 text-sm">
+          {avisos.map((c) => (
+            <BlocoDeCausa key={c.chave} causa={c} aberto={false} />
+          ))}
+        </div>
+      )}
       {pendencias.length > 0 && (
         <section aria-label="Pendências do fechamento" className="rounded-3xl bg-superficie px-5 py-4 shadow-suave">
           <h2 className="mb-2 text-xs font-semibold tracking-wide text-texto-fraco uppercase">Pendências</h2>

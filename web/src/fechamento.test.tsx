@@ -115,8 +115,38 @@ describe("fechamento", () => {
       },
     });
     expect(await screen.findByText("1 bloqueio para aprovar")).toBeInTheDocument();
-    expect(screen.getByText(/VA · sem escala no mês/)).toBeInTheDocument();
+    expect(screen.getByText("Sem escala no mês")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /VA/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Aprovar" })).toBeDisabled();
+  });
+
+  it("bloqueios agrupados por causa: cada pessoa uma vez, com VA e VT juntos; plantão sem âncora leva a Plantões", async () => {
+    const user = userEvent.setup();
+    abrir("/beneficios?competencia=2026-12", {
+      preparar: (b) => {
+        const bf = (b.fechamento ??= criarBancoFechamento());
+        const [p1, p2] = [b.pessoas[3]!, b.pessoas[4]!];
+        const bl = (p: typeof p1, rubrica: "va" | "vt", texto: string) => ({ vinculo_id: p.vinculos[0]!.id, pessoa_id: p.id, nome: p.nome, rubrica, texto });
+        bf.fechamentos["2026-12"] = novoFechamento("2026-12", {
+          bloqueios: [
+            bl(p1, "va", "sem escala em 01/12/2026"),
+            bl(p1, "vt", "sem escala em 01/12/2026"),
+            bl(p2, "va", "a equipe PLN1 não tem âncora em 01/12/2026"),
+            bl(p2, "vt", "a equipe PLN1 não tem âncora em 01/12/2026"),
+          ],
+        });
+      },
+    });
+    expect(await screen.findByText("2 bloqueios para aprovar")).toBeInTheDocument();
+    const alerta = screen.getByRole("alert");
+    expect(within(alerta).getByText("Sem escala em 01/12/2026")).toBeInTheDocument();
+    expect(within(alerta).getByText("Plantão sem âncora em 01/12/2026")).toBeInTheDocument();
+    expect(within(alerta).getAllByRole("link", { name: /VA, VT/ })).toHaveLength(2);
+    expect(within(alerta).getByRole("link", { name: "Abrir Plantões" })).toBeInTheDocument();
+    expect(within(alerta).getByRole("link", { name: "Abrir a pessoa" })).toBeInTheDocument();
+    // Recolher esconde os chips.
+    await user.click(within(alerta).getByRole("button", { name: /Sem escala em 01\/12\/2026/ }));
+    expect(within(alerta).getAllByRole("link", { name: /VA, VT/ })).toHaveLength(1);
   });
 
   it("bloqueio com \"ciente\" (manual que virou ajuste): aparece uma vez e libera a aprovação", async () => {
