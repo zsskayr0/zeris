@@ -1,12 +1,16 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleCheck, CircleX, RefreshCw } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { eErroApi, type EstadoSistema } from "@/api/cliente";
-import { consultaEstado } from "@/api/consultas";
+import { consultaEstado, consultaEu } from "@/api/consultas";
+import { alterarLocal, consultaLocal } from "@/api/escala";
+import { SeletorMunicipio, SeletorUf } from "@/componentes/config/Local";
 import { Cabecalho, Secao } from "@/componentes/config/pecas";
 import { descreverProtecao } from "@/componentes/SeloProtecao";
 import { Aviso } from "@/componentes/ui/aviso";
+import { useAvisar } from "@/componentes/ui/avisos";
 import { Botao } from "@/componentes/ui/botao";
+import { mensagemDeErro } from "@/lib/erros";
 import { formatarBytes, formatarDataHora, formatarInteiro } from "@/lib/formato";
 import { cn } from "@/lib/utils";
 import { Carregando } from "@/telas/Estados";
@@ -115,13 +119,27 @@ function Conteudo({ e }: { e: EstadoSistema }) {
       <Secao titulo="Servidor">
         <Linhas
           itens={[
-            ["Versão do ZERIS", e.versao_app],
+            ["Versão do ZERIS", e.versao_completa],
+            ["Instalado em", e.instalado_em ? formatarDataHora(e.instalado_em) : "—"],
+            [
+              "Versão publicada em",
+              e.publicado_em ? (
+                <>
+                  {formatarDataHora(e.publicado_em)}
+                  {e.publicado_em_fonte === "primeiro_arranque" && <span className="ml-1.5 text-xs text-texto-fraco">(primeiro arranque)</span>}
+                </>
+              ) : (
+                "—"
+              ),
+            ],
             ["No ar desde", formatarDataHora(e.iniciado_em)],
             ["Usuários ativos", formatarInteiro(e.usuarios_ativos)],
             ["Sessões abertas", formatarInteiro(e.sessoes_ativas)],
           ]}
         />
       </Secao>
+
+      <LocalDaCasa />
 
       <Secao titulo="Verificações">
         <div className="p-3">
@@ -133,6 +151,63 @@ function Conteudo({ e }: { e: EstadoSistema }) {
         </div>
       </Secao>
     </div>
+  );
+}
+
+/** UF e município da casa: alimentam os feriados estaduais e municipais. Todos leem; só a Direção grava. */
+function LocalDaCasa() {
+  const qc = useQueryClient();
+  const avisar = useAvisar();
+  const { data: eu } = useQuery(consultaEu);
+  const { data: local } = useQuery(consultaLocal);
+  const [gravando, setGravando] = useState(false);
+  const pode = eu?.capacidades.administrar_plataforma === true;
+
+  async function gravar(uf: string | null, ibge: string | null) {
+    setGravando(true);
+    try {
+      const novo = await alterarLocal({ uf: uf ?? "", municipio_ibge: ibge ?? "" });
+      qc.setQueryData(consultaLocal.queryKey, novo);
+      void qc.invalidateQueries({ queryKey: ["feriados"] });
+      avisar("Local da instituição salvo.");
+    } catch (x) {
+      avisar(mensagemDeErro(x) ?? "Não foi possível salvar o local.", "perigo");
+    } finally {
+      setGravando(false);
+    }
+  }
+
+  return (
+    <Secao titulo="Local da instituição">
+      {!local ? (
+        <div className="px-4 py-3">
+          <Carregando />
+        </div>
+      ) : pode ? (
+        <div className={cn("grid gap-3 p-4 sm:grid-cols-3", gravando && "pointer-events-none opacity-60")}>
+          <div className="flex flex-col gap-1.5">
+            <span className="text-sm font-medium">UF</span>
+            <SeletorUf valor={local.uf ?? null} aoMudar={(uf) => void gravar(uf, null)} />
+          </div>
+          <div className="flex flex-col gap-1.5 sm:col-span-2">
+            <span className="text-sm font-medium">Município</span>
+            <SeletorMunicipio
+              uf={local.uf ?? null}
+              valor={local.municipio_ibge ?? null}
+              rotuloAtual={local.municipio_nome ?? undefined}
+              aoMudar={(ibge) => void gravar(local.uf ?? null, ibge)}
+            />
+          </div>
+        </div>
+      ) : (
+        <Linhas
+          itens={[
+            ["UF", local.uf ?? "—"],
+            ["Município", local.municipio_nome ?? "—"],
+          ]}
+        />
+      )}
+    </Secao>
   );
 }
 

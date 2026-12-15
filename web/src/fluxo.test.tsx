@@ -14,6 +14,11 @@ function abrir(caminho: string) {
 
 const estadoVazio = {
   versao_app: "0.1.0",
+  versao_completa: "0.1.0 · abc1234",
+  commit: "abc1234",
+  instalado_em: "2026-11-20T12:00:00.000Z",
+  publicado_em: "2026-12-01T09:30:00.000Z",
+  publicado_em_fonte: "primeiro_arranque",
   versao_banco: 1,
   versao_banco_suportada: 1,
   banco_integro: true,
@@ -116,6 +121,7 @@ describe("casca e papéis", () => {
       "GET /api/v1/eu": () => ({ status: 200, corpo: usuario("direcao") }),
       "GET /api/v1/sistema/protecao": () => ({ status: 200, corpo: { situacao: "sem_backup", protegido_ate: null } }),
       "GET /api/v1/sistema/estado": () => ({ status: 200, corpo: estadoVazio }),
+      "GET /api/v1/instituicao/local": () => ({ status: 200, corpo: { uf: "SP", municipio_ibge: "3550308", municipio_nome: "Município Fictício" } }),
     });
     abrir("/");
     const u = userEvent.setup();
@@ -131,6 +137,39 @@ describe("casca e papéis", () => {
     expect(await screen.findByText("Nenhum destino de backup configurado.")).toBeInTheDocument();
     expect(screen.getByText("Íntegro")).toBeInTheDocument();
     expect(screen.getByText("100 GB")).toBeInTheDocument();
+    // Servidor: versão com o commit, instalação, publicação (com a origem da data) e o último arranque.
+    expect(screen.getByText("0.1.0 · abc1234")).toBeInTheDocument();
+    expect(screen.getByText("Instalado em")).toBeInTheDocument();
+    expect(screen.getByText("Versão publicada em")).toBeInTheDocument();
+    expect(screen.getByText("(primeiro arranque)")).toBeInTheDocument();
+    expect(screen.getByText("No ar desde")).toBeInTheDocument();
+    // Local da casa (feriados estaduais e municipais).
+    expect(await within(janela).findByRole("button", { name: "UF: SP" })).toBeInTheDocument();
+  });
+
+  it("Direção grava o local da casa: trocar a UF limpa o município", async () => {
+    let local: Record<string, unknown> = { uf: "SP", municipio_ibge: "3550308", municipio_nome: "Município Fictício" };
+    const corpos: unknown[] = [];
+    servidorFalso({
+      "GET /health/ready": pronto,
+      "GET /api/v1/eu": () => ({ status: 200, corpo: usuario("direcao") }),
+      "GET /api/v1/sistema/protecao": () => ({ status: 200, corpo: { situacao: "sem_backup", protegido_ate: null } }),
+      "GET /api/v1/sistema/estado": () => ({ status: 200, corpo: estadoVazio }),
+      "GET /api/v1/instituicao/local": () => ({ status: 200, corpo: local }),
+      "PATCH /api/v1/instituicao/local": async (req) => {
+        const c = (await req.json()) as { uf: string; municipio_ibge: string };
+        corpos.push(c);
+        local = { uf: c.uf || null, municipio_ibge: c.municipio_ibge || null, municipio_nome: null };
+        return { status: 200, corpo: local };
+      },
+    });
+    abrir("/ajustes/sistema");
+    const u = userEvent.setup();
+    const janela = await screen.findByRole("dialog", { name: "Configurações" });
+    await u.click(await within(janela).findByRole("button", { name: "UF: SP" }));
+    await u.click(await screen.findByRole("option", { name: "MG" }));
+    expect(await screen.findByText("Local da instituição salvo.")).toBeInTheDocument();
+    expect(corpos).toEqual([{ uf: "MG", municipio_ibge: "" }]);
   });
 
   it("Consulta não vê Ajustes nem a pendência de backup", async () => {

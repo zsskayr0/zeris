@@ -131,7 +131,8 @@ export function rotasEscala(b: BancoEscala, papel: Papel): Record<string, Manipu
       hora_fim: e.hora_fim,
       paridade: Number(dia.slice(8)) % 2 === 0 ? "par" : "impar",
       ancora,
-      feriado: feriadosDoDia(dia)[0]?.nome ?? null,
+      feriado: feriadosDoDia(dia).find((f) => f.tipo === "feriado")?.nome ?? null,
+      facultativo: feriadosDoDia(dia).find((f) => f.tipo === "facultativo")?.nome ?? null,
       lider: pLider ? naEscala(pLider, doTime.find((x) => x.p.id === pLider.id)?.v ?? null, dia) : null,
       membros: doTime
         .filter((x) => x.p.id !== lider?.pessoa_id)
@@ -149,7 +150,7 @@ export function rotasEscala(b: BancoEscala, papel: Papel): Record<string, Manipu
 
   function expediente(dia: string): ExpedienteDia {
     const feriados = feriadosDoDia(dia);
-    const util = ![0, 6].includes(diaDaSemana(dia)) && feriados.length === 0;
+    const util = ![0, 6].includes(diaDaSemana(dia)) && !feriados.some((f) => f.tipo === "feriado");
     const membros = util
       ? b.pessoas
           .flatMap((p) => p.vinculos.filter((v) => ativoNoDia(v, dia) && vigente(v.escala, dia)?.valor.tipo === "expediente_5x2").map((v) => naEscala(p, v, dia)))
@@ -202,7 +203,17 @@ export function rotasEscala(b: BancoEscala, papel: Papel): Record<string, Manipu
       if (!n.nome?.trim()) return invalido("informe o nome do feriado");
       if (!ABRANGENCIAS.includes(n.abrangencia)) return invalido("abrangência inválida");
       if (b.feriados.some((f) => f.data === n.data)) return conflito("feriado_existente", "já há um feriado nesta data");
-      const f: Feriado = { id: `fe-${++b.seq}`, data: n.data, nome: n.nome.trim(), abrangencia: n.abrangencia, versao: 1 };
+      const f: Feriado = {
+        id: `fe-${++b.seq}`,
+        data: n.data,
+        nome: n.nome.trim(),
+        abrangencia: n.abrangencia,
+        tipo: n.tipo ?? "feriado",
+        ...(n.fonte ? { fonte: n.fonte } : {}),
+        ...(n.uf ? { uf: n.uf } : {}),
+        ...(n.municipio_ibge ? { municipio_ibge: n.municipio_ibge } : {}),
+        versao: 1,
+      };
       b.feriados.push(f);
       return json(201, f);
     },
@@ -219,6 +230,10 @@ export function rotasEscala(b: BancoEscala, papel: Papel): Record<string, Manipu
         ...(a.data != null ? { data: a.data } : {}),
         ...(a.nome != null ? { nome: a.nome.trim() } : {}),
         ...(a.abrangencia != null ? { abrangencia: a.abrangencia } : {}),
+        ...(a.tipo != null ? { tipo: a.tipo } : {}),
+        ...(a.fonte != null ? { fonte: a.fonte || null } : {}),
+        ...(a.uf != null ? { uf: a.uf || null } : {}),
+        ...(a.municipio_ibge != null ? { municipio_ibge: a.municipio_ibge || null } : {}),
         versao: f.versao + 1,
       });
       return json(200, f);

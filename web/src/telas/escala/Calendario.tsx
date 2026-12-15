@@ -4,11 +4,11 @@
 // (`saida`, `entradas`, `efetivo`): a tela só mostra. No celular, vira uma lista por dia.
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { ArrowLeftRight, Briefcase, CalendarX2, ChevronLeft, ChevronRight, Moon, Plus, Star, Sun, UserRoundPlus } from "lucide-react";
+import { ArrowLeftRight, Briefcase, CalendarX2, ChevronLeft, ChevronRight, Flag, Moon, Plus, Star, Sun, UserRoundPlus } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { type CalendarioMes, consultaCalendario } from "@/api/calendario";
 import { consultaEu } from "@/api/consultas";
-import type { EntradaPlantao, MotivoSaida, PessoaNaEscala, SaidaPlantao } from "@/api/escala";
+import { comEfeito, type EntradaPlantao, type MotivoSaida, type PessoaNaEscala, type SaidaPlantao, soFacultativos } from "@/api/escala";
 import { consultaTiposOcorrencia } from "@/api/ficha";
 import { Aviso } from "@/componentes/ui/aviso";
 import { Botao } from "@/componentes/ui/botao";
@@ -108,7 +108,7 @@ export function resumoCelula(c: Celula): string {
     .join(", ");
 }
 
-const feriadoDo = (cal: CalendarioMes, dia: string) => cal.dias.find((d) => d.dia === dia)?.feriados[0]?.nome ?? null;
+const feriadoDo = (cal: CalendarioMes, dia: string) => comEfeito(cal.dias.find((d) => d.dia === dia)?.feriados ?? [])[0]?.nome ?? null;
 
 // ---------- tela ----------
 
@@ -269,6 +269,10 @@ function Legenda() {
         <Star aria-hidden className="size-3.5 text-aviso" />
         feriado
       </li>
+      <li className="flex items-center gap-1.5">
+        <Flag aria-hidden className="size-3.5 text-texto-fraco" />
+        facultativo
+      </li>
     </ul>
   );
 }
@@ -303,10 +307,16 @@ function GradeMes({ cal, blocos, aoAbrir, largo = false }: { cal: CalendarioMes;
               <th key={dia} scope="col" className={cn(colunaDia(dia), "min-w-6.5 py-2 font-normal 2xl:text-sm")}>
                 <span className={cn("block font-semibold tabular-nums", dia === hj ? "text-primaria" : "text-texto-suave")}>{dia.slice(8)}</span>
                 <span className="block">{diaSemanaCurto(dia).slice(0, 1).toUpperCase()}</span>
-                {feriados[0] && (
+                {comEfeito(feriados)[0] && (
                   <span className="mt-0.5 flex justify-center">
                     <Star aria-hidden className="size-3 text-aviso" />
-                    <span className="sr-only">feriado: {feriados[0].nome}</span>
+                    <span className="sr-only">feriado: {comEfeito(feriados)[0]!.nome}</span>
+                  </span>
+                )}
+                {soFacultativos(feriados)[0] && (
+                  <span className="mt-0.5 flex justify-center">
+                    <Flag aria-hidden className="size-3 text-texto-fraco" />
+                    <span className="sr-only">facultativo: {soFacultativos(feriados)[0]!.nome}</span>
                   </span>
                 )}
               </th>
@@ -552,10 +562,16 @@ function ListaDias({ cal, blocos, aoAbrir }: { cal: CalendarioMes; blocos: Bloco
           <li key={dia} className={cn("flex flex-col gap-2 rounded-3xl bg-superficie p-4 shadow-suave", dia === hoje() && "ring-2 ring-primaria/40")}>
             <span className="flex items-center gap-2 font-semibold">
               {diaSemanaCurto(dia)}, {ddmm(dia)}
-              {feriados[0] && (
+              {comEfeito(feriados)[0] && (
                 <span className="flex items-center gap-1 text-sm font-normal text-aviso">
                   <Star aria-hidden className="size-3.5" />
-                  {feriados[0].nome}
+                  {comEfeito(feriados)[0]!.nome}
+                </span>
+              )}
+              {soFacultativos(feriados)[0] && (
+                <span className="flex items-center gap-1.5 text-sm font-normal text-texto-fraco">
+                  {soFacultativos(feriados)[0]!.nome}
+                  <span className="rounded-md bg-texto/6 px-1.5 text-xs">facultativo</span>
                 </span>
               )}
             </span>

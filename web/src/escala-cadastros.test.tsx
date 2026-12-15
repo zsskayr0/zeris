@@ -25,6 +25,8 @@ function abrir(secao: "equipes" | "feriados") {
     "GET /health/ready": pronto,
     "GET /api/v1/eu": () => ({ status: 200, corpo: { ...usuario("direcao"), foto: null } }),
     "GET /api/v1/sistema/protecao": () => ({ status: 200, corpo: { situacao: "em_dia", protegido_ate: null } }),
+    "GET /api/v1/instituicao/local": () => ({ status: 200, corpo: {} }),
+    "GET /api/v1/municipios": () => ({ status: 200, corpo: [] }),
     ...rotas,
   });
   render(<App app={criarApp(createMemoryHistory({ initialEntries: [`/?config=${secao}`] }))} />);
@@ -101,7 +103,7 @@ describe("feriados", () => {
     expect(await screen.findByText("Feriado cadastrado em 20/11/2026.")).toBeInTheDocument();
     expect(corpos.at(-1)).toEqual({
       chave: "POST /api/v1/feriados",
-      corpo: { data: "2026-11-20", nome: "Feriado municipal fictício", abrangencia: "municipal" },
+      corpo: { data: "2026-11-20", nome: "Feriado municipal fictício", abrangencia: "municipal", tipo: "feriado" },
     });
     expect(banco.feriados).toHaveLength(2);
     expect(await screen.findByRole("button", { name: "Editar Feriado municipal fictício, 20/11/2026" })).toBeInTheDocument();
@@ -121,7 +123,7 @@ describe("feriados", () => {
     await user.tab();
     await user.type(within(dlg).getByRole("textbox", { name: "Nome" }), "Outro nome");
     await user.click(within(dlg).getByRole("button", { name: "Cadastrar feriado" }));
-    expect(await within(dlg).findByText("Já há um feriado nesta data.")).toBeInTheDocument();
+    expect(await within(dlg).findByText("Este feriado já está cadastrado nesta data.")).toBeInTheDocument();
   });
 
   it("sugestão só entra quando a Direção confirma, uma a uma, com a norma à vista", async () => {
@@ -132,8 +134,54 @@ describe("feriados", () => {
     expect(corpos).toHaveLength(0);
     await user.click(within(lista).getByRole("button", { name: "Cadastrar Feriado de exemplo A" }));
     expect(await screen.findByText("Feriado de exemplo A cadastrado em 01/01/2026.")).toBeInTheDocument();
-    expect(corpos).toEqual([{ chave: "POST /api/v1/feriados", corpo: { data: "2026-01-01", nome: "Feriado de exemplo A", abrangencia: "nacional" } }]);
+    expect(corpos).toEqual([{ chave: "POST /api/v1/feriados", corpo: { data: "2026-01-01", nome: "Feriado de exemplo A", abrangencia: "nacional", fonte: "Norma fictícia nº 1" } }]);
     await waitFor(() => expect(within(lista).queryByRole("button", { name: "Cadastrar Feriado de exemplo A" })).not.toBeInTheDocument());
+  });
+
+  it("facultativo: troca rápida na linha, selo discreto e filtros por tipo e abrangência", async () => {
+    const user = userEvent.setup();
+    const { banco, corpos } = abrir("feriados");
+    const botao = await screen.findByRole("button", { name: "Editar Feriado de exemplo, 25/12/2026" });
+    expect(botao).not.toHaveTextContent("facultativo");
+    expect(screen.getByText("Feriado tira o expediente e paga o plantão; facultativo é só registro.")).toBeInTheDocument();
+    // A troca rápida mexe só no tipo e manda a versão lida.
+    await user.click(within(screen.getByRole("radiogroup", { name: "Tipo de Feriado de exemplo" })).getByRole("radio", { name: "Facultativo" }));
+    expect(await screen.findByText("Feriado de exemplo agora é facultativo.")).toBeInTheDocument();
+    expect(corpos.at(-1)).toEqual({ chave: "PATCH /api/v1/feriados/fe-exemplo", corpo: { tipo: "facultativo", versao: 1 } });
+    expect(banco.feriados[0]!.tipo).toBe("facultativo");
+    expect(await screen.findByRole("button", { name: "Editar Feriado de exemplo, 25/12/2026" })).toHaveTextContent("facultativo");
+
+    // Filtros: tipo e abrangência.
+    const filtroTipo = screen.getByRole("radiogroup", { name: "Filtrar por tipo" });
+    await user.click(within(filtroTipo).getByRole("radio", { name: "Feriado" }));
+    expect(await screen.findByText("Nenhum feriado com esse filtro.")).toBeInTheDocument();
+    await user.click(within(filtroTipo).getByRole("radio", { name: "Facultativo" }));
+    expect(await screen.findByRole("button", { name: "Editar Feriado de exemplo, 25/12/2026" })).toBeInTheDocument();
+    await user.click(within(screen.getByRole("radiogroup", { name: "Filtrar por abrangência" })).getByRole("radio", { name: "Nacional" }));
+    expect(await screen.findByText("Nenhum feriado com esse filtro.")).toBeInTheDocument();
+  });
+
+  it("novo facultativo estadual leva tipo, UF e fonte; nacional não leva lugar", async () => {
+    const user = userEvent.setup();
+    const { corpos } = abrir("feriados");
+    await user.click(await screen.findByRole("button", { name: "Novo feriado" }));
+    const dlg = await screen.findByRole("dialog", { name: "Novo feriado" });
+    const data = within(dlg).getByRole("textbox", { name: "Data" });
+    await user.tripleClick(data);
+    await user.keyboard("21/12/2026");
+    await user.tab();
+    await user.type(within(dlg).getByRole("textbox", { name: "Nome" }), "Ponto facultativo fictício");
+    await user.click(within(dlg).getByRole("radio", { name: "Facultativo" }));
+    await user.click(within(dlg).getByRole("radio", { name: "Estadual" }));
+    await user.click(within(dlg).getByRole("button", { name: /^UF/ }));
+    await user.click(await screen.findByRole("option", { name: "SP" }));
+    await user.type(within(dlg).getByRole("textbox", { name: /^Fonte/ }), "Decreto fictício 1");
+    await user.click(within(dlg).getByRole("button", { name: "Cadastrar feriado" }));
+    expect(await screen.findByText("Feriado cadastrado em 21/12/2026.")).toBeInTheDocument();
+    expect(corpos.at(-1)).toEqual({
+      chave: "POST /api/v1/feriados",
+      corpo: { data: "2026-12-21", nome: "Ponto facultativo fictício", abrangencia: "estadual", tipo: "facultativo", fonte: "Decreto fictício 1", uf: "SP" },
+    });
   });
 
   it("excluir pede confirmação na própria janela", async () => {

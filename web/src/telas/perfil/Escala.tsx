@@ -4,6 +4,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Star } from "lucide-react";
+import { comEfeito, soFacultativos } from "@/api/escala";
 import { useState } from "react";
 import { type DiaCalendario, consultaCalendario } from "@/api/calendario";
 import type { PerfilCompleto } from "@/api/ficha";
@@ -23,7 +24,8 @@ const colunaDaSemana = (dia: string) => (new Date(`${dia}T12:00:00Z`).getUTCDay(
 function descrever(d: DiaCalendario): string {
   const p = d.pessoa;
   const partes = [ddmm(d.dia)];
-  if (d.feriados[0]) partes.push(`feriado: ${d.feriados[0].nome}`);
+  if (comEfeito(d.feriados)[0]) partes.push(`feriado: ${comEfeito(d.feriados)[0]!.nome}`);
+  if (soFacultativos(d.feriados)[0]) partes.push(`facultativo: ${soFacultativos(d.feriados)[0]!.nome}`);
   if (p?.saida) partes.push(rotuloSaida(p.saida, d.dia));
   else if (p?.entrada) partes.push(`${p.entrada === "extra" ? "extra" : "troca"}${p.equipe_codigo ? ` (${p.equipe_codigo})` : ""}`);
   else if (p?.trabalha) partes.push(`trabalha${p.equipe_codigo ? ` (${p.equipe_codigo})` : ""}`);
@@ -78,7 +80,7 @@ export function EscalaDaPessoa({ p }: { p: PerfilCompleto }) {
                       <span className="text-xs font-semibold text-primaria">{x.equipe_codigo ?? "•"}</span>
                     ) : null}
                   </span>
-                  {d.feriados[0] && <Star aria-hidden className="absolute top-1 right-1 size-3 text-aviso" />}
+                  {comEfeito(d.feriados)[0] && <Star aria-hidden className="absolute top-1 right-1 size-3 text-aviso" />}
                   <span className="sr-only">{descrever(d)}</span>
                 </>
               );

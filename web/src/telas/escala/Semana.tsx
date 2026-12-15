@@ -1,9 +1,9 @@
 // Semana da escala: sete colunas (segunda a domingo), cada dia com Diurno e Noturno empilhados, os nomes à vista e o que
 // muda o dia (falta, atestado, férias, afastamento, troca, extra). Clicar num plantão abre o detalhe, como na grade.
-import { Moon, Star, Sun } from "lucide-react";
+import { Flag, Moon, Star, Sun } from "lucide-react";
 import type { ReactNode } from "react";
 import type { CalendarioMes, DiaCalendario } from "@/api/calendario";
-import type { EntradaPlantao, PessoaNaEscala, Plantao } from "@/api/escala";
+import { comEfeito, type EntradaPlantao, type PessoaNaEscala, type Plantao, soFacultativos } from "@/api/escala";
 import { hoje } from "@/lib/datas";
 import { nomeCurto } from "@/lib/escala-periodo";
 import { cn } from "@/lib/utils";
@@ -85,10 +85,16 @@ function ColunaDia({ d, aoAbrir }: { d: DiaCalendario; aoAbrir: (equipe: string,
           <span className="text-xs text-texto-fraco">{diaSemanaCurto(d.dia)}</span>
           <span className={cn("font-display text-lg font-semibold tabular-nums", d.dia === hj && "text-primaria")}>{d.dia.slice(8)}</span>
         </span>
-        {d.feriados[0] && (
+        {comEfeito(d.feriados)[0] && (
           <span className="flex items-center">
             <Star aria-hidden className="size-3.5 text-aviso" />
-            <span className="sr-only">feriado: {d.feriados[0].nome}</span>
+            <span className="sr-only">feriado: {comEfeito(d.feriados)[0]!.nome}</span>
+          </span>
+        )}
+        {soFacultativos(d.feriados)[0] && (
+          <span className="flex items-center">
+            <Flag aria-hidden className="size-3 text-texto-fraco" />
+            <span className="sr-only">facultativo: {soFacultativos(d.feriados)[0]!.nome}</span>
           </span>
         )}
       </header>

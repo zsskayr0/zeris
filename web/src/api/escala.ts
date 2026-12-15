@@ -19,6 +19,12 @@ export type NovoFeriado = Esquemas["NovoFeriado"];
 export type AlteracaoFeriado = Esquemas["AlteracaoFeriado"];
 export type SugestaoFeriado = Esquemas["SugestaoFeriado"];
 export type AbrangenciaFeriado = Esquemas["AbrangenciaFeriado"];
+export type TipoFeriado = Esquemas["TipoFeriado"];
+
+/** Só `tipo = feriado` tem efeito (tira o dia útil, paga o plantão); o facultativo é registro, com selo. */
+export const comEfeito = <F extends { tipo: string }>(fs: readonly F[]) => fs.filter((f) => f.tipo !== "facultativo");
+export const soFacultativos = <F extends { tipo: string }>(fs: readonly F[]) => fs.filter((f) => f.tipo === "facultativo");
+export const ROTULO_TIPO_FERIADO = { feriado: "Feriado", facultativo: "Facultativo" } as const;
 
 export const ROTULO_ABRANGENCIA = { nacional: "Nacional", estadual: "Estadual", municipal: "Municipal" } as const satisfies Record<
   AbrangenciaFeriado,
@@ -80,6 +86,17 @@ export const consultaSugestoesFeriados = (ano: number) =>
 
 export const definirLider = (equipeId: string, a: AlteracaoLider) =>
   chamar(api.POST("/api/v1/equipes/{id}/lider", { params: { path: { id: equipeId } }, body: a }));
+
+export type LocalInstituicao = Esquemas["LocalInstituicao"];
+export type Uf = Esquemas["Uf"];
+export const UFS: readonly Uf[] = ["AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS", "MG", "PA", "PB", "PR", "PE", "PI", "RJ", "RN", "RS", "RO", "RR", "SC", "SP", "SE", "TO"];
+/** UF e município da casa (feriados estaduais e municipais); qualquer papel lê, só a Direção grava. */
+export const consultaLocal = queryOptions({
+  queryKey: ["instituicao", "local"] as const,
+  queryFn: () => chamar(api.GET("/api/v1/instituicao/local")),
+});
+/** O corpo substitui os dois campos (vazio apaga). */
+export const alterarLocal = (l: { uf?: string | null; municipio_ibge?: string | null }) => chamar(api.PATCH("/api/v1/instituicao/local", { body: l as LocalInstituicao }));
 
 export const criarFeriado = (f: NovoFeriado) => chamar(api.POST("/api/v1/feriados", { body: f }));
 export const alterarFeriado = (id: string, f: AlteracaoFeriado) => chamar(api.PATCH("/api/v1/feriados/{id}", { params: { path: { id } }, body: f }));

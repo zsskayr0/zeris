@@ -5,6 +5,7 @@ import { type ReactNode, type Ref, useEffect, useRef, useState } from "react";
 import {
   consultaAgora,
   consultaEscalaDia,
+  comEfeito,
   type EntradaPlantao,
   type ExpedienteDia,
   instanteLocal,
@@ -12,6 +13,7 @@ import {
   numeroWhatsapp,
   type PessoaNaEscala,
   type Plantao,
+  soFacultativos,
 } from "@/api/escala";
 import { Matricula } from "@/componentes/pessoas/etiquetas";
 import { Aviso } from "@/componentes/ui/aviso";
@@ -266,11 +268,14 @@ function Expediente({ e, titulo }: { e: ExpedienteDia; titulo: string }) {
       <h2 id="expediente" className="px-1 text-sm font-semibold text-texto-suave">
         {titulo}
       </h2>
-      {e.feriados.length > 0 && (
+      {comEfeito(e.feriados).length > 0 && (
         <p className="flex items-center gap-2 px-1 text-sm text-aviso">
           <CalendarOff aria-hidden className="size-4" />
-          Feriado: {e.feriados.map((f) => f.nome).join(", ")}
+          Feriado: {comEfeito(e.feriados).map((f) => f.nome).join(", ")}
         </p>
+      )}
+      {soFacultativos(e.feriados).length > 0 && (
+        <p className="px-1 text-sm text-texto-fraco">Facultativo: {soFacultativos(e.feriados).map((f) => f.nome).join(", ")}</p>
       )}
       {!e.dia_util ? (
         <p className="rounded-3xl bg-superficie px-5 py-4 text-texto-suave shadow-suave">Sem expediente neste dia.</p>

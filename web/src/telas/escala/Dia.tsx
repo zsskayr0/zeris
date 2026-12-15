@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeftRight, CalendarDays, ChevronLeft, ChevronRight, Moon, Star, Sun, UserRoundPlus, Briefcase } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
-import { consultaEscalaDia, type EntradaPlantao, type PessoaNaEscala, type Plantao } from "@/api/escala";
+import { comEfeito, consultaEscalaDia, type EntradaPlantao, type PessoaNaEscala, type Plantao, soFacultativos } from "@/api/escala";
 import { Avatar } from "@/componentes/Avatar";
 import { Matricula } from "@/componentes/pessoas/etiquetas";
 import { Aviso } from "@/componentes/ui/aviso";
@@ -172,10 +172,16 @@ export function DiaEscala({ dia, aoMudar }: { dia: DataIso; aoMudar: (d: DataIso
           Hoje
         </Botao>
         <p className="text-lg text-texto-suave first-letter:uppercase">{diaPorExtenso(dia)}</p>
-        {exp?.feriados[0] && (
+        {exp && comEfeito(exp.feriados).length > 0 && (
           <span className="inline-flex items-center gap-1 text-sm text-aviso">
             <Star aria-hidden className="size-3.5" />
-            {exp.feriados.map((f) => f.nome).join(", ")}
+            {comEfeito(exp.feriados).map((f) => f.nome).join(", ")}
+          </span>
+        )}
+        {exp && soFacultativos(exp.feriados).length > 0 && (
+          <span className="inline-flex items-center gap-1.5 text-sm text-texto-fraco">
+            {soFacultativos(exp.feriados).map((f) => f.nome).join(", ")}
+            <span className="rounded-md bg-texto/6 px-1.5 text-xs">facultativo</span>
           </span>
         )}
       </div>

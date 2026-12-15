@@ -34,8 +34,10 @@ function abrir(
   papel: "direcao" | "administrativo" | "consulta" = "administrativo",
   caminho: string | ((doente: string) => string) = "/escala?visao=mes",
   DIA = DIA_PADRAO,
+  preparar?: (banco: ReturnType<typeof criarBanco>) => void,
 ) {
   const banco = criarBanco(HOJE);
+  preparar?.(banco);
   const bo = criarBancoOcorrencias(banco);
   const escalaDia = (dia: string) =>
     (rotasEscala(banco, papel)["GET /api/v1/escala/:dia"]!(new Request(`http://x/api/v1/escala/${dia}`), { dia }) as { corpo: EscalaDia }).corpo;
@@ -200,6 +202,17 @@ describe("calendário da escala", () => {
     await user.click(screen.getByRole("button", { name: "Dia seguinte" }));
     expect(await screen.findByText(/terça-feira, 15 de dezembro/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Escolher data" })).toHaveTextContent("15/12/2026");
+  });
+
+  it("ponto facultativo aparece com selo e não tira o dia útil; o feriado, sim", async () => {
+    abrir("administrativo", "/escala?dia=2026-12-14", DIA_PADRAO, (b) => {
+      b.feriados.push({ id: "fe-fac", data: "2026-12-14", nome: "Ponto facultativo fictício", abrangencia: "municipal", tipo: "facultativo", versao: 1 });
+    });
+    const dia = await screen.findByRole("region", { name: "Diurno" });
+    expect(await screen.findByText("Ponto facultativo fictício")).toBeInTheDocument();
+    expect(screen.getByText("facultativo")).toBeInTheDocument();
+    // O expediente segue normal (segunda-feira útil): o grupo do 5x2 continua no diurno.
+    expect(within(dia).getByRole("region", { name: "Expediente" })).toBeInTheDocument();
   });
 
   it("sem parâmetros abre hoje; Mês leva à grade", async () => {

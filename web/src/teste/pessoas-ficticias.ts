@@ -441,7 +441,7 @@ export function criarBanco(hoje = "2026-12-07"): Banco {
   eq("e-pl2d").lideres = [lider("e-pl2d", "p-02", "2025-01-01", null)];
   eq("e-pl1n").lideres = [lider("e-pl1n", "p-03", "2025-01-01", null)];
   // Um feriado de exemplo, marcado como tal.
-  banco.feriados = [{ id: "fe-exemplo", data: "2026-12-25", nome: "Feriado de exemplo", abrangencia: "municipal", versao: 1 }];
+  banco.feriados = [{ id: "fe-exemplo", data: "2026-12-25", nome: "Feriado de exemplo", abrangencia: "municipal", tipo: "feriado", versao: 1 }];
   return banco;
 }
 
