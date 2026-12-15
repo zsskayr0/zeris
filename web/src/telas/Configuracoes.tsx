@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { lazyRouteComponent, useNavigate, useSearch } from "@tanstack/react-router";
 import {
   ArrowLeft,
   BriefcaseBusiness,
@@ -20,21 +20,25 @@ import {
   ReceiptText, UsersRound,
   X,
 } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ComponentType, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { consultaEu } from "@/api/consultas";
 import { buscarConfiguracoes, type Resultado } from "@/lib/busca-config";
 import { cn } from "@/lib/utils";
-import { TelaAparencia } from "@/telas/Aparencia";
-import { TelaEquipes } from "@/telas/Cadastros";
-import { TelaCargos } from "@/telas/cargos/TelaCargos";
-import { TelaFeriados } from "@/telas/CadastrosEscala";
-import { TelaDepartamentos, TelaSindicatos } from "@/telas/CadastrosVinculo";
 import { CampoBusca, ResultadosBusca } from "@/telas/BuscaConfiguracoes";
-import { TelaConta } from "@/telas/Conta";
-import { TelaEstadoSistema } from "@/telas/EstadoSistema";
-import { TelaRubricas } from "@/telas/folha/Rubricas";
-import { TelaFornecedores, TelaTiposOcorrencia, TelaValores } from "@/telas/ocorrencias/Configuracoes";
-import { TelaUsuarios } from "@/telas/Usuarios";
+
+const TelaAparencia = lazyRouteComponent(() => import("@/telas/Aparencia"), "TelaAparencia");
+const TelaEquipes = lazyRouteComponent(() => import("@/telas/Cadastros"), "TelaEquipes");
+const TelaCargos = lazyRouteComponent(() => import("@/telas/cargos/TelaCargos"), "TelaCargos");
+const TelaFeriados = lazyRouteComponent(() => import("@/telas/CadastrosEscala"), "TelaFeriados");
+const TelaDepartamentos = lazyRouteComponent(() => import("@/telas/CadastrosVinculo"), "TelaDepartamentos");
+const TelaSindicatos = lazyRouteComponent(() => import("@/telas/CadastrosVinculo"), "TelaSindicatos");
+const TelaConta = lazyRouteComponent(() => import("@/telas/Conta"), "TelaConta");
+const TelaEstadoSistema = lazyRouteComponent(() => import("@/telas/EstadoSistema"), "TelaEstadoSistema");
+const TelaRubricas = lazyRouteComponent(() => import("@/telas/folha/Rubricas"), "TelaRubricas");
+const TelaFornecedores = lazyRouteComponent(() => import("@/telas/ocorrencias/Configuracoes"), "TelaFornecedores");
+const TelaTiposOcorrencia = lazyRouteComponent(() => import("@/telas/ocorrencias/Configuracoes"), "TelaTiposOcorrencia");
+const TelaValores = lazyRouteComponent(() => import("@/telas/ocorrencias/Configuracoes"), "TelaValores");
+const TelaUsuarios = lazyRouteComponent(() => import("@/telas/Usuarios"), "TelaUsuarios");
 
 export const SECOES = [
   "perfil",
@@ -55,7 +59,7 @@ export type Secao = (typeof SECOES)[number];
 /** `indice` é a lista de seções, a primeira tela no celular; no computador, abre a Aparência. */
 export type Destino = Secao | "indice";
 
-type Item = { id: Secao; rotulo: string; grupo: string; Icone: LucideIcon; Tela: () => ReactNode };
+type Item = { id: Secao; rotulo: string; grupo: string; Icone: LucideIcon; Tela: ComponentType };
 type Grupo = { titulo: string; itens: Item[] };
 
 /**
@@ -341,7 +345,9 @@ export function JanelaConfiguracoes() {
                 </div>
                 <div ref={setConteudo} key={atual.id} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
                   <div className="mx-auto w-full max-w-352 px-4 pt-3 pb-10 md:px-5 md:pt-5">
-                    <atual.Tela />
+                    <Suspense fallback={<div aria-hidden className="esqueleto mx-4 h-24 rounded-2xl" />}>
+                      <atual.Tela />
+                    </Suspense>
                   </div>
                 </div>
               </div>

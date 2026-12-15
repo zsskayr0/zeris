@@ -35,7 +35,18 @@ export function criarApp(history?: RouterHistory) {
   });
 
   router = criarRoteador(queryClient, history);
+  adiantarTela(router);
   return { router, queryClient };
+}
+
+/**
+ * Na abertura, baixa o pedaço da tela do endereço junto com a checagem da sessão, e não depois dela: numa rede lenta
+ * seria uma ida e volta a mais. Sem efeito nas telas que já vêm no pacote principal.
+ */
+function adiantarTela(router: ReturnType<typeof criarRoteador>) {
+  const [, , rota] = router.getMatchedRoutes(router.history.location.pathname);
+  const tela = rota?.options.component as { preload?: () => Promise<unknown> } | undefined;
+  void tela?.preload?.()?.catch(() => undefined);
 }
 
 function criarRoteador(queryClient: QueryClient, history?: RouterHistory) {

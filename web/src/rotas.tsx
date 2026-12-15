@@ -1,31 +1,33 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { createRootRouteWithContext, createRoute, type ParsedLocation, redirect } from "@tanstack/react-router";
+import { createRootRouteWithContext, createRoute, lazyRouteComponent, type ParsedLocation, redirect } from "@tanstack/react-router";
 import { z } from "zod";
 import { consultaEu, consultaInstalacao } from "@/api/consultas";
 import { TelaAgora } from "@/telas/Agora";
-import { TelaEscala } from "@/telas/escala/Calendario";
-import { TelaCapturar } from "@/telas/Capturar";
-import { TelaAClassificar } from "@/telas/documentos/AClassificar";
-import { TelaAcervo } from "@/telas/documentos/Acervo";
-import { TelaCruzamento } from "@/telas/documentos/Cruzamento";
-import { TelaImportacoesDocumentos } from "@/telas/documentos/Importacoes";
 import { Casca, Raiz } from "@/telas/Casca";
 import type { Secao } from "@/telas/Configuracoes";
-import { TelaConvite } from "@/telas/Convite";
 import { TelaEntrar } from "@/telas/Entrar";
 import { NaoEncontrada } from "@/telas/Estados";
 import { TelaInicio } from "@/telas/Inicio";
-import { TelaInstalacao } from "@/telas/Instalacao";
-import { TelaPessoa } from "@/telas/PessoaPerfil";
-import { TelaImportarSentinela } from "@/telas/importacao/Sentinela";
-import { TelaOcorrencias } from "@/telas/Ocorrencias";
-import { TelaBeneficios } from "@/telas/beneficios/TelaBeneficios";
-import { TelaFolha } from "@/telas/folha/Folha";
-import { TelaParalelo } from "@/telas/paralelo/Paralelo";
-import { TelaExtras } from "@/telas/pagamentos/Extras";
 import { TelaPessoas } from "@/telas/Pessoas";
-import { TelaMesclar } from "@/telas/pessoas/Mesclar";
-import { TelaTrocarSenha } from "@/telas/TrocarSenha";
+
+// Cada tela vira um pedaço à parte: abrir o app não baixa nem interpreta o que não será usado.
+const TelaEscala = lazyRouteComponent(() => import("@/telas/escala/Calendario"), "TelaEscala");
+const TelaCapturar = lazyRouteComponent(() => import("@/telas/Capturar"), "TelaCapturar");
+const TelaAClassificar = lazyRouteComponent(() => import("@/telas/documentos/AClassificar"), "TelaAClassificar");
+const TelaAcervo = lazyRouteComponent(() => import("@/telas/documentos/Acervo"), "TelaAcervo");
+const TelaCruzamento = lazyRouteComponent(() => import("@/telas/documentos/Cruzamento"), "TelaCruzamento");
+const TelaImportacoesDocumentos = lazyRouteComponent(() => import("@/telas/documentos/Importacoes"), "TelaImportacoesDocumentos");
+const TelaConvite = lazyRouteComponent(() => import("@/telas/Convite"), "TelaConvite");
+const TelaInstalacao = lazyRouteComponent(() => import("@/telas/Instalacao"), "TelaInstalacao");
+const TelaPessoa = lazyRouteComponent(() => import("@/telas/PessoaPerfil"), "TelaPessoa");
+const TelaImportarSentinela = lazyRouteComponent(() => import("@/telas/importacao/Sentinela"), "TelaImportarSentinela");
+const TelaOcorrencias = lazyRouteComponent(() => import("@/telas/Ocorrencias"), "TelaOcorrencias");
+const TelaBeneficios = lazyRouteComponent(() => import("@/telas/beneficios/TelaBeneficios"), "TelaBeneficios");
+const TelaFolha = lazyRouteComponent(() => import("@/telas/folha/Folha"), "TelaFolha");
+const TelaParalelo = lazyRouteComponent(() => import("@/telas/paralelo/Paralelo"), "TelaParalelo");
+const TelaExtras = lazyRouteComponent(() => import("@/telas/pagamentos/Extras"), "TelaExtras");
+const TelaMesclar = lazyRouteComponent(() => import("@/telas/pessoas/Mesclar"), "TelaMesclar");
+const TelaTrocarSenha = lazyRouteComponent(() => import("@/telas/TrocarSenha"), "TelaTrocarSenha");
 
 type Contexto = { queryClient: QueryClient };
 
