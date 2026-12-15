@@ -61,6 +61,11 @@ enum Comando {
         #[command(subcommand)]
         acao: AcaoCargos,
     },
+    /// Pessoas e vínculos em massa, a partir de um CSV (auditado com origem `cli`).
+    Pessoas {
+        #[command(subcommand)]
+        acao: AcaoPessoas,
+    },
     /// Documentos em massa, a partir de uma pasta no disco (auditado com origem `cli`).
     Documentos {
         #[command(subcommand)]
@@ -165,6 +170,65 @@ enum AcaoDocumentos {
         #[arg(long)]
         simular: bool,
     },
+}
+
+#[derive(Subcommand)]
+enum AcaoPessoas {
+    /// Imprime o cabeçalho do CSV e uma linha fictícia de exemplo.
+    Modelo,
+    /// Importa um CSV (UTF-8, `;`, uma linha por vínculo). Tudo ou nada; só preenche o que está
+    /// vazio. A saída não mostra nome nem CPF.
+    Importar {
+        arquivo: PathBuf,
+        /// Login do usuário Direção em nome de quem a importação fica na auditoria.
+        #[arg(long)]
+        usuario: String,
+        /// Só mostra o que faria, sem gravar.
+        #[arg(long)]
+        simular: bool,
+    },
+}
+
+fn importar_pessoas(
+    config: &Config,
+    arquivo: &std::path::Path,
+    usuario: &str,
+    simular: bool,
+) -> anyhow::Result<()> {
+    use zeris_servidor::importacao_pessoas::{self, Situacao};
+    // Sem o caminho na mensagem: o nome do arquivo pode identificar alguém.
+    let texto = std::fs::read_to_string(arquivo).context("lendo o CSV (precisa ser UTF-8)")?;
+    let (banco, _) = abrir(config)?;
+    let r = banco.com_conexao_escrita(|c| importacao_pessoas::importar(c, &texto, usuario, simular))?;
+    for l in &r.linhas {
+        let o_que = match &l.situacao {
+            Situacao::Criada => "criada".to_string(),
+            Situacao::Completada => "completada".to_string(),
+            Situacao::JaExiste => "já existe".to_string(),
+            Situacao::Diverge(c) => format!("diverge ({})", c.join(", ")),
+            Situacao::Erro(e) => format!("erro ({e})"),
+        };
+        let matricula = l.matricula.map_or_else(String::new, |m| format!("#{m}"));
+        println!("linha {:>4}  {matricula:<8} {o_que}", l.numero);
+    }
+    let n = |f: fn(&Situacao) -> bool| r.linhas.iter().filter(|l| f(&l.situacao)).count();
+    println!(
+        "{} criadas, {} completadas, {} já existiam, {} divergem, {} com erro.",
+        n(|s| *s == Situacao::Criada),
+        n(|s| *s == Situacao::Completada),
+        n(|s| *s == Situacao::JaExiste),
+        n(|s| matches!(s, Situacao::Diverge(_))),
+        r.erros()
+    );
+    if r.erros() > 0 {
+        bail!("nada foi gravado: corrija as linhas com erro e rode de novo");
+    }
+    if r.aplicado {
+        println!("Gravado (lote {}).", r.lote_id);
+    } else {
+        println!("Simulação: nada foi gravado.");
+    }
+    Ok(())
 }
 
 #[derive(Subcommand)]
@@ -355,6 +419,12 @@ fn executar(cli: Cli) -> anyhow::Result<ExitCode> {
         }
         Comando::Cargos { acao: AcaoCargos::Importar { arquivo, usuario, simular } } => {
             importar_cargos(&config, &arquivo, &usuario, simular)?;
+        }
+        Comando::Pessoas { acao: AcaoPessoas::Modelo } => {
+            print!("{}", zeris_servidor::importacao_pessoas::modelo());
+        }
+        Comando::Pessoas { acao: AcaoPessoas::Importar { arquivo, usuario, simular } } => {
+            importar_pessoas(&config, &arquivo, &usuario, simular)?;
         }
         Comando::Documentos { acao: AcaoDocumentos::Importar { pasta, usuario, simular } } => {
             importar_documentos(&config, &pasta, &usuario, simular)?;

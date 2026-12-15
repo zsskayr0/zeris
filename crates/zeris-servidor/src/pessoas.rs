@@ -3798,3 +3798,125 @@ mod testes {
         }
     }
 }
+
+// =============================================================================================
+// Importação (`zeris pessoas importar`): só preenche o que está vazio
+// =============================================================================================
+
+/// O que a importação fez com um campo que já podia existir.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Efeito {
+    Igual,
+    Completado,
+    /// O cadastro tem outro valor; não é sobrescrito.
+    Diverge,
+}
+
+/// Texto do CSV no tipo do campo. Datas já em `AAAA-MM-DD`; áreas separadas por `|`.
+fn valor_de_texto(tipo: TipoCampo, nome: &str, t: &str) -> Result<ValorCampo, Erro> {
+    Ok(match tipo {
+        TipoCampo::Logico => ValorCampo::Logico(sim_ou_nao(t, nome)?),
+        TipoCampo::Areas => ValorCampo::Lista(t.split('|').map(|s| s.trim().to_string()).collect()),
+        _ => ValorCampo::Texto(t.to_string()),
+    })
+}
+
+pub(crate) fn sim_ou_nao(t: &str, nome: &str) -> Result<bool, Erro> {
+    match normalizar_busca(t.trim()).as_str() {
+        "sim" | "s" | "true" | "1" => Ok(true),
+        "nao" | "n" | "false" | "0" => Ok(false),
+        _ => Err(Erro::Invalido(format!("{}: use sim ou não", nome.replace('_', " ")))),
+    }
+}
+
+impl CampoPessoa {
+    pub(crate) fn e_data(self) -> bool {
+        matches!(self.tipo(), TipoCampo::Data)
+    }
+}
+
+impl CampoVinculo {
+    pub(crate) fn e_data(self) -> bool {
+        matches!(self.tipo(), TipoCampo::Data)
+    }
+}
+
+pub(crate) fn completar_campo_pessoa(
+    tx: &Transaction<'_>,
+    usuario_id: &str,
+    pessoa_id: &str,
+    campo: CampoPessoa,
+    texto: &str,
+) -> Result<Efeito, Erro> {
+    let p = carregar_pessoa(tx, pessoa_id)?;
+    let valor = valor_de_texto(campo.tipo(), campo.como_str(), texto)?;
+    let novo = campo.normalizar(Some(&valor))?;
+    let atual = campo.atual(&p);
+    let igual = atual == novo
+        || matches!((campo, &atual, &novo), (CampoPessoa::Nome, Sql::Text(a), Sql::Text(b))
+            if normalizar_busca(a) == normalizar_busca(b));
+    if igual {
+        return Ok(Efeito::Igual);
+    }
+    if atual != Sql::Null {
+        return Ok(Efeito::Diverge);
+    }
+    let pedido = AlteracaoCampo { campo, valor: Some(valor), versao: p.versao };
+    alterar_campo(tx, usuario_id, pessoa_id, &pedido)?;
+    Ok(Efeito::Completado)
+}
+
+pub(crate) fn completar_campo_vinculo(
+    tx: &Transaction<'_>,
+    usuario_id: &str,
+    vinculo_id: &str,
+    campo: CampoVinculo,
+    texto: &str,
+) -> Result<Efeito, Erro> {
+    let v = carregar_vinculo(tx, vinculo_id)?;
+    let valor = valor_de_texto(campo.tipo(), campo.como_str(), texto)?;
+    let novo = campo.normalizar(tx, Some(&valor))?;
+    let atual: Sql = tx.query_row(
+        &format!("SELECT {} FROM vinculo WHERE id = ?1", campo.como_str()),
+        [vinculo_id],
+        |r| r.get(0),
+    )?;
+    if atual == novo {
+        return Ok(Efeito::Igual);
+    }
+    let vazio = atual == Sql::Null
+        || (campo == CampoVinculo::ContribuicaoSituacao && atual == Sql::Text("nao_informado".into()));
+    if !vazio {
+        return Ok(Efeito::Diverge);
+    }
+    let pedido = AlteracaoCampoVinculo { campo, valor: Some(valor), versao: v.versao };
+    alterar_campo_vinculo(tx, usuario_id, vinculo_id, &pedido)?;
+    Ok(Efeito::Completado)
+}
+
+/// A série vazia ganha o valor desde a admissão; com valor, o último é comparado.
+pub(crate) fn completar_serie_vinculo(
+    tx: &Transaction<'_>,
+    usuario_id: &str,
+    vinculo_id: &str,
+    valor: ValorVinculo,
+    admissao: &str,
+) -> Result<Efeito, Erro> {
+    let (serie, novo) = match &valor {
+        ValorVinculo::Cargo(Some((c, conf))) => (Serie::VinculoCargo, valor_cargo(tx, c, *conf)?),
+        ValorVinculo::Departamento(Some(d)) => (Serie::VinculoDepartamento, valor_departamento(tx, d)?),
+        ValorVinculo::Escala(Some((t, eq, turno))) => {
+            (Serie::VinculoEscala, valor_escala(tx, *t, eq.as_deref(), *turno)?)
+        }
+        ValorVinculo::Salario(Some(c)) => (Serie::VinculoSalarioExcecao, valor_salario(*c)?),
+        ValorVinculo::Elegibilidade(Some(e)) => (Serie::VinculoElegibilidade, valor_elegibilidade(*e)?),
+        _ => return Ok(Efeito::Igual),
+    };
+    if let Some(atual) = vigencias::carregar(tx, serie, vinculo_id)?.last() {
+        return Ok(if atual.valor == novo { Efeito::Igual } else { Efeito::Diverge });
+    }
+    let como =
+        ComoAlterar { a_partir_de: admissao, tipo: TipoAlteracao::Mudanca, motivo: None, versao_vista: None };
+    alterar_serie_vinculo(tx, usuario_id, vinculo_id, valor, como)?;
+    Ok(Efeito::Completado)
+}

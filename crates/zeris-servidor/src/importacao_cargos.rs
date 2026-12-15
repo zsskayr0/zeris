@@ -256,7 +256,7 @@ fn ler_csv(texto: &str) -> Result<Vec<Registro>, Erro> {
     Ok(saida)
 }
 
-fn campos(linha: &str, sep: char) -> Vec<String> {
+pub(crate) fn campos(linha: &str, sep: char) -> Vec<String> {
     let mut saida = Vec::new();
     let mut atual = String::new();
     let mut aspas = false;
