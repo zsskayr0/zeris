@@ -89,6 +89,11 @@ pub const MIGRACOES: &[Migracao] = &[
         sql: include_str!("../migracoes/0030_vinculo_sem_inicio.sql"),
     },
     Migracao { versao: 31, nome: "concessoes", sql: include_str!("../migracoes/0031_concessoes.sql") },
+    Migracao {
+        versao: 32,
+        nome: "afastamento_do_colar_sem_volta",
+        sql: include_str!("../migracoes/0032_afastamento_do_colar_sem_volta.sql"),
+    },
 ];
 
 /// Migrações que recriam tabela com filhas: rodam com as chaves estrangeiras desligadas
@@ -593,5 +598,85 @@ mod testes {
             [],
         )
         .unwrap();
+    }
+    /// A 0032 reabre só o afastamento que o colar gravou como um dia (fim = início): criação com
+    /// `lote_id`, sem mexida depois, a partir de 15/12/2026. O resto fica como estava.
+    #[test]
+    fn migra_da_0031_reabrindo_so_o_afastamento_do_colar() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut conn = abrir_conexao(&dir.path().join("z.db"), false).unwrap();
+        garantir_tabela_controle(&conn).unwrap();
+        for m in &MIGRACOES[..31] {
+            aplicar(&mut conn, m, SEM_CHAVES_ESTRANGEIRAS.contains(&m.versao)).unwrap();
+        }
+        const AFAST: &str = "01a25104-d181-7001-8001-000000000001";
+        const FERIAS: &str = "01a25104-d180-7000-8000-000000000000";
+        conn.execute_batch(&format!(
+            "INSERT INTO pessoa (id, nome, nome_busca, criado_em, atualizado_em) VALUES
+                ('p1', 'Ana Exemplo', 'ana exemplo', 't', 't');
+             INSERT INTO vinculo (id, pessoa_id, tipo, inicio, matricula, criado_em, atualizado_em) VALUES
+                ('v1', 'p1', 'clt', '2020-01-02', 7, 't', 't');
+             INSERT INTO ocorrencia (id, vinculo_id, tipo_id, inicio, fim, registrado_em, dias_derivados_em) VALUES
+                ('colado',    'v1', '{AFAST}', '2026-12-10', '2026-12-10', '2026-12-15T10:00:00.000Z', 't'),
+                ('avulso',    'v1', '{AFAST}', '2026-12-11', '2026-12-11', '2026-12-15T10:00:00.000Z', 't'),
+                ('mexido',    'v1', '{AFAST}', '2026-12-12', '2026-12-12', '2026-12-15T10:00:00.000Z', 't'),
+                ('ferias',    'v1', '{FERIAS}', '2026-12-13', '2026-12-13', '2026-12-15T10:00:00.000Z', 't'),
+                ('com_fim',   'v1', '{AFAST}', '2026-12-14', '2026-12-20', '2026-12-15T10:00:00.000Z', 't'),
+                ('antigo',    'v1', '{AFAST}', '2026-12-01', '2026-12-01', '2026-12-14T10:00:00.000Z', 't');
+             INSERT INTO auditoria (ocorrido_em, acao, entidade, entidade_id, origem, lote_id) VALUES
+                ('t', 'criacao', 'ocorrencia', 'colado', 'ui', 'lote1'),
+                ('t', 'criacao', 'ocorrencia', 'avulso', 'ui', NULL),
+                ('t', 'criacao', 'ocorrencia', 'mexido', 'ui', 'lote1'),
+                ('t', 'correcao', 'ocorrencia', 'mexido', 'ui', NULL),
+                ('t', 'criacao', 'ocorrencia', 'ferias', 'ui', 'lote1'),
+                ('t', 'criacao', 'ocorrencia', 'com_fim', 'ui', 'lote1'),
+                ('t', 'criacao', 'ocorrencia', 'antigo', 'ui', 'lote0');"
+        ))
+        .unwrap();
+
+        migrar(&mut conn, &dir.path().join("snap")).unwrap();
+
+        let estado = |id: &str| -> (Option<String>, i64, Option<String>) {
+            conn.query_row("SELECT fim, versao, dias_derivados_em FROM ocorrencia WHERE id = ?1", [id], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })
+            .unwrap()
+        };
+        assert_eq!(estado("colado"), (None, 2, None), "reaberto e com os dias para refazer");
+        for (id, fim) in [
+            ("avulso", "2026-12-11"),
+            ("mexido", "2026-12-12"),
+            ("ferias", "2026-12-13"),
+            ("com_fim", "2026-12-20"),
+            ("antigo", "2026-12-01"),
+        ] {
+            assert_eq!(estado(id), (Some(fim.to_string()), 1, Some("t".to_string())), "{id} não se mexe");
+        }
+        let (n, motivo, origem, depois): (i64, String, String, String) = conn
+            .query_row(
+                "SELECT count(*), motivo, origem, depois FROM auditoria WHERE acao = 'correcao' AND entidade_id = 'colado'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .unwrap();
+        assert_eq!(
+            (n, motivo.as_str(), origem.as_str()),
+            (1, "correção do colar: afastamento sem volta", "sistema")
+        );
+        assert!(depois.contains("\"pessoa_id\":\"p1\"") && depois.contains("\"fim\":null"), "{depois}");
+        let outras: i64 = conn
+            .query_row(
+                "SELECT count(*) FROM auditoria WHERE origem = 'sistema' AND entidade_id <> 'colado'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(outras, 0);
+        // Rodar de novo não acha mais nada (fim já é nulo).
+        conn.execute_batch(MIGRACOES[31].sql).unwrap();
+        let n2: i64 = conn
+            .query_row("SELECT count(*) FROM auditoria WHERE origem = 'sistema'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(n2, 1);
     }
 }

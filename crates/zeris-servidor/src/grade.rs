@@ -730,6 +730,9 @@ pub struct LinhaColadaPrevia {
     pub tipo_nome: Option<String>,
     pub inicio: Option<String>,
     pub fim: Option<String>,
+    /// Afastamento sem "até": fica aberto (sem data de volta), não um dia só. A tela mostra
+    /// "sem volta". Nos outros efeitos, "até" vazio continua sendo o dia do início.
+    pub sem_volta: bool,
     pub impacto: Option<Impacto>,
     pub avisos: Vec<AvisoOcorrencia>,
     pub duplicatas: Vec<RefOcorrencia>,
@@ -819,6 +822,7 @@ pub fn previa_colagem(
             tipo_nome: None,
             inicio: None,
             fim: None,
+            sem_volta: false,
             impacto: None,
             avisos: Vec::new(),
             duplicatas: Vec::new(),
@@ -873,11 +877,14 @@ pub fn previa_colagem(
             });
         }
         if let (Some(tipo_id), Some(inicio)) = (&saida.tipo_id, &inicio) {
+            let aberto = l.fim.as_deref().is_none_or(|f| f.trim().is_empty())
+                && tipos.iter().any(|t| &t.id == tipo_id && t.efeito.aceita_periodo_aberto());
+            saida.sem_volta = aberto;
             let dados = DadosOcorrencia {
                 pessoa_id: saida.pessoa.as_ref().map(|p| p.pessoa_id.clone()),
                 tipo_id: tipo_id.clone(),
                 inicio: inicio.clone(),
-                fim: fim.clone().or_else(|| Some(inicio.clone())),
+                fim: if aberto { None } else { fim.clone().or_else(|| Some(inicio.clone())) },
                 observacao: l.observacao.clone(),
                 ..Default::default()
             };

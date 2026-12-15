@@ -457,6 +457,49 @@ async fn colar_com_nome_desconhecido_e_desfazer_o_lote() {
     assert_eq!(s[0]["escalado"], true);
 }
 
+/// "Até" vazio no colar: afastamento fica aberto (sem volta); falta e atestado, um dia só.
+#[tokio::test]
+async fn colar_afastamento_sem_ate_fica_aberto_e_os_outros_efeitos_um_dia() {
+    let a = ambiente();
+    a.pessoa("Ana Aberta Exemplo", Escala::Expediente).await;
+    a.pessoa("Bia Falta Exemplo", Escala::Expediente).await;
+    let linhas = json!([
+        { "pessoa": "Ana Aberta Exemplo", "tipo": "Outro afastamento", "inicio": "2026-12-08" },
+        { "pessoa": "Ana Aberta Exemplo", "tipo": "Outro afastamento", "inicio": "2026-11-02", "fim": "2026-11-04" },
+        { "pessoa": "Bia Falta Exemplo", "tipo": "Falta", "inicio": "2026-12-09" },
+        { "pessoa": "Bia Falta Exemplo", "tipo": "Atestado", "inicio": "2026-12-10", "fim": "   " },
+    ]);
+    let previa = a
+        .ok("administrativo", "POST", "/api/v1/ocorrencias/colar/previa", Some(json!({ "linhas": linhas })))
+        .await;
+    let l = &previa["linhas"];
+    assert_eq!(previa["validas"], 4, "{previa}");
+    assert_eq!(
+        (l[0]["sem_volta"].clone(), l[0]["fim"].clone(), l[0]["dados"]["fim"].clone()),
+        (json!(true), Value::Null, Value::Null)
+    );
+    assert_eq!(
+        (l[1]["sem_volta"].clone(), l[1]["dados"]["fim"].clone()),
+        (json!(false), json!("2026-11-04"))
+    );
+    for i in [2, 3] {
+        assert_eq!(l[i]["sem_volta"], false, "{}", l[i]);
+        assert_eq!(l[i]["dados"]["fim"], l[i]["dados"]["inicio"], "um dia só: {}", l[i]);
+    }
+
+    let dados: Vec<Value> = l.as_array().unwrap().iter().map(|x| x["dados"].clone()).collect();
+    let (s, g) = a
+        .pedir("administrativo", "POST", "/api/v1/ocorrencias/colar", Some(json!({ "linhas": dados })))
+        .await;
+    assert_eq!(s, StatusCode::CREATED, "{g}");
+    assert_eq!(
+        a.contar("SELECT count(*) FROM ocorrencia WHERE fim IS NULL"),
+        1,
+        "só o afastamento sem \"até\""
+    );
+    assert_eq!(a.contar("SELECT count(*) FROM ocorrencia WHERE fim = inicio"), 2, "falta e atestado, um dia");
+}
+
 #[tokio::test]
 async fn extras_valor_padrao_motivo_cobre_externo_e_terceirizado() {
     let a = ambiente();
