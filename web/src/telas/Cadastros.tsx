@@ -8,7 +8,7 @@ import {
   alterarEquipe,
   chavesPessoas,
   consultaEquipes,
-  consultaPessoas,
+  consultaEquipeDeHoje,
   criarEquipe,
   type Equipe,
   mudarAncora,
@@ -536,7 +536,7 @@ const SEM_LIDER = "-";
 function LiderPorVigencia({ equipe, atualizar }: { equipe: Equipe; atualizar: (e: Equipe) => void }) {
   const avisar = useAvisar();
   const [mudando, setMudando] = useState(false);
-  const pessoas = useQuery({ ...consultaPessoas({ visao: "equipe_atual" }), enabled: mudando });
+  const pessoas = useQuery({ ...consultaEquipeDeHoje(), enabled: mudando });
   const opcoes: OpcaoSeletor<string>[] = [
     { valor: SEM_LIDER, rotulo: "Sem líder", descricao: "O plantão fica sem líder a partir da data" },
     ...(pessoas.data ?? []).map((p) => ({

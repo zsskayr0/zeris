@@ -83,6 +83,25 @@ export function consultaPessoas(f: FiltrosPessoas) {
   });
 }
 
+/**
+ * A equipe de hoje para escolher alguém (documento, líder, cadastro): quem está ativo e quem está afastado.
+ * "Ativos" já não traz o afastado, mas ele continua sendo gente da equipe (um atestado, uma volta).
+ */
+export function consultaEquipeDeHoje() {
+  return queryOptions({
+    queryKey: [...chavesPessoas.todas, "lista", "equipe-e-afastados"] as const,
+    queryFn: async () => {
+      const [ativos, afastados] = await Promise.all([
+        chamar(api.GET("/api/v1/pessoas", { params: { query: { visao: "equipe_atual" } } })),
+        chamar(api.GET("/api/v1/pessoas", { params: { query: { visao: "afastados" } } })),
+      ]);
+      const porId = new Map([...ativos, ...afastados].map((l) => [l.id, l]));
+      return [...porId.values()].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+    },
+    staleTime: 60_000,
+  });
+}
+
 export function consultaPessoa(id: string) {
   return queryOptions({
     queryKey: chavesPessoas.perfil(id),
@@ -245,6 +264,7 @@ export const ROTULO_SITUACAO: Record<Situacao, string> = {
 
 export const ROTULO_VISAO: Record<Visao, string> = {
   equipe_atual: "Ativos",
+  afastados: "Afastados",
   externos: "Externos",
   desligados: "Desligados",
   todos: "Todos",

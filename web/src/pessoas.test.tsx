@@ -5,17 +5,20 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App, criarApp } from "@/app";
 import { lerData, tempoEntre } from "@/lib/datas";
-import { criarBanco, rotasPessoas } from "@/teste/pessoas-ficticias";
+import { cadastrosFicha, fichaVinculoVazia } from "@/teste/ficha-ficticia";
+import { type Banco, criarBanco, rotasPessoas } from "@/teste/pessoas-ficticias";
 import { pronto, servidorFalso, usuario } from "@/teste/servidor";
 
 const HOJE = "2026-12-07";
 
-function abrir(caminho: string, papel: "direcao" | "administrativo" | "consulta" = "administrativo") {
+function abrir(caminho: string, papel: "direcao" | "administrativo" | "consulta" = "administrativo", preparar?: (b: Banco) => void) {
+  const banco = criarBanco(HOJE);
+  preparar?.(banco);
   const chamadas = servidorFalso({
     "GET /health/ready": pronto,
     "GET /api/v1/eu": () => ({ status: 200, corpo: { ...usuario(papel), foto: null } }),
     "GET /api/v1/sistema/protecao": () => ({ status: 200, corpo: { situacao: "em_dia", protegido_ate: null } }),
-    ...rotasPessoas(criarBanco(HOJE)),
+    ...rotasPessoas(banco),
   });
   const app = criarApp(createMemoryHistory({ initialEntries: [caminho] }));
   render(<App app={app} />);
@@ -133,6 +136,23 @@ describe("tabela de Pessoas", () => {
     });
     await user.click(screen.getByRole("button", { name: "Tirar o filtro Vínculo" }));
     await waitFor(() => expect(app.router.state.location.search).not.toHaveProperty("vinculo"));
+  });
+
+  it("afastado sai de Ativos e aparece em Afastados, com a situação própria", async () => {
+    const user = userEvent.setup();
+    const afastar = (b: Banco) => {
+      const tipo = cadastrosFicha().tiposOcorrencia.find((t) => t.efeito === "afastamento")!;
+      const v = b.pessoas.find((p) => p.nome === "Alice Fictícia")!.vinculos.find((x) => !x.encerramento)!;
+      (v.ficha ??= fichaVinculoVazia(v.inicio ?? null)).ocorrencias.push({ id: "o-af", tipo_id: tipo.id, inicio: "2026-12-01", fim: null, observacao: null, ferias: null, versao: 1 });
+    };
+    const { app } = abrir("/pessoas", "administrativo", afastar);
+    let t = await tabela();
+    expect(within(t).queryByRole("link", { name: "Alice Fictícia" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "Afastados" }));
+    await waitFor(() => expect(app.router.state.location.search).toMatchObject({ visao: "afastados" }));
+    t = await tabela();
+    const linha = within(t).getByRole("link", { name: "Alice Fictícia" }).closest("tr")!;
+    expect(within(linha).getByText("Afastado")).toBeInTheDocument();
   });
 
   it("colunas sob demanda: ligar o CPF mostra só o mascarado; revelar pede ao servidor", async () => {

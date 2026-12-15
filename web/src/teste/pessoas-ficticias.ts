@@ -751,8 +751,9 @@ function normalizar(t: string) {
 }
 
 const VISOES: Record<string, (l: PessoaLinha) => boolean> = {
-  equipe_atual: (l) => (l.situacao === "ativo" || l.situacao === "afastado") && l.vinculo?.tipo !== "externo_extra",
-  externos: (l) => (l.situacao === "ativo" || l.situacao === "afastado") && l.vinculo?.tipo === "externo_extra",
+  equipe_atual: (l) => l.situacao === "ativo" && l.vinculo?.tipo !== "externo_extra",
+  afastados: (l) => l.situacao === "afastado",
+  externos: (l) => l.situacao === "ativo" && l.vinculo?.tipo === "externo_extra",
   desligados: (l) => l.situacao === "desligado" || l.situacao === "desconhecida",
   todos: () => true,
 };

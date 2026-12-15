@@ -15,7 +15,7 @@ import {
   criarDepartamento,
   criarSindicato,
 } from "@/api/ficha";
-import { chavesPessoas, consultaPessoas } from "@/api/pessoas";
+import { chavesPessoas, consultaEquipeDeHoje } from "@/api/pessoas";
 import { chavesQuadro } from "@/api/quadro";
 import { Cabecalho } from "@/componentes/config/pecas";
 import { Aviso } from "@/componentes/ui/aviso";
@@ -226,7 +226,7 @@ function Ordenar({ itens, aoFechar }: { itens: Item[]; aoFechar: () => void }) {
 
 /** Responsável do departamento: qualquer pessoa ativa, com busca. */
 function SeletorResponsavel({ valor, aoMudar, atual }: { valor: string; aoMudar: (v: string) => void; atual?: Item }) {
-  const pessoas = useQuery(consultaPessoas({ visao: "equipe_atual" }));
+  const pessoas = useQuery(consultaEquipeDeHoje());
   const opcoes = [
     { valor: "", rotulo: "Sem responsável" },
     ...(pessoas.data ?? []).map((p) => ({ valor: p.id, rotulo: p.nome, descricao: p.matricula != null ? `#${p.matricula}` : undefined })),

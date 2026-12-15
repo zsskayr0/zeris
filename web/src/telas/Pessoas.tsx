@@ -134,7 +134,7 @@ const COLUNAS: Coluna[] = [
   { id: "cpf", titulo: "CPF", padrao: false, celula: (l, { cpf }) => cpf(l) },
 ];
 
-const VISOES: Visao[] = ["equipe_atual", "externos", "desligados", "todos"];
+const VISOES: Visao[] = ["equipe_atual", "afastados", "externos", "desligados", "todos"];
 
 /** Pessoas (ZERIS-FRONTEND §3.1): visões de fábrica, "situação em", filtros em chips, busca e colunas sob demanda. */
 export function TelaPessoas() {

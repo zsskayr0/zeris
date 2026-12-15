@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { CalendarCheck } from "lucide-react";
 import { useMemo } from "react";
 import { consultaEscalaDia, type EscalaDia } from "@/api/escala";
-import { consultaPessoas } from "@/api/pessoas";
+import { consultaEquipeDeHoje } from "@/api/pessoas";
 import { Seletor } from "@/componentes/ui/seletor";
 import { type DataIso, somarDias } from "@/lib/datas";
 import { cn } from "@/lib/utils";
@@ -16,7 +16,7 @@ const naEscala = (e: EscalaDia | undefined) =>
 
 /** Equipe atual, com quem trabalhou hoje ou ontem primeiro (em ordem alfabética dentro de cada grupo). */
 export function usePessoasEscolhiveis(dia: DataIso): { pessoas: PessoaEscolhivel[]; carregando: boolean; erro: unknown } {
-  const lista = useQuery(consultaPessoas({ visao: "equipe_atual" }));
+  const lista = useQuery(consultaEquipeDeHoje());
   const hoje = useQuery({ ...consultaEscalaDia(dia), placeholderData: undefined });
   const ontem = useQuery({ ...consultaEscalaDia(somarDias(dia, -1)), placeholderData: undefined });
   const pessoas = useMemo(() => {

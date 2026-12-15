@@ -190,7 +190,7 @@ const rotaPessoas = createRoute({
   getParentRoute: () => rotaApp,
   path: "/pessoas",
   validateSearch: z.object({
-    visao: z.enum(["equipe_atual", "externos", "desligados", "todos"]).optional().catch(undefined),
+    visao: z.enum(["equipe_atual", "afastados", "externos", "desligados", "todos"]).optional().catch(undefined),
     em: data.optional().catch(undefined),
     busca: z.string().optional().catch(undefined),
     vinculo: lista(z.enum(["clt", "informal", "contrato", "externo_extra"])),
