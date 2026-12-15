@@ -76,9 +76,10 @@ const ABAS_TODAS: Array<{ id: Aba; rotulo: string }> = [
   { id: "historico", rotulo: "Histórico" },
 ];
 
-type LinhaVigencia = { inicio: string; fim?: string | null };
-const vigenteEm = <L extends LinhaVigencia>(lista: L[], d: string) => lista.find((x) => x.inicio <= d && (x.fim == null || d < x.fim));
-const futuras = <L extends LinhaVigencia>(lista: L[], d: string) => lista.filter((x) => x.inicio > d);
+/** `inicio` nulo: desde a admissão, ainda não informada (D47). */
+type LinhaVigencia = { inicio?: string | null; fim?: string | null };
+const vigenteEm = <L extends LinhaVigencia>(lista: L[], d: string) => lista.find((x) => (x.inicio == null || x.inicio <= d) && (x.fim == null || d < x.fim));
+const futuras = <L extends LinhaVigencia>(lista: L[], d: string) => lista.filter((x): x is L & { inicio: string } => x.inicio != null && x.inicio > d);
 
 /** Sem data de encerramento e sem "encerramento desconhecido". */
 const emAberto = (v: Vinculo) => v.encerramento == null && !v.encerramento_desconhecido;
@@ -486,7 +487,7 @@ type VinculoDoPerfil = PerfilCompleto["vinculos"][number];
 /** O que anda junto com a admissão: as séries cuja primeira linha começa nela, e a experiência. */
 export function previaAdmissao(v: VinculoDoPerfil, nova: string): string | null {
   if (!v.inicio || nova === v.inicio) return null;
-  const series: Array<[string, Array<{ inicio: string }>]> = [
+  const series: Array<[string, Array<{ inicio?: string | null }>]> = [
     ["Cargo", v.cargo],
     ["escala", v.escala],
     ["salário", v.salario_excecao],
@@ -651,7 +652,7 @@ function CamposDoVinculo({ p, v, podeEditar }: { p: PerfilCompleto; v: Vinculo; 
   const salario = vigenteEm(v.salario_excecao, ref);
   const vc = p.vinculos.find((x) => x.id === v.id);
   const dep = vc && vigenteEm(vc.departamento, ref);
-  const agDep: Agendamento[] = (vc?.departamento ?? []).filter((x) => x.inicio > hj).map((x) => ({ rotulo: x.valor.nome, a_partir_de: x.inicio }));
+  const agDep: Agendamento[] = futuras(vc?.departamento ?? [], hj).map((x) => ({ rotulo: x.valor.nome, a_partir_de: x.inicio }));
   const agCargo: Agendamento[] = futuras(v.cargo, hj).map((x) => ({
     rotulo: x.valor.nome,
     a_partir_de: x.inicio,
@@ -703,6 +704,7 @@ function CamposDoVinculo({ p, v, podeEditar }: { p: PerfilCompleto; v: Vinculo; 
         podeEditar={editavel}
         atual={cargo ? { valor: cargo.valor.id, rotulo: cargo.valor.nome } : null}
         desde={cargo?.inicio ?? null}
+        desdeAConfirmar={!!cargo && !cargo.inicio}
         agendadas={agCargo}
         opcoes={opcoesCargo}
       />
@@ -717,6 +719,7 @@ function CamposDoVinculo({ p, v, podeEditar }: { p: PerfilCompleto; v: Vinculo; 
           padrao="proximo_mes"
           atual={dep ? { valor: dep.valor.id, rotulo: dep.valor.nome } : null}
           desde={dep?.inicio ?? null}
+          desdeAConfirmar={!!dep && !dep.inicio}
           agendadas={agDep}
           opcoes={(departamentos ?? []).filter((d) => d.ativo || d.id === dep?.valor.id).map((d) => ({ valor: d.id, rotulo: d.nome }))}
         />
@@ -740,6 +743,7 @@ function CamposDoVinculo({ p, v, podeEditar }: { p: PerfilCompleto; v: Vinculo; 
             : null
         }
         desde={escala?.inicio ?? null}
+        desdeAConfirmar={!!escala && !escala.inicio}
         agendadas={agEscala}
         opcoes={opcoesEscala}
       />
@@ -771,6 +775,7 @@ function CamposDoVinculo({ p, v, podeEditar }: { p: PerfilCompleto; v: Vinculo; 
               : null
           }
           desde={salario?.inicio ?? null}
+          desdeAConfirmar={!!salario && !salario.inicio}
           formatarValor={(c) => formatarReais(Number(c))}
         />
       )}
@@ -790,7 +795,8 @@ function VisaoGeral({ p, podeEditar }: { p: PerfilCompleto; podeEditar: boolean 
             <p key={`${x.tipo}-${x.alvo_id}`} className="flex items-center gap-2">
               <TriangleAlert aria-hidden className="size-4 shrink-0 text-aviso" />
               <span className="font-medium">{x.texto}</span>
-              <span className="text-texto-suave tabular-nums">· {formatarData(x.data)}</span>
+              {/* "A confirmar" (D47) não tem data. */}
+              {x.data && <span className="text-texto-suave tabular-nums">· {formatarData(x.data)}</span>}
             </p>
           ))}
         </section>
@@ -885,7 +891,7 @@ function Vinculos({ p, podeEditar, podeCorrigirMatricula }: { p: PerfilCompleto;
                 {v.matricula != null && <Matricula n={v.matricula} className="rounded-md bg-texto/6 px-1.5 py-0.5 text-sm font-semibold text-texto-suave" />}
                 <EtiquetaVinculo tipo={v.tipo} />
                 <span className="text-sm text-texto-suave tabular-nums">
-                  {v.inicio ? formatarData(v.inicio) : "sem data de início"} –{" "}
+                  {v.inicio ? formatarData(v.inicio) : v.tipo === "externo_extra" ? "sem data de início" : "a confirmar"} –{" "}
                   {v.encerramento ? formatarData(v.encerramento) : v.encerramento_desconhecido ? "encerramento desconhecido" : "em aberto"}
                 </span>
                 <ChevronDown
@@ -906,12 +912,12 @@ function Vinculos({ p, podeEditar, podeCorrigirMatricula }: { p: PerfilCompleto;
                   <Linha rotulo="Tipo">{ROTULO_VINCULO[v.tipo]}</Linha>
                   <Linha rotulo="Admissão">
                     <span className="flex flex-wrap items-center gap-2">
-                      <span className="tabular-nums">{formatarData(v.inicio)}</span>
+                      <span className="tabular-nums">{!v.inicio && v.tipo !== "externo_extra" ? "a confirmar" : formatarData(v.inicio)}</span>
                       {abrirAdmissao && v.tipo !== "externo_extra" && (
                         <Botao
                           variante="fantasma"
                           tamanho="pequeno"
-                          onClick={() => abrirAdmissao(v.id, v.inicio ?? hoje())}
+                          onClick={() => abrirAdmissao(v.id, v.inicio ?? "")}
                           aria-label={`Corrigir a admissão do ${ordinal(v.numero)} vínculo`}
                         >
                           Corrigir
@@ -1001,7 +1007,7 @@ function Trilha({
   titulo: string;
   itens: Array<{
     id: string;
-    inicio: string;
+    inicio?: string | null | undefined;
     fim?: string | null | undefined;
     texto: string;
   }>;
@@ -1014,8 +1020,8 @@ function Trilha({
       <h3 className="mb-2 text-xs font-semibold tracking-wide text-texto-fraco uppercase">{titulo}</h3>
       <ol className="flex flex-col gap-1.5 border-l-2 border-texto/10 pl-4">
         {[...itens].reverse().map((x) => {
-          const vigente = x.inicio <= hj && (x.fim == null || hj < x.fim) && (fimVinculo == null || hj <= fimVinculo);
-          const agendada = x.inicio > hj;
+          const vigente = (x.inicio == null || x.inicio <= hj) && (x.fim == null || hj < x.fim) && (fimVinculo == null || hj <= fimVinculo);
+          const agendada = x.inicio != null && x.inicio > hj;
           return (
             <li key={x.id} className="relative flex flex-wrap items-baseline gap-x-2">
               <span
@@ -1024,7 +1030,7 @@ function Trilha({
               />
               <span className={vigente ? "font-medium" : "text-texto-suave"}>{x.texto}</span>
               <span className="text-xs text-texto-fraco tabular-nums">
-                {formatarDataCurta(x.inicio)} – {x.fim ? formatarDataCurta(diaAnterior(x.fim)) : fimVinculo ? formatarDataCurta(fimVinculo) : "hoje"}
+                {x.inicio ? formatarDataCurta(x.inicio) : "a confirmar"} – {x.fim ? formatarDataCurta(diaAnterior(x.fim)) : fimVinculo ? formatarDataCurta(fimVinculo) : "hoje"}
                 {agendada && " · agendada"}
               </span>
             </li>

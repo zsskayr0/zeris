@@ -466,7 +466,7 @@ function textoEscala(e: Escala): string {
   return e.turno ? `${ROTULO_ESCALA[e.tipo]} · ${e.turno === "N" ? "noturno" : "diurno"}` : ROTULO_ESCALA[e.tipo];
 }
 
-type Linha = { id: string; inicio: string; fim?: string | null };
+type Linha = { id: string; inicio?: string | null; fim?: string | null };
 
 /** Mudança: fecha a vigência aberta na véspera e abre outra (vigência `[inicio, fim)`, `fim` = 1º dia fora). */
 function mudarLinha<L extends Linha>(lista: L[], aPartirDe: string, resto: Omit<L, "id" | "inicio" | "fim">) {
@@ -479,11 +479,11 @@ function mudarLinha<L extends Linha>(lista: L[], aPartirDe: string, resto: Omit<
     inicio: aPartirDe,
     fim: fimAntigo,
   } as L);
-  lista.sort((a, b) => a.inicio.localeCompare(b.inicio));
+  lista.sort((a, b) => (a.inicio ?? "").localeCompare(b.inicio ?? ""));
 }
 
 function vigenteEm<L extends Linha>(lista: L[], d: string): L | undefined {
-  return lista.find((x) => x.inicio <= d && (x.fim == null || d < x.fim));
+  return lista.find((x) => (x.inicio == null || x.inicio <= d) && (x.fim == null || d < x.fim));
 }
 
 function encerrar(v: VinculoInterno, ultimoDia: string, motivo: string | null) {
@@ -536,26 +536,26 @@ function visibilidade(papel: Papel) {
 function agendadasDe(v: VinculoInterno, d: string, remuneracao: boolean): Agendada[] {
   return [
     ...v.cargo
-      .filter((x) => x.inicio > d)
+      .filter((x) => (x.inicio ?? "") > d)
       .map((x) => ({
         campo: "cargo",
         valor: x.valor.nome,
-        a_partir_de: x.inicio,
+        a_partir_de: x.inicio!,
       })),
     ...v.escala
-      .filter((x) => x.inicio > d)
+      .filter((x) => (x.inicio ?? "") > d)
       .map((x) => ({
         campo: "escala",
         valor: textoEscala(x.valor),
-        a_partir_de: x.inicio,
+        a_partir_de: x.inicio!,
       })),
     ...(remuneracao
       ? v.salario_excecao
-          .filter((x) => x.inicio > d)
+          .filter((x) => (x.inicio ?? "") > d)
           .map((x) => ({
             campo: "salario_individual",
             valor: reais(x.valor_centavos),
-            a_partir_de: x.inicio,
+            a_partir_de: x.inicio!,
           }))
       : []),
   ].sort((a, b) => a.a_partir_de.localeCompare(b.a_partir_de));
@@ -573,6 +573,7 @@ export function linha(p: PessoaInterna, d: string, papel: Papel = "administrativ
     nome: p.nome,
     apelido: p.apelido ?? null,
     situacao: pr?.s ?? null,
+    a_confirmar: v && v.tipo !== "externo_extra" && !v.inicio ? ["admissao"] : [],
     vinculo: v
       ? {
           id: v.id,
@@ -701,9 +702,9 @@ function historicoDe(p: PessoaInterna, hoje: string, remuneracao: boolean): Even
       for (let i = 1; i < lista.length; i++) {
         eventos.push({
           id: `h-${lista[i]!.id}`,
-          data: lista[i]!.inicio,
+          data: lista[i]!.inicio!,
           registrado_em: reg("2026-05-20"),
-          acao: lista[i]!.inicio > hoje ? "agendada" : "mudanca",
+          acao: (lista[i]!.inicio ?? "") > hoje ? "agendada" : "mudanca",
           campo,
           antes: lista[i - 1]!.texto,
           depois: lista[i]!.texto,
@@ -1211,11 +1212,11 @@ export function rotasPessoas(
       const versao = v.ficha?.versao_campos ?? 1;
       if (c.versao !== versao) return conflito("conflito_campo", "o vínculo foi alterado enquanto você editava");
       const velho = v.inicio ?? null;
-      const series: Array<{ inicio: string; fim?: string | null }[]> = [v.cargo, v.escala, v.salario_excecao, v.ficha?.departamento ?? []];
+      const series: Array<{ inicio?: string | null; fim?: string | null }[]> = [v.cargo, v.escala, v.salario_excecao, v.ficha?.departamento ?? []];
       for (const s of series) {
         const primeira = s.find((l) => l.inicio === velho);
         if (primeira?.fim && c.inicio >= primeira.fim)
-          return conflito("linha_engolida", `A linha de ${formatarDataBr(primeira.inicio)} ficaria inteira antes da nova data.`);
+          return conflito("linha_engolida", `A linha de ${formatarDataBr(primeira.inicio!)} ficaria inteira antes da nova data.`);
       }
       for (const s of series) for (const l of s) if (l.inicio === velho) l.inicio = c.inicio;
       const e = v.ficha?.experiencia;
@@ -1506,7 +1507,7 @@ function rotasLote(b: Banco, base: Record<string, Manipulador>, papel: Papel): R
     const erro = !aberto(v) ? "este vínculo já foi encerrado" : v.inicio && d < v.inicio ? "a data é antes do início do vínculo" : null;
     const atual = resumoEleg(vigenteEm(serie, d)?.valor);
     const novo = resumoEleg(a.valor as ElegibilidadeFalsa);
-    const avisos = serie.some((x) => x.inicio > d) ? ["agendada_depois"] : [];
+    const avisos = serie.some((x) => (x.inicio ?? "") > d) ? ["agendada_depois"] : [];
     return { id, pessoa_id: p.id, nome: p.nome, matricula: v.matricula ?? null, atual: erro ? null : atual, novo: erro ? null : novo, muda: !erro && atual !== novo, avisos, erro, versao: versao(a, v) };
   }
   const rotuloEscala = (e: ValorEscala | null | undefined) =>
@@ -1524,7 +1525,7 @@ function rotasLote(b: Banco, base: Record<string, Manipulador>, papel: Papel): R
     const avisos: string[] = [];
     if (l.situacao !== "ativo" && l.situacao !== "afastado") avisos.push("desligado");
     const serie = a.campo === "cargo" ? v.cargo : v.escala;
-    if (serie.some((x) => x.inicio > d)) avisos.push("agendada_depois");
+    if (serie.some((x) => (x.inicio ?? "") > d)) avisos.push("agendada_depois");
     const erro = !aberto(v) ? "este vínculo já foi encerrado" : v.inicio && d < v.inicio ? "a data é antes do início do vínculo" : null;
     const atual = erro ? null : a.campo === "cargo" ? (l.cargo?.nome ?? null) : (l.equipe?.codigo ?? "Sem equipe");
     const novo = erro ? null : a.campo === "cargo" ? (b.cargos.find((c) => c.id === a.cargo_id)?.nome ?? null) : rotuloEscala(valor);

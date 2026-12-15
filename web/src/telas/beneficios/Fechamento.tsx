@@ -209,7 +209,9 @@ export function BloqueiosEPendencias({ f, dirige }: { f: Fechamento; dirige: boo
       Ciente
     </Botao>
   );
-  if (f.bloqueios.length === 0 && pendencias.length === 0) return null;
+  // D47: vínculo sem data de admissão é aviso, não bloqueia.
+  const semAdmissao = f.admissao_a_confirmar;
+  if (f.bloqueios.length === 0 && pendencias.length === 0 && semAdmissao.length === 0) return null;
   return (
     <div className="flex flex-col gap-3">
       {f.bloqueios.length > 0 && (
@@ -232,6 +234,19 @@ export function BloqueiosEPendencias({ f, dirige }: { f: Fechamento; dirige: boo
             ))}
           </ul>
         </Aviso>
+      )}
+      {semAdmissao.length > 0 && (
+        <p className="rounded-3xl bg-aviso-fundo px-5 py-3 text-sm">
+          <span className="font-semibold">Admissão a confirmar:</span>{" "}
+          {semAdmissao.map((v, i) => (
+            <span key={v.vinculo_id}>
+              {i > 0 && ", "}
+              <Link to="/pessoas/$id" params={{ id: v.pessoa_id }} className="hover:underline">
+                {v.nome}
+              </Link>
+            </span>
+          ))}
+        </p>
       )}
       {pendencias.length > 0 && (
         <section aria-label="Pendências do fechamento" className="rounded-3xl bg-superficie px-5 py-4 shadow-suave">

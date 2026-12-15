@@ -33,10 +33,10 @@ export function BeneficiosDoVinculo({ pessoaId, v, podeEditar }: { pessoaId: str
   const [aberto, setAberto] = useState(false);
   const ancora = useRef<HTMLButtonElement>(null);
   const hj = hoje();
-  const linhas = [...v.elegibilidade].sort((a, b) => a.inicio.localeCompare(b.inicio));
-  const linhaAtual = linhas.find((l) => l.inicio <= hj && (l.fim == null || hj < l.fim)) ?? null;
+  const linhas = [...v.elegibilidade].sort((a, b) => (a.inicio ?? "").localeCompare(b.inicio ?? ""));
+  const linhaAtual = linhas.find((l) => (l.inicio == null || l.inicio <= hj) && (l.fim == null || hj < l.fim)) ?? null;
   const atual = linhaAtual?.valor ?? null;
-  const futuras = linhas.filter((l) => l.inicio > hj);
+  const futuras = linhas.filter((l) => l.inicio != null && l.inicio > hj);
   return (
     <Bloco
       titulo="Recebe"
@@ -63,7 +63,7 @@ export function BeneficiosDoVinculo({ pessoaId, v, podeEditar }: { pessoaId: str
           <Linha rotulo="Adiantamento">{sim(atual?.adiantamento)}</Linha>
           {(linhaAtual || futuras.length > 0) && (
             <p className="pt-1 text-sm text-texto-fraco tabular-nums">
-              {[linhaAtual && `desde ${formatarDataCurta(linhaAtual.inicio)}`, ...(linhas.length > 1 ? [] : futuras.map((f) => `${resumoAtribuicao(f.valor)} a partir de ${formatarDataCurta(f.inicio)}`))]
+              {[linhaAtual && `desde${linhaAtual.inicio ? ` ${formatarDataCurta(linhaAtual.inicio)}` : ": a confirmar"}`, ...(linhas.length > 1 ? [] : futuras.map((f) => `${resumoAtribuicao(f.valor)} a partir de ${formatarDataCurta(f.inicio)}`))]
                 .filter(Boolean)
                 .join(" · ")}
             </p>

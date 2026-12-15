@@ -31,7 +31,8 @@ import { cn } from "@/lib/utils";
 import { BotaoAdicionar, Excluir, Vazio } from "./comum";
 
 const sn = (b: boolean | null | undefined) => (b == null ? null : String(b));
-const vigente = <L extends { inicio: string; fim?: string | null }>(l: L[], d: string) => l.find((x) => x.inicio <= d && (x.fim == null || d < x.fim));
+const vigente = <L extends { inicio?: string | null; fim?: string | null }>(l: L[], d: string) =>
+  l.find((x) => (x.inicio == null || x.inicio <= d) && (x.fim == null || d < x.fim));
 
 /** Dias entre duas datas ISO (b − a). */
 function diasEntre(a: string, b: string): number {

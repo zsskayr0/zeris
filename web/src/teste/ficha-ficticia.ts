@@ -721,13 +721,13 @@ export function rotasFicha(
       if (c.versao != null && c.versao !== `d${a.f.versao_departamento}`) return conflito("vigencia_alterada", "o departamento mudou desde que você abriu");
       if (!b.departamentos.some((d) => d.id === c.valor && d.ativo)) return invalido("departamento inexistente");
       const lista = a.f.departamento;
-      const atual = lista.find((l) => l.inicio <= c.a_partir_de && (l.fim == null || c.a_partir_de < l.fim));
+      const atual = lista.find((l) => (l.inicio == null || l.inicio <= c.a_partir_de) && (l.fim == null || c.a_partir_de < l.fim));
       if (c.tipo === "correcao" && atual) atual.valor = c.valor;
       else if (atual && atual.inicio === c.a_partir_de) return invalido("nesta data, use correção");
       else {
         if (atual) atual.fim = c.a_partir_de;
         lista.push({ id: `vd-${++b.seq}`, inicio: c.a_partir_de, fim: null, valor: c.valor });
-        lista.sort((x, y) => x.inicio.localeCompare(y.inicio));
+        lista.sort((x, y) => (x.inicio ?? "").localeCompare(y.inicio ?? ""));
       }
       a.f.versao_departamento++;
       return perfil(a.p);
@@ -742,14 +742,14 @@ export function rotasFicha(
       const valor = { ...c.valor, vt_passagens_dia: c.valor.vt ? (c.valor.vt_passagens_dia ?? 2) : null };
       if (valor.vt_passagens_dia != null && !(valor.vt_passagens_dia >= 1 && valor.vt_passagens_dia <= 20)) return invalido("passagens de 1 a 20");
       const lista = a.f.elegibilidade;
-      const atual = lista.find((l) => l.inicio <= c.a_partir_de && (l.fim == null || c.a_partir_de < l.fim));
+      const atual = lista.find((l) => (l.inicio == null || l.inicio <= c.a_partir_de) && (l.fim == null || c.a_partir_de < l.fim));
       if (c.tipo === "correcao" && atual) atual.valor = valor;
       else if (atual && atual.inicio === c.a_partir_de) return invalido("nesta data, use correção");
       else {
         const fimAntigo = atual?.fim ?? null;
         if (atual) atual.fim = c.a_partir_de;
         lista.push({ id: `vel-${++b.seq}`, inicio: c.a_partir_de, fim: fimAntigo, valor });
-        lista.sort((x, y) => x.inicio.localeCompare(y.inicio));
+        lista.sort((x, y) => (x.inicio ?? "").localeCompare(y.inicio ?? ""));
       }
       a.f.versao_elegibilidade++;
       return perfil(a.p);

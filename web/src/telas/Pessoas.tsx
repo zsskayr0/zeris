@@ -116,7 +116,7 @@ const COLUNAS: Coluna[] = [
     titulo: "Admissão",
     padrao: true,
     ordenar: (l) => l.vinculo?.inicio ?? "",
-    celula: (l) => <span className="tabular-nums">{formatarDataCurta(l.vinculo?.inicio)}</span>,
+    celula: (l) => <span className="tabular-nums">{l.a_confirmar.includes("admissao") ? "a confirmar" : formatarDataCurta(l.vinculo?.inicio)}</span>,
   },
   {
     id: "telefone",

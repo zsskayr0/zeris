@@ -20,7 +20,7 @@ import { cadastrosFicha } from "./ficha-ficticia";
 type Resposta = { status: number; corpo?: unknown };
 type Manipulador = (req: Request, p: Record<string, string>) => Resposta | Promise<Resposta>;
 type Papel = "direcao" | "administrativo" | "consulta";
-type Linha = { inicio: string; fim?: string | null };
+type Linha = { inicio?: string | null; fim?: string | null };
 
 /** O que esta parte precisa do banco falso (estrutural, para não depender de pessoas-ficticias.ts). */
 export type BancoEscala = {
@@ -63,7 +63,7 @@ export function somarDiasEscala(d: string, n: number): string {
   return t.toISOString().slice(0, 10);
 }
 const diasEntre = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86_400_000);
-const vigente = <L extends Linha>(lista: L[], d: string) => lista.find((x) => x.inicio <= d && (x.fim == null || d < x.fim));
+const vigente = <L extends Linha>(lista: L[], d: string) => lista.find((x) => (x.inicio == null || x.inicio <= d) && (x.fim == null || d < x.fim));
 const diaDaSemana = (d: string) => new Date(`${d}T12:00:00Z`).getUTCDay();
 
 export function rotasEscala(b: BancoEscala, papel: Papel): Record<string, Manipulador> {

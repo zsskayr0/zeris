@@ -29,6 +29,7 @@ export function novoFechamento(comp: string, m: Partial<Fechamento> = {}): Fecha
     versao: null,
     bloqueios: [],
     pendencias: [],
+    admissao_a_confirmar: [],
     totais: { va_centavos: 34_000, vt_centavos: 21_420, adiantamento_centavos: 80_000, pendentes: 0 },
     itens: 3,
     deriva: null,

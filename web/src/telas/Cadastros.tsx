@@ -69,14 +69,14 @@ export const atalhosData = (hj: string) => [
 ];
 
 /** Trilha das vigências de um cadastro: da mais nova à mais antiga; `fim` é o 1º dia fora (mostra a véspera). */
-export function Trilha({ itens }: { itens: Array<{ id: string; inicio: string; fim?: string | null; texto: string }> }) {
+export function Trilha({ itens }: { itens: Array<{ id: string; inicio?: string | null; fim?: string | null; texto: string }> }) {
   const hj = hoje();
   if (itens.length === 0) return <p className="text-sm text-texto-fraco">Nenhum valor registrado.</p>;
   return (
     <ol className="flex flex-col gap-1.5 border-l-2 border-texto/10 pl-4">
       {[...itens].reverse().map((x) => {
-        const vigente = x.inicio <= hj && (x.fim == null || hj < x.fim);
-        const agendada = x.inicio > hj;
+        const vigente = (x.inicio == null || x.inicio <= hj) && (x.fim == null || hj < x.fim);
+        const agendada = x.inicio != null && x.inicio > hj;
         return (
           <li key={x.id} className="relative flex flex-wrap items-baseline gap-x-2">
             <span
@@ -87,7 +87,7 @@ export function Trilha({ itens }: { itens: Array<{ id: string; inicio: string; f
             <span className="text-xs text-texto-fraco tabular-nums">
               {agendada
                 ? `a partir de ${formatarDataCurta(x.inicio)}${x.fim ? ` até ${formatarDataCurta(somarDias(x.fim, -1))}` : ""} · agendada`
-                : `${formatarDataCurta(x.inicio)} – ${x.fim ? formatarDataCurta(somarDias(x.fim, -1)) : "hoje"}`}
+                : `${x.inicio ? formatarDataCurta(x.inicio) : "a confirmar"} – ${x.fim ? formatarDataCurta(somarDias(x.fim, -1)) : "hoje"}`}
             </span>
           </li>
         );
