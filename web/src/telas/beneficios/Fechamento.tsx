@@ -187,6 +187,24 @@ function FormEnviado({ f, aoFechar }: { f: Fechamento; aoFechar: () => void }) {
 
 // ── Bloqueios e pendências ──────────────────────────────────────────────────────────────────────────────────────────
 
+/** Linha de aviso com os nomes, cada um para a ficha. */
+function Pessoas({ titulo, lista }: { titulo: string; lista: Array<{ vinculo_id: string; pessoa_id: string; nome: string }> }) {
+  if (!lista.length) return null;
+  return (
+    <p className="rounded-3xl bg-aviso-fundo px-5 py-3 text-sm">
+      <span className="font-semibold">{titulo}</span>{" "}
+      {lista.map((v, i) => (
+        <span key={v.vinculo_id}>
+          {i > 0 && ", "}
+          <Link to="/pessoas/$id" params={{ id: v.pessoa_id }} className="hover:underline">
+            {v.nome}
+          </Link>
+        </span>
+      ))}
+    </p>
+  );
+}
+
 export function BloqueiosEPendencias({ f, dirige }: { f: Fechamento; dirige: boolean }) {
   const gravar = useGravar(f.competencia);
   const avisar = useAvisar();
@@ -212,7 +230,9 @@ export function BloqueiosEPendencias({ f, dirige }: { f: Fechamento; dirige: boo
   );
   // D47: vínculo sem data de admissão é aviso, não bloqueia.
   const semAdmissao = f.admissao_a_confirmar;
-  if (f.bloqueios.length === 0 && pendencias.length === 0 && semAdmissao.length === 0) return null;
+  // D48: sem escala, o CLT fica fora dos benefícios e da folha.
+  const semEscala = f.escala_a_definir ?? [];
+  if (f.bloqueios.length === 0 && pendencias.length === 0 && semAdmissao.length === 0 && semEscala.length === 0) return null;
   return (
     <div className="flex flex-col gap-3">
       {f.bloqueios.length > 0 && (
@@ -236,19 +256,8 @@ export function BloqueiosEPendencias({ f, dirige }: { f: Fechamento; dirige: boo
           </ul>
         </Aviso>
       )}
-      {semAdmissao.length > 0 && (
-        <p className="rounded-3xl bg-aviso-fundo px-5 py-3 text-sm">
-          <span className="font-semibold">Admissão a confirmar:</span>{" "}
-          {semAdmissao.map((v, i) => (
-            <span key={v.vinculo_id}>
-              {i > 0 && ", "}
-              <Link to="/pessoas/$id" params={{ id: v.pessoa_id }} className="hover:underline">
-                {v.nome}
-              </Link>
-            </span>
-          ))}
-        </p>
-      )}
+      <Pessoas titulo="Admissão a confirmar:" lista={semAdmissao} />
+      <Pessoas titulo="Sem escala, fora dos benefícios e da folha:" lista={semEscala} />
       {pendencias.length > 0 && (
         <section aria-label="Pendências do fechamento" className="rounded-3xl bg-superficie px-5 py-4 shadow-suave">
           <h2 className="mb-2 text-xs font-semibold tracking-wide text-texto-fraco uppercase">Pendências</h2>
