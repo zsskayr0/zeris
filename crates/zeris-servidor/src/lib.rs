@@ -18,6 +18,7 @@ pub mod db;
 pub mod documentos;
 pub mod erro;
 pub mod escala;
+pub mod escalas_lote;
 pub mod exportacao;
 pub mod fechamento;
 pub mod feriados_lote;
