@@ -9,8 +9,8 @@ type Papel = "direcao" | "administrativo" | "consulta";
 export type BancoFechamento = {
   fechamentos: Record<string, Fechamento>;
   derivas: Record<string, ItemDeriva[]>;
-  /** Quem teve só o pacote Onvio mudado, por competência. */
-  onvio: Record<string, string[]>;
+  /** Quem teve só a folha do mês mudada, por competência. */
+  folha: Record<string, string[]>;
   compensacoes: Compensacao[];
   seq: number;
 };
@@ -19,7 +19,7 @@ const json = (status: number, corpo?: unknown): Resposta => ({ status, corpo });
 const proibido = () => json(403, { erro: "proibido", mensagem: "sem permissão" });
 
 export function criarBancoFechamento(): BancoFechamento {
-  return { fechamentos: {}, derivas: {}, onvio: {}, compensacoes: [], seq: 0 };
+  return { fechamentos: {}, derivas: {}, folha: {}, compensacoes: [], seq: 0 };
 }
 
 export function novoFechamento(comp: string, m: Partial<Fechamento> = {}): Fechamento {
@@ -32,7 +32,7 @@ export function novoFechamento(comp: string, m: Partial<Fechamento> = {}): Fecha
     totais: { va_centavos: 34_000, vt_centavos: 21_420, adiantamento_centavos: 80_000, pendentes: 0 },
     itens: 3,
     deriva: null,
-    onvio_mudou: [],
+    folha_mudou: [],
     compensacoes_abertas: 0,
     versoes: [],
     ...m,
@@ -53,7 +53,7 @@ function obter(b: Banco, bf: BancoFechamento, comp: string): Fechamento {
     f.estado !== "rascunho" && itens.length
       ? { itens: itens.length, total_centavos: itens.reduce((t, i) => t + i.diferenca_centavos, 0), padrao: f.estado === "enviado" ? "levar" : "retificar" }
       : null;
-  f.onvio_mudou = f.estado !== "rascunho" ? (bf.onvio[comp] ?? []) : [];
+  f.folha_mudou = f.estado !== "rascunho" ? (bf.folha[comp] ?? []) : [];
   f.compensacoes_abertas = bf.compensacoes.filter((c) => c.competencia === comp && c.estado === "aberta").length;
   return f;
 }
@@ -68,7 +68,7 @@ export function rotasFechamento(b: Banco, bf: BancoFechamento, papel: Papel): Re
     const itens = bf.derivas[comp] ?? [];
     return {
       competencia: comp,
-      onvio_mudou: bf.onvio[comp] ?? [],
+      folha_mudou: bf.folha[comp] ?? [],
       estado: f.estado,
       versao: f.versao,
       padrao: f.deriva?.padrao ?? null,
@@ -134,7 +134,7 @@ export function rotasFechamento(b: Banco, bf: BancoFechamento, papel: Papel): Re
         );
       }
       bf.derivas[competencia!] = [];
-      bf.onvio[competencia!] = [];
+      bf.folha[competencia!] = [];
       f.versao = versao;
       return json(200, obter(b, bf, competencia!));
     },

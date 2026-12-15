@@ -17,7 +17,7 @@ import {
   Settings,
   Tags,
   UserRound,
-  UsersRound,
+  ReceiptText, UsersRound,
   X,
 } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
@@ -32,6 +32,7 @@ import { TelaDepartamentos, TelaSindicatos } from "@/telas/CadastrosVinculo";
 import { CampoBusca, ResultadosBusca } from "@/telas/BuscaConfiguracoes";
 import { TelaConta } from "@/telas/Conta";
 import { TelaEstadoSistema } from "@/telas/EstadoSistema";
+import { TelaRubricas } from "@/telas/folha/Rubricas";
 import { TelaFornecedores, TelaTiposOcorrencia, TelaValores } from "@/telas/ocorrencias/Configuracoes";
 import { TelaUsuarios } from "@/telas/Usuarios";
 
@@ -47,6 +48,7 @@ export const SECOES = [
   "tipos-ocorrencia",
   "fornecedores",
   "valores",
+  "rubricas",
   "sistema",
 ] as const;
 export type Secao = (typeof SECOES)[number];
@@ -80,7 +82,14 @@ function montarGrupos(administra: boolean, edita: boolean): Grupo[] {
               item("fornecedores", "Fornecedores", "Ocorrências", Handshake, TelaFornecedores),
             ],
           },
-          { titulo: "Pagamentos", itens: [item("valores", "Valores", "Pagamentos", Coins, TelaValores)] },
+          {
+            titulo: "Pagamentos",
+            itens: [
+              item("valores", "Valores", "Pagamentos", Coins, TelaValores),
+              // As rubricas, só a Direção muda.
+              ...(administra ? [item("rubricas", "Rubricas da folha", "Pagamentos", ReceiptText, TelaRubricas)] : []),
+            ],
+          },
         ]
       : []),
     ...(administra

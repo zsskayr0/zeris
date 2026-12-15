@@ -105,11 +105,11 @@ export function TelaBeneficios() {
         />
         <div className="flex flex-wrap items-center gap-2">
           <Link
-            to="/beneficios/onvio"
+            to="/folha"
             search={{ competencia }}
             className="inline-flex h-10 items-center rounded-xl px-3 font-semibold text-texto-suave transition-colors hover:bg-texto/8"
           >
-            Pacote Onvio
+            Folha do mês
           </Link>
           {calculada && (
             <Botao variante="secundaria" onClick={() => void exportar()}>

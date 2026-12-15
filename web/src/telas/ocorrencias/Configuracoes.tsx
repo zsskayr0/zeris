@@ -410,7 +410,7 @@ export function TelaValores() {
     { titulo: "Benefícios", itens: parametros?.filter((p) => !CHAVES_EXTRA.has(p.chave) && !CHAVES_CONTRACHEQUE.has(p.chave) && p.unidade !== "sim_nao") },
     { titulo: "Extras", itens: parametros?.filter((p) => CHAVES_EXTRA.has(p.chave)) },
     { titulo: "Extra em holerite", itens: parametros?.filter((p) => CHAVES_CONTRACHEQUE.has(p.chave)) },
-    { titulo: "Pacote Onvio", itens: parametros?.filter((p) => p.unidade === "sim_nao") },
+    { titulo: "Folha do mês", itens: parametros?.filter((p) => p.unidade === "sim_nao") },
   ];
   return (
     <div className="flex flex-col gap-6">

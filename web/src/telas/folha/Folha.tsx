@@ -1,6 +1,6 @@
-// Pacote Onvio (F3, fatia 4; D40): a mesma tabela do "Lançamento de Rubricas", para digitar lá. Cada célula e cada
-// coluna copiam no formato `hhh:mm`; "Dias faltas" copia as datas; "lançado" não muda o fechamento. No modo meia tela a
-// tabela ocupa a janela, com letra grande, e ↓/↑ andam de linha em linha.
+// Folha do mês (F3; D40, D44): a tabela para digitar no sistema da folha, com as colunas (ordem, rótulo e código) que o
+// servidor configura. Cada célula e cada coluna copiam no formato `hhh:mm`; as faltas copiam as datas; "lançado" não
+// muda o fechamento. No modo meia tela a tabela ocupa a janela, com letra grande, e ↓/↑ andam de linha em linha.
 // Retificada depois de enviada, a competência ganha a aba "Complemento": só quem mudou e só as células que mudaram,
 // antes → agora, e a diferença (que é o que se digita).
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -10,17 +10,18 @@ import { CalendarDays, Check, Copy, Info, Maximize2, Minimize2, TriangleAlert } 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
-  chavesOnvio,
-  type ComplementoOnvio,
+  chavesFolha,
+  type ColunaFolha,
+  type ComplementoFolha,
   consultaComplemento,
-  consultaOnvio,
+  consultaFolha,
+  type FolhaDoMes,
   type LinhaComplemento,
-  type LinhaOnvio,
+  type LinhaFolha,
   marcarComplemento,
   marcarLancado,
-  type PacoteOnvio,
-  type ParcelaOnvio,
-} from "@/api/onvio";
+  type ParcelaFolha,
+} from "@/api/folha";
 import { Aviso } from "@/componentes/ui/aviso";
 import { useAvisar } from "@/componentes/ui/avisos";
 import { Balao } from "@/componentes/ui/balao";
@@ -32,16 +33,9 @@ import { cn } from "@/lib/utils";
 import { SeletorCompetencia } from "@/telas/ocorrencias/Competencia";
 import { rotuloCompetencia } from "@/telas/ocorrencias/entrada";
 
-/** As seis rubricas, na ordem da tela do Onvio. */
-const COLUNAS = [
-  { chave: "adicional_noturno", codigo: "25", nome: "Adicional noturno" },
-  { chave: "horas_extras_100", codigo: "200", nome: "Horas extras 100%" },
-  { chave: "dias_faltas", codigo: "8792", nome: "Dias faltas" },
-  { chave: "horas_falta_parcial", codigo: "8069", nome: "Falta parcial" },
-  { chave: "horas_extras_60", codigo: "160", nome: "Horas extras 60%" },
-  { chave: "feriado_trabalhado", codigo: "326", nome: "Feriado trabalhado" },
-] as const;
-type Coluna = (typeof COLUNAS)[number];
+/** Como a coluna é chamada nos botões: o código, se houver. */
+const curto = (c: ColunaFolha) => c.codigo ?? c.rotulo;
+const completo = (c: ColunaFolha) => (c.codigo ? `${c.codigo} ${c.rotulo}` : c.rotulo);
 
 async function paraAreaDeTransferencia(texto: string) {
   if (navigator.clipboard) return navigator.clipboard.writeText(texto);
@@ -55,29 +49,29 @@ async function paraAreaDeTransferencia(texto: string) {
   if (!ok) throw new Error("copiar");
 }
 
-type Aba = "pacote" | "complemento";
+type Aba = "folha" | "complemento";
 
-export function TelaOnvio() {
+export function TelaFolha() {
   const busca = useSearch({ strict: false }) as { competencia?: string; aba?: Aba };
   const navigate = useNavigate();
   const competencia = busca.competencia ?? hoje().slice(0, 7);
-  const ir = (c: string, aba?: Aba) => void navigate({ to: "/beneficios/onvio", search: { competencia: c, aba }, replace: true } as never);
+  const ir = (c: string, aba?: Aba) => void navigate({ to: "/folha", search: { competencia: c, aba }, replace: true } as never);
   const fechamento = useQuery({ ...consultaFechamento(competencia), retry: false }).data;
   const temComplemento = fechamento?.enviado_versao != null && (fechamento.versao ?? 0) > fechamento.enviado_versao;
-  const aba: Aba = temComplemento ? (busca.aba ?? "pacote") : "pacote";
-  const pacote = useQuery({ ...consultaOnvio(competencia), enabled: aba === "pacote" });
+  const aba: Aba = temComplemento ? (busca.aba ?? "folha") : "folha";
+  const folha = useQuery({ ...consultaFolha(competencia), enabled: aba === "folha" });
   const complemento = useQuery({ ...consultaComplemento(competencia), enabled: aba === "complemento" });
-  const q = aba === "pacote" ? pacote : complemento;
+  const q = aba === "folha" ? folha : complemento;
   const [meia, setMeia] = useState(false);
   const [atual, setAtual] = useState(0);
-  const d = pacote.data;
+  const d = folha.data;
   const comp = complemento.data;
   const tela = (
     <div className={cn("flex flex-col gap-4", meia && "fixed inset-0 z-40 overflow-auto bg-fundo p-4")}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className={cn("font-bold tracking-tight", meia ? "text-xl" : "text-3xl")}>Pacote Onvio</h1>
-          {aba === "pacote" && d && (
+          <h1 className={cn("font-bold tracking-tight", meia ? "text-xl" : "text-3xl")}>Folha do mês</h1>
+          {aba === "folha" && d && (
             <span className={cn("rounded-full px-2.5 py-0.5 text-sm font-semibold", d.situacao === "aprovado" ? "bg-sucesso/15 text-sucesso" : "bg-aviso/15 text-aviso")}>
               {d.situacao === "aprovado" ? `Aprovado${d.versao ? ` v${d.versao}` : ""}` : "Rascunho"}
             </span>
@@ -100,7 +94,7 @@ export function TelaOnvio() {
         <Segmentos
           rotulo="Parte"
           opcoes={[
-            { valor: "pacote", rotulo: "Pacote" },
+            { valor: "folha", rotulo: "Folha" },
             { valor: "complemento", rotulo: "Complemento" },
           ]}
           valor={aba}
@@ -124,8 +118,8 @@ export function TelaOnvio() {
           ))}
           {q.data.linhas.length === 0 ? (
             <p className="rounded-3xl bg-superficie px-5 py-10 text-center text-texto-suave shadow-suave">Ninguém para lançar.</p>
-          ) : aba === "pacote" ? (
-            <TabelaDoPacote d={d!} grande={meia} atual={atual} setAtual={setAtual} />
+          ) : aba === "folha" ? (
+            <TabelaDaFolha d={d!} grande={meia} atual={atual} setAtual={setAtual} />
           ) : (
             <TabelaDoComplemento d={comp!} grande={meia} atual={atual} setAtual={setAtual} />
           )}
@@ -144,7 +138,7 @@ type Celula = {
   resumo?: string;
   datas: string[];
   datasRemovidas?: string[];
-  parcelas?: ParcelaOnvio[];
+  parcelas?: ParcelaFolha[];
 };
 type LinhaTabela = {
   vinculo_id: string;
@@ -156,61 +150,63 @@ type LinhaTabela = {
 };
 type Posicao = { grande: boolean; atual: number; setAtual: (f: (i: number) => number) => void };
 
-function celulaDoPacote(l: LinhaOnvio, c: Coluna): Celula | null {
-  if (c.chave === "dias_faltas") {
+function celulaDaFolha(l: LinhaFolha, c: ColunaFolha): Celula | null {
+  if (c.medida === "dias_faltas") {
     const f = l.celulas.dias_faltas;
     return f.dias ? { texto: String(f.dias), datas: f.datas, parcelas: [] } : null;
   }
-  const h = l.celulas[c.chave];
+  const h = l.celulas[c.medida];
   return h.texto ? { texto: h.texto, datas: [], parcelas: h.como_chegou } : null;
 }
 
-function celulaDoComplemento(l: LinhaComplemento, c: Coluna): Celula | null {
-  if (c.chave === "dias_faltas") {
+function celulaDoComplemento(l: LinhaComplemento, c: ColunaFolha): Celula | null {
+  if (c.medida === "dias_faltas") {
     const f = l.celulas.dias_faltas;
     return f ? { texto: String(f.diferenca_dias), resumo: `${f.antes_dias} → ${f.agora_dias}`, datas: f.datas_novas, datasRemovidas: f.datas_removidas } : null;
   }
-  const h = l.celulas[c.chave];
+  const h = l.celulas[c.medida];
   return h ? { texto: h.diferenca, resumo: `${h.antes} → ${h.agora}`, datas: [] } : null;
 }
 
-function TabelaDoPacote({ d, ...posicao }: Posicao & { d: PacoteOnvio }) {
+function TabelaDaFolha({ d, ...posicao }: Posicao & { d: FolhaDoMes }) {
   const qc = useQueryClient();
   const linhas: LinhaTabela[] = d.linhas.map((l) => ({
     vinculo_id: l.vinculo_id,
     nome: l.nome,
-    avisos: [l.lancado?.mudou && "Mudou depois de lançado: confira no Onvio.", l.mudou_depois_da_aprovacao && "Mudou depois da aprovação.", ...l.avisos].filter(
+    avisos: [l.lancado?.mudou && "Mudou depois de lançado: confira na folha.", l.mudou_depois_da_aprovacao && "Mudou depois da aprovação.", ...l.avisos].filter(
       (x): x is string => !!x,
     ),
     lancado: l.lancado ?? null,
-    celulas: COLUNAS.map((c) => celulaDoPacote(l, c)),
+    celulas: d.colunas.map((c) => celulaDaFolha(l, c)),
   }));
   return (
     <Tabela
       {...posicao}
-      rotulo={`Lançamento de rubricas de ${rotuloCompetencia(d.competencia)}`}
+      rotulo={`Folha de ${rotuloCompetencia(d.competencia)}`}
+      colunas={d.colunas}
       linhas={linhas}
       marcar={async (vinculo, lancado) => {
         const p = await marcarLancado(d.competencia, vinculo, lancado);
-        qc.setQueryData(consultaOnvio(d.competencia).queryKey, p);
+        qc.setQueryData(consultaFolha(d.competencia).queryKey, p);
       }}
     />
   );
 }
 
-function TabelaDoComplemento({ d, ...posicao }: Posicao & { d: ComplementoOnvio }) {
+function TabelaDoComplemento({ d, ...posicao }: Posicao & { d: ComplementoFolha }) {
   const qc = useQueryClient();
   const linhas: LinhaTabela[] = d.linhas.map((l) => ({
     vinculo_id: l.vinculo_id,
     nome: l.nome,
     avisos: [],
     lancado: l.lancado ?? null,
-    celulas: COLUNAS.map((c) => celulaDoComplemento(l, c)),
+    celulas: d.colunas.map((c) => celulaDoComplemento(l, c)),
   }));
   return (
     <Tabela
       {...posicao}
       rotulo={`Complemento de ${rotuloCompetencia(d.competencia)}`}
+      colunas={d.colunas}
       linhas={linhas}
       marcar={async (vinculo, lancado) => {
         try {
@@ -218,7 +214,7 @@ function TabelaDoComplemento({ d, ...posicao }: Posicao & { d: ComplementoOnvio 
           qc.setQueryData(consultaComplemento(d.competencia).queryKey, c);
         } catch (e) {
           // 409: a versão mudou; relê antes de a pessoa digitar de novo.
-          void qc.invalidateQueries({ queryKey: chavesOnvio.competencia(d.competencia) });
+          void qc.invalidateQueries({ queryKey: chavesFolha.competencia(d.competencia) });
           throw e;
         }
       }}
@@ -228,12 +224,13 @@ function TabelaDoComplemento({ d, ...posicao }: Posicao & { d: ComplementoOnvio 
 
 function Tabela({
   rotulo,
+  colunas,
   linhas,
   marcar,
   grande,
   atual,
   setAtual,
-}: Posicao & { rotulo: string; linhas: LinhaTabela[]; marcar: (vinculo: string, lancado: boolean) => Promise<void> }) {
+}: Posicao & { rotulo: string; colunas: ColunaFolha[]; linhas: LinhaTabela[]; marcar: (vinculo: string, lancado: boolean) => Promise<void> }) {
   const avisar = useAvisar();
   const [copiado, setCopiado] = useState<string | null>(null);
   const corpo = useRef<HTMLTableSectionElement>(null);
@@ -285,17 +282,17 @@ function Tabela({
             <th scope="col" className="px-1.5 py-2 text-left font-semibold">
               Empregado
             </th>
-            {COLUNAS.map((c, j) => (
-              <th key={c.chave} scope="col" className="px-1.5 py-2 font-semibold">
-                <span className="block text-base font-bold text-texto tabular-nums">{c.codigo}</span>
-                <span className="block">{c.nome}</span>
+            {colunas.map((c, j) => (
+              <th key={c.medida} scope="col" className="px-1.5 py-2 font-semibold">
+                {c.codigo && <span className="block text-base font-bold text-texto tabular-nums">{c.codigo}</span>}
+                <span className={cn("block", !c.codigo && "text-sm font-bold text-texto")}>{c.rotulo}</span>
                 <button
                   type="button"
-                  aria-label={`Copiar a coluna ${c.codigo}`}
-                  onClick={() => void copiar(`col-${c.chave}`, linhas.map((l) => l.celulas[j]?.texto ?? "").join("\n"))}
+                  aria-label={`Copiar a coluna ${curto(c)}`}
+                  onClick={() => void copiar(`col-${c.medida}`, linhas.map((l) => l.celulas[j]?.texto ?? "").join("\n"))}
                   className="mx-auto mt-1 flex size-7 items-center justify-center rounded-lg text-texto-fraco transition-colors hover:bg-texto/8 hover:text-texto"
                 >
-                  {copiado === `col-${c.chave}` ? <Check aria-hidden className="size-4 text-sucesso" /> : <Copy aria-hidden className="size-4" />}
+                  {copiado === `col-${c.medida}` ? <Check aria-hidden className="size-4 text-sucesso" /> : <Copy aria-hidden className="size-4" />}
                 </button>
               </th>
             ))}
@@ -311,11 +308,11 @@ function Tabela({
                 {l.nome}
                 <Observacoes avisos={l.avisos} />
               </th>
-              {COLUNAS.map((c, j) => {
+              {colunas.map((c, j) => {
                 const v = l.celulas[j];
-                const chave = `${l.vinculo_id}-${c.chave}`;
+                const chave = `${l.vinculo_id}-${c.medida}`;
                 return (
-                  <td key={c.chave} className={celula}>
+                  <td key={c.medida} className={celula}>
                     {!v ? (
                       <span aria-label="nada" className="text-texto-fraco">
                         —
@@ -326,7 +323,7 @@ function Tabela({
                         <span className="inline-flex items-center gap-0.5">
                           <button
                             type="button"
-                            aria-label={`Copiar ${c.codigo} de ${l.nome}: ${v.texto}`}
+                            aria-label={`Copiar ${curto(c)} de ${l.nome}: ${v.texto}`}
                             onClick={() => void copiar(chave, v.texto)}
                             className={cn(
                               "rounded-lg px-1.5 py-0.5 transition-colors hover:bg-texto/10",
@@ -346,7 +343,7 @@ function Tabela({
                               {copiado === `${chave}-datas` ? <Check aria-hidden className="size-4 text-sucesso" /> : <CalendarDays aria-hidden className="size-4" />}
                             </button>
                           )}
-                          {v.parcelas && <ComoChegou titulo={`${c.codigo} ${c.nome} de ${l.nome}`} parcelas={v.parcelas} datas={v.datas} total={v.texto} />}
+                          {v.parcelas && <ComoChegou titulo={`${completo(c)} de ${l.nome}`} parcelas={v.parcelas} datas={v.datas} total={v.texto} />}
                         </span>
                         {v.resumo &&
                           v.datas.map((x) => (
@@ -367,7 +364,7 @@ function Tabela({
               <td className={celula}>
                 <input
                   type="checkbox"
-                  aria-label={`Lançado no Onvio: ${l.nome}`}
+                  aria-label={`Lançado na folha: ${l.nome}`}
                   checked={pedido?.vinculo === l.vinculo_id ? pedido.lancado : !!l.lancado}
                   disabled={lancar.isPending}
                   onChange={(e) => {
@@ -406,7 +403,7 @@ function Observacoes({ avisos }: { avisos: string[] }) {
   );
 }
 
-function ComoChegou({ titulo, parcelas, datas, total }: { titulo: string; parcelas: ParcelaOnvio[]; datas: string[]; total: string }) {
+function ComoChegou({ titulo, parcelas, datas, total }: { titulo: string; parcelas: ParcelaFolha[]; datas: string[]; total: string }) {
   const ancora = useRef<HTMLButtonElement>(null);
   const [aberto, setAberto] = useState(false);
   return (

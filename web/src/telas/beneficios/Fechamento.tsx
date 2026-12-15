@@ -170,7 +170,7 @@ function FormEnviado({ f, aoFechar }: { f: Fechamento; aoFechar: () => void }) {
   }
   return (
     <div className="flex flex-col gap-4">
-      <CampoData rotulo="Digitado no Onvio em" valor={data} aoMudar={setData} autoFoco />
+      <CampoData rotulo="Digitado na folha em" valor={data} aoMudar={setData} autoFoco />
       {erro && <Aviso tom="perigo">{erro}</Aviso>}
       <div className="flex justify-end gap-2">
         <Botao variante="fantasma" onClick={aoFechar}>
@@ -269,16 +269,16 @@ export function BloqueiosEPendencias({ f, dirige }: { f: Fechamento; dirige: boo
 
 export function FaixaDeriva({ f, dirige }: { f: Fechamento; dirige: boolean }) {
   const [aberto, setAberto] = useState(false);
-  // `deriva` só fala de valores; o pacote Onvio pode mudar sozinho.
-  const soOnvio = !f.deriva && f.onvio_mudou.length > 0;
-  if (!f.deriva && !soOnvio) return null;
+  // `deriva` só fala de valores; a folha do mês pode mudar sozinha.
+  const soFolha = !f.deriva && f.folha_mudou.length > 0;
+  if (!f.deriva && !soFolha) return null;
   const n = f.deriva?.itens ?? 0;
   return (
     <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-aviso-fundo px-4 py-3">
       <p className="flex items-center gap-2.5">
         <TriangleAlert aria-hidden className="size-5 shrink-0 text-aviso" />
         <span>
-          <span className="font-semibold">Mudou desde a aprovação</span> · {soOnvio ? "pacote Onvio" : n === 1 ? "1 valor" : `${n} valores`}
+          <span className="font-semibold">Mudou desde a aprovação</span> · {soFolha ? "folha do mês" : n === 1 ? "1 valor" : `${n} valores`}
         </span>
       </p>
       <Botao variante="secundaria" tamanho="pequeno" onClick={() => setAberto(true)}>
@@ -297,9 +297,9 @@ function DiffEResolucao({ f, dirige, aoFechar }: { f: Fechamento; dirige: boolea
   const avisar = useAvisar();
   const sugestao = f.deriva?.padrao ?? "retificar";
   const [marcada, setEscolha] = useState<Resolucao>(sugestao);
-  // Sem diferença de valor não há o que levar: só retificar atualiza o pacote Onvio.
-  const soOnvio = !!q.data && q.data.itens.length === 0;
-  const escolha: Resolucao = soOnvio ? "retificar" : marcada;
+  // Sem diferença de valor não há o que levar: só retificar atualiza a folha do mês.
+  const soFolha = !!q.data && q.data.itens.length === 0;
+  const escolha: Resolucao = soFolha ? "retificar" : marcada;
   const [motivo, setMotivo] = useState("");
   const [semMotivo, setSemMotivo] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -348,14 +348,14 @@ function DiffEResolucao({ f, dirige, aoFechar }: { f: Fechamento; dirige: boolea
           ))}
         </ul>
       )}
-      {q.data && q.data.onvio_mudou.length > 0 && (
+      {q.data && q.data.folha_mudou.length > 0 && (
         <p className="text-sm">
-          <span className="font-semibold">Pacote Onvio mudou:</span> {q.data.onvio_mudou.join(", ")}
+          <span className="font-semibold">Folha do mês mudou:</span> {q.data.folha_mudou.join(", ")}
         </p>
       )}
       {dirige && (
         <>
-          {!soOnvio && (
+          {!soFolha && (
           <Segmentos
             rotulo="Resolução"
             opcoes={[

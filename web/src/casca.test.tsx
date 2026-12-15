@@ -62,7 +62,7 @@ describe("casca", () => {
     expect(naBarra.join(" ")).toMatch(/Início.*Agora.*Pessoas.*Ocorrências/);
     await u.click(within(nav).getByRole("button", { name: "Mais" }));
     const menu = screen.getByRole("menu", { name: "Mais" });
-    expect(within(menu).getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Escala", "Extras e avulsos", "Benefícios do mês", "Documentos"]);
+    expect(within(menu).getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Escala", "Extras e avulsos", "Benefícios do mês", "Folha do mês", "Documentos"]);
     await u.click(within(menu).getByRole("menuitem", { name: "Benefícios do mês" }));
     expect(await screen.findByRole("heading", { name: "Benefícios do mês" })).toBeInTheDocument();
   });
@@ -128,6 +128,7 @@ describe("casca", () => {
       "Tipos de ocorrência",
       "Fornecedores",
       "Valores",
+      "Rubricas da folha",
       "Usuários",
       "Cargos",
       "Plantões",

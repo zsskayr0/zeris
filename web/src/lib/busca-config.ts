@@ -46,6 +46,7 @@ const INDICE: Record<string, Entrada[]> = {
     ["Benefícios", "va vt vale alimentação transporte adiantamento marmita valor por dia reajuste histórico"],
     ["Extras", "valor extra plantão pix padrão reajuste histórico percentual contracheque"],
   ],
+  rubricas: [["Colunas da folha", "rubrica código ordem rótulo folha do mês"]],
   sistema: [
     ["Proteção dos dados", "backup cópia de segurança restaurar"],
     ["Banco de dados", "integridade snapshot versão"],

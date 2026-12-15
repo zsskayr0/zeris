@@ -19,8 +19,8 @@ import { TelaInstalacao } from "@/telas/Instalacao";
 import { TelaPessoa } from "@/telas/PessoaPerfil";
 import { TelaImportarSentinela } from "@/telas/importacao/Sentinela";
 import { TelaOcorrencias } from "@/telas/Ocorrencias";
-import { TelaOnvio } from "@/telas/beneficios/Onvio";
 import { TelaBeneficios } from "@/telas/beneficios/TelaBeneficios";
+import { TelaFolha } from "@/telas/folha/Folha";
 import { TelaExtras } from "@/telas/pagamentos/Extras";
 import { TelaPessoas } from "@/telas/Pessoas";
 import { TelaMesclar } from "@/telas/pessoas/Mesclar";
@@ -229,18 +229,18 @@ const rotaExtras = createRoute({
 });
 
 /** Benefícios do mês (F3, fatia 2): Direção e Administrativo leem (a Consulta não); calcular e ajustar, a Direção. */
-/** Pacote Onvio (F3, fatia 4): a tabela para digitar no "Lançamento de Rubricas". */
-const rotaOnvio = createRoute({
+/** Folha do mês (F3; D44): a tabela para digitar no sistema da folha. */
+const rotaFolha = createRoute({
   getParentRoute: () => rotaApp,
-  path: "/beneficios/onvio",
+  path: "/folha",
   validateSearch: z.object({
     competencia: z.string().regex(/^\d{4}-\d{2}$/).optional().catch(undefined),
-    aba: z.enum(["pacote", "complemento"]).optional().catch(undefined),
+    aba: z.enum(["folha", "complemento"]).optional().catch(undefined),
   }),
   beforeLoad: ({ context }) => {
     if (!context.eu.capacidades.editar_dados) throw redirect({ to: "/", replace: true });
   },
-  component: TelaOnvio,
+  component: TelaFolha,
 });
 
 const rotaBeneficios = createRoute({
@@ -309,5 +309,5 @@ export const arvore = raiz.addChildren([
   rotaInstalacao,
   rotaConvite,
   rotaTrocarSenha,
-  rotaApp.addChildren([rotaInicio, rotaAgora, rotaEscala, rotaCapturar, rotaAcervo, rotaAClassificar, rotaImportacoesDocumentos, rotaCruzamento, rotaPessoas, rotaMesclar, rotaPessoa, rotaOcorrencias, rotaImportar, rotaExtras, rotaBeneficios, rotaOnvio, ...atalhos]),
+  rotaApp.addChildren([rotaInicio, rotaAgora, rotaEscala, rotaCapturar, rotaAcervo, rotaAClassificar, rotaImportacoesDocumentos, rotaCruzamento, rotaPessoas, rotaMesclar, rotaPessoa, rotaOcorrencias, rotaImportar, rotaExtras, rotaBeneficios, rotaFolha, ...atalhos]),
 ]);

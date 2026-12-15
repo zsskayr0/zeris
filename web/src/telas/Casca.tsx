@@ -1,6 +1,6 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
-import { Calculator, CalendarDays, CalendarX2, ChevronDown, Clock3, Ellipsis, FileText, FileUp, HandCoins, House, LogOut, UsersRound, PanelLeftClose, PanelLeftOpen, Settings, UserRound } from "lucide-react";
+import { Calculator, CalendarDays, CalendarX2, ChevronDown, Clock3, Ellipsis, FileText, FileUp, HandCoins, House, LogOut, ReceiptText, UsersRound, PanelLeftClose, PanelLeftOpen, Settings, UserRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { api, chamar, eErroApi } from "@/api/cliente";
 import { chaves, consultaEu, consultaInstalacao } from "@/api/consultas";
@@ -33,7 +33,7 @@ export function Raiz() {
   );
 }
 
-type Destino = "/" | "/agora" | "/escala" | "/pessoas" | "/ocorrencias" | "/extras" | "/beneficios" | "/documentos" | "/capturar";
+type Destino = "/" | "/agora" | "/escala" | "/pessoas" | "/ocorrencias" | "/extras" | "/beneficios" | "/folha" | "/documentos" | "/capturar";
 
 /**
  * Item de navegação. No computador: linha com ícone e nome (recolhido, só o ícone, com o nome num balão).
@@ -110,7 +110,7 @@ type ItemPrincipal = { to: Destino; rotulo: string; curto?: string; icone: React
 
 /** Na barra do celular cabem 5: os 4 primeiros desta ordem e o "Mais" com o resto. */
 // "/capturar" (Enviar documento) só existe para a Consulta, e é a ação principal desse papel: fica na barra.
-const ORDEM_CELULAR: Destino[] = ["/", "/agora", "/pessoas", "/capturar", "/ocorrencias", "/escala", "/documentos", "/beneficios", "/extras"];
+const ORDEM_CELULAR: Destino[] = ["/", "/agora", "/pessoas", "/capturar", "/ocorrencias", "/escala", "/documentos", "/beneficios", "/extras", "/folha"];
 const CABEM_NO_CELULAR = 5;
 
 export function separarCelular(itens: ItemPrincipal[]): { barra: Set<Destino>; mais: ItemPrincipal[] } {
@@ -200,6 +200,7 @@ export function Casca() {
       ? ([
           { to: "/extras", rotulo: "Extras e avulsos", curto: "Extras", icone: icone(HandCoins) },
           { to: "/beneficios", rotulo: "Benefícios do mês", curto: "Benefícios", icone: icone(Calculator) },
+          { to: "/folha", rotulo: "Folha do mês", curto: "Folha", icone: icone(ReceiptText) },
           { to: "/documentos", rotulo: "Documentos", icone: <IconeDocumentos recolhido={recolhido} /> },
         ] satisfies ItemPrincipal[])
       : ([{ to: "/capturar", rotulo: "Enviar documento", curto: "Enviar", icone: icone(FileUp) }] satisfies ItemPrincipal[])),
@@ -295,7 +296,7 @@ export function Casca() {
           </div>
         </header>
         <main id="conteudo" className="min-w-0 flex-1 px-4 pt-4 pb-28 md:px-10 md:pt-6 md:pb-10">
-          <div key={caminho} className={cn("anima-rota mx-auto w-full", caminho.startsWith("/pessoas") || caminho.startsWith("/ocorrencias") || caminho.startsWith("/beneficios") ? "max-w-7xl" : "max-w-5xl")}>
+          <div key={caminho} className={cn("anima-rota mx-auto w-full", caminho.startsWith("/pessoas") || caminho.startsWith("/ocorrencias") || caminho.startsWith("/beneficios") || caminho.startsWith("/folha") ? "max-w-7xl" : "max-w-5xl")}>
             <Outlet />
           </div>
         </main>
