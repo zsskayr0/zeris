@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowDown, ArrowUp, CalendarClock, ChevronRight, Columns3, Download, Eye, History, LayoutGrid, List, Phone, Search, UserRoundPlus, X } from "lucide-react";
-import { type CSSProperties, type KeyboardEvent, type ReactNode, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { consultaEu } from "@/api/consultas";
 import {
   consultaEquipes,
@@ -520,6 +520,23 @@ function Tabela({
 }) {
   const navigate = useNavigate();
   const corpo = useRef<HTMLTableSectionElement>(null);
+  const cartao = useRef<HTMLDivElement>(null);
+  const [espaco, setEspaco] = useState(160);
+  // Distância do cartão ao topo da página (independe da rolagem); refeita quando a janela ou o conteúdo acima mudam.
+  useEffect(() => {
+    const medir = () => {
+      const c = cartao.current;
+      if (c) setEspaco(Math.round(c.getBoundingClientRect().top + window.scrollY));
+    };
+    medir();
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(medir);
+    ro?.observe(document.body);
+    window.addEventListener("resize", medir);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", medir);
+    };
+  }, []);
 
   function teclas(e: KeyboardEvent) {
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
@@ -537,7 +554,7 @@ function Tabela({
         key={id}
         scope="col"
         aria-sort={ativa ? (ordem.direcao === "asc" ? "ascending" : "descending") : undefined}
-        className="sticky top-16 z-10 border-b border-texto/6 bg-superficie px-2 py-2.5 text-left text-xs font-semibold tracking-wide text-texto-fraco uppercase first:pl-4"
+        className="sticky top-0 z-10 border-b border-texto/6 bg-superficie px-2 py-2.5 text-left text-xs font-semibold tracking-wide text-texto-fraco uppercase first:pl-4"
       >
         {ordenavel ? (
           <button type="button" onClick={() => aoOrdenar(id)} className="group inline-flex items-center gap-1 uppercase hover:text-texto">
@@ -560,12 +577,18 @@ function Tabela({
   };
 
   return (
-    <div className="min-w-0 rounded-3xl bg-superficie p-2 shadow-suave max-md:hidden max-xl:overflow-x-auto">
+    // O cartão é o contêiner de rolagem: a altura é o que sobra da janela abaixo dele, então o cabeçalho (sticky top-0)
+    // nunca depende da altura da barra do topo, do zoom ou do conteúdo acima.
+    <div
+      ref={cartao}
+      style={{ maxHeight: `max(14rem, calc(100dvh - ${espaco}px - 1rem))` }}
+      className="min-w-0 scroll-pt-12 overflow-auto overscroll-contain rounded-3xl bg-superficie pb-2 shadow-suave max-md:hidden"
+    >
       <table className="w-full border-separate border-spacing-0" aria-label="Pessoas" aria-busy={carregando || undefined}>
         <thead>
           <tr>
             {selecao && (
-              <th scope="col" className="sticky top-16 z-10 border-b border-texto/6 bg-superficie w-10 py-1 pl-1">
+              <th scope="col" className="sticky top-0 z-10 border-b border-texto/6 bg-superficie w-10 py-1 pl-1">
                 <CaixaSelecao
                   marcada={selecao.estadoCabecalho}
                   rotulo={`Selecionar todas as ${linhas.length} pessoas filtradas`}
@@ -575,7 +598,7 @@ function Tabela({
             )}
             {cabecalho("nome", "Nome", true)}
             {colunas.map((c) => cabecalho(c.id, c.titulo, !!c.ordenar))}
-            <th aria-hidden className="sticky top-16 z-10 border-b border-texto/6 bg-superficie w-8" />
+            <th aria-hidden className="sticky top-0 z-10 border-b border-texto/6 bg-superficie w-8" />
           </tr>
         </thead>
         <tbody ref={corpo} onKeyDown={teclas}>
