@@ -2863,6 +2863,14 @@ export interface components {
             /** Format: int64 */
             versao: number;
         };
+        /** @description O afastamento de quem está afastado na data consultada. */
+        AfastamentoResumo: {
+            /** @description Último dia; `null` = sem data de volta. */
+            fim?: string | null;
+            inicio: string;
+            /** @description Nome do tipo (ex.: "Afastamento por doença"); "Afastamento" para quem não vê a classe dele. */
+            tipo: string;
+        };
         /** @description Dias de trabalho da pessoa dentro do período, pela escala vigente. */
         Afeta: {
             dias: components["schemas"]["DiaDeTrabalho"][];
@@ -6319,6 +6327,7 @@ export interface components {
         PessoaLinha: {
             /** @description Datas que faltam em algum vínculo (D47): `admissao`, `desligamento`. */
             a_confirmar: string[];
+            afastamento?: components["schemas"]["AfastamentoResumo"] | null;
             agendadas: components["schemas"]["Agendada"][];
             apelido?: string | null;
             cargo?: components["schemas"]["RefCargo"] | null;
@@ -14007,26 +14016,26 @@ export interface operations {
     };
     linha_do_tempo: {
         parameters: {
-            query?: never;
-            header?: never;
-            path: {
+            query?: {
                 /** @description Primeiro dia (inclusive), `AAAA-MM-DD`. */
-                de: string | null;
+                de?: string;
                 /** @description Último dia (inclusive), `AAAA-MM-DD`. */
-                ate: string | null;
+                ate?: string;
                 /**
                  * @description Tipos separados por vírgula: `admissao`, `readmissao`, `desligamento`, `cargo`, `escala`,
                  *     `departamento`, `salario`, `ferias_inicio`, `ferias_fim`, `afastamento_inicio`,
                  *     `afastamento_fim`, ou os grupos `ferias` e `afastamento`.
                  */
-                tipos: string | null;
+                tipos?: string;
                 /** @description Id do departamento: o vínculo estava nele na data, ou o evento é a entrada ou a saída dele. */
-                departamento: string | null;
+                departamento?: string;
                 /** @description Id da pessoa. */
-                pessoa: string | null;
-                pagina: number | null;
-                por_pagina: number | null;
+                pessoa?: string;
+                pagina?: number;
+                por_pagina?: number;
             };
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;

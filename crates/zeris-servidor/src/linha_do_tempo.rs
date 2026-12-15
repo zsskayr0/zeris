@@ -114,6 +114,7 @@ pub struct PaginaLinhaDoTempo {
 }
 
 #[derive(Debug, Clone, Default, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct FiltroLinhaDoTempo {
     /// Primeiro dia (inclusive), `AAAA-MM-DD`.
     #[serde(default)]

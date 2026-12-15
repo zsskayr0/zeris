@@ -9144,86 +9144,65 @@
         "parameters": [
           {
             "name": "de",
-            "in": "path",
+            "in": "query",
             "description": "Primeiro dia (inclusive), `AAAA-MM-DD`.",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
             "name": "ate",
-            "in": "path",
+            "in": "query",
             "description": "Último dia (inclusive), `AAAA-MM-DD`.",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
             "name": "tipos",
-            "in": "path",
+            "in": "query",
             "description": "Tipos separados por vírgula: `admissao`, `readmissao`, `desligamento`, `cargo`, `escala`,\n`departamento`, `salario`, `ferias_inicio`, `ferias_fim`, `afastamento_inicio`,\n`afastamento_fim`, ou os grupos `ferias` e `afastamento`.",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
             "name": "departamento",
-            "in": "path",
+            "in": "query",
             "description": "Id do departamento: o vínculo estava nele na data, ou o evento é a entrada ou a saída dele.",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
             "name": "pessoa",
-            "in": "path",
+            "in": "query",
             "description": "Id da pessoa.",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
             "name": "pagina",
-            "in": "path",
-            "required": true,
+            "in": "query",
+            "required": false,
             "schema": {
-              "type": [
-                "integer",
-                "null"
-              ],
+              "type": "integer",
               "format": "int32",
               "minimum": 0
             }
           },
           {
             "name": "por_pagina",
-            "in": "path",
-            "required": true,
+            "in": "query",
+            "required": false,
             "schema": {
-              "type": [
-                "integer",
-                "null"
-              ],
+              "type": "integer",
               "format": "int32",
               "minimum": 0
             }
@@ -16545,6 +16524,30 @@
           "versao": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "AfastamentoResumo": {
+        "type": "object",
+        "description": "O afastamento de quem está afastado na data consultada.",
+        "required": [
+          "tipo",
+          "inicio"
+        ],
+        "properties": {
+          "fim": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Último dia; `null` = sem data de volta."
+          },
+          "inicio": {
+            "type": "string"
+          },
+          "tipo": {
+            "type": "string",
+            "description": "Nome do tipo (ex.: \"Afastamento por doença\"); \"Afastamento\" para quem não vê a classe dele."
           }
         }
       },
@@ -28600,6 +28603,17 @@
               "type": "string"
             },
             "description": "Datas que faltam em algum vínculo (D47): `admissao`, `desligamento`."
+          },
+          "afastamento": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AfastamentoResumo",
+                "description": "Só quando `situacao = afastado`: o afastamento aberto na data."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "agendadas": {
             "type": "array",

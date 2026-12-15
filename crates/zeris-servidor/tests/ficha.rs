@@ -427,6 +427,16 @@ async fn afastamento_muda_a_situacao_e_consulta_ve_so_ausencia() {
 
     let lista = a.ok("consulta", "GET", "/api/v1/pessoas?visao=afastados", None).await;
     assert_eq!(lista.as_array().unwrap().len(), 1);
+    // O tipo do afastamento só para quem vê a classe dele (saúde).
+    assert_eq!(lista[0]["afastamento"]["tipo"], "Afastamento", "{lista}");
+    assert_eq!(lista[0]["afastamento"]["inicio"], inicio);
+    assert_eq!(lista[0]["afastamento"]["fim"], fim);
+    let dir_lista = a.ok("direcao", "GET", "/api/v1/pessoas?visao=afastados", None).await;
+    assert_eq!(dir_lista[0]["afastamento"]["tipo"], "Afastamento por doença");
+    let todos = a.ok("direcao", "GET", "/api/v1/pessoas?visao=todos", None).await;
+    assert!(
+        todos.as_array().unwrap().iter().all(|p| p["situacao"] == "afastado" || p["afastamento"].is_null())
+    );
 
     // Férias exigem o último dia.
     let (s, _) = a

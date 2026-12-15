@@ -239,6 +239,18 @@ pub struct PessoaLinha {
     pub agendadas: Vec<Agendada>,
     /// Datas que faltam em algum vínculo (D47): `admissao`, `desligamento`.
     pub a_confirmar: Vec<String>,
+    /// Só quando `situacao = afastado`: o afastamento aberto na data.
+    pub afastamento: Option<AfastamentoResumo>,
+}
+
+/// O afastamento de quem está afastado na data consultada.
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct AfastamentoResumo {
+    /// Nome do tipo (ex.: "Afastamento por doença"); "Afastamento" para quem não vê a classe dele.
+    pub tipo: String,
+    pub inicio: String,
+    /// Último dia; `null` = sem data de volta.
+    pub fim: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
@@ -843,7 +855,16 @@ struct VinculoBd {
     departamento: Vec<LinhaSerie>,
     elegibilidade: Vec<LinhaSerie>,
     /// Afastamentos `[inicio, fim]` (fim inclusive; `None` = sem data de volta).
-    afastamentos: Vec<(Date, Option<Date>)>,
+    afastamentos: Vec<AfastamentoBd>,
+}
+
+/// Afastamento do vínculo (ocorrência de efeito `afastamento`).
+struct AfastamentoBd {
+    inicio: Date,
+    fim: Option<Date>,
+    /// Nome do tipo e classe de sensibilidade, para dizer qual é o afastamento a quem pode ver.
+    tipo: String,
+    classe: String,
 }
 
 /// Começo das vigências de um vínculo sem admissão conhecida (D47): vale "desde sempre" até a
@@ -877,13 +898,17 @@ impl VinculoBd {
     /// afastamento vigente.
     fn situacao(&self, d: Date) -> Option<Situacao> {
         match self.datas.situacao_em(d) {
-            Some(Situacao::Ativo)
-                if self.afastamentos.iter().any(|(i, f)| *i <= d && f.is_none_or(|f| d <= f)) =>
-            {
-                Some(Situacao::Afastado)
-            }
+            Some(Situacao::Ativo) if self.afastamento_em(d).is_some() => Some(Situacao::Afastado),
             s => s,
         }
+    }
+
+    /// O afastamento aberto em `d` (o que começou por último, se houver mais de um).
+    fn afastamento_em(&self, d: Date) -> Option<&AfastamentoBd> {
+        self.afastamentos
+            .iter()
+            .filter(|a| a.inicio <= d && a.fim.is_none_or(|f| d <= f))
+            .max_by_key(|a| a.inicio)
     }
 
     /// Chave para ordenar vínculos de uma pessoa (o externo sem início usa a data do cadastro).
@@ -968,15 +993,17 @@ fn carregar_vinculos(conn: &Connection, pessoa_id: Option<&str>) -> Result<Vec<V
     let mut salario = vigencias::carregar_por_vinculo(conn, Serie::VinculoSalarioExcecao, pessoa_id)?;
     let mut departamento = vigencias::carregar_por_vinculo(conn, Serie::VinculoDepartamento, pessoa_id)?;
     let mut elegibilidade = vigencias::carregar_por_vinculo(conn, Serie::VinculoElegibilidade, pessoa_id)?;
-    let mut afastamentos: HashMap<String, Vec<(String, Option<String>)>> = HashMap::new();
+    type Bruto = (String, Option<String>, String, String);
+    let mut afastamentos: HashMap<String, Vec<Bruto>> = HashMap::new();
     let mut stmt = conn.prepare_cached(
-        "SELECT o.vinculo_id, o.inicio, o.fim FROM ocorrencia o JOIN ocorrencia_tipo t ON t.id = o.tipo_id
+        "SELECT o.vinculo_id, o.inicio, o.fim, t.nome, t.classe_sensibilidade
+         FROM ocorrencia o JOIN ocorrencia_tipo t ON t.id = o.tipo_id
          WHERE o.excluida_em IS NULL AND t.efeito = 'afastamento' AND o.vinculo_id IS NOT NULL
            AND (?1 IS NULL OR o.vinculo_id IN (SELECT id FROM vinculo WHERE pessoa_id = ?1))",
     )?;
     let mut linhas = stmt.query([pessoa_id])?;
     while let Some(r) = linhas.next()? {
-        afastamentos.entry(r.get(0)?).or_default().push((r.get(1)?, r.get(2)?));
+        afastamentos.entry(r.get(0)?).or_default().push((r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?));
     }
     for mut v in brutos {
         v.cargo = cargo.remove(&v.id).unwrap_or_default();
@@ -984,9 +1011,9 @@ fn carregar_vinculos(conn: &Connection, pessoa_id: Option<&str>) -> Result<Vec<V
         v.salario = salario.remove(&v.id).unwrap_or_default();
         v.departamento = departamento.remove(&v.id).unwrap_or_default();
         v.elegibilidade = elegibilidade.remove(&v.id).unwrap_or_default();
-        for (i, f) in afastamentos.remove(&v.id).unwrap_or_default() {
-            if let Some(i) = data_bd(Some(i))? {
-                v.afastamentos.push((i, data_bd(f)?));
+        for (i, f, tipo, classe) in afastamentos.remove(&v.id).unwrap_or_default() {
+            if let Some(inicio) = data_bd(Some(i))? {
+                v.afastamentos.push(AfastamentoBd { inicio, fim: data_bd(f)?, tipo, classe });
             }
         }
         saida.push(v);
@@ -1147,7 +1174,8 @@ fn principal<'a>(vinculos: &[&'a VinculoBd], d: Date) -> Option<(&'a VinculoBd, 
 }
 
 fn na_casa(v: &VinculoBd, d: Date) -> bool {
-    !matches!(v.situacao(d), Some(Situacao::Desligado | Situacao::Desconhecida))
+    // Desligado e afastado não cobram cargo nem escala a definir (D49).
+    !matches!(v.situacao(d), Some(Situacao::Desligado | Situacao::Desconhecida | Situacao::Afastado))
 }
 
 fn numeros(vinculos: &[&VinculoBd]) -> HashMap<String, u32> {
@@ -1347,7 +1375,20 @@ pub fn listar(conn: &Connection, papel: Papel, f: &FiltroLista) -> Result<Vec<Pe
         if !f.equipes.is_empty() && !equipe.as_ref().is_some_and(|e| f.equipes.contains(&e.id)) {
             continue;
         }
+        let afastamento = princ
+            .filter(|_| situacao == Some(Situacao::Afastado))
+            .and_then(|(v, _)| v.afastamento_em(em))
+            .map(|a| AfastamentoResumo {
+                tipo: if a.classe.parse::<ClasseSensibilidade>().ok().is_some_and(|c| vis.ve(c)) {
+                    a.tipo.clone()
+                } else {
+                    "Afastamento".into()
+                },
+                inicio: formatar_data(a.inicio),
+                fim: a.fim.map(formatar_data),
+            });
         saida.push(PessoaLinha {
+            afastamento,
             id: p.id.clone(),
             matricula: princ.and_then(|(v, _)| v.matricula),
             nome: p.nome.clone(),
