@@ -673,3 +673,49 @@ async fn agendada_correcao_salario_efetivo_e_cadastros() {
         .await;
     assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
 }
+
+#[tokio::test]
+async fn corrigir_o_cpf_pelo_campo_da_pessoa() {
+    let a = ambiente();
+    let certo = cpf([2, 5, 2, 5, 8, 8, 1, 3, 6]).digitos().to_string();
+    let alheio = cpf([7, 3, 7, 3, 1, 9, 4, 2, 5]).digitos().to_string();
+    let errado = cpf([8, 1, 8, 1, 6, 2, 0, 7, 3]).digitos().to_string();
+    let (_, outra) = a
+        .criar_pessoa(
+            json!({ "nome": "Nara Exemplo", "tipo": "clt", "inicio": "2025-01-02", "cpf": alheio }),
+            "cpf-a-000000001",
+        )
+        .await;
+    assert!(outra["id"].is_string(), "{outra}");
+    let (_, c) = a
+        .criar_pessoa(
+            json!({ "nome": "Otto Exemplo", "tipo": "clt", "inicio": "2025-01-02", "cpf": errado }),
+            "cpf-b-000000001",
+        )
+        .await;
+    let rota = format!("/api/v1/pessoas/{}", c["id"].as_str().unwrap());
+    let corpo = |valor: Value, versao: i64| Some(json!({ "campo": "cpf", "valor": valor, "versao": versao }));
+
+    let (s, _) = a.pedir("consulta", "PATCH", &rota, corpo(json!(certo), 1)).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+    let (s, _) = a.pedir("administrativo", "PATCH", &rota, corpo(json!("123"), 1)).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    let (s, e) = a.pedir("administrativo", "PATCH", &rota, corpo(json!(alheio), 1)).await;
+    assert_eq!((s, e["erro"].as_str()), (StatusCode::CONFLICT, Some("cpf_em_uso")));
+    assert!(!e.to_string().contains("Nara"), "não revela de quem é: {e}");
+
+    let (s, v) = a.pedir("administrativo", "PATCH", &rota, corpo(json!(certo), 1)).await;
+    assert_eq!((s, v["versao"].as_i64()), (StatusCode::OK, Some(2)), "{v}");
+    let (s, e) = a.pedir("direcao", "PATCH", &rota, corpo(json!(errado), 1)).await;
+    assert_eq!((s, e["erro"].as_str()), (StatusCode::CONFLICT, Some("conflito_campo")));
+    assert!(!e.to_string().contains(&certo), "o valor atual vem mascarado: {e}");
+    let (s, v) = a.pedir("direcao", "PATCH", &rota, corpo(Value::Null, 2)).await;
+    assert_eq!((s, v["versao"].as_i64()), (StatusCode::OK, Some(3)), "{v}");
+    assert_eq!(
+        a.contar(
+            "SELECT count(*) FROM auditoria WHERE entidade = 'pessoa' AND json_extract(depois, '$.campo') = 'cpf'
+                AND json_extract(antes, '$.valor') IS NOT NULL"
+        ),
+        2
+    );
+}
