@@ -84,6 +84,8 @@ test("criar pessoa, mudar o cargo a partir de uma data e ver a situação no pas
 
   await test.step("antes da admissão, a pessoa não está na equipe", async () => {
     await page.goto(`/pessoas?em=${ANO}-01-01`);
-    await expect(page.getByText("Ninguém nesta visão.")).toBeVisible();
+    // Outros testes deixam gente admitida antes: o que vale é esta pessoa não aparecer.
+    await expect(page.getByRole("heading", { name: "Pessoas" })).toBeVisible();
+    await expect(linha).toHaveCount(0);
   });
 });
