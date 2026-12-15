@@ -60,6 +60,8 @@
   --color-texto: #ececf1;
   --color-texto-suave: #a9b0bf;
   --color-texto-fraco: #8e8e96;
+  /* Faixas do gráfico da linha do tempo: luminosidade do fundo da faixa (o texto usa --color-texto). */
+  --serie-l: 0.36;
   --color-primaria: oklch(0.74 0.12 var(--matiz));
   --color-primaria-forte: oklch(0.82 0.088 var(--matiz));
   --color-primaria-fundo: oklch(0.27 0.045 var(--matiz));
@@ -94,6 +96,7 @@ html[data-tema="claro"] {
   --color-texto: #0f1729;
   --color-texto-suave: #3d4a63;
   --color-texto-fraco: #55627c;
+  --serie-l: 0.86;
   --color-primaria: oklch(0.5 0.085 var(--matiz));
   --color-primaria-forte: oklch(0.42 0.072 var(--matiz));
   --color-primaria-fundo: oklch(0.95 0.022 var(--matiz));

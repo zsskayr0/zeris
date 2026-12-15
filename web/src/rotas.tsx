@@ -212,6 +212,8 @@ const rotaLinhaDoTempo = createRoute({
   getParentRoute: () => rotaApp,
   path: "/linha-do-tempo",
   validateSearch: z.object({
+    vista: z.enum(["lista"]).optional().catch(undefined),
+    ordem: z.enum(["admissao", "departamento"]).optional().catch(undefined),
     periodo: z.enum(["30", "90", "ano"]).optional().catch(undefined),
     tipos: lista(z.string()),
     departamento: z.string().optional().catch(undefined),

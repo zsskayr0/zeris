@@ -3,9 +3,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Briefcase, CalendarClock, DoorClosed, DoorOpen, Layers, LogOut, Palmtree, RotateCcw, Stethoscope, Wallet } from "lucide-react";
-import type { ReactNode } from "react";
-import { consultaLinhaDoTempo, type EventoLinhaDoTempo, type TipoEvento } from "@/api/linhaDoTempo";
+import { type ReactNode, useState } from "react";
+import { consultaFaixas, consultaLinhaDoTempo, type EventoLinhaDoTempo, type TipoEvento } from "@/api/linhaDoTempo";
 import { Avatar } from "@/componentes/Avatar";
+import { Gantt } from "@/componentes/pessoas/Gantt";
+import { Segmentos } from "@/componentes/ui/segmentos";
 import { formatarDataCurta } from "@/lib/datas";
 import { mensagemDeErro } from "@/lib/erros";
 import { cn } from "@/lib/utils";
@@ -90,8 +92,35 @@ export function LinhaDoTempo({ eventos, comPessoa = false }: { eventos: readonly
   );
 }
 
-/** A trajetória de uma pessoa (aba Histórico › Linha do tempo). */
+/** A trajetória de uma pessoa (aba Histórico › Linha do tempo): Gráfico (o padrão) ou Lista. */
 export function TrajetoriaDaPessoa({ pessoaId }: { pessoaId: string }) {
+  const [vista, setVista] = useState<"grafico" | "lista">("grafico");
+  return (
+    <div className="flex flex-col gap-4">
+      <Segmentos
+        rotulo="Visão da linha do tempo"
+        opcoes={[
+          { valor: "grafico", rotulo: "Gráfico" },
+          { valor: "lista", rotulo: "Lista" },
+        ]}
+        valor={vista}
+        aoMudar={setVista}
+        className="self-start"
+      />
+      {vista === "grafico" ? <GraficoDaPessoa pessoaId={pessoaId} /> : <ListaDaPessoa pessoaId={pessoaId} />}
+    </div>
+  );
+}
+
+function GraficoDaPessoa({ pessoaId }: { pessoaId: string }) {
+  const q = useQuery(consultaFaixas({ pessoa: pessoaId, tipos: ["vinculo", "cargo", "escala", "ferias", "afastamento"] }));
+  if (q.isPending) return <p className="py-4 text-center text-texto-suave">Carregando…</p>;
+  if (q.error) return <p role="alert" className="py-4 text-center text-perigo">{mensagemDeErro(q.error)}</p>;
+  if (q.data.pessoas.length === 0) return <p className="py-4 text-center text-texto-suave">Nada registrado ainda.</p>;
+  return <Gantt pessoas={q.data.pessoas} />;
+}
+
+function ListaDaPessoa({ pessoaId }: { pessoaId: string }) {
   const q = useQuery(consultaLinhaDoTempo({ pessoa: pessoaId, porPagina: 200 }));
   if (q.isPending) return <p className="py-4 text-center text-texto-suave">Carregando…</p>;
   if (q.error) return <p role="alert" className="py-4 text-center text-perigo">{mensagemDeErro(q.error)}</p>;

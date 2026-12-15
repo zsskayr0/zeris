@@ -15,8 +15,36 @@ test("a admissão aparece na linha do tempo da pessoa e na de todos", async ({ p
 
   await page.goto(`/pessoas/${pessoa.id}?aba=historico`);
   await page.getByRole("radio", { name: "Linha do tempo" }).click();
+  // O gráfico é o padrão: a faixa do cargo aparece; a lista é a segunda visão.
+  await expect(page.getByRole("img", { name: new RegExp(`Cargo · Cuidadora LT ${s}`) })).toBeVisible();
+  await page.getByRole("radio", { name: "Lista" }).click();
   await expect(page.getByRole("region", { name: "2026" })).toContainText("Admissão");
 
+  await page.setViewportSize({ width: 1366, height: 768 });
   await page.goto("/linha-do-tempo");
+  const grafico = page.getByRole("group", { name: "Linha do tempo em gráfico" });
+  await expect(grafico.getByRole("link", { name: new RegExp(`Trajeto ${s}`) })).toBeVisible();
+  const faixa = grafico.getByRole("img", { name: new RegExp(`Cargo · Cuidadora LT ${s}`) });
+  await expect(faixa).toBeVisible();
+
+  // Tooltip com as datas exatas ao passar o mouse.
+  await faixa.hover();
+  await expect(page.getByRole("tooltip")).toContainText("05/01/26, até hoje");
+
+  // Zoom pelos botões e arrastar para navegar.
+  await page.getByRole("button", { name: "Aproximar" }).click();
+  await expect(page.getByText("Trimestre", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Aproximar" }).click();
+  await expect(page.getByText("Mês", { exact: true })).toBeVisible();
+  const antes = await grafico.evaluate((el) => el.scrollLeft);
+  const caixa = (await grafico.boundingBox())!;
+  await page.mouse.move(caixa.x + 400, caixa.y + 70);
+  await page.mouse.down();
+  await page.mouse.move(caixa.x + 700, caixa.y + 70, { steps: 6 });
+  await page.mouse.up();
+  expect(await grafico.evaluate((el) => el.scrollLeft)).toBeLessThan(antes);
+
+  // A lista é a segunda visão; o filtro de pessoa vale nas duas.
+  await page.getByRole("radio", { name: "Lista" }).click();
   await expect(page.getByRole("link", { name: new RegExp(`Trajeto ${s}`) }).first()).toBeVisible();
 });
