@@ -635,12 +635,12 @@ fn candidatas(conn: &Connection, dia: Date) -> Result<Vec<Candidata>, Erro> {
         })?
         .collect::<Result<_, _>>()?;
     let mut vistas = HashSet::new();
+    let unicos: Vec<&Bruto> = brutos.iter().filter(|b| vistas.insert(b.0.as_str())).collect();
+    let ids: Vec<&str> = unicos.iter().map(|b| b.5.as_str()).collect();
+    let escalados = escala::vinculos_com_dia_de_trabalho(conn, &ids, dia)?;
     let mut saida = Vec::new();
-    for (pid, nome, apelido, social, busca, vid, tipo, matricula, equipe) in brutos {
-        if !vistas.insert(pid.clone()) {
-            continue;
-        }
-        let escalado = !escala::dias_do_vinculo(conn, &vid, dia, dia)?.is_empty();
+    for (pid, nome, apelido, social, busca, vid, tipo, matricula, equipe) in unicos.into_iter().cloned() {
+        let escalado = escalados.contains(&vid);
         let exatos = [Some(nome.as_str()), apelido.as_deref(), social.as_deref()]
             .into_iter()
             .flatten()

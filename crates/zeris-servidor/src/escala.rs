@@ -11,7 +11,7 @@
 //! aparecem como ausência do membro (a classe Consulta vê só "Ausência" quando não vê a classe do
 //! tipo). Nenhum cálculo de adicional ou de horas aqui.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde::{Deserialize, Serialize};
@@ -474,6 +474,9 @@ fn motivo_saida(e: EfeitoOcorrencia) -> Option<MotivoSaida> {
 
 /// Tudo o que a escala precisa, lido uma vez (a casa tem dezenas de pessoas, não milhares).
 struct Carga {
+    /// Afastamentos por vínculo `[início, fim]` (fim inclusive; `None` = sem volta). Quem está
+    /// afastado sai da escala como se estivesse desligado (D49).
+    afastamentos: HashMap<String, Vec<(Date, Option<Date>)>>,
     equipes: Vec<EquipeBd>,
     escalas: Vec<EscalaBd>,
     pessoas: HashMap<String, PessoaBd>,
@@ -646,7 +649,20 @@ impl Carga {
         }
         drop(linhas);
 
-        Ok(Carga { equipes, escalas, pessoas, excecoes, feriados: listar_feriados(conn, None)? })
+        let mut afastamentos: HashMap<String, Vec<(Date, Option<Date>)>> = HashMap::new();
+        for x in excecoes.iter().filter(|x| x.efeito == EfeitoOcorrencia::Afastamento) {
+            if let Some(v) = &x.vinculo_id {
+                afastamentos.entry(v.clone()).or_default().push((x.inicio, x.fim));
+            }
+        }
+        Ok(Carga {
+            afastamentos,
+            equipes,
+            escalas,
+            pessoas,
+            excecoes,
+            feriados: listar_feriados(conn, None)?,
+        })
     }
 
     fn feriados_em(&self, dia: Date) -> Vec<FeriadoVista> {
@@ -800,14 +816,27 @@ impl Carga {
             .collect()
     }
 
-    /// Linhas de escala vigentes no dia, de vínculo em curso nesse dia.
+    /// Linhas de escala vigentes no dia, de vínculo em curso nesse dia, **sem** os afastados:
+    /// quem está afastado não entra no plantão nem no expediente (D49).
     fn escalas_em(&self, dia: Date) -> impl Iterator<Item = &EscalaBd> {
+        self.escalas_previstas_em(dia).filter(move |e| !self.afastado_em(&e.vinculo_id, dia))
+    }
+
+    /// As linhas de escala do dia, mesmo de quem está afastado: serve para dizer que dias um
+    /// afastamento atinge.
+    fn escalas_previstas_em(&self, dia: Date) -> impl Iterator<Item = &EscalaBd> {
         self.escalas.iter().filter(move |e| {
             e.inicio <= dia
                 && e.fim.is_none_or(|f| dia < f)
                 && e.vinculo_inicio.is_some_and(|i| i <= dia)
                 && e.vinculo_encerramento.is_none_or(|f| dia <= f)
         })
+    }
+
+    fn afastado_em(&self, vinculo_id: &str, dia: Date) -> bool {
+        self.afastamentos
+            .get(vinculo_id)
+            .is_some_and(|a| a.iter().any(|(i, f)| *i <= dia && f.is_none_or(|f| dia <= f)))
     }
 
     /// O plantão da equipe que começa no dia, se a paridade da âncora vigente casa.
@@ -981,33 +1010,54 @@ pub fn dias_do_vinculo(
         return Err(Erro::Invalido(format!("período longo demais: no máximo {MAX_DIAS_CONSULTA} dias")));
     }
     let carga = Carga::ler(conn)?;
-    let mut saida = Vec::new();
-    let mut dia = inicio;
-    while dia <= fim {
-        // Troca: o dia cedido sai; o dia assumido entra, no plantão de quem cedeu.
-        let trocas_do_dia: Vec<&ExcecaoBd> = carga
-            .excecoes
-            .iter()
-            .filter(|t| t.efeito == EfeitoOcorrencia::Troca && t.cobre_dia(dia))
-            .collect();
-        if !trocas_do_dia
-            .iter()
-            .any(|t| t.vinculo_id.as_deref() == Some(vinculo_id) && t.substituto.is_some())
-        {
-            saida.extend(carga.dias_da_escala(vinculo_id, dia));
-        }
-        for t in trocas_do_dia.iter().filter(|t| t.substituto.as_ref().is_some_and(|(v, _)| v == vinculo_id))
-        {
-            if let Some(cedente) = t.vinculo_id.as_deref() {
-                saida.extend(carga.dias_da_escala(cedente, dia));
-            }
-        }
-        dia = dia_mais(dia, 1);
-    }
-    Ok(saida)
+    Ok(carga.dias_do_vinculo(vinculo_id, inicio, fim))
+}
+
+/// Dos vínculos dados, os que trabalhariam no dia pela escala (com as trocas). Lê a escala uma
+/// vez só, para listas grandes.
+pub fn vinculos_com_dia_de_trabalho(
+    conn: &Connection,
+    vinculos: &[&str],
+    dia: Date,
+) -> Result<HashSet<String>, Erro> {
+    let carga = Carga::ler(conn)?;
+    Ok(vinculos
+        .iter()
+        .filter(|v| !carga.dias_do_vinculo(v, dia, dia).is_empty())
+        .map(|v| (*v).to_string())
+        .collect())
 }
 
 impl Carga {
+    fn dias_do_vinculo(&self, vinculo_id: &str, inicio: Date, fim: Date) -> Vec<DiaDeTrabalho> {
+        let carga = self;
+        let mut saida = Vec::new();
+        let mut dia = inicio;
+        while dia <= fim {
+            // Troca: o dia cedido sai; o dia assumido entra, no plantão de quem cedeu.
+            let trocas_do_dia: Vec<&ExcecaoBd> = carga
+                .excecoes
+                .iter()
+                .filter(|t| t.efeito == EfeitoOcorrencia::Troca && t.cobre_dia(dia))
+                .collect();
+            if !trocas_do_dia
+                .iter()
+                .any(|t| t.vinculo_id.as_deref() == Some(vinculo_id) && t.substituto.is_some())
+            {
+                saida.extend(carga.dias_da_escala(vinculo_id, dia));
+            }
+            for t in
+                trocas_do_dia.iter().filter(|t| t.substituto.as_ref().is_some_and(|(v, _)| v == vinculo_id))
+            {
+                if let Some(cedente) = t.vinculo_id.as_deref() {
+                    saida.extend(carga.dias_da_escala(cedente, dia));
+                }
+            }
+            dia = dia_mais(dia, 1);
+        }
+        saida
+    }
+
     fn escala_do_dia(&self, vis: Visibilidade, dia: Date) -> EscalaDia {
         let plantoes: Vec<Plantao> = self.plantoes_do_dia(vis, dia).into_iter().map(|(_, p)| p).collect();
         let expediente = self.expediente(vis, dia);
@@ -1018,7 +1068,7 @@ impl Carga {
     /// O dia de trabalho do vínculo pela escala-base (sem exceções), se trabalha no dia.
     fn dias_da_escala(&self, vinculo_id: &str, dia: Date) -> Vec<DiaDeTrabalho> {
         let mut saida = Vec::new();
-        for e in self.escalas_em(dia).filter(|e| e.vinculo_id == vinculo_id) {
+        for e in self.escalas_previstas_em(dia).filter(|e| e.vinculo_id == vinculo_id) {
             match e.tipo_escala.as_str() {
                 "expediente_5x2" => {
                     let feriados: Vec<Date> =

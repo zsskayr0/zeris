@@ -1572,6 +1572,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/linha-do-tempo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["linha_do_tempo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/listas": {
         parameters: {
             query?: never;
@@ -2564,6 +2580,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vinculos/{id}/cargo/periodo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["periodo_cargo_vinculo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/vinculos/{id}/departamento": {
         parameters: {
             query?: never;
@@ -2574,6 +2606,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["alterar_departamento_vinculo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vinculos/{id}/departamento/periodo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["periodo_departamento_vinculo"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2622,6 +2670,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["alterar_escala_vinculo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vinculos/{id}/escala/periodo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["periodo_escala_vinculo"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2708,6 +2772,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vinculos/{id}/salario/periodo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["periodo_salario_vinculo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health/ready": {
         parameters: {
             query?: never;
@@ -2782,6 +2862,14 @@ export interface components {
             tipo: components["schemas"]["TipoAdicional"];
             /** Format: int64 */
             versao: number;
+        };
+        /** @description O afastamento de quem está afastado na data consultada. */
+        AfastamentoResumo: {
+            /** @description Último dia; `null` = sem data de volta. */
+            fim?: string | null;
+            inicio: string;
+            /** @description Nome do tipo (ex.: "Afastamento por doença"); "Afastamento" para quem não vê a classe dele. */
+            tipo: string;
         };
         /** @description Dias de trabalho da pessoa dentro do período, pela escala vigente. */
         Afeta: {
@@ -4359,6 +4447,26 @@ export interface components {
             registrado_em: string;
             usuario?: string | null;
         };
+        EventoLinhaDoTempo: {
+            /**
+             * @description Valor anterior (mudança de cargo, escala, departamento ou salário). Nulo na primeira
+             *     definição.
+             */
+            antes?: string | null;
+            /** @description `AAAA-MM-DD`: o dia em que o fato aconteceu. */
+            data: string;
+            /** @description Valor novo. Nulo quando o valor deixa de existir (ex.: fim do salário individual). */
+            depois?: string | null;
+            /** @description Data depois de hoje: mudança agendada ou fim de férias futuro. */
+            futuro: boolean;
+            /** @description Estável entre chamadas; serve de chave na tela. */
+            id: string;
+            pessoa: components["schemas"]["PessoaDoEvento"];
+            /** @description Texto curto, pronto para mostrar. */
+            texto: string;
+            tipo: components["schemas"]["TipoEvento"];
+            vinculo_id: string;
+        };
         Excluida: {
             id: string;
         };
@@ -5832,6 +5940,15 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
+        PaginaLinhaDoTempo: {
+            itens: components["schemas"]["EventoLinhaDoTempo"][];
+            /** Format: int32 */
+            pagina: number;
+            /** Format: int32 */
+            por_pagina: number;
+            /** Format: int64 */
+            total: number;
+        };
         PalavraChave: {
             categoria_ativa: boolean;
             categoria_id: string;
@@ -6133,6 +6250,58 @@ export interface components {
             fim: string;
             inicio: string;
         };
+        PeriodoCargoVinculo: {
+            /** @description Cargo de confiança (vale para o período, junto com o cargo). */
+            confianca?: boolean;
+            /** @description Último dia do período, inclusive. Ausente = até hoje (sem fim). */
+            fim?: string | null;
+            /** @description Primeiro dia do período (`AAAA-MM-DD`). */
+            inicio: string;
+            /** @description Obrigatório no salário (é uma correção de valor financeiro). */
+            motivo?: string | null;
+            /** @description Id do cargo. */
+            valor: string;
+            /** @description Versão da série lida no perfil; se mudou, 409 `vigencia_alterada`. */
+            versao?: string | null;
+        };
+        PeriodoDepartamentoVinculo: {
+            /** @description Último dia do período, inclusive. Ausente = até hoje (sem fim). */
+            fim?: string | null;
+            /** @description Primeiro dia do período (`AAAA-MM-DD`). */
+            inicio: string;
+            /** @description Obrigatório no salário (é uma correção de valor financeiro). */
+            motivo?: string | null;
+            /** @description Id do departamento; `null` = sem departamento no período. */
+            valor?: string | null;
+            /** @description Versão da série lida no perfil; se mudou, 409 `vigencia_alterada`. */
+            versao?: string | null;
+        };
+        PeriodoEscalaVinculo: {
+            /** @description Último dia do período, inclusive. Ausente = até hoje (sem fim). */
+            fim?: string | null;
+            /** @description Primeiro dia do período (`AAAA-MM-DD`). */
+            inicio: string;
+            /** @description Obrigatório no salário (é uma correção de valor financeiro). */
+            motivo?: string | null;
+            valor: components["schemas"]["ValorEscala"];
+            /** @description Versão da série lida no perfil; se mudou, 409 `vigencia_alterada`. */
+            versao?: string | null;
+        };
+        PeriodoSalario: {
+            /** @description Último dia do período, inclusive. Ausente = até hoje (sem fim). */
+            fim?: string | null;
+            /** @description Primeiro dia do período (`AAAA-MM-DD`). */
+            inicio: string;
+            /** @description Obrigatório no salário (é uma correção de valor financeiro). */
+            motivo?: string | null;
+            /**
+             * Format: int64
+             * @description Centavos. `null` = sem valor no período (volta a valer o do cargo).
+             */
+            valor?: number | null;
+            /** @description Versão da série lida no perfil; se mudou, 409 `vigencia_alterada`. */
+            versao?: string | null;
+        };
         PernaTroca: {
             cedente: components["schemas"]["RefPessoaEscala"];
             dia: string;
@@ -6143,6 +6312,12 @@ export interface components {
             substituto: components["schemas"]["RefPessoaEscala"];
             tipo: components["schemas"]["TipoDiaTrabalho"];
         };
+        PessoaDoEvento: {
+            id: string;
+            /** Format: int64 */
+            matricula?: number | null;
+            nome: string;
+        };
         /** @description Pessoa vinculada a um usuário. */
         PessoaDoUsuario: {
             id: string;
@@ -6152,6 +6327,7 @@ export interface components {
         PessoaLinha: {
             /** @description Datas que faltam em algum vínculo (D47): `admissao`, `desligamento`. */
             a_confirmar: string[];
+            afastamento?: components["schemas"]["AfastamentoResumo"] | null;
             agendadas: components["schemas"]["Agendada"][];
             apelido?: string | null;
             cargo?: components["schemas"]["RefCargo"] | null;
@@ -6827,6 +7003,11 @@ export interface components {
          * @enum {string}
          */
         TipoEscala: "expediente_5x2" | "plantao_12x36" | "jornada_programada";
+        /**
+         * @description O que aconteceu.
+         * @enum {string}
+         */
+        TipoEvento: "admissao" | "readmissao" | "desligamento" | "cargo" | "escala" | "departamento" | "salario" | "ferias_inicio" | "ferias_fim" | "afastamento_inicio" | "afastamento_fim";
         /** @enum {string} */
         TipoPendencia: "pendencia" | "aviso" | "negativo" | "revisar_ajuste";
         /**
@@ -7077,7 +7258,7 @@ export interface components {
          * @description Visões de fábrica da lista.
          * @enum {string}
          */
-        Visao: "equipe_atual" | "externos" | "desligados" | "todos";
+        Visao: "equipe_atual" | "externos" | "afastados" | "desligados" | "todos";
         /**
          * @description O que o papel do usuário pode ver (ADR 0013). A interface usa para distinguir "vazio" de
          *     "sem permissão".
@@ -13833,6 +14014,61 @@ export interface operations {
             };
         };
     };
+    linha_do_tempo: {
+        parameters: {
+            query?: {
+                /** @description Primeiro dia (inclusive), `AAAA-MM-DD`. */
+                de?: string;
+                /** @description Último dia (inclusive), `AAAA-MM-DD`. */
+                ate?: string;
+                /**
+                 * @description Tipos separados por vírgula: `admissao`, `readmissao`, `desligamento`, `cargo`, `escala`,
+                 *     `departamento`, `salario`, `ferias_inicio`, `ferias_fim`, `afastamento_inicio`,
+                 *     `afastamento_fim`, ou os grupos `ferias` e `afastamento`.
+                 */
+                tipos?: string;
+                /** @description Id do departamento: o vínculo estava nele na data, ou o evento é a entrada ou a saída dele. */
+                departamento?: string;
+                /** @description Id da pessoa. */
+                pessoa?: string;
+                pagina?: number;
+                por_pagina?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Trajetória de todos (vigências, admissões, desligamentos, férias e afastamentos), do mais recente para o mais antigo. Salário só para quem vê remuneração; o tipo de afastamento só para quem vê a classe dele */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginaLinhaDoTempo"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Data ou tipo inválido */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
     listas: {
         parameters: {
             query?: never;
@@ -17974,6 +18210,78 @@ export interface operations {
             };
         };
     };
+    periodo_cargo_vinculo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id do vínculo */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PeriodoCargoVinculo"];
+            };
+        };
+        responses: {
+            /** @description Período gravado como correção; devolve o perfil atualizado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PessoaPerfil"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Vínculo inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `vigencia_alterada` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Cargo inexistente ou inativo, período fora do vínculo, sem mudança, buraco… */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
     alterar_departamento_vinculo: {
         parameters: {
             query?: never;
@@ -18036,6 +18344,78 @@ export interface operations {
                 };
             };
             /** @description Departamento inexistente ou regra de vigência */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    periodo_departamento_vinculo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id do vínculo */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PeriodoDepartamentoVinculo"];
+            };
+        };
+        responses: {
+            /** @description Período gravado como correção; devolve o perfil atualizado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PessoaPerfil"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Vínculo inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `vigencia_alterada` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Departamento inexistente, período fora do vínculo ou sem mudança */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -18252,6 +18632,78 @@ export interface operations {
                 };
             };
             /** @description Escala inválida ou regra de vigência */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    periodo_escala_vinculo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id do vínculo */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PeriodoEscalaVinculo"];
+            };
+        };
+        responses: {
+            /** @description Período gravado como correção; devolve o perfil atualizado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PessoaPerfil"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Vínculo inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `vigencia_alterada` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Escala inválida, período fora do vínculo, sem mudança, buraco… */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -18659,6 +19111,78 @@ export interface operations {
                 };
             };
             /** @description Correção sem motivo, valor negativo ou regra de vigência */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    periodo_salario_vinculo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id do vínculo */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PeriodoSalario"];
+            };
+        };
+        responses: {
+            /** @description Período gravado como correção; devolve o perfil atualizado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PessoaPerfil"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Vínculo inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `vigencia_alterada` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Sem motivo, valor negativo, período fora do vínculo ou sem mudança */
             422: {
                 headers: {
                     [name: string]: unknown;

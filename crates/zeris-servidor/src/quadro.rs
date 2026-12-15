@@ -128,7 +128,8 @@ pub fn quadro(conn: &Connection, dia: Date, agrupar: Agrupamento) -> Result<Quad
         });
     }
 
-    let mut stmt = conn.prepare(
+    let nao_afastado = crate::ocorrencias::nao_afastado_o_periodo("?1", "?1");
+    let mut stmt = conn.prepare(&format!(
         "SELECT v.id, p.id, v.matricula, p.nome, p.apelido,
                 (SELECT c.nome FROM vinculo_cargo x JOIN cargo c ON c.id = x.cargo_id
                  WHERE x.vinculo_id = v.id AND x.inicio <= ?1 AND (x.fim IS NULL OR ?1 < x.fim)),
@@ -142,8 +143,9 @@ pub fn quadro(conn: &Connection, dia: Date, agrupar: Agrupamento) -> Result<Quad
          WHERE p.mesclada_em IS NULL AND v.tipo <> 'externo_extra' AND coalesce(v.inicio, '') <= ?1
            AND (v.encerramento IS NULL OR v.encerramento >= ?1)
            AND (v.encerramento_desconhecido = 0 OR v.ultima_informacao >= ?1)
-         ORDER BY p.nome COLLATE NOCASE, v.id",
-    )?;
+           AND {nao_afastado}
+         ORDER BY p.nome COLLATE NOCASE, v.id"
+    ))?;
     type Bruto = (
         String,
         String,

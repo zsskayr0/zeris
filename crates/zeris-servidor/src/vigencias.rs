@@ -521,6 +521,12 @@ fn descrever(a: &Alteracao<String, Valor>) -> Value {
             json!({ "tipo": "mover_inicio", "linha_id": id, "inicio": formatar_data(*inicio) })
         }
         Alteracao::Remover { id } => json!({ "tipo": "remover", "linha_id": id }),
+        Alteracao::Periodo { inicio, fim, .. } => json!({
+            "tipo": "periodo",
+            "inicio": formatar_data(*inicio),
+            // Último dia do período (inclusive); ausente = até hoje.
+            "fim": fim.and_then(|f| f.previous_day()).map(formatar_data),
+        }),
     }
 }
 

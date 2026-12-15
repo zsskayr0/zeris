@@ -1150,6 +1150,16 @@ pub fn previa(
 pub(crate) const FIM_EFETIVO_SQL: &str =
     "coalesce(o.fim, CASE WHEN t.efeito = 'afastamento' THEN '9999-12-31' ELSE o.inicio END)";
 
+/// Condição SQL: o vínculo `v` **não** está afastado em todo o período `[?inicio, ?fim]` (datas
+/// `AAAA-MM-DD`). Afastado é tratado como desligado enquanto durar (D49).
+pub(crate) fn nao_afastado_o_periodo(inicio: &str, fim: &str) -> String {
+    format!(
+        "NOT EXISTS (SELECT 1 FROM ocorrencia ao JOIN ocorrencia_tipo ta ON ta.id = ao.tipo_id
+           WHERE ao.vinculo_id = v.id AND ao.excluida_em IS NULL AND ta.efeito = 'afastamento'
+             AND ao.inicio <= {inicio} AND (ao.fim IS NULL OR ao.fim >= {fim}))"
+    )
+}
+
 fn resumo(o: &OcorrenciaValida, impacto: &Impacto, versao: i64, operacao: Option<&str>) -> Value {
     let periodo = match o.fim_efetivo() {
         Some(f) if f == o.inicio => format!("em {}", data_br(&o.inicio)),

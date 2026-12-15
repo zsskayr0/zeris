@@ -578,3 +578,32 @@ async fn troca_sem_retorno_ajusta_os_dois_e_com_retorno_nao_muda_nada() {
     a.ok("administrativo", "DELETE", &format!("/api/v1/ocorrencias/{volta}"), None).await;
     conferir(&a.calcular("2026-12").await, [-3, 1, 2]);
 }
+
+#[tokio::test]
+async fn afastado_fica_fora_da_base_e_o_mes_inteiro_fora_da_apuracao() {
+    const DOENCA: &str = "01a25104-d181-7001-8001-000000000001";
+    let a = ambiente();
+    a.parametro("va_dia", 2000, "2026-11-01").await;
+    a.parametro("vt_dia", 1020, "2026-11-01").await;
+    a.parametro("adiantamento_percentual", 4000, "2026-11-01").await;
+    let (ana, v_ana) = a.pessoa("Ana Presente Exemplo").await;
+    let (bia, v_bia) = a.pessoa("Bia Parcial Exemplo").await;
+    let (cris, v_cris) = a.pessoa("Cris Afastada Exemplo").await;
+    for (p, v) in [(&ana, &v_ana), (&bia, &v_bia), (&cris, &v_cris)] {
+        a.beneficios(p, v, true, true, false, "2026-11-01").await;
+    }
+    // Bia se afasta a partir de 16/12 (sem volta): só os dias úteis de 1 a 15 entram na base.
+    a.ocorrencia(json!({ "pessoa_id": bia, "tipo_id": DOENCA, "inicio": "2026-12-16" })).await;
+    // Cris está afastada desde novembro, sem volta: fora do mês inteiro, como desligada.
+    a.ocorrencia(json!({ "pessoa_id": cris, "tipo_id": DOENCA, "inicio": "2026-11-20" })).await;
+
+    let r = a.calcular("2026-12").await;
+    let ap = &r["apuracao"];
+    let nomes: Vec<&str> =
+        ap["linhas"].as_array().unwrap().iter().map(|l| l["nome"].as_str().unwrap()).collect();
+    assert!(!nomes.contains(&"Cris Afastada Exemplo"), "{nomes:?}");
+    assert_eq!(linha(ap, "Ana Presente Exemplo")["va"]["memoria"]["base"]["dias"], 23);
+    let bia_va = &linha(ap, "Bia Parcial Exemplo")["va"];
+    assert_eq!(bia_va["memoria"]["base"]["dias"], 11, "{bia_va}");
+    assert_eq!(bia_va["valor_calculado"], 22000);
+}

@@ -9135,6 +9135,118 @@
         ]
       }
     },
+    "/api/v1/linha-do-tempo": {
+      "get": {
+        "tags": [
+          "pessoas"
+        ],
+        "operationId": "linha_do_tempo",
+        "parameters": [
+          {
+            "name": "de",
+            "in": "query",
+            "description": "Primeiro dia (inclusive), `AAAA-MM-DD`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ate",
+            "in": "query",
+            "description": "Último dia (inclusive), `AAAA-MM-DD`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tipos",
+            "in": "query",
+            "description": "Tipos separados por vírgula: `admissao`, `readmissao`, `desligamento`, `cargo`, `escala`,\n`departamento`, `salario`, `ferias_inicio`, `ferias_fim`, `afastamento_inicio`,\n`afastamento_fim`, ou os grupos `ferias` e `afastamento`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "departamento",
+            "in": "query",
+            "description": "Id do departamento: o vínculo estava nele na data, ou o evento é a entrada ou a saída dele.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pessoa",
+            "in": "query",
+            "description": "Id da pessoa.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "por_pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Trajetória de todos (vigências, admissões, desligamentos, férias e afastamentos), do mais recente para o mais antigo. Salário só para quem vê remuneração; o tipo de afastamento só para quem vê a classe dele",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginaLinhaDoTempo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Data ou tipo inválido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
     "/api/v1/listas": {
       "get": {
         "tags": [
@@ -14891,6 +15003,102 @@
         ]
       }
     },
+    "/api/v1/vinculos/{id}/cargo/periodo": {
+      "post": {
+        "tags": [
+          "vínculos"
+        ],
+        "operationId": "periodo_cargo_vinculo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id do vínculo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeriodoCargoVinculo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Período gravado como correção; devolve o perfil atualizado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PessoaPerfil"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vínculo inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`vigencia_alterada`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Cargo inexistente ou inativo, período fora do vínculo, sem mudança, buraco…",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
     "/api/v1/vinculos/{id}/departamento": {
       "post": {
         "tags": [
@@ -14971,6 +15179,102 @@
           },
           "422": {
             "description": "Departamento inexistente ou regra de vigência",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/vinculos/{id}/departamento/periodo": {
+      "post": {
+        "tags": [
+          "vínculos"
+        ],
+        "operationId": "periodo_departamento_vinculo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id do vínculo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeriodoDepartamentoVinculo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Período gravado como correção; devolve o perfil atualizado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PessoaPerfil"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vínculo inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`vigencia_alterada`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Departamento inexistente, período fora do vínculo ou sem mudança",
             "content": {
               "application/json": {
                 "schema": {
@@ -15259,6 +15563,102 @@
           },
           "422": {
             "description": "Escala inválida ou regra de vigência",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/vinculos/{id}/escala/periodo": {
+      "post": {
+        "tags": [
+          "vínculos"
+        ],
+        "operationId": "periodo_escala_vinculo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id do vínculo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeriodoEscalaVinculo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Período gravado como correção; devolve o perfil atualizado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PessoaPerfil"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vínculo inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`vigencia_alterada`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Escala inválida, período fora do vínculo, sem mudança, buraco…",
             "content": {
               "application/json": {
                 "schema": {
@@ -15827,6 +16227,102 @@
         ]
       }
     },
+    "/api/v1/vinculos/{id}/salario/periodo": {
+      "post": {
+        "tags": [
+          "vínculos"
+        ],
+        "operationId": "periodo_salario_vinculo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id do vínculo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeriodoSalario"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Período gravado como correção; devolve o perfil atualizado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PessoaPerfil"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vínculo inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`vigencia_alterada`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Sem motivo, valor negativo, período fora do vínculo ou sem mudança",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
     "/health/ready": {
       "get": {
         "tags": [
@@ -16028,6 +16524,30 @@
           "versao": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "AfastamentoResumo": {
+        "type": "object",
+        "description": "O afastamento de quem está afastado na data consultada.",
+        "required": [
+          "tipo",
+          "inicio"
+        ],
+        "properties": {
+          "fim": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Último dia; `null` = sem data de volta."
+          },
+          "inicio": {
+            "type": "string"
+          },
+          "tipo": {
+            "type": "string",
+            "description": "Nome do tipo (ex.: \"Afastamento por doença\"); \"Afastamento\" para quem não vê a classe dele."
           }
         }
       },
@@ -21519,6 +22039,59 @@
           }
         }
       },
+      "EventoLinhaDoTempo": {
+        "type": "object",
+        "required": [
+          "id",
+          "data",
+          "tipo",
+          "pessoa",
+          "vinculo_id",
+          "texto",
+          "futuro"
+        ],
+        "properties": {
+          "antes": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Valor anterior (mudança de cargo, escala, departamento ou salário). Nulo na primeira\ndefinição."
+          },
+          "data": {
+            "type": "string",
+            "description": "`AAAA-MM-DD`: o dia em que o fato aconteceu."
+          },
+          "depois": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Valor novo. Nulo quando o valor deixa de existir (ex.: fim do salário individual)."
+          },
+          "futuro": {
+            "type": "boolean",
+            "description": "Data depois de hoje: mudança agendada ou fim de férias futuro."
+          },
+          "id": {
+            "type": "string",
+            "description": "Estável entre chamadas; serve de chave na tela."
+          },
+          "pessoa": {
+            "$ref": "#/components/schemas/PessoaDoEvento"
+          },
+          "texto": {
+            "type": "string",
+            "description": "Texto curto, pronto para mostrar."
+          },
+          "tipo": {
+            "$ref": "#/components/schemas/TipoEvento"
+          },
+          "vinculo_id": {
+            "type": "string"
+          }
+        }
+      },
       "Excluida": {
         "type": "object",
         "required": [
@@ -26743,6 +27316,37 @@
           }
         }
       },
+      "PaginaLinhaDoTempo": {
+        "type": "object",
+        "required": [
+          "itens",
+          "total",
+          "pagina",
+          "por_pagina"
+        ],
+        "properties": {
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EventoLinhaDoTempo"
+            }
+          },
+          "pagina": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "por_pagina": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "PalavraChave": {
         "type": "object",
         "required": [
@@ -27738,6 +28342,166 @@
           }
         }
       },
+      "PeriodoCargoVinculo": {
+        "type": "object",
+        "required": [
+          "valor",
+          "inicio"
+        ],
+        "properties": {
+          "confianca": {
+            "type": "boolean",
+            "description": "Cargo de confiança (vale para o período, junto com o cargo)."
+          },
+          "fim": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Último dia do período, inclusive. Ausente = até hoje (sem fim)."
+          },
+          "inicio": {
+            "type": "string",
+            "description": "Primeiro dia do período (`AAAA-MM-DD`)."
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Obrigatório no salário (é uma correção de valor financeiro)."
+          },
+          "valor": {
+            "type": "string",
+            "description": "Id do cargo."
+          },
+          "versao": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Versão da série lida no perfil; se mudou, 409 `vigencia_alterada`."
+          }
+        }
+      },
+      "PeriodoDepartamentoVinculo": {
+        "type": "object",
+        "required": [
+          "inicio"
+        ],
+        "properties": {
+          "fim": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Último dia do período, inclusive. Ausente = até hoje (sem fim)."
+          },
+          "inicio": {
+            "type": "string",
+            "description": "Primeiro dia do período (`AAAA-MM-DD`)."
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Obrigatório no salário (é uma correção de valor financeiro)."
+          },
+          "valor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Id do departamento; `null` = sem departamento no período."
+          },
+          "versao": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Versão da série lida no perfil; se mudou, 409 `vigencia_alterada`."
+          }
+        }
+      },
+      "PeriodoEscalaVinculo": {
+        "type": "object",
+        "required": [
+          "valor",
+          "inicio"
+        ],
+        "properties": {
+          "fim": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Último dia do período, inclusive. Ausente = até hoje (sem fim)."
+          },
+          "inicio": {
+            "type": "string",
+            "description": "Primeiro dia do período (`AAAA-MM-DD`)."
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Obrigatório no salário (é uma correção de valor financeiro)."
+          },
+          "valor": {
+            "$ref": "#/components/schemas/ValorEscala"
+          },
+          "versao": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Versão da série lida no perfil; se mudou, 409 `vigencia_alterada`."
+          }
+        }
+      },
+      "PeriodoSalario": {
+        "type": "object",
+        "required": [
+          "inicio"
+        ],
+        "properties": {
+          "fim": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Último dia do período, inclusive. Ausente = até hoje (sem fim)."
+          },
+          "inicio": {
+            "type": "string",
+            "description": "Primeiro dia do período (`AAAA-MM-DD`)."
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Obrigatório no salário (é uma correção de valor financeiro)."
+          },
+          "valor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Centavos. `null` = sem valor no período (volta a valer o do cargo)."
+          },
+          "versao": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Versão da série lida no perfil; se mudou, 409 `vigencia_alterada`."
+          }
+        }
+      },
       "PernaTroca": {
         "type": "object",
         "required": [
@@ -27785,6 +28549,28 @@
           }
         }
       },
+      "PessoaDoEvento": {
+        "type": "object",
+        "required": [
+          "id",
+          "nome"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "matricula": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "nome": {
+            "type": "string"
+          }
+        }
+      },
       "PessoaDoUsuario": {
         "type": "object",
         "description": "Pessoa vinculada a um usuário.",
@@ -27817,6 +28603,17 @@
               "type": "string"
             },
             "description": "Datas que faltam em algum vínculo (D47): `admissao`, `desligamento`."
+          },
+          "afastamento": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AfastamentoResumo",
+                "description": "Só quando `situacao = afastado`: o afastamento aberto na data."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "agendadas": {
             "type": "array",
@@ -30008,6 +30805,23 @@
           "jornada_programada"
         ]
       },
+      "TipoEvento": {
+        "type": "string",
+        "description": "O que aconteceu.",
+        "enum": [
+          "admissao",
+          "readmissao",
+          "desligamento",
+          "cargo",
+          "escala",
+          "departamento",
+          "salario",
+          "ferias_inicio",
+          "ferias_fim",
+          "afastamento_inicio",
+          "afastamento_fim"
+        ]
+      },
       "TipoPendencia": {
         "type": "string",
         "enum": [
@@ -30866,6 +31680,7 @@
         "enum": [
           "equipe_atual",
           "externos",
+          "afastados",
           "desligados",
           "todos"
         ]

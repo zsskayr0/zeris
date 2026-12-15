@@ -90,6 +90,11 @@ const MATRIZ: &[(&str, &str, Acesso, u16)] = &[
     ("post", "/api/v1/vinculos/{id}/cargo", Acesso::Edicao, 200),
     ("post", "/api/v1/vinculos/{id}/escala", Acesso::Edicao, 200),
     ("post", "/api/v1/vinculos/{id}/salario", Acesso::Edicao, 200),
+    ("get", "/api/v1/linha-do-tempo", Acesso::Autenticado, 200),
+    ("post", "/api/v1/vinculos/{id}/cargo/periodo", Acesso::Edicao, 200),
+    ("post", "/api/v1/vinculos/{id}/escala/periodo", Acesso::Edicao, 200),
+    ("post", "/api/v1/vinculos/{id}/departamento/periodo", Acesso::Edicao, 200),
+    ("post", "/api/v1/vinculos/{id}/salario/periodo", Acesso::Edicao, 200),
     ("patch", "/api/v1/vigencias/{tabela}/{id}", Acesso::Edicao, 204),
     ("get", "/api/v1/cargos", Acesso::Autenticado, 200),
     ("post", "/api/v1/cargos", Acesso::Direcao, 201),
@@ -859,6 +864,36 @@ fn preparar(a: &Ambiente, metodo: &str, caminho: &str, sessao_id: &str, n: usize
         ("post", "/api/v1/vinculos/{id}/salario") => (
             format!("/api/v1/vinculos/{}/salario", vinculo_novo(a, n).1),
             Some(json!({ "valor": 250_000, "a_partir_de": "2026-02-01", "tipo": "mudanca" })),
+        ),
+        ("post", "/api/v1/vinculos/{id}/cargo/periodo") => (
+            format!("/api/v1/vinculos/{}/cargo/periodo", vinculo_novo(a, n).1),
+            Some(json!({ "valor": cargo_novo(a, n), "inicio": "2026-02-01", "fim": "2026-02-28" })),
+        ),
+        ("post", "/api/v1/vinculos/{id}/escala/periodo") => (
+            format!("/api/v1/vinculos/{}/escala/periodo", vinculo_novo(a, n).1),
+            Some(
+                json!({ "valor": { "tipo": "jornada_programada" }, "inicio": "2026-02-01", "fim": "2026-02-28" }),
+            ),
+        ),
+        ("post", "/api/v1/vinculos/{id}/departamento/periodo") => {
+            let (_, vinculo) = vinculo_novo(a, n);
+            let dep = como_direcao(a, |tx, d| {
+                cadastros::criar_departamento(
+                    tx,
+                    d,
+                    &serde_json::from_value(json!({ "nome": format!("Departamento Período {n}") })).unwrap(),
+                )
+            });
+            (
+                format!("/api/v1/vinculos/{vinculo}/departamento/periodo"),
+                Some(json!({ "valor": dep, "inicio": "2026-02-01", "fim": "2026-02-28" })),
+            )
+        }
+        ("post", "/api/v1/vinculos/{id}/salario/periodo") => (
+            format!("/api/v1/vinculos/{}/salario/periodo", vinculo_novo(a, n).1),
+            Some(
+                json!({ "valor": 250_000, "inicio": "2026-02-01", "fim": "2026-02-28", "motivo": "histórico" }),
+            ),
         ),
         ("patch", "/api/v1/vigencias/{tabela}/{id}") => {
             let (_, vinculo) = vinculo_novo(a, n);

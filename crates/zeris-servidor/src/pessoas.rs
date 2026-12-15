@@ -94,11 +94,13 @@ impl Turno {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Visao {
-    /// CLT, Informal e Contrato ativos na data.
+    /// CLT, Informal e Contrato ativos na data (sem os afastados).
     #[default]
     EquipeAtual,
-    /// Externos ativos na data.
+    /// Externos ativos na data (sem os afastados).
     Externos,
+    /// Com afastamento aberto na data (D49), de qualquer tipo de vínculo.
+    Afastados,
     /// Sem vínculo ativo na data (desligados ou situação desconhecida).
     Desligados,
     Todos,
@@ -109,6 +111,7 @@ impl Visao {
         match s {
             "equipe_atual" => Some(Visao::EquipeAtual),
             "externos" => Some(Visao::Externos),
+            "afastados" => Some(Visao::Afastados),
             "desligados" => Some(Visao::Desligados),
             "todos" => Some(Visao::Todos),
             _ => None,
@@ -236,6 +239,18 @@ pub struct PessoaLinha {
     pub agendadas: Vec<Agendada>,
     /// Datas que faltam em algum vínculo (D47): `admissao`, `desligamento`.
     pub a_confirmar: Vec<String>,
+    /// Só quando `situacao = afastado`: o afastamento aberto na data.
+    pub afastamento: Option<AfastamentoResumo>,
+}
+
+/// O afastamento de quem está afastado na data consultada.
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct AfastamentoResumo {
+    /// Nome do tipo (ex.: "Afastamento por doença"); "Afastamento" para quem não vê a classe dele.
+    pub tipo: String,
+    pub inicio: String,
+    /// Último dia; `null` = sem data de volta.
+    pub fim: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
@@ -840,7 +855,16 @@ struct VinculoBd {
     departamento: Vec<LinhaSerie>,
     elegibilidade: Vec<LinhaSerie>,
     /// Afastamentos `[inicio, fim]` (fim inclusive; `None` = sem data de volta).
-    afastamentos: Vec<(Date, Option<Date>)>,
+    afastamentos: Vec<AfastamentoBd>,
+}
+
+/// Afastamento do vínculo (ocorrência de efeito `afastamento`).
+struct AfastamentoBd {
+    inicio: Date,
+    fim: Option<Date>,
+    /// Nome do tipo e classe de sensibilidade, para dizer qual é o afastamento a quem pode ver.
+    tipo: String,
+    classe: String,
 }
 
 /// Começo das vigências de um vínculo sem admissão conhecida (D47): vale "desde sempre" até a
@@ -874,13 +898,17 @@ impl VinculoBd {
     /// afastamento vigente.
     fn situacao(&self, d: Date) -> Option<Situacao> {
         match self.datas.situacao_em(d) {
-            Some(Situacao::Ativo)
-                if self.afastamentos.iter().any(|(i, f)| *i <= d && f.is_none_or(|f| d <= f)) =>
-            {
-                Some(Situacao::Afastado)
-            }
+            Some(Situacao::Ativo) if self.afastamento_em(d).is_some() => Some(Situacao::Afastado),
             s => s,
         }
+    }
+
+    /// O afastamento aberto em `d` (o que começou por último, se houver mais de um).
+    fn afastamento_em(&self, d: Date) -> Option<&AfastamentoBd> {
+        self.afastamentos
+            .iter()
+            .filter(|a| a.inicio <= d && a.fim.is_none_or(|f| d <= f))
+            .max_by_key(|a| a.inicio)
     }
 
     /// Chave para ordenar vínculos de uma pessoa (o externo sem início usa a data do cadastro).
@@ -965,15 +993,17 @@ fn carregar_vinculos(conn: &Connection, pessoa_id: Option<&str>) -> Result<Vec<V
     let mut salario = vigencias::carregar_por_vinculo(conn, Serie::VinculoSalarioExcecao, pessoa_id)?;
     let mut departamento = vigencias::carregar_por_vinculo(conn, Serie::VinculoDepartamento, pessoa_id)?;
     let mut elegibilidade = vigencias::carregar_por_vinculo(conn, Serie::VinculoElegibilidade, pessoa_id)?;
-    let mut afastamentos: HashMap<String, Vec<(String, Option<String>)>> = HashMap::new();
+    type Bruto = (String, Option<String>, String, String);
+    let mut afastamentos: HashMap<String, Vec<Bruto>> = HashMap::new();
     let mut stmt = conn.prepare_cached(
-        "SELECT o.vinculo_id, o.inicio, o.fim FROM ocorrencia o JOIN ocorrencia_tipo t ON t.id = o.tipo_id
+        "SELECT o.vinculo_id, o.inicio, o.fim, t.nome, t.classe_sensibilidade
+         FROM ocorrencia o JOIN ocorrencia_tipo t ON t.id = o.tipo_id
          WHERE o.excluida_em IS NULL AND t.efeito = 'afastamento' AND o.vinculo_id IS NOT NULL
            AND (?1 IS NULL OR o.vinculo_id IN (SELECT id FROM vinculo WHERE pessoa_id = ?1))",
     )?;
     let mut linhas = stmt.query([pessoa_id])?;
     while let Some(r) = linhas.next()? {
-        afastamentos.entry(r.get(0)?).or_default().push((r.get(1)?, r.get(2)?));
+        afastamentos.entry(r.get(0)?).or_default().push((r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?));
     }
     for mut v in brutos {
         v.cargo = cargo.remove(&v.id).unwrap_or_default();
@@ -981,9 +1011,9 @@ fn carregar_vinculos(conn: &Connection, pessoa_id: Option<&str>) -> Result<Vec<V
         v.salario = salario.remove(&v.id).unwrap_or_default();
         v.departamento = departamento.remove(&v.id).unwrap_or_default();
         v.elegibilidade = elegibilidade.remove(&v.id).unwrap_or_default();
-        for (i, f) in afastamentos.remove(&v.id).unwrap_or_default() {
-            if let Some(i) = data_bd(Some(i))? {
-                v.afastamentos.push((i, data_bd(f)?));
+        for (i, f, tipo, classe) in afastamentos.remove(&v.id).unwrap_or_default() {
+            if let Some(inicio) = data_bd(Some(i))? {
+                v.afastamentos.push(AfastamentoBd { inicio, fim: data_bd(f)?, tipo, classe });
             }
         }
         saida.push(v);
@@ -1144,7 +1174,8 @@ fn principal<'a>(vinculos: &[&'a VinculoBd], d: Date) -> Option<(&'a VinculoBd, 
 }
 
 fn na_casa(v: &VinculoBd, d: Date) -> bool {
-    !matches!(v.situacao(d), Some(Situacao::Desligado | Situacao::Desconhecida))
+    // Desligado e afastado não cobram cargo nem escala a definir (D49).
+    !matches!(v.situacao(d), Some(Situacao::Desligado | Situacao::Desconhecida | Situacao::Afastado))
 }
 
 fn numeros(vinculos: &[&VinculoBd]) -> HashMap<String, u32> {
@@ -1308,13 +1339,10 @@ pub fn listar(conn: &Connection, papel: Papel, f: &FiltroLista) -> Result<Vec<Pe
         let (situacao, tipo) = (princ.and_then(|(_, s)| s), princ.map(|(v, _)| v.tipo));
         let na_visao = match f.visao {
             Visao::EquipeAtual => {
-                matches!(situacao, Some(Situacao::Ativo | Situacao::Afastado))
-                    && tipo.is_some_and(|t| t != TipoVinculo::ExternoExtra)
+                situacao == Some(Situacao::Ativo) && tipo.is_some_and(|t| t != TipoVinculo::ExternoExtra)
             }
-            Visao::Externos => {
-                matches!(situacao, Some(Situacao::Ativo | Situacao::Afastado))
-                    && tipo == Some(TipoVinculo::ExternoExtra)
-            }
+            Visao::Externos => situacao == Some(Situacao::Ativo) && tipo == Some(TipoVinculo::ExternoExtra),
+            Visao::Afastados => situacao == Some(Situacao::Afastado),
             Visao::Desligados => matches!(situacao, Some(Situacao::Desligado | Situacao::Desconhecida)),
             Visao::Todos => true,
         };
@@ -1347,7 +1375,20 @@ pub fn listar(conn: &Connection, papel: Papel, f: &FiltroLista) -> Result<Vec<Pe
         if !f.equipes.is_empty() && !equipe.as_ref().is_some_and(|e| f.equipes.contains(&e.id)) {
             continue;
         }
+        let afastamento = princ
+            .filter(|_| situacao == Some(Situacao::Afastado))
+            .and_then(|(v, _)| v.afastamento_em(em))
+            .map(|a| AfastamentoResumo {
+                tipo: if a.classe.parse::<ClasseSensibilidade>().ok().is_some_and(|c| vis.ve(c)) {
+                    a.tipo.clone()
+                } else {
+                    "Afastamento".into()
+                },
+                inicio: formatar_data(a.inicio),
+                fim: a.fim.map(formatar_data),
+            });
         saida.push(PessoaLinha {
+            afastamento,
             id: p.id.clone(),
             matricula: princ.and_then(|(v, _)| v.matricula),
             nome: p.nome.clone(),
@@ -1556,6 +1597,20 @@ pub(crate) fn valor_em_json(serie: Serie, linhas: &Value, d: Date, cat: &Catalog
     Some(cat.texto_valor(serie, &valor))
 }
 
+/// "Auxiliar, início em 15/01/2024"; o começo "desde a admissão" ainda sem data vira
+/// "admissão a confirmar".
+fn com_inicio(nome: Option<&str>, inicio: Date) -> String {
+    let desde = if inicio == inicio_a_confirmar() {
+        "admissão a confirmar".to_string()
+    } else {
+        format!("início em {}", br(inicio))
+    };
+    match nome {
+        Some(n) => format!("{n}, {desde}"),
+        None => desde,
+    }
+}
+
 pub(crate) fn serie_do_campo(campo: &str) -> Option<Serie> {
     match campo {
         "cargo" => Some(Serie::VinculoCargo),
@@ -1734,14 +1789,13 @@ fn historico(
                             .and_then(|ls| ls.iter().find(|l| l["id"] == id))
                             .and_then(|l| l["inicio"].as_str())
                             .and_then(|s| ler_data(s).ok());
-                        ev.antes = antigo.map(|a| {
-                            if a == inicio_a_confirmar() {
-                                "admissão a confirmar".to_string()
-                            } else {
-                                format!("início em {}", br(a))
-                            }
-                        });
-                        ev.depois = Some(format!("início em {}", br(d)));
+                        let nome_antes = antes["linhas"]
+                            .as_array()
+                            .and_then(|ls| ls.iter().find(|l| l["id"] == id))
+                            .and_then(|l| antigo.and_then(|a| valor_em_json(serie, &json!([l]), a, cat)));
+                        let nome_depois = valor_em_json(serie, &depois["linhas"], d, cat);
+                        ev.antes = antigo.map(|a| com_inicio(nome_antes.as_deref(), a));
+                        ev.depois = Some(com_inicio(nome_depois.as_deref(), d));
                     }
                     ("remover", _) => {
                         ev.acao = AcaoHistorico::Correcao;
@@ -1758,7 +1812,38 @@ fn historico(
                             ev.depois = valor_em_json(serie, &depois["linhas"], d, cat);
                         }
                     }
-                    _ => {}
+                    ("admissao", _) => {
+                        // A admissão foi corrigida e a primeira linha da série andou junto: o valor
+                        // (cargo, escala...) e a data de início, antes e depois.
+                        ev.acao = AcaoHistorico::Correcao;
+                        let lido = |k: &str| op[k].as_str().and_then(|d| ler_data(d).ok());
+                        if let (Some(de), Some(para)) = (lido("de"), lido("para")) {
+                            ev.antes = Some(com_inicio(
+                                valor_em_json(serie, &antes["linhas"], de, cat).as_deref(),
+                                de,
+                            ));
+                            ev.depois = Some(com_inicio(
+                                valor_em_json(serie, &depois["linhas"], para, cat).as_deref(),
+                                para,
+                            ));
+                            if para != inicio_a_confirmar() {
+                                ev.data = formatar_data(para);
+                            }
+                        }
+                    }
+                    ("periodo", Some(d)) => {
+                        // Período retroativo: o valor no primeiro dia do período, antes e depois.
+                        ev.acao = AcaoHistorico::Correcao;
+                        ev.data = formatar_data(d);
+                        ev.antes = valor_em_json(serie, &antes["linhas"], d, cat);
+                        ev.depois = valor_em_json(serie, &depois["linhas"], d, cat);
+                    }
+                    _ => {
+                        // Desfazer lote e o que vier: o valor de hoje, antes e depois.
+                        ev.acao = AcaoHistorico::Correcao;
+                        ev.antes = valor_em_json(serie, &antes["linhas"], hoje, cat);
+                        ev.depois = valor_em_json(serie, &depois["linhas"], hoje, cat);
+                    }
                 }
                 if !real {
                     ev.data = data_mostrada;
@@ -1815,7 +1900,9 @@ fn pendencias(
                 alvo_id: v.id.clone(),
             });
         };
-        let na_casa = !matches!(v.situacao, Some(Situacao::Desligado | Situacao::Desconhecida));
+        // Desligado e afastado não cobram cargo nem escala a definir (D49).
+        let na_casa =
+            !matches!(v.situacao, Some(Situacao::Desligado | Situacao::Desconhecida | Situacao::Afastado));
         if na_casa && v.tipo.exige_cargo() && v.cargo.is_empty() {
             falta("cargo_a_definir", "Cargo a definir");
         }
@@ -2809,16 +2896,9 @@ fn valor_elegibilidade(e: Elegibilidade) -> Result<Valor, Erro> {
     ])
 }
 
-/// Altera cargo, escala, salário individual ou departamento de um vínculo. Devolve o id da pessoa.
-pub fn alterar_serie_vinculo(
-    tx: &Transaction<'_>,
-    usuario_id: &str,
-    vinculo_id: &str,
-    valor: ValorVinculo,
-    como: ComoAlterar<'_>,
-) -> Result<String, Erro> {
-    let v = carregar_vinculo(tx, vinculo_id)?;
-    let (serie, valor) = match valor {
+/// A série e o valor já validado de um [`ValorVinculo`].
+fn serie_e_valor(tx: &Transaction<'_>, valor: ValorVinculo) -> Result<(Serie, Option<Valor>), Erro> {
+    Ok(match valor {
         ValorVinculo::Cargo(c) => {
             (Serie::VinculoCargo, c.map(|(c, conf)| valor_cargo(tx, &c, conf)).transpose()?)
         }
@@ -2832,7 +2912,19 @@ pub fn alterar_serie_vinculo(
         ValorVinculo::Elegibilidade(e) => {
             (Serie::VinculoElegibilidade, e.map(valor_elegibilidade).transpose()?)
         }
-    };
+    })
+}
+
+/// Altera cargo, escala, salário individual ou departamento de um vínculo. Devolve o id da pessoa.
+pub fn alterar_serie_vinculo(
+    tx: &Transaction<'_>,
+    usuario_id: &str,
+    vinculo_id: &str,
+    valor: ValorVinculo,
+    como: ComoAlterar<'_>,
+) -> Result<String, Erro> {
+    let v = carregar_vinculo(tx, vinculo_id)?;
+    let (serie, valor) = serie_e_valor(tx, valor)?;
     let limite = v.limite(serie)?;
     vigencias::alterar(
         tx,
@@ -2847,6 +2939,65 @@ pub fn alterar_serie_vinculo(
             origem: "ui",
         },
     )?;
+    Ok(v.pessoa_id)
+}
+
+/// Período retroativo: de `inicio` a `fim` (último dia, inclusive; ausente = até hoje).
+#[derive(Debug, Clone, Copy)]
+pub struct ComoPeriodo<'a> {
+    pub inicio: &'a str,
+    pub fim: Option<&'a str>,
+    pub motivo: Option<&'a str>,
+    pub versao_vista: Option<&'a str>,
+}
+
+/// "Pinta" um período da série de um vínculo com um valor (correção de um fato antigo): corta o
+/// que se sobrepõe, mantém o que valia depois do fim e funde com vizinhos iguais. Devolve o id
+/// da pessoa.
+pub fn alterar_periodo_vinculo(
+    tx: &Transaction<'_>,
+    usuario_id: &str,
+    vinculo_id: &str,
+    valor: ValorVinculo,
+    como: ComoPeriodo<'_>,
+) -> Result<String, Erro> {
+    let v = carregar_vinculo(tx, vinculo_id)?;
+    let (serie, valor) = serie_e_valor(tx, valor)?;
+    let inicio = data_obrigatoria(como.inicio, "início")?;
+    // O corpo traz o último dia; a vigência é meio-aberta.
+    let fim = como
+        .fim
+        .map(|f| {
+            let ultimo = data_obrigatoria(f, "fim")?;
+            if ultimo < inicio {
+                return Err(Erro::Invalido("o fim do período não pode ser antes do início".into()));
+            }
+            ultimo.next_day().ok_or_else(|| Erro::Invalido("fim fora do calendário".into()))
+        })
+        .transpose()?;
+    let limite = v.limite(serie)?;
+    vigencias::alterar(
+        tx,
+        Pedido {
+            serie,
+            dono_id: vinculo_id,
+            alteracao: Alteracao::Periodo { inicio, fim, valor },
+            limite,
+            motivo: como.motivo,
+            versao_vista: como.versao_vista,
+            usuario_id,
+            origem: "ui",
+        },
+    )?;
+    // A escala mudou no passado: os dias afetados das ocorrências são refeitos.
+    if serie == Serie::VinculoEscala {
+        tx.execute(
+            "UPDATE ocorrencia SET dias_derivados_em = NULL
+             WHERE vinculo_id = ?1 AND excluida_em IS NULL AND dias_manuais = 0",
+            [vinculo_id],
+        )?;
+        ocorrencias::derivar_faltantes(tx)?;
+    }
     Ok(v.pessoa_id)
 }
 
