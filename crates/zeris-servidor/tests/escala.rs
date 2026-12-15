@@ -218,6 +218,11 @@ async fn virada_da_meia_noite_mostra_o_noturno_da_vespera() {
     assert_eq!(p["paridade"], "impar");
     assert_eq!(nomes(&p["membros"]), ["Caio Exemplo"]);
     assert_eq!(p["membros"][0]["cargo"], "Cargo Exemplo");
+
+    // Faixas: o código do plantão na faixa de escala e na pessoa (para agrupar).
+    let f = a.ok("consulta", "GET", "/api/v1/linha-do-tempo/faixas?tipos=escala", None).await;
+    assert_eq!(f["pessoas"][0]["equipe"], "PL1N", "{f}");
+    assert_eq!(f["pessoas"][0]["faixas"][0]["equipe"], "PL1N", "{f}");
     assert_eq!(plantoes(&r["a_seguir"]), ["PL2D 2026-12-08"]);
 
     // 23:59 do dia 7 e 06:59 do dia 8: o mesmo plantão. 07:00: troca para o diurno.

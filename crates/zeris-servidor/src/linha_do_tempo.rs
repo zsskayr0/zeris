@@ -313,7 +313,10 @@ fn carregar(conn: &Connection, vis: Visibilidade, pessoa: Option<&str>) -> Resul
         conn,
         "SELECT x.vinculo_id, x.inicio, x.fim, x.tipo_escala, q.codigo FROM vinculo_escala x
          LEFT JOIN equipe q ON q.id = x.equipe_id ORDER BY x.vinculo_id, x.inicio",
-        |r| Ok((nome_escala(&r.get::<_, String>(3)?, r.get::<_, Option<String>>(4)?.as_deref()), None)),
+        |r| {
+            let codigo: Option<String> = r.get(4)?;
+            Ok((nome_escala(&r.get::<_, String>(3)?, codigo.as_deref()), codigo))
+        },
     )?;
     let departamento = trechos(
         conn,
@@ -515,6 +518,8 @@ pub struct Faixa {
     pub inicio: Option<String>,
     /// Último dia, inclusive. Nulo: aberto (vigente, ou afastamento sem volta).
     pub fim: Option<String>,
+    /// Código da equipe (`PL1D`…) nas faixas de escala de plantão; nulo nas demais.
+    pub equipe: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
@@ -526,6 +531,8 @@ pub struct PessoaFaixas {
     pub desligamento: Option<String>,
     /// Departamento hoje (para ordenar).
     pub departamento: Option<String>,
+    /// Código do plantão vigente hoje, ou o último que a pessoa teve (para agrupar).
+    pub equipe: Option<String>,
     pub faixas: Vec<Faixa>,
 }
 
@@ -599,20 +606,25 @@ pub fn faixas(conn: &Connection, vis: Visibilidade, f: &FiltroFaixas) -> Result<
     let (de_s, ate_s) = (de.as_deref(), ate.as_deref());
 
     let mut por_vinculo: HashMap<String, Vec<Faixa>> = HashMap::new();
-    let mut empilhar =
-        |v: &VinculoLinha, tipo: TipoFaixa, valor: String, inicio: Option<String>, fim: Option<String>| {
-            por_vinculo.entry(v.id.clone()).or_default().push(Faixa {
-                tipo,
-                valor,
-                vinculo_id: v.id.clone(),
-                inicio,
-                fim,
-            });
-        };
+    let mut empilhar = |v: &VinculoLinha,
+                        tipo: TipoFaixa,
+                        valor: String,
+                        inicio: Option<String>,
+                        fim: Option<String>,
+                        equipe: Option<String>| {
+        por_vinculo.entry(v.id.clone()).or_default().push(Faixa {
+            tipo,
+            valor,
+            vinculo_id: v.id.clone(),
+            inicio,
+            fim,
+            equipe,
+        });
+    };
     for v in &vinculos {
         let fim =
             if v.encerramento_desconhecido { v.ultima_informacao.clone() } else { v.encerramento.clone() };
-        empilhar(v, TipoFaixa::Vinculo, rotulo_vinculo(&v.tipo), v.inicio.clone(), fim);
+        empilhar(v, TipoFaixa::Vinculo, rotulo_vinculo(&v.tipo), v.inicio.clone(), fim, None);
         for (tipo, serie) in [
             (TipoFaixa::Cargo, &cargo),
             (TipoFaixa::Escala, &escala),
@@ -621,7 +633,8 @@ pub fn faixas(conn: &Connection, vis: Visibilidade, f: &FiltroFaixas) -> Result<
         ] {
             for l in serie.get(&v.id).into_iter().flatten() {
                 let inicio = (l.inicio != marca).then(|| l.inicio.clone());
-                empilhar(v, tipo, l.texto.clone(), inicio, ultimo_dia(l.fim.as_deref()));
+                let equipe = if tipo == TipoFaixa::Escala { l.id.clone() } else { None };
+                empilhar(v, tipo, l.texto.clone(), inicio, ultimo_dia(l.fim.as_deref()), equipe);
             }
         }
     }
@@ -640,11 +653,11 @@ pub fn faixas(conn: &Connection, vis: Visibilidade, f: &FiltroFaixas) -> Result<
         let (nome_tipo, classe, efeito): (String, String, String) = (r.get(1)?, r.get(2)?, r.get(3)?);
         let (inicio, fim): (String, Option<String>) = (r.get(4)?, r.get(5)?);
         if efeito == "ferias" {
-            empilhar(v, TipoFaixa::Ferias, "Férias".into(), Some(inicio), fim);
+            empilhar(v, TipoFaixa::Ferias, "Férias".into(), Some(inicio), fim, None);
         } else {
             let visivel = classe.parse::<ClasseSensibilidade>().ok().is_some_and(|c| vis.ve(c));
             let valor = if visivel { nome_tipo } else { "Afastamento".into() };
-            empilhar(v, TipoFaixa::Afastamento, valor, Some(inicio), fim);
+            empilhar(v, TipoFaixa::Afastamento, valor, Some(inicio), fim, None);
         }
     }
     drop(linhas);
@@ -700,6 +713,21 @@ pub fn faixas(conn: &Connection, vis: Visibilidade, f: &FiltroFaixas) -> Result<
                     .then(|| l.texto.clone())
             })
         });
+        // Plantão de hoje; sem ele, o último que teve.
+        let equipe = {
+            let todos: Vec<&Trecho> = vs
+                .iter()
+                .flat_map(|v| escala.get(&v.id).into_iter().flatten())
+                .filter(|l| l.id.is_some())
+                .collect();
+            todos
+                .iter()
+                .find(|l| {
+                    l.inicio.as_str() <= hoje.as_str() && l.fim.as_deref().is_none_or(|x| hoje.as_str() < x)
+                })
+                .or_else(|| todos.iter().max_by_key(|l| l.inicio.as_str()))
+                .and_then(|l| l.id.clone())
+        };
         pessoas.push(PessoaFaixas {
             pessoa: PessoaDoEvento {
                 id: pid.to_string(),
@@ -721,6 +749,7 @@ pub fn faixas(conn: &Connection, vis: Visibilidade, f: &FiltroFaixas) -> Result<
                     .max()
             },
             departamento: depto_hoje,
+            equipe,
             faixas: todas,
         });
     }
