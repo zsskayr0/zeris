@@ -93,7 +93,7 @@ describe("Benefícios do mês", () => {
     expect(balao).toHaveTextContent("va_v2");
   });
 
-  it("ajuste: valor final e motivo obrigatório; manda a diferença com a versão; pendente recebe o valor manual", async () => {
+  it("ajuste: concede o valor final com motivo, mostra o selo e revoga; pendente recebe o valor manual", async () => {
     const user = userEvent.setup();
     const { corpos } = abrir("/beneficios?competencia=2026-12", { calculado: true });
     await user.click(within(await linha("Alice Fictícia")).getByRole("button", { name: "VA de Alice Fictícia" }));
@@ -102,18 +102,28 @@ describe("Benefícios do mês", () => {
     const valor = within(dlg).getByLabelText("Valor final");
     expect(valor).toHaveValue("420,00");
     await user.click(within(dlg).getByRole("button", { name: "Salvar" }));
-    expect(within(dlg).getByText("Igual ao calculado.")).toBeInTheDocument();
+    expect(within(dlg).getByText("Igual ao atual.")).toBeInTheDocument();
     expect(within(dlg).getByText("Informe o motivo.")).toBeInTheDocument();
     await user.clear(valor);
     await user.type(valor, "450,00");
-    expect(dlg).toHaveTextContent(/Ajuste de\s*R\$\s30,00/);
     await user.type(within(dlg).getByLabelText("Motivo"), "Dia extra combinado");
     await user.click(within(dlg).getByRole("button", { name: "Salvar" }));
     expect(await screen.findByText("Ajuste salvo.")).toBeInTheDocument();
-    expect(corpos.at(-1)!.corpo).toEqual({ valor_centavos: 3_000, motivo: "Dia extra combinado", versao: 1 });
     const va = within(await linha("Alice Fictícia")).getByRole("button", { name: "VA de Alice Fictícia" });
     await waitFor(() => expect(va).toHaveTextContent(rs("450,00")));
-    expect(within(va).getByLabelText("ajustado")).toBeInTheDocument();
+    expect(within(va).getByText("Ajustado")).toBeInTheDocument();
+    // Ao tocar: calculado × concedido, motivo e quem; revogar pede motivo.
+    await user.click(va);
+    const bloco = within(await screen.findByRole("dialog", { name: /^Como chegou/ })).getByRole("region", { name: "Ajustado" });
+    expect(bloco).toHaveTextContent(/Calculado\s*R\$\s420,00.*Concedido\s*R\$\s450,00/);
+    expect(bloco).toHaveTextContent("Dia extra combinado · Direção Fictícia");
+    await user.click(within(bloco).getByRole("button", { name: /^Revogar:/ }));
+    const rev = await screen.findByRole("dialog", { name: "Revogar" });
+    await user.click(within(rev).getByRole("button", { name: "Revogar" }));
+    expect(within(rev).getByText("Informe o motivo.")).toBeInTheDocument();
+    await user.type(within(rev).getByLabelText("Motivo"), "Lançado por engano");
+    await user.click(within(rev).getByRole("button", { name: "Revogar" }));
+    await waitFor(async () => expect(within(await linha("Alice Fictícia")).getByRole("button", { name: "VA de Alice Fictícia" })).toHaveTextContent(rs("420,00")));
 
     await user.click(within(await linha("Carla Modelo")).getByRole("button", { name: "VA de Carla Modelo" }));
     await user.click(within(await screen.findByRole("dialog", { name: /^Como chegou: VA de Carla/ })).getByRole("button", { name: "Ajustar" }));
@@ -155,7 +165,7 @@ describe("Benefícios do mês", () => {
     expect(await screen.findByText("Saíram com ajuste: Bruno Exemplo (VA).")).toBeInTheDocument();
     expect(screen.getByText("O calculado mudou em 1 valor ajustado: confira.")).toBeInTheDocument();
     const va = within(await linha("Alice Fictícia")).getByRole("button", { name: "VA de Alice Fictícia" });
-    expect(va).toHaveTextContent(rs("470,00")); // 440 calculado + 30 de ajuste mantido
+    expect(va).toHaveTextContent(rs("450,00")); // o valor concedido fica no recálculo
     expect(within(va).getByLabelText("base mudou")).toBeInTheDocument();
     expect(within(await tabela()).queryByRole("row", { name: /Bruno Exemplo/ })).not.toBeInTheDocument();
   });

@@ -2,6 +2,8 @@
 // A conta é fixa e fictícia: a tela não refaz conta, só mostra. Imita o que a tela precisa ver: calcular e ajustar só a
 // Direção, ajuste com motivo e versão (409 `item_alterado`), recalcular mantém o ajuste e marca `base_mudou` quando o
 // calculado muda, item que deixou de valer sai com `tinha_ajuste`, idempotência por chave.
+import type { NovaConcessao } from "@/api/concessoes";
+import type { Esquemas } from "@/api/cliente";
 import type { Apuracao, ItemApuracao, LinhaApuracao, MemoriaCalculo, Rubrica } from "@/api/apuracao";
 import type { Banco, Manipulador, Resposta } from "@/teste/pessoas-ficticias";
 
@@ -12,6 +14,7 @@ export type BancoApuracao = {
   calculado_em: Record<string, string>;
   /** Somado ao calculado no próximo cálculo, por `vinculo:rubrica` (para simular a base que mudou). */
   variacao: Record<string, number>;
+  concessoes: Array<Esquemas["Concessao"]>;
   /** Vínculos que deixam de entrar no próximo cálculo. */
   fora: string[];
   /** Créditos do livro por `pessoa:competência:rubrica` (o "creditado" do previsto). */
@@ -25,7 +28,7 @@ const proibido = () => json(403, { erro: "proibido", mensagem: "sem permissão" 
 
 export function criarBancoApuracao(b: Banco): BancoApuracao {
   const p0 = b.pessoas[0]!;
-  return { itens: [], calculado_em: {}, variacao: {}, fora: [], creditos: { [`${p0.id}:2026-12:va`]: 42_000, [`${p0.id}:2026-12:vt`]: 20_400 }, feitos: {}, seq: 0 };
+  return { itens: [], calculado_em: {}, variacao: {}, concessoes: [], fora: [], creditos: { [`${p0.id}:2026-12:va`]: 42_000, [`${p0.id}:2026-12:vt`]: 20_400 }, feitos: {}, seq: 0 };
 }
 
 const anterior = (c: string) => {
@@ -49,6 +52,8 @@ function memoria(comp: string, rubrica: Rubrica, conta: Conta | null, extra: Par
     ocorrencias: [],
     lancamentos: [],
     levados: [],
+    concessoes: [],
+    sem_concessoes: null,
     parametros:
       rubrica === "adiantamento"
         ? [{ chave: "adiantamento_percentual", rotulo: "Adiantamento", valor: 4_000, parametro_id: "pa-adi", desde: "2026-01-01" }]
@@ -139,7 +144,8 @@ export function rotasApuracao(b: Banco, ba: BancoApuracao, papel: Papel): Record
     };
   }
   const final = (i: Pick<ItemApuracao, "valor_calculado" | "ajuste">) =>
-    i.valor_calculado == null ? (i.ajuste?.valor_centavos ?? null) : i.valor_calculado + (i.ajuste?.valor_centavos ?? 0);
+    i.ajuste?.valor_concedido ??
+    (i.valor_calculado == null ? (i.ajuste?.valor_centavos ?? null) : i.valor_calculado + (i.ajuste?.valor_centavos ?? 0));
 
   return {
     "GET /api/v1/apuracoes/:competencia": (_req, { competencia }) => (ler ? json(200, vista(competencia!)) : proibido()),
@@ -184,7 +190,7 @@ export function rotasApuracao(b: Banco, ba: BancoApuracao, papel: Papel): Record
         }
         atual.valor_calculado = valor;
         atual.valor_final = final(atual);
-        atual.memoria = c.memoria;
+        atual.memoria = { ...c.memoria, concessoes: atual.memoria.concessoes, sem_concessoes: atual.memoria.concessoes.length ? valor : null };
         atual.calculado_em = agora;
         atual.versao++;
       }
@@ -215,6 +221,52 @@ export function rotasApuracao(b: Banco, ba: BancoApuracao, papel: Papel): Record
       item.versao++;
       ba.feitos[chave] = { ...item };
       return json(200, item);
+    },
+    "GET /api/v1/concessoes": () => (ler ? json(200, ba.concessoes) : proibido()),
+    "POST /api/v1/concessoes": async (req) => {
+      const n = (await req.clone().json()) as NovaConcessao;
+      const em = "2026-12-14T12:00:00.000Z";
+      const id = `co-${++ba.seq}`;
+      const doItem = (rubrica: Rubrica) => ba.itens.find((i) => i.competencia === n.competencia && i.vinculo_id === n.vinculo_id && i.rubrica === rubrica);
+      const aplicar = (item: ItemApuracao, texto: string, novo: number) => {
+        item.memoria = {
+          ...item.memoria,
+          sem_concessoes: item.memoria.sem_concessoes ?? item.valor_calculado ?? null,
+          concessoes: [...item.memoria.concessoes, { id, tipo: n.tipo, texto, motivo: n.motivo, por: "Direção Fictícia", em }],
+        };
+        item.valor_final = novo;
+        item.ajustado = true;
+        item.versao++;
+      };
+      if (n.tipo === "valor") {
+        const item = doItem(n.rubrica!);
+        if (item) {
+          item.ajuste = { valor_centavos: n.valor! - (item.valor_calculado ?? 0), motivo: n.motivo, autor: "Direção Fictícia", em, valor_concedido: n.valor! };
+          aplicar(item, "Valor final concedido", n.valor!);
+        }
+      } else if (n.tipo === "dias") {
+        for (const [rubrica, dias, dia] of [["va", n.dias_va, 2_000], ["vt", n.dias_vt, 1_020]] as const) {
+          const item = dias ? doItem(rubrica) : undefined;
+          if (item) aplicar(item, `${dias! > 0 ? "+" : ""}${dias} dia(s) de ${rubrica.toUpperCase()}`, (item.valor_final ?? 0) + dias! * dia);
+        }
+      }
+      const c = { ...n, id, vinculo_id: n.vinculo_id ?? "", pessoa_id: "", nome: "", por: "Direção Fictícia", em };
+      ba.concessoes.push(c);
+      return json(200, c);
+    },
+    "POST /api/v1/concessoes/:id/revogar": async (req, { id }) => {
+      const { motivo } = (await req.clone().json()) as { motivo: string };
+      const c = ba.concessoes.find((x) => x.id === id)!;
+      c.revogada_motivo = motivo;
+      c.revogada_em = "2026-12-14T12:00:00.000Z";
+      for (const item of ba.itens.filter((i) => i.memoria.concessoes.some((x) => x.id === id))) {
+        item.memoria = { ...item.memoria, concessoes: item.memoria.concessoes.filter((x) => x.id !== id) };
+        item.ajuste = null;
+        item.ajustado = false;
+        item.valor_final = item.valor_calculado ?? null;
+        item.versao++;
+      }
+      return json(200, c);
     },
     "GET /api/v1/apuracoes/:competencia/exportar": () => (ler ? json(200, {}) : proibido()),
     "GET /api/v1/pessoas/:id/previsto": (_req, { id }) => {

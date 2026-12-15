@@ -100,7 +100,8 @@ describe("fechamento", () => {
     expect(screen.queryByRole("button", { name: "Recalcular" })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "VA de Alice Fictícia" }));
-    expect(within(await screen.findByRole("dialog", { name: /^Como chegou/ })).queryByRole("button", { name: "Ajustar" })).not.toBeInTheDocument();
+    // Aprovado também se concede (cai na deriva); o congelado não muda.
+    expect(within(await screen.findByRole("dialog", { name: /^Como chegou/ })).getByRole("button", { name: "Ajustar" })).toBeInTheDocument();
   });
 
   it("bloqueio impede aprovar", async () => {

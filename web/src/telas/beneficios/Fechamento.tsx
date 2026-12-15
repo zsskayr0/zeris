@@ -128,6 +128,7 @@ function FormAprovar({ f, aoFechar }: { f: Fechamento; aoFechar: () => void }) {
   }
   return (
     <div className="flex flex-col gap-4">
+      {f.ajustados > 0 && <p className="text-info">{f.ajustados === 1 ? "1 valor ajustado" : `${f.ajustados} valores ajustados`}</p>}
       <dl className="flex flex-col divide-y divide-borda">
         <Linha rotulo="VA" valor={<Valor centavos={f.totais.va_centavos} />} />
         <Linha rotulo="VT" valor={<Valor centavos={f.totais.vt_centavos} />} />

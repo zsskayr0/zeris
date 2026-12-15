@@ -28,7 +28,7 @@ export const pronto = () => ({ status: 200, corpo: { banco: true, disco: true } 
 export const semSessao = () => ({ status: 401, corpo: { erro: "nao_autenticado", mensagem: "Entre com seu login e senha." } });
 
 export function usuario(papel: "direcao" | "administrativo" | "consulta", trocar_senha = false) {
-  const capacidades = { administrar_plataforma: papel === "direcao", editar_dados: papel !== "consulta" };
+  const capacidades = { administrar_plataforma: papel === "direcao", editar_dados: papel !== "consulta", conceder_ajuste: papel === "direcao" };
   return { id: `u-${papel}`, login: papel, nome: "Pessoa Sintética", papel, trocar_senha, capacidades };
 }
 

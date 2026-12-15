@@ -372,6 +372,8 @@ function GerenciarUsuario({ usuario }: { usuario: UsuarioResumo }) {
         <span className="text-sm text-texto-suave">Desde {formatarDataHora(usuario.criado_em)}</span>
       </div>
       <SecaoDados usuario={usuario} aoAlterar={atualizar} />
+      {/* A Direção já pode; a Consulta não pode receber. */}
+      {usuario.papel === "administrativo" && <SecaoPermissoes usuario={usuario} aoAlterar={atualizar} />}
       <SecaoPessoa usuario={usuario} aoAlterar={atualizar} />
       {usuario.ativo && <SecaoRedefinicao usuario={usuario} />}
       {usuario.ativo && <SecaoAparelhos usuario={usuario} />}
@@ -424,6 +426,29 @@ function SecaoDados({ usuario, aoAlterar }: { usuario: UsuarioResumo; aoAlterar:
           Salvar alterações
         </Botao>
       </form>
+    </Secao>
+  );
+}
+
+function SecaoPermissoes({ usuario, aoAlterar }: { usuario: UsuarioResumo; aoAlterar: (u: UsuarioResumo) => Promise<void> }) {
+  const salvar = useMutation({
+    mutationFn: (conceder_ajuste: boolean) =>
+      chamar(api.PATCH("/api/v1/usuarios/{id}", { params: { path: { id: usuario.id } }, body: { conceder_ajuste } })),
+    onSuccess: aoAlterar,
+  });
+  return (
+    <Secao titulo="Permissões">
+      <label className="flex items-center gap-2">
+        <input
+          type="checkbox"
+          className="accent-primaria size-4"
+          checked={salvar.isPending ? salvar.variables : usuario.conceder_ajuste}
+          disabled={salvar.isPending}
+          onChange={(e) => salvar.mutate(e.target.checked)}
+        />
+        Conceder ajuste
+      </label>
+      {salvar.isError && <Aviso tom="perigo">{mensagemDeErro(salvar.error)}</Aviso>}
     </Secao>
   );
 }

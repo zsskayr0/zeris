@@ -40,6 +40,7 @@ import { cn } from "@/lib/utils";
 import { SeletorCompetencia } from "@/telas/ocorrencias/Competencia";
 import { ddmm, rotuloCompetencia } from "@/telas/ocorrencias/entrada";
 import { Compensacoes } from "@/telas/beneficios/Fechamento";
+import { SeloAjustado } from "@/componentes/concessoes/Concessoes";
 import { Comprovante, Valor } from "@/telas/pagamentos/pecas";
 import { Bloco, Vazio } from "./comum";
 
@@ -184,7 +185,15 @@ function PrevistoCreditado({ d }: { d: PrevistoDaPessoa }) {
                     {i.pendente ? (
                       <span className="font-medium text-aviso">Pendente</span>
                     ) : i.previsto_centavos != null ? (
-                      <Valor centavos={i.previsto_centavos} />
+                      <span className="inline-flex items-center gap-1.5">
+                        <Valor centavos={i.previsto_centavos} />
+                        {i.ajustado && (
+                          // O detalhe (calculado, motivo, quem) está no "Como chegou" da competência.
+                          <Link to="/beneficios" search={{ competencia: c.competencia }}>
+                            <SeloAjustado />
+                          </Link>
+                        )}
+                      </span>
                     ) : (
                       <span className="text-texto-fraco">—</span>
                     )}

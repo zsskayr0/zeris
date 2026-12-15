@@ -34,6 +34,7 @@ export function novoFechamento(comp: string, m: Partial<Fechamento> = {}): Fecha
     itens: 3,
     deriva: null,
     folha_mudou: [],
+    ajustados: 0,
     compensacoes_abertas: 0,
     versoes: [],
     ...m,

@@ -19,6 +19,7 @@ const linha = (id: string, nome: string, extra: Partial<LinhaFolha["celulas"]> =
   nome,
   avisos: [],
   mudou_depois_da_aprovacao: false,
+  ajustes: [],
   celulas: {
     adicional_noturno: celula(),
     he_feriado: celula(),

@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   chavesFolha,
+  type AjusteCelula,
   type ColunaFolha,
   type ComplementoFolha,
   consultaComplemento,
@@ -22,6 +23,11 @@ import {
   marcarLancado,
   type ParcelaFolha,
 } from "@/api/folha";
+import { conceder, type ConcessaoAplicada, relerAposConcessao } from "@/api/concessoes";
+import { consultaEu } from "@/api/consultas";
+import { BlocoAjustado, DialogoRevogar, SeloAjustado } from "@/componentes/concessoes/Concessoes";
+import { Campo } from "@/componentes/ui/campo";
+import { Dialogo } from "@/componentes/ui/dialogo";
 import { Aviso } from "@/componentes/ui/aviso";
 import { useAvisar } from "@/componentes/ui/avisos";
 import { Balao } from "@/componentes/ui/balao";
@@ -139,6 +145,8 @@ type Celula = {
   datas: string[];
   datasRemovidas?: string[];
   parcelas?: ParcelaFolha[];
+  /** Concessão nesta célula (D46). */
+  ajuste?: AjusteCelula | undefined;
 };
 type LinhaTabela = {
   vinculo_id: string;
@@ -147,16 +155,20 @@ type LinhaTabela = {
   lancado: { em: string; por?: string | null } | null;
   /** Na ordem das colunas; nulo = nada a digitar. */
   celulas: Array<Celula | null>;
+  /** Só na folha (o complemento não se ajusta). */
+  ajustavel?: boolean;
 };
 type Posicao = { grande: boolean; atual: number; setAtual: (f: (i: number) => number) => void };
 
 function celulaDaFolha(l: LinhaFolha, c: ColunaFolha): Celula | null {
+  const ajuste = l.ajustes.find((a) => a.medida === c.medida);
   if (c.medida === "dias_faltas") {
     const f = l.celulas.dias_faltas;
-    return f.dias ? { texto: String(f.dias), datas: f.datas, parcelas: [] } : null;
+    // Com concessão, a célula aparece mesmo zerada.
+    return f.dias || ajuste ? { texto: String(f.dias), datas: f.datas, parcelas: [], ajuste } : null;
   }
   const h = l.celulas[c.medida];
-  return h.texto ? { texto: h.texto, datas: [], parcelas: h.como_chegou } : null;
+  return h.texto || ajuste ? { texto: h.texto || "000:00", datas: [], parcelas: h.como_chegou, ajuste } : null;
 }
 
 function celulaDoComplemento(l: LinhaComplemento, c: ColunaFolha): Celula | null {
@@ -178,10 +190,18 @@ function TabelaDaFolha({ d, ...posicao }: Posicao & { d: FolhaDoMes }) {
     ),
     lancado: l.lancado ?? null,
     celulas: d.colunas.map((c) => celulaDaFolha(l, c)),
+    ajustavel: true,
   }));
+  const [ajustando, setAjustando] = useState<AlvoFolha | null>(null);
+  const [revogando, setRevogando] = useState<ConcessaoAplicada | null>(null);
+  const { data: eu } = useQuery(consultaEu);
+  const pode = eu?.capacidades.conceder_ajuste === true;
   return (
+    <>
     <Tabela
       {...posicao}
+      ajustar={pode ? (vinculo_id, nome, coluna, celula) => setAjustando({ vinculo_id, nome, coluna, celula, competencia: d.competencia }) : undefined}
+      revogar={pode ? setRevogando : undefined}
       rotulo={`Folha de ${rotuloCompetencia(d.competencia)}`}
       colunas={d.colunas}
       linhas={linhas}
@@ -190,6 +210,11 @@ function TabelaDaFolha({ d, ...posicao }: Posicao & { d: FolhaDoMes }) {
         qc.setQueryData(consultaFolha(d.competencia).queryKey, p);
       }}
     />
+      <Dialogo aberto={ajustando !== null} aoFechar={() => setAjustando(null)} titulo={ajustando ? `${completo(ajustando.coluna)} de ${ajustando.nome}` : ""} className="md:w-md">
+        {ajustando && <FormValorFolha alvo={ajustando} aoFechar={() => setAjustando(null)} />}
+      </Dialogo>
+      <DialogoRevogar alvo={revogando} aoFechar={() => setRevogando(null)} />
+    </>
   );
 }
 
@@ -227,10 +252,19 @@ function Tabela({
   colunas,
   linhas,
   marcar,
+  ajustar,
+  revogar,
   grande,
   atual,
   setAtual,
-}: Posicao & { rotulo: string; colunas: ColunaFolha[]; linhas: LinhaTabela[]; marcar: (vinculo: string, lancado: boolean) => Promise<void> }) {
+}: Posicao & {
+  rotulo: string;
+  colunas: ColunaFolha[];
+  linhas: LinhaTabela[];
+  marcar: (vinculo: string, lancado: boolean) => Promise<void>;
+  ajustar?: ((vinculo: string, nome: string, coluna: ColunaFolha, celula: Celula | null) => void) | undefined;
+  revogar?: ((c: ConcessaoAplicada) => void) | undefined;
+}) {
   const avisar = useAvisar();
   const [copiado, setCopiado] = useState<string | null>(null);
   const corpo = useRef<HTMLTableSectionElement>(null);
@@ -314,9 +348,20 @@ function Tabela({
                 return (
                   <td key={c.medida} className={celula}>
                     {!v ? (
-                      <span aria-label="nada" className="text-texto-fraco">
-                        —
-                      </span>
+                      ajustar && l.ajustavel ? (
+                        <button
+                          type="button"
+                          aria-label={`Ajustar ${curto(c)} de ${l.nome}`}
+                          onClick={() => ajustar(l.vinculo_id, l.nome, c, null)}
+                          className="rounded-lg px-2 text-texto-fraco transition-colors hover:bg-texto/10 hover:text-texto"
+                        >
+                          —
+                        </button>
+                      ) : (
+                        <span aria-label="nada" className="text-texto-fraco">
+                          —
+                        </span>
+                      )
                     ) : (
                       <span className="inline-flex flex-col items-center">
                         {v.resumo && <span className="text-xs font-normal text-texto-fraco">{v.resumo}</span>}
@@ -343,8 +388,21 @@ function Tabela({
                               {copiado === `${chave}-datas` ? <Check aria-hidden className="size-4 text-sucesso" /> : <CalendarDays aria-hidden className="size-4" />}
                             </button>
                           )}
-                          {v.parcelas && <ComoChegou titulo={`${completo(c)} de ${l.nome}`} parcelas={v.parcelas} datas={v.datas} total={v.texto} />}
+                          {v.parcelas && (
+                            <ComoChegou
+                              titulo={`${completo(c)} de ${l.nome}`}
+                              parcelas={v.parcelas}
+                              datas={v.datas}
+                              total={v.texto}
+                              ajuste={v.ajuste}
+                              dias={c.medida === "dias_faltas"}
+                              aoAjustar={ajustar && l.ajustavel ? () => ajustar(l.vinculo_id, l.nome, c, v) : undefined}
+                              aoRevogar={revogar}
+                            />
+                          )}
                         </span>
+                        {v.ajuste && <SeloAjustado />}
+                        {v.ajuste?.revisar && <span className="text-xs font-normal text-aviso">revisar</span>}
                         {v.resumo &&
                           v.datas.map((x) => (
                             <span key={x} className="text-xs font-normal">
@@ -403,7 +461,26 @@ function Observacoes({ avisos }: { avisos: string[] }) {
   );
 }
 
-function ComoChegou({ titulo, parcelas, datas, total }: { titulo: string; parcelas: ParcelaFolha[]; datas: string[]; total: string }) {
+function ComoChegou({
+  titulo,
+  parcelas,
+  datas,
+  total,
+  ajuste,
+  dias,
+  aoAjustar,
+  aoRevogar,
+}: {
+  titulo: string;
+  parcelas: ParcelaFolha[];
+  datas: string[];
+  total: string;
+  ajuste?: AjusteCelula | undefined;
+  dias: boolean;
+  aoAjustar?: (() => void) | undefined;
+  aoRevogar?: ((c: ConcessaoAplicada) => void) | undefined;
+}) {
+  const medida = (v: number) => (dias ? String(v) : hhhmm(v));
   const ancora = useRef<HTMLButtonElement>(null);
   const [aberto, setAberto] = useState(false);
   return (
@@ -421,6 +498,20 @@ function ComoChegou({ titulo, parcelas, datas, total }: { titulo: string; parcel
       <Balao ancora={ancora} aberto={aberto} aoFechar={() => setAberto(false)} rotulo={`Como chegou: ${titulo}`} lado="abaixo-fim" className="md:w-md">
         <div className="flex flex-col gap-2 text-left text-sm font-normal">
           <p className="font-display text-base font-semibold">{titulo}</p>
+          {ajuste && (
+            <BlocoAjustado
+              calculado={medida(ajuste.calculado)}
+              concedido={medida(ajuste.valor)}
+              concessoes={ajuste.concessoes}
+              aoRevogar={
+                aoRevogar &&
+                ((c) => {
+                  setAberto(false);
+                  aoRevogar(c);
+                })
+              }
+            />
+          )}
           <ul className="flex flex-col divide-y divide-borda">
             {parcelas.map((p) => (
               <li key={`${p.data}-${p.texto}`} className="flex items-baseline justify-between gap-3 py-1.5">
@@ -440,6 +531,19 @@ function ComoChegou({ titulo, parcelas, datas, total }: { titulo: string; parcel
             <span>Total</span>
             <span className="tabular-nums">{total}</span>
           </p>
+          {aoAjustar && (
+            <Botao
+              tamanho="pequeno"
+              variante="fantasma"
+              className="self-end"
+              onClick={() => {
+                setAberto(false);
+                aoAjustar();
+              }}
+            >
+              Ajustar
+            </Botao>
+          )}
         </div>
       </Balao>
     </>
@@ -447,3 +551,66 @@ function ComoChegou({ titulo, parcelas, datas, total }: { titulo: string; parcel
 }
 
 const horas = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
+/** O formato em que se digita na folha (`hhh:mm`). */
+const hhhmm = (m: number) => `${m < 0 ? "-" : ""}${String(Math.floor(Math.abs(m) / 60)).padStart(3, "0")}:${String(Math.abs(m) % 60).padStart(2, "0")}`;
+
+type AlvoFolha = { vinculo_id: string; nome: string; coluna: ColunaFolha; celula: Celula | null; competencia: string };
+
+/** Valor final de uma célula da folha (D46): horas em `h:mm`, faltas em dias. */
+function FormValorFolha({ alvo, aoFechar }: { alvo: AlvoFolha; aoFechar: () => void }) {
+  const qc = useQueryClient();
+  const avisar = useAvisar();
+  const dias = alvo.coluna.medida === "dias_faltas";
+  const [texto, setTexto] = useState(alvo.celula?.texto ?? "");
+  const [motivo, setMotivo] = useState("");
+  const [erro, setErro] = useState<{ valor?: string; motivo?: string; geral?: string }>({});
+  const [enviando, setEnviando] = useState(false);
+  const chave = useRef(crypto.randomUUID());
+
+  async function enviar() {
+    const t = texto.trim();
+    const h = /^(\d{1,3}):([0-5]\d)$/.exec(t);
+    const valor = dias ? (/^\d{1,2}$/.test(t) ? Number(t) : null) : h ? Number(h[1]) * 60 + Number(h[2]) : null;
+    const e = { ...(valor == null ? { valor: dias ? "Informe os dias." : "Use horas:minutos (ex.: 12:30)." } : {}), ...(!motivo.trim() ? { motivo: "Informe o motivo." } : {}) };
+    setErro(e);
+    if (Object.keys(e).length) return;
+    setEnviando(true);
+    try {
+      await conceder(
+        { tipo: "valor", vinculo_id: alvo.vinculo_id, competencia: alvo.competencia, medida: alvo.coluna.medida, valor: valor!, motivo: motivo.trim() },
+        chave.current,
+      );
+      relerAposConcessao(qc);
+      avisar("Ajuste salvo.");
+      aoFechar();
+    } catch (x) {
+      setErro({ geral: mensagemDeErro(x) ?? "Não foi possível salvar." });
+      chave.current = crypto.randomUUID();
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <form
+      noValidate
+      className="flex flex-col gap-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void enviar();
+      }}
+    >
+      <Campo rotulo="Valor final" autoComplete="off" data-autofocus value={texto} onChange={(e) => setTexto(e.target.value)} erro={erro.valor} />
+      <Campo rotulo="Motivo" autoComplete="off" value={motivo} onChange={(e) => setMotivo(e.target.value)} erro={erro.motivo} />
+      {erro.geral && <Aviso tom="perigo">{erro.geral}</Aviso>}
+      <div className="flex justify-end gap-2">
+        <Botao variante="fantasma" onClick={aoFechar}>
+          Cancelar
+        </Botao>
+        <Botao type="submit" carregando={enviando}>
+          Salvar
+        </Botao>
+      </div>
+    </form>
+  );
+}

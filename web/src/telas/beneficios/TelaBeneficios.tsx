@@ -1,5 +1,5 @@
 // Benefícios do mês (F3, fatia 2): o rascunho da apuração de VA, VT e adiantamento da competência, por pessoa.
-// Calcular e ajustar só a Direção; o Administrativo lê. Conta, pendências e "Como chegou" vêm do servidor.
+// Calcular só a Direção; ajustar, quem tem "Conceder ajuste" (D46). Conta, pendências e "Como chegou" vêm do servidor.
 // Recalcular mantém os ajustes; um item que deixou de valer sai com o ajuste, então a tela confirma antes.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch, Link } from "@tanstack/react-router";
@@ -22,6 +22,8 @@ import { chavesFechamento, consultaCompensacoes, consultaFechamento } from "@/ap
 import { salvarArquivo } from "@/api/exportacao";
 import { permissoesPagamento } from "@/api/pagamentos";
 import { BotaoComoChegou } from "@/componentes/apuracao/ComoChegou";
+import { conceder, relerAposConcessao } from "@/api/concessoes";
+import { Segmentos } from "@/componentes/ui/segmentos";
 import { formatarReais } from "@/componentes/pessoas/edicao";
 import { Aviso } from "@/componentes/ui/aviso";
 import { useAvisar } from "@/componentes/ui/avisos";
@@ -54,6 +56,7 @@ export function TelaBeneficios() {
   const f = fq.data ?? null;
   // Depois de aprovar, M não se recalcula nem se ajusta: só pela retificação.
   const podeCalcular = dirige && (!f || f.estado === "rascunho");
+  const podeAjustar = eu?.capacidades.conceder_ajuste === true;
   const qc = useQueryClient();
   const avisar = useAvisar();
   const [calculando, setCalculando] = useState(false);
@@ -150,7 +153,7 @@ export function TelaBeneficios() {
           {f && <FaixaDeriva f={f} dirige={dirige} />}
           {f && <BloqueiosEPendencias f={f} dirige={dirige} />}
           <Totais ap={ap} />
-          <Tabela ap={ap} aoAjustar={podeCalcular ? (item, nome) => setAjustando({ item, nome }) : null} />
+          <Tabela ap={ap} aoAjustar={podeAjustar ? { rascunho: !f || f.estado === "rascunho", abrir: (item, nome) => setAjustando({ item, nome }) } : null} />
         </>
       )}
       {comp.data && <Compensacoes lista={comp.data} dirige={dirige} />}
@@ -176,7 +179,7 @@ export function TelaBeneficios() {
         descricao={ajustando ? `${ajustando.nome} · ${rotuloCompetencia(competencia)}` : undefined}
         className="md:w-md"
       >
-        {ajustando && <FormAjuste item={ajustando.item} aoFechar={() => setAjustando(null)} />}
+        {ajustando && <FormAjuste item={ajustando.item} rascunho={!f || f.estado === "rascunho"} aoFechar={() => setAjustando(null)} />}
       </Dialogo>
     </div>
   );
@@ -210,7 +213,8 @@ function Total({ rotulo, valor }: { rotulo: string; valor: ReactNode }) {
 
 // ── Tabela ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-type AoAjustar = ((item: ItemApuracao, nome: string) => void) | null;
+/** Nulo sem a permissão "Conceder ajuste"; pendente só se preenche em rascunho. */
+type AoAjustar = { rascunho: boolean; abrir: (item: ItemApuracao, nome: string) => void } | null;
 
 const th = "px-3 py-2 text-right text-xs font-semibold tracking-wide whitespace-nowrap text-texto-fraco uppercase";
 const td = "px-3 py-2 text-right align-top whitespace-nowrap tabular-nums";
@@ -312,7 +316,12 @@ function Resultado({ l, item, aoAjustar }: { l: LinhaApuracao; item: ItemApuraca
       item={item}
       nome={l.nome}
       pessoaId={l.pessoa_id}
-      acao={aoAjustar ? { rotulo: item.ajuste ? "Mudar ajuste" : "Ajustar", aoClicar: () => aoAjustar(item, l.nome) } : undefined}
+      acao={
+        aoAjustar && (aoAjustar.rascunho || item.valor_calculado != null)
+          ? { rotulo: item.ajustado || item.ajuste ? "Mudar ajuste" : "Ajustar", aoClicar: () => aoAjustar.abrir(item, l.nome) }
+          : undefined
+      }
+      podeRevogar={!!aoAjustar}
     />
   );
 }
@@ -329,46 +338,59 @@ export function lerValorComSinal(t: string): number | null {
 }
 const textoValor = (c: number) => (c < 0 ? `-${formatarReais(-c).replace(/^R\$\s/, "")}` : formatarReais(c).replace(/^R\$\s/, ""));
 
+type Modo = "valor" | "dias";
+
+/** Dias inteiros, com sinal ("2", "+1", "-3"); vazio é nenhum. */
+const lerDias = (t: string): number | null | undefined => {
+  const limpo = t.trim().replace("−", "-");
+  if (!limpo) return undefined;
+  return /^[+-]?\d{1,2}$/.test(limpo) && Math.abs(Number(limpo)) <= 31 && Number(limpo) !== 0 ? Number(limpo) : null;
+};
+
 /**
- * Com cálculo, a pessoa diz o valor final e o ajuste é a diferença sobre o calculado (é ela que o servidor guarda e
- * mantém no recálculo). Pendente, o valor é manual.
+ * Com cálculo, concede-se um valor final (que o recálculo mantém) ou ± dias de VA/VT (D46). Pendente, o valor é
+ * manual. O ajuste por diferença, de antes das concessões, só pode ser tirado, com motivo.
  */
-function FormAjuste({ item, aoFechar }: { item: ItemApuracao; aoFechar: () => void }) {
+function FormAjuste({ item, rascunho, aoFechar }: { item: ItemApuracao; rascunho: boolean; aoFechar: () => void }) {
   const qc = useQueryClient();
   const avisar = useAvisar();
-  const calculado = item.valor_calculado ?? null;
+  const calculado = item.memoria.sem_concessoes ?? item.valor_calculado ?? null;
+  const pendente = item.valor_calculado == null;
+  const comDias = !pendente && item.rubrica !== "adiantamento";
+  const [modo, setModo] = useState<Modo>("valor");
   const [texto, setTexto] = useState(item.valor_final != null ? textoValor(item.valor_final) : "");
-  const [motivo, setMotivo] = useState(item.ajuste?.motivo ?? "");
-  const [erros, setErros] = useState<{ valor?: string; motivo?: string; geral?: string }>({});
+  const [diasVa, setDiasVa] = useState("");
+  const [diasVt, setDiasVt] = useState("");
+  const [motivo, setMotivo] = useState("");
+  const [erros, setErros] = useState<{ valor?: string; dias?: string; motivo?: string; geral?: string }>({});
   const [salvando, setSalvando] = useState<"salvar" | "tirar" | null>(null);
   const chave = useRef(crypto.randomUUID());
   const final = lerValorComSinal(texto);
-  const diferenca = calculado != null && final != null ? final - calculado : null;
-
-  function aplicar(novo: ItemApuracao) {
-    qc.setQueryData<Apuracao>(chavesApuracao.competencia(novo.competencia), (ap) =>
-      ap ? { ...ap, linhas: ap.linhas.map((l) => (l.vinculo_id === novo.vinculo_id ? { ...l, [novo.rubrica]: novo } : l)) } : ap,
-    );
-    // Os totais são do servidor.
-    void qc.invalidateQueries({ queryKey: chavesApuracao.competencia(novo.competencia) });
-    void qc.invalidateQueries({ queryKey: ["apuracao", "previsto"] });
-    void qc.invalidateQueries({ queryKey: chavesFechamento.todos });
-  }
+  const diferencaAntiga = rascunho && item.ajuste && item.ajuste.valor_concedido == null;
 
   async function enviar(tirar: boolean) {
     const e: typeof erros = {};
+    const va = lerDias(diasVa);
+    const vt = lerDias(diasVt);
     if (!tirar) {
-      if (final == null) e.valor = "Valor não reconhecido.";
-      else if (diferenca === 0) e.valor = "Igual ao calculado.";
-      if (!motivo.trim()) e.motivo = "Informe o motivo.";
+      if (modo === "valor") {
+        if (final == null) e.valor = "Valor não reconhecido.";
+        else if (!pendente && final === item.valor_final) e.valor = "Igual ao atual.";
+      } else if (va === null || vt === null || (va === undefined && vt === undefined)) e.dias = "Informe os dias (de -31 a 31).";
     }
+    if (!motivo.trim()) e.motivo = "Informe o motivo.";
     setErros(e);
     if (Object.keys(e).length) return;
     setSalvando(tirar ? "tirar" : "salvar");
     try {
-      const valor = tirar ? null : calculado != null ? diferenca! : final!;
-      const novo = await ajustar(item.id, { valor_centavos: valor, motivo: motivo.trim() || null, versao: item.versao }, chave.current);
-      aplicar(novo);
+      const m = motivo.trim();
+      const alvo = { vinculo_id: item.vinculo_id, competencia: item.competencia, motivo: m };
+      if (tirar) await ajustar(item.id, { valor_centavos: null, motivo: m, versao: item.versao }, chave.current);
+      else if (pendente) await ajustar(item.id, { valor_centavos: final!, motivo: m, versao: item.versao }, chave.current);
+      else if (modo === "valor") await conceder({ tipo: "valor", rubrica: item.rubrica, valor: final!, ...alvo }, chave.current);
+      else await conceder({ tipo: "dias", ...(va ? { dias_va: va } : {}), ...(vt ? { dias_vt: vt } : {}), ...alvo }, chave.current);
+      // Item, totais e avisos são do servidor.
+      relerAposConcessao(qc);
       aoFechar();
       avisar(tirar ? "Ajuste tirado." : "Ajuste salvo.");
     } catch (x) {
@@ -389,26 +411,44 @@ function FormAjuste({ item, aoFechar }: { item: ItemApuracao; aoFechar: () => vo
       }}
       className="flex flex-col gap-4"
     >
+      {comDias && (
+        <Segmentos
+          rotulo="O que ajustar"
+          opcoes={[
+            { valor: "valor", rotulo: "Valor final" },
+            { valor: "dias", rotulo: "Dias" },
+          ]}
+          valor={modo}
+          aoMudar={setModo}
+          className="self-start"
+        />
+      )}
       {calculado != null && (
         <p className="flex items-baseline justify-between gap-3">
           <span className="text-texto-suave">Calculado</span>
           <Valor centavos={calculado} />
         </p>
       )}
-      <Campo
-        rotulo={calculado != null ? "Valor final" : "Valor"}
-        inputMode="decimal"
-        autoComplete="off"
-        data-autofocus
-        value={texto}
-        onChange={(e) => setTexto(e.target.value)}
-        erro={erros.valor}
-        dica={diferenca != null && diferenca !== 0 ? <>Ajuste de <Valor centavos={diferenca} /></> : undefined}
-      />
+      {modo === "valor" ? (
+        <Campo
+          rotulo={pendente ? "Valor" : "Valor final"}
+          inputMode="decimal"
+          autoComplete="off"
+          data-autofocus
+          value={texto}
+          onChange={(e) => setTexto(e.target.value)}
+          erro={erros.valor}
+        />
+      ) : (
+        <div className="grid grid-cols-2 gap-3">
+          <Campo rotulo="Dias de VA" autoComplete="off" placeholder="+1" value={diasVa} onChange={(e) => setDiasVa(e.target.value)} erro={erros.dias} />
+          <Campo rotulo="Dias de VT" autoComplete="off" placeholder="-1" value={diasVt} onChange={(e) => setDiasVt(e.target.value)} />
+        </div>
+      )}
       <Campo rotulo="Motivo" autoComplete="off" value={motivo} onChange={(e) => setMotivo(e.target.value)} erro={erros.motivo} />
       {erros.geral && <Aviso tom="perigo">{erros.geral}</Aviso>}
       <div className="flex flex-wrap justify-end gap-2">
-        {item.ajuste && (
+        {diferencaAntiga && (
           <Botao variante="fantasma" className="mr-auto" carregando={salvando === "tirar"} onClick={() => void enviar(true)}>
             Tirar ajuste
           </Botao>

@@ -1,6 +1,6 @@
 // Fluxos de contas e acesso (spec F0 §5), com o servidor substituído por respostas sintéticas.
 import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { App, criarApp } from "@/app";
@@ -371,6 +371,11 @@ describe("Ajustes › Usuários", () => {
     expect(await within(dialogo).findByText("Alterações salvas.")).toBeInTheDocument();
     expect(estado.patches[0]).toEqual({ nome: "Bruno Sintético", papel: "administrativo" });
 
+    // Administrativo pode receber "Conceder ajuste" (D46); a Consulta não vê a opção.
+    await u.click(await within(dialogo).findByRole("checkbox", { name: "Conceder ajuste" }));
+    await waitFor(() => expect(estado.patches[1]).toEqual({ conceder_ajuste: true }));
+    await waitFor(() => expect(within(dialogo).getByRole("checkbox", { name: "Conceder ajuste" })).toBeChecked());
+
     await u.click(within(dialogo).getByRole("button", { name: "Gerar link de senha nova" }));
     expect(await within(dialogo).findByLabelText("Link")).toHaveValue("http://127.0.0.1:8480/convite/token-redefinir");
 
@@ -380,10 +385,10 @@ describe("Ajustes › Usuários", () => {
     expect(within(dialogo).queryByText("Android · Chrome")).not.toBeInTheDocument();
 
     await u.click(within(dialogo).getByRole("button", { name: "Desativar conta" }));
-    expect(estado.patches).toHaveLength(1);
+    expect(estado.patches).toHaveLength(2);
     await u.click(within(dialogo).getByRole("button", { name: "Desativar Bruno" }));
     expect(await within(dialogo).findByRole("button", { name: "Reativar conta" })).toBeInTheDocument();
-    expect(estado.patches[1]).toEqual({ ativo: false });
+    expect(estado.patches[2]).toEqual({ ativo: false });
     expect(within(dialogo).queryByText("Aparelhos conectados")).not.toBeInTheDocument();
   });
 

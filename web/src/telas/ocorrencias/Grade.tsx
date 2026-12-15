@@ -52,6 +52,7 @@ import { AreaArquivo } from "@/componentes/ui/arquivo";
 import { Botao } from "@/componentes/ui/botao";
 import { Dica } from "@/componentes/ui/dica";
 import { Segmentos } from "@/componentes/ui/segmentos";
+import { Perdao } from "@/componentes/concessoes/Perdao";
 import { Seletor } from "@/componentes/ui/seletor";
 import { normalizarBusca } from "@/componentes/ui/seletor";
 import { type DataIso, hoje, somarDias } from "@/lib/datas";
@@ -638,6 +639,7 @@ function LinhaLida({
       </Celula>
       <Celula coluna={6}>
         <Impacto texto={textoImpacto(l.impacto)} avisos={l.avisos} />
+        <Perdao linha={l} />
       </Celula>
       <Celula coluna={7}>
         {gravada && (

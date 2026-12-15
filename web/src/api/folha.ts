@@ -4,6 +4,7 @@ import { api, chamar, type Esquemas } from "@/api/cliente";
 
 export type FolhaDoMes = Esquemas["FolhaDoMes"];
 export type LinhaFolha = Esquemas["LinhaFolha"];
+export type AjusteCelula = Esquemas["AjusteCelula"];
 export type CelulaHoras = Esquemas["CelulaHoras"];
 export type ParcelaFolha = Esquemas["ParcelaFolha"];
 export type ColunaFolha = Esquemas["ColunaFolha"];

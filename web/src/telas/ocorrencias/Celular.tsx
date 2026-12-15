@@ -26,6 +26,8 @@ import { mensagemDeErro } from "@/lib/erros";
 import { Combo } from "@/telas/ocorrencias/Combo";
 import { ddmm, diaSemanaCurto, resumoDias, rotuloCompetencia, textoImpacto } from "@/telas/ocorrencias/entrada";
 import { Impacto, rotuloExtra, SeloLegado } from "@/telas/ocorrencias/Grade";
+import { consultaEu } from "@/api/consultas";
+import { consultaConcessoes, perdaoDe, ROTULO_ALCANCE } from "@/api/concessoes";
 
 const CONSULTA_CELULAR = "(max-width: 47.99rem)";
 const assinar = (aviso: () => void) => {
@@ -40,6 +42,8 @@ export function useCelular(): boolean {
 
 export function ListaCelular({ filtro, podeEditar, pessoaFixa = null }: { filtro: FiltroGrade; podeEditar: boolean; pessoaFixa?: PessoaSugerida | null }) {
   const pagina = useQuery({ ...consultaGrade(filtro), placeholderData: keepPreviousData });
+  const { data: eu } = useQuery(consultaEu);
+  const { data: concessoes } = useQuery({ ...consultaConcessoes, enabled: eu?.capacidades.editar_dados === true });
   const [lancando, setLancando] = useState(false);
   const itens = pagina.data?.itens ?? [];
   return (
@@ -68,6 +72,7 @@ export function ListaCelular({ filtro, podeEditar, pessoaFixa = null }: { filtro
               <div className="flex flex-wrap items-center gap-x-2 text-sm">
                 <span>{l.tipo_nome}</span>
                 {extra && <span className="text-texto-fraco">· {extra}</span>}
+                {perdaoDe(concessoes, l.id) && <span className="text-info">· perdoado · {ROTULO_ALCANCE[perdaoDe(concessoes, l.id)!.alcance ?? "beneficios"]}</span>}
                 {l.cobre && (
                   <span className="flex items-center gap-1 text-texto-suave">
                     <Link2 aria-hidden className="size-3.5" />

@@ -2,12 +2,14 @@
 // (escala, ocorrências do mês anterior com link, lançamentos, parâmetros com "desde"). Tudo vem da memória gravada pelo
 // servidor; a tela não refaz conta. Um componente só: Benefícios do mês hoje, o fechamento depois.
 import { Link } from "@tanstack/react-router";
-import { CircleAlert, Hand, Info, PencilLine, TriangleAlert } from "lucide-react";
+import { CircleAlert, Hand, Info, TriangleAlert } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { type BaseMemoria, type ItemApuracao, ROTULO_RUBRICA } from "@/api/apuracao";
 import { origemDoValor } from "@/api/fechamento";
 import { ROTULO_MEIO, rotuloNatureza, type Meio, type Natureza } from "@/api/pagamentos";
+import type { ConcessaoAplicada } from "@/api/concessoes";
 import { ROTULO_ESCALA } from "@/api/pessoas";
+import { BlocoAjustado, DialogoRevogar, SeloAjustado } from "@/componentes/concessoes/Concessoes";
 import { Balao } from "@/componentes/ui/balao";
 import { formatarData } from "@/lib/datas";
 import { cn } from "@/lib/utils";
@@ -30,7 +32,7 @@ export function ValorDoItem({ item, className }: { item: ItemApuracao; className
       ) : (
         <Valor centavos={item.valor_final} className={item.valor_final < 0 ? "font-bold" : undefined} />
       )}
-      {origemDoValor(item) === "ajustado" && <PencilLine aria-label="ajustado" className="size-3.5 shrink-0 text-texto-suave" />}
+      {(item.ajustado || origemDoValor(item) === "ajustado") && <SeloAjustado />}
       {origemDoValor(item) === "manual" && <Hand aria-label="manual" className="size-3.5 shrink-0 text-texto-suave" />}
       {item.base_mudou && <TriangleAlert aria-label={item.manual_convertido ? "revisar" : "base mudou"} className="size-3.5 shrink-0 text-aviso" />}
     </span>
@@ -46,14 +48,17 @@ export function BotaoComoChegou({
   nome,
   pessoaId,
   acao,
+  podeRevogar = false,
   className,
 }: {
   item: ItemApuracao;
   nome: string;
   pessoaId: string;
   acao?: { rotulo: string; aoClicar: () => void } | undefined;
+  podeRevogar?: boolean;
   className?: string;
 }) {
+  const [revogando, setRevogando] = useState<ConcessaoAplicada | null>(null);
   const ancora = useRef<HTMLButtonElement>(null);
   const [aberto, setAberto] = useState(false);
   const titulo = `${ROTULO_RUBRICA[item.rubrica]} de ${nome}`;
@@ -70,7 +75,19 @@ export function BotaoComoChegou({
         <ValorDoItem item={item} />
       </button>
       <Balao ancora={ancora} aberto={aberto} aoFechar={() => setAberto(false)} rotulo={`Como chegou: ${titulo}`} lado="abaixo-fim" className="md:w-md">
-        <ComoChegou item={item} titulo={titulo} pessoaId={pessoaId} />
+        <ComoChegou
+          item={item}
+          titulo={titulo}
+          pessoaId={pessoaId}
+          aoRevogar={
+            podeRevogar
+              ? (c) => {
+                  setAberto(false);
+                  setRevogando(c);
+                }
+              : undefined
+          }
+        />
         {acao && (
           <div className="mt-3 flex justify-end border-t border-borda pt-3">
             <button
@@ -86,12 +103,24 @@ export function BotaoComoChegou({
           </div>
         )}
       </Balao>
+      <DialogoRevogar alvo={revogando} aoFechar={() => setRevogando(null)} />
     </>
   );
 }
 
-export function ComoChegou({ item, titulo, pessoaId }: { item: ItemApuracao; titulo: string; pessoaId: string }) {
+export function ComoChegou({
+  item,
+  titulo,
+  pessoaId,
+  aoRevogar,
+}: {
+  item: ItemApuracao;
+  titulo: string;
+  pessoaId: string;
+  aoRevogar?: ((c: ConcessaoAplicada) => void) | undefined;
+}) {
   const m = item.memoria;
+  const semConcessoes = m.sem_concessoes ?? item.valor_calculado;
   const linhas = m.linhas.filter((l) => l.rotulo !== "Resultado");
   const resultado = m.linhas.find((l) => l.rotulo === "Resultado");
   return (
@@ -112,15 +141,24 @@ export function ComoChegou({ item, titulo, pessoaId }: { item: ItemApuracao; tit
         </ul>
       )}
 
+      {(item.ajustado || m.concessoes.length > 0) && (
+        <BlocoAjustado
+          calculado={semConcessoes == null ? "—" : <Valor centavos={semConcessoes} />}
+          concedido={item.valor_final == null ? "—" : <Valor centavos={item.valor_final} />}
+          concessoes={m.concessoes}
+          aoRevogar={aoRevogar}
+        />
+      )}
+
       {(linhas.length > 0 || resultado || item.ajuste) && (
         <dl aria-label="Conta" className="flex flex-col divide-y divide-borda">
           {linhas.map((l) => (
             <Linha key={l.rotulo} rotulo={l.rotulo} conta={legivel(l.conta)} valor={<Valor centavos={l.valor_centavos} />} />
           ))}
           {resultado && (
-            <Linha rotulo="Calculado" conta={legivel(resultado.conta)} valor={<Valor centavos={resultado.valor_centavos} />} forte={!item.ajuste} />
+            <Linha rotulo={resultado.valor_centavos === semConcessoes || !m.concessoes.length ? "Calculado" : "Com os dias concedidos"} conta={legivel(resultado.conta)} valor={<Valor centavos={resultado.valor_centavos} />} forte={!item.ajuste} />
           )}
-          {item.ajuste && (
+          {item.ajuste && item.ajuste.valor_concedido == null && (
             <>
               <Linha
                 rotulo={item.valor_calculado == null ? "Valor manual" : "Ajuste"}
