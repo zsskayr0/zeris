@@ -267,8 +267,12 @@ enum AcaoEscalas {
     /// listado. Tudo numa transação.
     EstenderInicio {
         /// Primeiro dia que precisa ter âncora e escala (AAAA-MM-DD).
+        #[arg(long, conflicts_with = "desde_admissao", required_unless_present = "desde_admissao")]
+        desde: Option<String>,
+        /// Cada vínculo aberto e ativo (nem desligado, nem afastado hoje) começa na própria
+        /// admissão; a âncora da equipe, na menor admissão dela. Sem admissão: "a confirmar".
         #[arg(long)]
-        desde: String,
+        desde_admissao: bool,
         /// Só estas equipes (repita a opção); sem ela, todas.
         #[arg(long = "equipe")]
         equipe: Vec<String>,
@@ -289,20 +293,22 @@ fn imprimir_escalas(r: &zeris_servidor::escalas_lote::Relatorio) -> anyhow::Resu
             Acao::SemMudanca => "sem mudança".to_string(),
             Acao::SemEscala => "sem escala, a definir".to_string(),
             Acao::SemAncora => "sem âncora, a definir".to_string(),
+            Acao::AdmissaoAConfirmar => "admissão a confirmar (não mexido)".to_string(),
             Acao::Erro(e) => format!("ERRO: {e}"),
         };
         let (o_item, equipe) = match l.item {
             Item::Ancora => ("âncora", String::new()),
             Item::Escala => ("escala", l.equipe.clone().unwrap_or_else(|| "-".into())),
         };
-        println!("{o_item:<7} {:<8} {:<40} {o_que}", equipe, l.quem);
+        let aviso = l.aviso.as_ref().map(|a| format!("  [AVISO: {a}]")).unwrap_or_default();
+        println!("{o_item:<7} {:<8} {:<40} {o_que}{aviso}", equipe, l.quem);
     }
     let n = |f: fn(&Acao) -> bool| r.linhas.iter().filter(|l| f(&l.acao)).count();
     println!(
-        "{} a atualizar, {} sem mudança, {} sem escala/âncora (a definir), {} com erro.",
+        "{} a atualizar, {} sem mudança, {} sem escala/âncora ou admissão (a definir), {} com erro.",
         n(|a| matches!(a, Acao::Atualizar { .. })),
         n(|a| *a == Acao::SemMudanca),
-        n(|a| matches!(a, Acao::SemEscala | Acao::SemAncora)),
+        n(|a| matches!(a, Acao::SemEscala | Acao::SemAncora | Acao::AdmissaoAConfirmar)),
         r.erros()
     );
     if r.erros() > 0 {
@@ -546,11 +552,18 @@ fn executar(cli: Cli) -> anyhow::Result<ExitCode> {
         Comando::Cargos { acao: AcaoCargos::Importar { arquivo, usuario, simular } } => {
             importar_cargos(&config, &arquivo, &usuario, simular)?;
         }
-        Comando::Escalas { acao: AcaoEscalas::EstenderInicio { desde, equipe, usuario, simular } } => {
-            let desde = zeris_dominio::ler_data(&desde).map_err(|e| anyhow::anyhow!("--desde: {e}"))?;
+        Comando::Escalas {
+            acao: AcaoEscalas::EstenderInicio { desde, desde_admissao, equipe, usuario, simular },
+        } => {
+            let modo = match desde {
+                Some(d) if !desde_admissao => escalas_lote::Modo::Desde(
+                    zeris_dominio::ler_data(&d).map_err(|e| anyhow::anyhow!("--desde: {e}"))?,
+                ),
+                _ => escalas_lote::Modo::Admissao,
+            };
             let (banco, _) = abrir(&config)?;
             let r = banco.com_conexao_escrita(|c| {
-                escalas_lote::estender_inicio(c, desde, &equipe, &usuario, simular)
+                escalas_lote::estender_inicio(c, modo, &equipe, &usuario, simular)
             })?;
             imprimir_escalas(&r)?;
         }

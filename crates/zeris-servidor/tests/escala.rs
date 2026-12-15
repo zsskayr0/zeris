@@ -1343,7 +1343,7 @@ fn valor_da_escala(a: &Ambiente, vinculo: &str) -> (String, Option<String>, Opti
 
 #[tokio::test]
 async fn estender_inicio_move_ancora_e_escala_sem_mudar_a_fase_do_ciclo() {
-    use zeris_servidor::escalas_lote::{self, Acao, Item};
+    use zeris_servidor::escalas_lote::{self, Acao, Item, Modo};
     let a = ambiente();
     // E1: âncora 08/12 (trabalha 08, 10, ..., 20). E2: âncora 09/12 (09, 11, ..., 21).
     let e1 = a.equipe("E1", "D", "2026-12-08").await;
@@ -1386,7 +1386,7 @@ async fn estender_inicio_move_ancora_e_escala_sem_mudar_a_fase_do_ciclo() {
     let r = a
         .estado
         .banco
-        .com_conexao_escrita(|c| escalas_lote::estender_inicio(c, desde, &[], "direcao", true))
+        .com_conexao_escrita(|c| escalas_lote::estender_inicio(c, Modo::Desde(desde), &[], "direcao", true))
         .unwrap();
     assert!(!r.aplicado && r.erros() == 0);
     assert_eq!(inicios(&a, sql_a, &e1), ["2026-12-08"]);
@@ -1404,7 +1404,7 @@ async fn estender_inicio_move_ancora_e_escala_sem_mudar_a_fase_do_ciclo() {
         .estado
         .banco
         .com_conexao_escrita(|c| {
-            escalas_lote::estender_inicio(c, desde, &["e1".to_string()], "direcao", false)
+            escalas_lote::estender_inicio(c, Modo::Desde(desde), &["e1".to_string()], "direcao", false)
         })
         .unwrap();
     assert!(r.aplicado);
@@ -1442,7 +1442,7 @@ async fn estender_inicio_move_ancora_e_escala_sem_mudar_a_fase_do_ciclo() {
     let r = a
         .estado
         .banco
-        .com_conexao_escrita(|c| escalas_lote::estender_inicio(c, desde, &[], "direcao", false))
+        .com_conexao_escrita(|c| escalas_lote::estender_inicio(c, Modo::Desde(desde), &[], "direcao", false))
         .unwrap();
     assert_eq!(atualizar(&r), 2, "âncora E2 + Eva");
     assert_eq!(inicios(&a, sql_a, &e2), ["2026-12-01"]);
@@ -1451,7 +1451,7 @@ async fn estender_inicio_move_ancora_e_escala_sem_mudar_a_fase_do_ciclo() {
     let r = a
         .estado
         .banco
-        .com_conexao_escrita(|c| escalas_lote::estender_inicio(c, desde, &[], "direcao", false))
+        .com_conexao_escrita(|c| escalas_lote::estender_inicio(c, Modo::Desde(desde), &[], "direcao", false))
         .unwrap();
     assert_eq!(atualizar(&r), 0);
     assert_eq!(trabalha(a.dia("direcao", "2026-12-21").await, "E2"), ["Eva Dois"]);
@@ -1461,14 +1461,103 @@ async fn estender_inicio_move_ancora_e_escala_sem_mudar_a_fase_do_ciclo() {
         .estado
         .banco
         .com_conexao_escrita(|c| {
-            escalas_lote::estender_inicio(c, desde, &["zzz".to_string()], "direcao", false)
+            escalas_lote::estender_inicio(c, Modo::Desde(desde), &["zzz".to_string()], "direcao", false)
         })
         .unwrap();
     assert!(!r.aplicado && r.erros() == 1);
     assert!(
         a.estado
             .banco
-            .com_conexao_escrita(|c| escalas_lote::estender_inicio(c, desde, &[], "consulta", true))
+            .com_conexao_escrita(|c| escalas_lote::estender_inicio(
+                c,
+                Modo::Desde(desde),
+                &[],
+                "consulta",
+                true
+            ))
             .is_err()
     );
+}
+
+#[tokio::test]
+async fn estender_inicio_desde_admissao_usa_a_admissao_de_cada_um_e_a_menor_na_ancora() {
+    use zeris_servidor::escalas_lote::{self, Acao, Item, Modo};
+    let a = ambiente();
+    let eq = a.equipe("A1", "D", "2026-12-08").await;
+    let (_, v1) = a.pessoa("Ana Primeira", "plantao_12x36", Some(&eq), "(00) 0000-0051").await;
+    let (_, v2) = a.pessoa("Bia Segunda", "plantao_12x36", Some(&eq), "(00) 0000-0052").await;
+    let (_, v3) = a.pessoa("Caio Sem Data", "plantao_12x36", Some(&eq), "(00) 0000-0053").await;
+    let (_, v4) = a.pessoa("Dani Afastada", "plantao_12x36", Some(&eq), "(00) 0000-0054").await;
+    let (_, v5) = a.pessoa("Eva Desligada", "plantao_12x36", Some(&eq), "(00) 0000-0055").await;
+    a.ok(
+        "administrativo",
+        "POST",
+        &format!("/api/v1/vinculos/{v4}/ocorrencias"),
+        Some(json!({ "tipo_id": TIPO_DOENCA, "inicio": "2026-12-10" })),
+    )
+    .await;
+    a.estado
+        .banco
+        .escrever_sync(|tx| {
+            tx.execute("UPDATE vinculo SET inicio = '2026-12-10' WHERE id = ?1", [&v2])?;
+            tx.execute("UPDATE vinculo_escala SET inicio = '2026-12-10' WHERE vinculo_id = ?1", [&v2])?;
+            tx.execute("UPDATE vinculo SET inicio = NULL WHERE id = ?1", [&v3])?;
+            tx.execute("UPDATE vinculo_escala SET inicio = '0001-01-01' WHERE vinculo_id = ?1", [&v3])?;
+            tx.execute(
+                "UPDATE vinculo SET encerramento = '2026-12-12', motivo_encerramento = 'teste' WHERE id = ?1",
+                [&v5],
+            )?;
+            for v in [&v1, &v4, &v5] {
+                tx.execute("UPDATE vinculo_escala SET inicio = '2026-12-14' WHERE vinculo_id = ?1", [v])?;
+            }
+            tx.execute("UPDATE vinculo SET inicio = '2026-12-11' WHERE id = ?1", [&v5])?;
+            tx.execute("UPDATE vinculo SET inicio = '2026-12-09' WHERE id = ?1", [&v4])?;
+            // Ana: admitida em 02/11 (padrão do helper), escala só a partir de 14/12.
+            Ok(())
+        })
+        .unwrap();
+    let sql_e = "SELECT inicio FROM vinculo_escala WHERE vinculo_id = ?1 ORDER BY inicio";
+    let sql_a = "SELECT inicio FROM equipe_ancora WHERE equipe_id = ?1 ORDER BY inicio";
+    let ancora = |a: &Ambiente| -> String {
+        a.estado
+            .banco
+            .ler_sync(|c| {
+                Ok(c.query_row("SELECT data_ancora FROM equipe_ancora WHERE equipe_id = ?1", [&eq], |r| {
+                    r.get(0)
+                })?)
+            })
+            .unwrap()
+    };
+    let r = a
+        .estado
+        .banco
+        .com_conexao_escrita(|c| escalas_lote::estender_inicio(c, Modo::Admissao, &[], "direcao", false))
+        .unwrap();
+    assert!(r.aplicado && r.erros() == 0);
+    assert_eq!(inicios(&a, sql_e, &v1), ["2026-11-02"], "começa na admissão");
+    assert_eq!(inicios(&a, sql_e, &v2), ["2026-12-10"], "já na admissão: sem mudança");
+    assert_eq!(inicios(&a, sql_e, &v3), ["0001-01-01"], "admissão a confirmar: não mexe");
+    assert_eq!(inicios(&a, sql_e, &v4), ["2026-12-14"], "afastada: fora");
+    assert_eq!(inicios(&a, sql_e, &v5), ["2026-12-14"], "desligada: fora");
+    assert_eq!(inicios(&a, sql_a, &eq), ["2026-11-02"], "menor admissão entre os estendidos");
+    assert_eq!(ancora(&a), "2026-12-08", "data_ancora não muda");
+    let linha = |q: &str| r.linhas.iter().find(|l| l.quem == q).unwrap();
+    assert_eq!(linha("Caio Sem Data").acao, Acao::AdmissaoAConfirmar);
+    assert!(r.linhas.iter().all(|l| l.quem != "Dani Afastada" && l.quem != "Eva Desligada"));
+    assert_eq!(linha("A1").item, Item::Ancora);
+    assert!(linha("A1").aviso.is_some(), "âncora antes da criação da equipe no sistema");
+    // A fase do ciclo segue a âncora de 08/12: 20/12 trabalha, 19/12 não.
+    let nomes_no = |v: &Value| -> usize {
+        let m = &plantao(&v["plantoes"], "A1")["membros"];
+        if m.is_array() { m.as_array().unwrap().len() } else { 0 }
+    };
+    assert!(nomes_no(&a.dia("direcao", "2026-12-20").await) > 0);
+    assert_eq!(nomes_no(&a.dia("direcao", "2026-12-19").await), 0);
+    // Rodar de novo não muda nada.
+    let r = a
+        .estado
+        .banco
+        .com_conexao_escrita(|c| escalas_lote::estender_inicio(c, Modo::Admissao, &[], "direcao", false))
+        .unwrap();
+    assert!(r.linhas.iter().all(|l| !matches!(l.acao, Acao::Atualizar { .. })));
 }
