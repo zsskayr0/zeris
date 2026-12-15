@@ -21,6 +21,7 @@ use zeris_servidor::{auth, cadastros, contas, migracoes, relogio};
 
 const ORIGEM: &str = "http://127.0.0.1:8480";
 const TIPO_DOENCA: &str = "01a25104-d181-7001-8001-000000000001";
+const TIPO_SUSPENSAO: &str = "01a25104-d19d-701d-801d-00000000001d";
 
 struct Ambiente {
     _dir: tempfile::TempDir,
@@ -489,7 +490,7 @@ async fn consulta_ve_telefone_mas_nao_whatsapp_separado_nem_o_tipo_da_ausencia()
         "administrativo",
         "POST",
         &format!("/api/v1/vinculos/{ana_vinculo}/ocorrencias"),
-        Some(json!({ "tipo_id": TIPO_DOENCA, "inicio": "2026-12-06", "fim": "2026-12-10" })),
+        Some(json!({ "tipo_id": TIPO_SUSPENSAO, "inicio": "2026-12-06", "fim": "2026-12-10" })),
     )
     .await;
 
@@ -513,7 +514,7 @@ async fn consulta_ve_telefone_mas_nao_whatsapp_separado_nem_o_tipo_da_ausencia()
     let d = a.dia("direcao", "2026-12-07").await;
     let ana_d = membro(&d, "Ana Exemplo");
     assert_eq!(ana_d["whatsapp"], "(00) 0000-0011");
-    assert_eq!(ana_d["ausencia"], "Afastamento por doença");
+    assert_eq!(ana_d["ausencia"], "Suspensão");
     // Fora do período do afastamento, nada.
     assert_eq!(membro(&a.dia("direcao", "2026-12-11").await, "Ana Exemplo")["ausencia"], Value::Null);
 }
@@ -956,4 +957,75 @@ async fn quadro_por_departamento_mover_desfazer_e_sugestao_do_cargo() {
         (json!(false), vec!["Bia Informa".to_string()])
     );
     let _ = informa;
+}
+
+#[tokio::test]
+async fn afastado_sai_da_escala_do_quadro_e_da_lista_ate_voltar() {
+    let a = ambiente();
+    let pl = a.equipe("QD1", "D", "2026-12-02").await;
+    let (ana, ana_v) = a.pessoa("Ana Afastada", "plantao_12x36", Some(&pl), "(00) 0000-0021").await;
+    let (_, bia_v) = a.pessoa("Bia Presente", "plantao_12x36", Some(&pl), "(00) 0000-0022").await;
+    let nomes = |v: &Value| -> Vec<String> {
+        v.as_array().unwrap().iter().map(|m| m["nome"].as_str().unwrap().to_string()).collect()
+    };
+    // 2026-12-02 é plantão da equipe (âncora). Antes do afastamento, as duas trabalham.
+    let antes = a.dia("direcao", "2026-12-04").await;
+    assert_eq!(nomes(&plantao(&antes["plantoes"], "QD1")["membros"]).len(), 2);
+
+    // Afastamento sem volta a partir de 10/12.
+    let r = a
+        .ok(
+            "administrativo",
+            "POST",
+            &format!("/api/v1/vinculos/{ana_v}/ocorrencias"),
+            Some(json!({ "tipo_id": TIPO_DOENCA, "inicio": "2026-12-10" })),
+        )
+        .await;
+    let ocorrencia = r["id"].as_str().unwrap().to_string();
+
+    // Escala: no dia 12 só a Bia; no dia 8 as duas (o afastamento ainda não começou).
+    let dia12 = a.dia("direcao", "2026-12-12").await;
+    assert_eq!(nomes(&plantao(&dia12["plantoes"], "QD1")["membros"]), ["Bia Presente"]);
+    let dia8 = a.dia("direcao", "2026-12-08").await;
+    assert_eq!(nomes(&plantao(&dia8["plantoes"], "QD1")["membros"]).len(), 2);
+
+    // Quadro: a Ana sai; a Bia fica.
+    let q = a.ok("consulta", "GET", "/api/v1/quadro?em=2026-12-12", None).await;
+    let no_quadro: Vec<&str> = q["equipes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|e| e["membros"].as_array().unwrap())
+        .map(|m| m["vinculo_id"].as_str().unwrap())
+        .collect();
+    assert_eq!(no_quadro, [bia_v.as_str()]);
+
+    // Lista: "Ativos" não traz a Ana, "Afastados" traz só ela, "Todos" traz as duas.
+    let ativos = a.ok("direcao", "GET", "/api/v1/pessoas?visao=equipe_atual&em=2026-12-12", None).await;
+    assert_eq!(nomes(&ativos), ["Bia Presente"]);
+    let afastados = a.ok("direcao", "GET", "/api/v1/pessoas?visao=afastados&em=2026-12-12", None).await;
+    assert_eq!(nomes(&afastados), ["Ana Afastada"]);
+    assert_eq!(afastados[0]["situacao"], "afastado");
+    let todos = a.ok("direcao", "GET", "/api/v1/pessoas?visao=todos&em=2026-12-12", None).await;
+    assert_eq!(nomes(&todos).len(), 2);
+    // Antes do afastamento, é ativa.
+    let ativos_antes = a.ok("direcao", "GET", "/api/v1/pessoas?visao=equipe_atual&em=2026-12-08", None).await;
+    assert_eq!(nomes(&ativos_antes).len(), 2);
+    // O vínculo segue aberto: a ficha mostra a situação, não um desligamento.
+    let ficha = a.ok("direcao", "GET", &format!("/api/v1/pessoas/{ana}?em=2026-12-12"), None).await;
+    assert_eq!(ficha["situacao"], "afastado");
+
+    // Com o retorno lançado (fim 11/12), volta a ativa e à escala.
+    a.ok(
+        "administrativo",
+        "PATCH",
+        &format!("/api/v1/ocorrencias/{ocorrencia}"),
+        Some(json!({ "tipo_id": TIPO_DOENCA, "inicio": "2026-12-10", "fim": "2026-12-11", "versao": 1 })),
+    )
+    .await;
+    let dia14 = a.dia("direcao", "2026-12-14").await;
+    assert_eq!(nomes(&plantao(&dia14["plantoes"], "QD1")["membros"]).len(), 2);
+    let ativos_depois =
+        a.ok("direcao", "GET", "/api/v1/pessoas?visao=equipe_atual&em=2026-12-14", None).await;
+    assert_eq!(nomes(&ativos_depois).len(), 2);
 }

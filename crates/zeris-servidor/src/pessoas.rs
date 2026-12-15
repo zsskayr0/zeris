@@ -94,11 +94,13 @@ impl Turno {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Visao {
-    /// CLT, Informal e Contrato ativos na data.
+    /// CLT, Informal e Contrato ativos na data (sem os afastados).
     #[default]
     EquipeAtual,
-    /// Externos ativos na data.
+    /// Externos ativos na data (sem os afastados).
     Externos,
+    /// Com afastamento aberto na data (D49), de qualquer tipo de vínculo.
+    Afastados,
     /// Sem vínculo ativo na data (desligados ou situação desconhecida).
     Desligados,
     Todos,
@@ -109,6 +111,7 @@ impl Visao {
         match s {
             "equipe_atual" => Some(Visao::EquipeAtual),
             "externos" => Some(Visao::Externos),
+            "afastados" => Some(Visao::Afastados),
             "desligados" => Some(Visao::Desligados),
             "todos" => Some(Visao::Todos),
             _ => None,
@@ -1308,13 +1311,10 @@ pub fn listar(conn: &Connection, papel: Papel, f: &FiltroLista) -> Result<Vec<Pe
         let (situacao, tipo) = (princ.and_then(|(_, s)| s), princ.map(|(v, _)| v.tipo));
         let na_visao = match f.visao {
             Visao::EquipeAtual => {
-                matches!(situacao, Some(Situacao::Ativo | Situacao::Afastado))
-                    && tipo.is_some_and(|t| t != TipoVinculo::ExternoExtra)
+                situacao == Some(Situacao::Ativo) && tipo.is_some_and(|t| t != TipoVinculo::ExternoExtra)
             }
-            Visao::Externos => {
-                matches!(situacao, Some(Situacao::Ativo | Situacao::Afastado))
-                    && tipo == Some(TipoVinculo::ExternoExtra)
-            }
+            Visao::Externos => situacao == Some(Situacao::Ativo) && tipo == Some(TipoVinculo::ExternoExtra),
+            Visao::Afastados => situacao == Some(Situacao::Afastado),
             Visao::Desligados => matches!(situacao, Some(Situacao::Desligado | Situacao::Desconhecida)),
             Visao::Todos => true,
         };
@@ -1815,7 +1815,9 @@ fn pendencias(
                 alvo_id: v.id.clone(),
             });
         };
-        let na_casa = !matches!(v.situacao, Some(Situacao::Desligado | Situacao::Desconhecida));
+        // Desligado e afastado não cobram cargo nem escala a definir (D49).
+        let na_casa =
+            !matches!(v.situacao, Some(Situacao::Desligado | Situacao::Desconhecida | Situacao::Afastado));
         if na_casa && v.tipo.exige_cargo() && v.cargo.is_empty() {
             falta("cargo_a_definir", "Cargo a definir");
         }

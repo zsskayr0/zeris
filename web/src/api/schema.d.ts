@@ -7077,7 +7077,7 @@ export interface components {
          * @description Visões de fábrica da lista.
          * @enum {string}
          */
-        Visao: "equipe_atual" | "externos" | "desligados" | "todos";
+        Visao: "equipe_atual" | "externos" | "afastados" | "desligados" | "todos";
         /**
          * @description O que o papel do usuário pode ver (ADR 0013). A interface usa para distinguir "vazio" de
          *     "sem permissão".

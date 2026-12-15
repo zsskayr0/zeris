@@ -350,7 +350,8 @@ struct VinculoApurado {
 fn vinculos(conn: &Connection, c: Competencia) -> Result<Vec<VinculoApurado>, Erro> {
     let ini = formatar_data(c.primeiro_dia());
     let fim = formatar_data(c.fim_exclusivo());
-    let mut stmt = conn.prepare(
+    let nao_afastado = crate::ocorrencias::nao_afastado_o_periodo("?1", "date(?2, '-1 day')");
+    let mut stmt = conn.prepare(&format!(
         "SELECT v.id, v.pessoa_id, coalesce(nullif(trim(p.apelido), ''), p.nome), v.matricula, v.inicio,
                 v.encerramento, v.encerramento_desconhecido
          FROM vinculo v JOIN pessoa p ON p.id = v.pessoa_id
@@ -359,8 +360,9 @@ fn vinculos(conn: &Connection, c: Competencia) -> Result<Vec<VinculoApurado>, Er
            AND (v.encerramento_desconhecido = 0 OR v.ultima_informacao >= ?1)
            AND (v.tipo <> 'clt' OR EXISTS (SELECT 1 FROM vinculo_escala s
                  WHERE s.vinculo_id = v.id AND s.inicio < ?2 AND (s.fim IS NULL OR s.fim > ?1)))
-         ORDER BY 3 COLLATE NOCASE, v.id",
-    )?;
+           AND {nao_afastado}
+         ORDER BY 3 COLLATE NOCASE, v.id"
+    ))?;
     let v = stmt
         .query_map(params![ini, fim], |r| {
             Ok(VinculoApurado {
@@ -614,6 +616,26 @@ fn base(conn: &Connection, esc: &EscalaVinculo, c: Competencia) -> Result<Result
     Ok(Ok(memoria))
 }
 
+/// Afastado é tratado como desligado enquanto durar (D49): os dias da base em que o vínculo tem
+/// afastamento aberto saem da base. Devolve quantos dias saíram.
+fn tirar_afastados(conn: &Connection, vinculo_id: &str, b: &mut BaseMemoria) -> Result<i64, Erro> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT o.inicio, o.fim FROM ocorrencia o JOIN ocorrencia_tipo t ON t.id = o.tipo_id
+          WHERE o.vinculo_id = ?1 AND o.excluida_em IS NULL AND t.efeito = 'afastamento'",
+    )?;
+    let periodos: Vec<(String, Option<String>)> =
+        stmt.query_map([vinculo_id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
+    // Datas `AAAA-MM-DD` comparam como texto; sem fim, o afastamento segue aberto.
+    let antes = b.datas.len();
+    b.datas.retain(|d| {
+        !periodos
+            .iter()
+            .any(|(i, f)| i.as_str() <= d.as_str() && f.as_deref().is_none_or(|f| d.as_str() <= f))
+    });
+    b.dias = b.datas.len() as i64;
+    Ok((antes - b.datas.len()) as i64)
+}
+
 /// Tudo o que um vínculo precisa, lido uma vez.
 struct Contexto {
     referencia: String,
@@ -679,7 +701,13 @@ fn contexto(
         return Ok(cx);
     };
     match base(conn, &esc, c)? {
-        Ok(b) => cx.base = Some(b),
+        Ok(mut b) => {
+            let tirados = tirar_afastados(conn, &v.id, &mut b)?;
+            if tirados > 0 {
+                cx.avisos.push(format!("afastado em {tirados} dia(s) da base: sem VA/VT nesses dias"));
+            }
+            cx.base = Some(b);
+        }
         Err(p) => {
             cx.pendencias.push(p);
             return Ok(cx);

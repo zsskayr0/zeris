@@ -30866,6 +30866,7 @@
         "enum": [
           "equipe_atual",
           "externos",
+          "afastados",
           "desligados",
           "todos"
         ]

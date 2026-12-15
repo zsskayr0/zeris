@@ -425,7 +425,7 @@ async fn afastamento_muda_a_situacao_e_consulta_ve_so_ausencia() {
     assert!(o["observacao"].is_null() && o["tipo_id"].is_null());
     assert!(!cons.to_string().contains("doença"), "o histórico vazou o tipo");
 
-    let lista = a.ok("consulta", "GET", "/api/v1/pessoas?situacao=afastado", None).await;
+    let lista = a.ok("consulta", "GET", "/api/v1/pessoas?visao=afastados", None).await;
     assert_eq!(lista.as_array().unwrap().len(), 1);
 
     // Férias exigem o último dia.
