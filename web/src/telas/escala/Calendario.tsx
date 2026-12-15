@@ -202,7 +202,7 @@ function Legenda() {
 }
 
 export const Chip = ({ tom, children }: { tom: string; children: ReactNode }) => (
-  <span aria-hidden className={cn("inline-grid h-5 min-w-5 place-items-center rounded-md px-1 text-xs leading-none font-semibold", tom)}>
+  <span aria-hidden className={cn("inline-grid h-5 min-w-5 place-items-center rounded-md px-1 text-xs leading-none font-semibold 2xl:h-6 2xl:min-w-6 2xl:text-sm", tom)}>
     {children}
   </span>
 );
@@ -218,14 +218,14 @@ function GradeMes({ cal, blocos, aoAbrir }: { cal: CalendarioMes; blocos: Bloco[
   if (blocos.length === 0) return <Aviso tom="info">Ninguém na escala neste mês.</Aviso>;
   return (
     <div className="overflow-x-auto rounded-3xl bg-superficie shadow-suave">
-      <table aria-label={`Escala de ${rotuloCompetencia(cal.competencia)}`} className="w-full border-separate border-spacing-0 text-sm">
+      <table aria-label={`Escala de ${rotuloCompetencia(cal.competencia)}`} className="w-full min-w-244 table-fixed border-separate border-spacing-0 text-sm">
         <thead>
           <tr className="text-xs text-texto-fraco">
-            <th scope="col" className="sticky left-0 z-10 w-40 border-b border-texto/6 bg-superficie px-4 py-2 text-left font-semibold">
+            <th scope="col" className="sticky left-0 z-10 w-56 min-w-56 border-b border-texto/6 bg-superficie px-4 py-2 text-left font-semibold 2xl:w-64 2xl:min-w-64">
               Plantão e pessoas
             </th>
             {cal.dias.map(({ dia, feriados }) => (
-              <th key={dia} scope="col" className={cn(colunaDia(dia), "min-w-6.5 py-2 font-normal")}>
+              <th key={dia} scope="col" className={cn(colunaDia(dia), "min-w-6.5 py-2 font-normal 2xl:text-sm")}>
                 <span className={cn("block font-semibold tabular-nums", dia === hj ? "text-primaria" : "text-texto-suave")}>{dia.slice(8)}</span>
                 <span className="block">{diaSemanaCurto(dia).slice(0, 1).toUpperCase()}</span>
                 {feriados[0] && (
@@ -248,7 +248,7 @@ function GradeMes({ cal, blocos, aoAbrir }: { cal: CalendarioMes; blocos: Bloco[
                 Extras sem plantão
               </th>
               {cal.dias.map(({ dia, extras_sem_plantao: x }) => (
-                <td key={dia} className={cn(colunaDia(dia), "py-1")}>
+                <td key={dia} className={cn(colunaDia(dia), "py-1 2xl:py-1.5")}>
                   {x.length > 0 && (
                     <>
                       <Chip tom="bg-sucesso-fundo text-sucesso">+{x.length > 1 ? x.length : ""}</Chip>
@@ -298,19 +298,19 @@ function LinhasBloco({
         {cal.dias.map(({ dia }) => {
           const c = b.porDia.get(dia);
           return (
-            <td key={dia} className={cn(colunaDia(dia), "py-1")}>
+            <td key={dia} className={cn(colunaDia(dia), "py-1 2xl:py-1.5")}>
               {c && (
                 <button
                   type="button"
                   onClick={() => aoAbrir(b.id, dia)}
                   aria-label={`${b.codigo}, ${ddmm(dia)}: ${resumoCelula(c)}`}
-                  className="relative mx-auto grid h-7 w-6 place-items-center rounded-lg bg-primaria/15 text-xs font-semibold text-primaria tabular-nums transition-colors outline-none hover:bg-primaria/25 focus-visible:ring-2 focus-visible:ring-foco"
+                  className="relative mx-auto grid h-7 w-6 place-items-center rounded-lg bg-primaria/15 text-xs font-semibold 2xl:h-9 2xl:w-9 2xl:text-sm text-primaria tabular-nums transition-colors outline-none hover:bg-primaria/25 focus-visible:ring-2 focus-visible:ring-foco"
                 >
                   {c.efetivo}
-                  <span aria-hidden className="absolute -top-0.5 -right-0.5 flex gap-px">
-                    {c.grupo.some((m) => m.saida && m.saida.motivo !== "troca") && <span className="size-1.5 rounded-full bg-perigo" />}
-                    {c.entradas.some((n) => n.motivo === "extra") && <span className="size-1.5 rounded-full bg-sucesso" />}
-                    {c.entradas.some((n) => n.motivo === "troca") && <span className="size-1.5 rounded-full bg-info" />}
+                  <span aria-hidden className="absolute -top-0.5 -right-0.5 flex gap-px 2xl:-top-1 2xl:-right-1">
+                    {c.grupo.some((m) => m.saida && m.saida.motivo !== "troca") && <span className="size-1.5 rounded-full bg-perigo 2xl:size-2" />}
+                    {c.entradas.some((n) => n.motivo === "extra") && <span className="size-1.5 rounded-full bg-sucesso 2xl:size-2" />}
+                    {c.entradas.some((n) => n.motivo === "troca") && <span className="size-1.5 rounded-full bg-info 2xl:size-2" />}
                   </span>
                 </button>
               )}
@@ -320,13 +320,13 @@ function LinhasBloco({
       </tr>
       {b.membros.map(({ id, nome }) => (
         <tr key={id}>
-          <th scope="row" className="sticky left-0 z-10 max-w-40 truncate border-b border-texto/6 bg-superficie px-4 py-1 text-left font-normal">
+          <th scope="row" className="sticky left-0 z-10 border-b border-texto/6 bg-superficie px-4 py-1 text-left font-normal whitespace-nowrap 2xl:py-1.5">
             {nome}
           </th>
           {cal.dias.map(({ dia }) => {
             const m = b.porDia.get(dia)?.grupo.find((x) => x.pessoa_id === id);
             return (
-              <td key={dia} className={cn(colunaDia(dia), "py-1")}>
+              <td key={dia} className={cn(colunaDia(dia), "py-1 2xl:py-1.5")}>
                 {m?.saida ? (
                   <>
                     <Marca motivo={m.saida.motivo} />
@@ -334,7 +334,7 @@ function LinhasBloco({
                   </>
                 ) : m ? (
                   <>
-                    <span aria-hidden className="mx-auto block size-1.5 rounded-full bg-primaria" />
+                    <span aria-hidden className="mx-auto block size-1.5 rounded-full bg-primaria 2xl:size-2" />
                     <span className="sr-only">trabalha</span>
                   </>
                 ) : null}
@@ -353,7 +353,7 @@ function LinhasBloco({
             const extras = n.filter((x) => x.motivo === "extra").length;
             const trocas = n.filter((x) => x.motivo === "troca").length;
             return (
-              <td key={dia} className={cn(colunaDia(dia), "py-1")}>
+              <td key={dia} className={cn(colunaDia(dia), "py-1 2xl:py-1.5")}>
                 <span className="flex flex-col items-center gap-0.5">
                   {extras > 0 && <Chip tom="bg-sucesso-fundo text-sucesso">+{extras > 1 ? extras : ""}</Chip>}
                   {trocas > 0 && <Chip tom="bg-info-fundo text-info">T</Chip>}

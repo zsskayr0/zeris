@@ -296,7 +296,7 @@ export function Casca() {
           </div>
         </header>
         <main id="conteudo" className="min-w-0 flex-1 px-4 pt-4 pb-28 md:px-10 md:pt-6 md:pb-10">
-          <div key={caminho} className={cn("anima-rota mx-auto w-full", caminho.startsWith("/pessoas") || caminho.startsWith("/ocorrencias") || caminho.startsWith("/beneficios") || caminho.startsWith("/folha") ? "max-w-7xl" : "max-w-5xl")}>
+          <div key={caminho} className={cn("anima-rota mx-auto w-full", caminho.startsWith("/pessoas") || caminho.startsWith("/ocorrencias") || caminho.startsWith("/beneficios") || caminho.startsWith("/folha") ? "max-w-7xl" : caminho.startsWith("/escala") ? "max-w-none" : "max-w-5xl")}>
             <Outlet />
           </div>
         </main>
