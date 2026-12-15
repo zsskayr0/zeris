@@ -144,6 +144,7 @@ const rotaEscala = createRoute({
   getParentRoute: () => rotaApp,
   path: "/escala",
   validateSearch: z.object({
+    visao: z.enum(["dia", "semana", "quinzena", "mes", "linha"]).optional().catch(undefined),
     mes: z.string().regex(/^\d{4}-\d{2}$/).optional().catch(undefined),
     dia: data.optional().catch(undefined),
     equipe: z.string().optional().catch(undefined),

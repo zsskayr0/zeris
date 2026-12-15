@@ -58,7 +58,7 @@ test("lançar atestado → some do Agora e do calendário; extra que cobre → a
   await page.clock.setFixedTime(new Date("2026-06-16T10:00:00-03:00"));
 
   await test.step("no calendário, o plantão de 16/06 abre o detalhe e o \"Lançar falta\" registra o atestado de Ana", async () => {
-    await page.goto("/escala?mes=2026-06");
+    await page.goto("/escala?visao=mes&dia=2026-06-01");
     await page.getByRole("button", { name: new RegExp(`^${diurna.codigo}, 16/06: 2 pessoas$`) }).click();
     const dlg = page.getByRole("dialog");
     await dlg.getByRole("button", { name: "Lançar falta" }).click();
@@ -76,7 +76,7 @@ test("lançar atestado → some do Agora e do calendário; extra que cobre → a
   });
 
   await test.step("Ana sai do calendário (16 e 18/06) e do Agora", async () => {
-    await page.goto("/escala?mes=2026-06");
+    await page.goto("/escala?visao=mes&dia=2026-06-01");
     await expect(page.getByRole("button", { name: new RegExp(`^${diurna.codigo}, 16/06: 1 pessoa, 1 ausência$`) })).toBeVisible();
     const linha = page.getByRole("row", { name: new RegExp(`^${ana}`) });
     await expect(linha.getByText("Atestado até 18/06")).toHaveCount(1); // em 18/06, o último dia, só "Atestado"
@@ -106,7 +106,7 @@ test("lançar atestado → some do Agora e do calendário; extra que cobre → a
     await page.goto("/agora");
     const plantao = page.getByRole("region", { name: "Em plantão agora" }).getByRole("region", { name: new RegExp(diurna.codigo) });
     await expect(plantao.getByRole("list", { name: `Plantão ${diurna.codigo}` }).getByRole("listitem").filter({ hasText: caio })).toContainText(`extra · cobrindo ${ana}`);
-    await page.goto("/escala?mes=2026-06");
+    await page.goto("/escala?visao=mes&dia=2026-06-01");
     await expect(page.getByRole("button", { name: new RegExp(`^${diurna.codigo}, 16/06: 2 pessoas, 1 ausência, 1 extra$`) })).toBeVisible();
   });
 });
@@ -123,7 +123,7 @@ test("troca no noturno: o plantão de 19:00 de 16/06 é o dia 16, mesmo de madru
   await page.clock.setFixedTime(new Date("2026-06-17T02:00:00-03:00"));
 
   await test.step("Davi cede o noturno de 16/06 para Elisa: prévia, aviso e registro", async () => {
-    await page.goto("/escala?mes=2026-06");
+    await page.goto("/escala?visao=mes&dia=2026-06-01");
     await page.getByRole("button", { name: "Registrar troca" }).click();
     const form = page.getByRole("form", { name: "Registrar troca" });
     await form.getByRole("button", { name: /^Quem cede o plantão/ }).click();
@@ -147,7 +147,7 @@ test("troca no noturno: o plantão de 19:00 de 16/06 é o dia 16, mesmo de madru
   });
 
   await test.step("no calendário, o 16/06 do noturno marca a troca", async () => {
-    await page.goto("/escala?mes=2026-06");
+    await page.goto("/escala?visao=mes&dia=2026-06-01");
     await expect(page.getByRole("button", { name: new RegExp(`^${noturna.codigo}, 16/06: 1 pessoa, 1 troca$`) })).toBeVisible();
     await expect(page.getByRole("row", { name: new RegExp(`^${davi}`) }).getByText(`Troca com ${elisa}`)).toBeVisible();
   });

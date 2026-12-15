@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 
 const COLUNA_NOME = 224;
 const ALTURA_LINHA = 56;
+const ALTURA_LINHA_ESCALA = 44;
 const ALTURA_CABECALHO = 44;
 
 /** Fundo de uma faixa de cargo: matiz do nome, luminosidade do tema (`--serie-l`). */
@@ -20,6 +21,9 @@ const corDoCargo = (nome: string): CSSProperties => ({
   backgroundColor: `oklch(var(--serie-l) 0.07 ${matizDe(nome)})`,
   borderColor: `oklch(calc(var(--serie-l) + 0.18) 0.1 ${matizDe(nome)})`,
 });
+
+/** "Plantão 12x36 PL1D" → "PL1D"; o resto fica como veio. */
+const rotuloEscala = (valor: string) => valor.replace(/^Plantão 12x36 /, "");
 
 const periodo = (f: Faixa) => {
   const ini = f.inicio ? formatarDataCurta(f.inicio) : "admissão a confirmar";
@@ -29,10 +33,28 @@ const periodo = (f: Faixa) => {
 const ROTULO_TIPO: Record<string, string> = { vinculo: "Vínculo", cargo: "Cargo", escala: "Escala", ferias: "Férias", afastamento: "Afastamento", departamento: "Departamento", salario: "Salário" };
 const dica = (f: Faixa) => `${ROTULO_TIPO[f.tipo] ?? f.tipo} · ${f.valor} — ${periodo(f)}`;
 
-export function Gantt({ pessoas, de, rotulo = "Linha do tempo em gráfico" }: { pessoas: readonly PessoaFaixas[]; de?: string | undefined; rotulo?: string }) {
+export type GrupoGantt = { titulo: string; pessoas: readonly PessoaFaixas[] };
+
+/**
+ * `variante="escala"`: o foco é a escala (barras rotuladas) com férias e afastamento por cima; `grupos` separa as
+ * linhas em blocos com título (a Escala agrupa por plantão). Sem `grupos`, uma linha por pessoa, na ordem dada.
+ */
+export function Gantt({
+  pessoas,
+  de,
+  rotulo = "Linha do tempo em gráfico",
+  variante = "pessoa",
+  grupos,
+}: {
+  pessoas: readonly PessoaFaixas[];
+  de?: string | undefined;
+  rotulo?: string;
+  variante?: "pessoa" | "escala";
+  grupos?: readonly GrupoGantt[] | undefined;
+}) {
   const navigate = useNavigate();
   const hoje = hojeIso();
-  const [nivel, setNivel] = useState<Nivel>("ano");
+  const [nivel, setNivel] = useState<Nivel>(variante === "escala" ? "mes" : "ano");
   const [tip, setTip] = useState<{ x: number; y: number; texto: string } | null>(null);
   const area = useRef<HTMLDivElement>(null);
   const arrasto = useRef<{ x: number; y: number; sx: number; sy: number; moveu: boolean } | null>(null);
@@ -147,7 +169,7 @@ export function Gantt({ pessoas, de, rotulo = "Linha do tempo em gráfico" }: { 
             <Plus aria-hidden className="size-4" />
           </button>
         </div>
-        <Legenda />
+        <Legenda foco={variante === "escala"} />
       </div>
       <div
         ref={area}
@@ -180,8 +202,20 @@ export function Gantt({ pessoas, de, rotulo = "Linha do tempo em gráfico" }: { 
           </div>
           <div className="relative">
             <div aria-hidden className="pointer-events-none absolute top-0 bottom-0 z-10 w-px bg-primaria" style={{ left: COLUNA_NOME + xHoje }} />
-            {pessoas.map((p) => (
-              <Linha key={p.pessoa.id} p={p} ini={ini} pxDia={pxDia} largura={largura} hoje={hoje} aoAbrir={abrir} />
+            {(grupos ?? [{ titulo: "", pessoas }]).map((g) => (
+              <div key={g.titulo} role={g.titulo ? "group" : undefined} aria-label={g.titulo || undefined}>
+                {g.titulo && (
+                  <div className="flex h-8 border-t border-texto/6 bg-superficie-forte">
+                    <div className="sticky left-0 z-10 flex shrink-0 items-center gap-2 bg-superficie-forte px-3 text-sm font-semibold" style={{ width: COLUNA_NOME }}>
+                      {g.titulo}
+                      <span className="text-xs font-normal text-texto-fraco">{g.pessoas.length}</span>
+                    </div>
+                  </div>
+                )}
+                {g.pessoas.map((p) => (
+                  <Linha key={p.pessoa.id} p={p} ini={ini} pxDia={pxDia} largura={largura} hoje={hoje} aoAbrir={abrir} variante={variante} />
+                ))}
+              </div>
             ))}
           </div>
         </div>
@@ -195,11 +229,12 @@ export function Gantt({ pessoas, de, rotulo = "Linha do tempo em gráfico" }: { 
   );
 }
 
-function Linha({ p, ini, pxDia, largura, hoje, aoAbrir }: { p: PessoaFaixas; ini: number; pxDia: number; largura: number; hoje: string; aoAbrir: (id: string) => void }) {
+function Linha({ p, ini, pxDia, largura, hoje, aoAbrir, variante }: { p: PessoaFaixas; ini: number; pxDia: number; largura: number; hoje: string; aoAbrir: (id: string) => void; variante: "pessoa" | "escala" }) {
+  const foco = variante === "escala";
   const por = (t: Faixa["tipo"]) => p.faixas.filter((f) => f.tipo === t).map((f) => barra(f, ini, pxDia, hoje));
   const xDeslig = p.desligamento ? (diaN(p.desligamento) + 1 - ini) * pxDia : null;
   return (
-    <div className="group flex border-t border-texto/6" style={{ height: ALTURA_LINHA }}>
+    <div className="group flex border-t border-texto/6" style={{ height: foco ? ALTURA_LINHA_ESCALA : ALTURA_LINHA }}>
       <div className="sticky left-0 z-10 flex shrink-0 items-center gap-2 bg-superficie px-3 group-hover:bg-superficie-elevada" style={{ width: COLUNA_NOME }}>
         <Avatar nome={p.pessoa.nome} login={p.pessoa.nome} matiz={null} simbolo={null} className="size-7 text-xs" />
         <Link to="/pessoas/$id" params={{ id: p.pessoa.id }} className="flex min-w-0 flex-col rounded-md leading-tight hover:underline">
@@ -208,7 +243,7 @@ function Linha({ p, ini, pxDia, largura, hoje, aoAbrir }: { p: PessoaFaixas; ini
         </Link>
       </div>
       <div className="relative cursor-pointer" style={{ width: largura }} onClick={() => aoAbrir(p.pessoa.id)}>
-        {por("vinculo").map((b, i) => (
+        {!foco && por("vinculo").map((b, i) => (
           <div
             key={`v${i}`}
             role="img"
@@ -218,7 +253,7 @@ function Linha({ p, ini, pxDia, largura, hoje, aoAbrir }: { p: PessoaFaixas; ini
             style={{ left: b.x, width: b.largura, top: 17, height: 5 }}
           />
         ))}
-        {por("cargo").map((b, i) => (
+        {!foco && por("cargo").map((b, i) => (
           <div
             key={`c${i}`}
             role="img"
@@ -235,9 +270,26 @@ function Linha({ p, ini, pxDia, largura, hoje, aoAbrir }: { p: PessoaFaixas; ini
             )}
           </div>
         ))}
-        {por("escala").map((b, i) => (
-          <div key={`e${i}`} role="img" aria-label={dica(b.faixa)} data-dica={dica(b.faixa)} className="absolute rounded-full bg-info/45" style={{ left: b.x, width: b.largura, top: 45, height: 6 }} />
-        ))}
+        {por("escala").map((b, i) =>
+          foco ? (
+            <div
+              key={`e${i}`}
+              role="img"
+              aria-label={dica(b.faixa)}
+              data-dica={dica(b.faixa)}
+              className="absolute flex items-center overflow-clip rounded-md bg-info/30 px-1.5 text-xs whitespace-nowrap"
+              style={{ left: b.x, width: b.largura, top: 19, height: 20 }}
+            >
+              {b.largura > 60 && (
+                <span className="sticky truncate" style={{ left: COLUNA_NOME + 6 }}>
+                  {rotuloEscala(b.faixa.valor)}
+                </span>
+              )}
+            </div>
+          ) : (
+            <div key={`e${i}`} role="img" aria-label={dica(b.faixa)} data-dica={dica(b.faixa)} className="absolute rounded-full bg-info/45" style={{ left: b.x, width: b.largura, top: 45, height: 6 }} />
+          ),
+        )}
         {por("ferias").map((b, i) => (
           <div key={`f${i}`} role="img" aria-label={dica(b.faixa)} data-dica={dica(b.faixa)} className="absolute rounded-md bg-sucesso/70" style={{ left: b.x, width: b.largura, top: 3, height: 11 }} />
         ))}
@@ -265,7 +317,7 @@ function Linha({ p, ini, pxDia, largura, hoje, aoAbrir }: { p: PessoaFaixas; ini
   );
 }
 
-function Legenda() {
+function Legenda({ foco }: { foco: boolean }) {
   const item = (cls: string, rotulo: string, estilo?: CSSProperties) => (
     <li className="flex items-center gap-1.5">
       <span aria-hidden className={cn("inline-block h-2.5 w-5 rounded-sm", cls)} style={estilo} />
@@ -274,16 +326,18 @@ function Legenda() {
   );
   return (
     <ul aria-label="Legenda" className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-texto-suave">
-      {item("bg-texto/20", "Vínculo")}
-      {item("border", "Cargo (uma cor por cargo)", corDoCargo("Cargo"))}
+      {!foco && item("bg-texto/20", "Vínculo")}
+      {!foco && item("border", "Cargo (uma cor por cargo)", corDoCargo("Cargo"))}
       {item("bg-info/45", "Escala")}
       {item("bg-sucesso/70", "Férias")}
       {item("bg-aviso/70", "Afastamento")}
       {item("border-2 border-dashed border-aviso bg-aviso/25", "Afastamento sem volta")}
-      <li className="flex items-center gap-1.5">
-        <span aria-hidden className="inline-block size-2.5 rotate-45 bg-perigo" />
-        Desligamento
-      </li>
+      {!foco && (
+        <li className="flex items-center gap-1.5">
+          <span aria-hidden className="inline-block size-2.5 rotate-45 bg-perigo" />
+          Desligamento
+        </li>
+      )}
       <li className="flex items-center gap-1.5">
         <span aria-hidden className="inline-block h-3 w-px bg-primaria" />
         Hoje

@@ -2,9 +2,9 @@
 // exceções por cima da escala-base (falta, atestado, afastamento, férias, suspensão, extra, troca e feriado). Clicar no
 // plantão abre o detalhe, com "Lançar falta", "Lançar extra" e "Registrar troca". Quem trabalha é regra do servidor
 // (`saida`, `entradas`, `efetivo`): a tela só mostra. No celular, vira uma lista por dia.
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { ArrowLeftRight, Briefcase, CalendarX2, Moon, Plus, Star, Sun, UserRoundPlus } from "lucide-react";
+import { ArrowLeftRight, Briefcase, CalendarX2, ChevronLeft, ChevronRight, Moon, Plus, Star, Sun, UserRoundPlus } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { type CalendarioMes, consultaCalendario } from "@/api/calendario";
 import { consultaEu } from "@/api/consultas";
@@ -12,16 +12,21 @@ import type { EntradaPlantao, MotivoSaida, PessoaNaEscala, SaidaPlantao } from "
 import { consultaTiposOcorrencia } from "@/api/ficha";
 import { Aviso } from "@/componentes/ui/aviso";
 import { Botao } from "@/componentes/ui/botao";
+import { Segmentos } from "@/componentes/ui/segmentos";
 import { Dialogo } from "@/componentes/ui/dialogo";
 import { hoje } from "@/lib/datas";
+import { competencias, iniciaisDe, intervalo, mover, ROTULO_VISAO, rotuloIntervalo, VISOES, type Visao } from "@/lib/escala-periodo";
 import { mensagemDeErro } from "@/lib/erros";
 import { cn } from "@/lib/utils";
+import { DiaEscala } from "@/telas/escala/Dia";
+import { LinhaDoTempoEscala } from "@/telas/escala/Linha";
+import { SemanaEscala } from "@/telas/escala/Semana";
 import { FormTroca } from "@/telas/escala/Troca";
 import { FormSimples, useCelular } from "@/telas/ocorrencias/Celular";
 import { SeletorCompetencia } from "@/telas/ocorrencias/Competencia";
 import { ddmm, diaSemanaCurto, rotuloCompetencia } from "@/telas/ocorrencias/entrada";
 
-export type BuscaEscala = { mes?: string | undefined; dia?: string | undefined; equipe?: string | undefined };
+export type BuscaEscala = { visao?: Visao | undefined; /** Só para links antigos: o mês, quando não há `dia`. */ mes?: string | undefined; dia?: string | undefined; equipe?: string | undefined };
 
 /** Letra e tom de cada motivo de saída (a legenda explica; o texto inteiro vai para o leitor de tela e o detalhe). */
 export const MARCA: Record<MotivoSaida, { letra: string; nome: string; tom: string }> = {
@@ -110,17 +115,27 @@ const feriadoDo = (cal: CalendarioMes, dia: string) => cal.dias.find((d) => d.di
 export function TelaEscala() {
   const busca = useSearch({ strict: false }) as BuscaEscala;
   const navigate = useNavigate();
-  const mes = busca.mes ?? hoje().slice(0, 7);
-  const ir = (b: BuscaEscala) => void navigate({ to: "/escala", search: b } as never);
+  const hj = hoje();
+  const visao = busca.visao ?? "dia";
+  const ancora = busca.dia ?? (busca.mes ? `${busca.mes}-01` : hj);
+  /** Navega mantendo a visão e a âncora, trocando só o que vier em `b`. */
+  const ir = (b: BuscaEscala = {}) => {
+    const v = "visao" in b ? b.visao : visao;
+    const d = "dia" in b ? b.dia : ancora;
+    void navigate({ to: "/escala", search: { visao: v === "dia" ? undefined : v, dia: d === hj ? undefined : d, equipe: b.equipe } } as never);
+  };
   const { data: eu } = useQuery(consultaEu);
   const podeEditar = !!eu?.capacidades.editar_dados;
   const celular = useCelular();
-  const cal = useQuery({ ...consultaCalendario({ competencia: mes }), placeholderData: (anterior) => anterior });
+  const grade = visao === "semana" || visao === "quinzena" || visao === "mes";
+  const { de, ate } = intervalo(grade ? visao : "mes", ancora);
+  const cal = useCalendario(de, ate, grade);
   const blocos = useMemo(() => (cal.data ? montarBlocos(cal.data) : []), [cal.data]);
   const [trocando, setTrocando] = useState<string | null>(null);
   const bloco = busca.equipe ? blocos.find((b) => b.id === busca.equipe) : undefined;
   const celula = bloco && busca.dia ? bloco.porDia.get(busca.dia) : undefined;
-  const abrir = (equipe: string, dia: string) => ir({ mes: busca.mes, dia, equipe });
+  const abrir = (equipe: string, dia: string) => ir({ dia, equipe });
+  const opcoes = VISOES.filter((v) => !(celular && v === "linha")).map((v) => ({ valor: v, rotulo: ROTULO_VISAO[v] }));
 
   return (
     <div className="flex flex-col gap-6">
@@ -128,31 +143,51 @@ export function TelaEscala() {
         <div className="flex flex-col gap-1">
           <h1 className="text-3xl font-bold tracking-tight">Escala</h1>
         </div>
-        <div className="flex items-center gap-3">
-          {podeEditar && !celular && (
-            <Botao variante="secundaria" tamanho="pequeno" onClick={() => setTrocando(hoje().startsWith(mes) ? hoje() : `${mes}-01`)}>
+        <div className="flex max-w-full flex-wrap items-center gap-3">
+          {grade && podeEditar && !celular && (
+            <Botao variante="secundaria" tamanho="pequeno" onClick={() => setTrocando(hj >= de && hj <= ate ? hj : de)}>
               <ArrowLeftRight aria-hidden className="size-4" />
               Registrar troca
             </Botao>
           )}
-          <SeletorCompetencia competencia={mes} aoMudar={(c) => ir({ mes: c === hoje().slice(0, 7) ? undefined : c })} />
+          <Segmentos rotulo="Visão" valor={visao} aoMudar={(v) => ir({ visao: v, equipe: undefined })} opcoes={opcoes} />
         </div>
       </div>
-      {cal.isPending ? (
-        <span className="esqueleto h-96 rounded-3xl" />
-      ) : cal.isError ? (
-        <Aviso tom="perigo">{mensagemDeErro(cal.error)}</Aviso>
-      ) : celular ? (
-        <ListaDias cal={cal.data} blocos={blocos} aoAbrir={abrir} />
+      {visao === "dia" ? (
+        <DiaEscala dia={ancora} aoMudar={(d) => ir({ dia: d })} />
+      ) : visao === "linha" ? (
+        <LinhaDoTempoEscala />
       ) : (
         <>
-          <Legenda />
-          <GradeMes cal={cal.data} blocos={blocos} aoAbrir={abrir} />
+          {visao === "mes" ? (
+            <div>
+              <SeletorCompetencia competencia={ancora.slice(0, 7)} aoMudar={(c) => ir({ dia: `${c}-01` })} />
+            </div>
+          ) : (
+            <NavegadorPeriodo
+              rotulo={rotuloIntervalo(de, ate)}
+              aoMover={(n) => ir({ dia: mover(visao, ancora, n) })}
+              aoHoje={() => ir({ dia: hj })}
+              hojeNoPeriodo={hj >= de && hj <= ate}
+            />
+          )}
+          {!cal.data ? (
+            cal.isError ? <Aviso tom="perigo">{mensagemDeErro(cal.error)}</Aviso> : <span className="esqueleto h-96 rounded-3xl" />
+          ) : celular ? (
+            <ListaDias cal={cal.data} blocos={blocos} aoAbrir={abrir} />
+          ) : visao === "semana" ? (
+            <SemanaEscala cal={cal.data} aoAbrir={abrir} />
+          ) : (
+            <>
+              <Legenda />
+              <GradeMes cal={cal.data} blocos={blocos} aoAbrir={abrir} largo={visao === "quinzena"} />
+            </>
+          )}
         </>
       )}
       <Dialogo
         aberto={!!celula}
-        aoFechar={() => ir({ mes: busca.mes })}
+        aoFechar={() => ir({ equipe: undefined })}
         titulo={bloco?.titulo ?? ""}
         descricao={celula ? `${diaSemanaCurto(celula.dia)}, ${ddmm(celula.dia)}` : undefined}
         className="md:w-xl"
@@ -164,7 +199,7 @@ export function TelaEscala() {
             podeEditar={podeEditar}
             aoTrocar={() => {
               setTrocando(celula.dia);
-              ir({ mes: busca.mes });
+              ir({ equipe: undefined });
             }}
           />
         )}
@@ -172,6 +207,43 @@ export function TelaEscala() {
       <Dialogo aberto={!!trocando} aoFechar={() => setTrocando(null)} titulo="Registrar troca" className="md:w-xl">
         {trocando && <FormTroca pessoas={pessoasDaEscala(blocos)} diaInicial={trocando} aoFechar={() => setTrocando(null)} />}
       </Dialogo>
+    </div>
+  );
+}
+
+/** Os dias de `de` a `ate`, juntando os meses que o intervalo toca (uma consulta por mês, a mesma da grade do mês). */
+function useCalendario(de: string, ate: string, ativo: boolean): { data: CalendarioMes | undefined; isPending: boolean; isError: boolean; error: unknown } {
+  const comps = competencias(de, ate);
+  const rs = useQueries({ queries: comps.map((c) => ({ ...consultaCalendario({ competencia: c }), enabled: ativo, placeholderData: (a: CalendarioMes | undefined) => a })) });
+  const pronto = ativo && rs.every((r) => r.data);
+  const data = useMemo(
+    () => (pronto ? { competencia: comps[0]!, dias: rs.flatMap((r) => r.data!.dias).filter((d) => d.dia >= de && d.dia <= ate) } : undefined),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [pronto, de, ate, ...rs.map((r) => r.data)],
+  );
+  const erro = rs.find((r) => r.isError);
+  return { data, isPending: ativo && !data && !erro, isError: !!erro && !data, error: erro?.error };
+}
+
+/** ‹ período › e "Hoje", para semana e quinzena. */
+function NavegadorPeriodo({ rotulo, aoMover, aoHoje, hojeNoPeriodo }: { rotulo: string; aoMover: (n: 1 | -1) => void; aoHoje: () => void; hojeNoPeriodo: boolean }) {
+  const botao = "grid size-9 place-items-center rounded-full text-texto-suave hover:bg-texto/8 hover:text-texto";
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <div role="group" aria-label="Período" className="flex items-center gap-1 rounded-full bg-superficie p-1 shadow-suave">
+        <button type="button" aria-label="Período anterior" onClick={() => aoMover(-1)} className={botao}>
+          <ChevronLeft aria-hidden className="size-4.5" />
+        </button>
+        <span aria-live="polite" className="min-w-40 text-center font-display text-lg font-semibold tabular-nums">
+          {rotulo}
+        </span>
+        <button type="button" aria-label="Próximo período" onClick={() => aoMover(1)} className={botao}>
+          <ChevronRight aria-hidden className="size-4.5" />
+        </button>
+      </div>
+      <Botao variante="secundaria" tamanho="pequeno" disabled={hojeNoPeriodo} onClick={aoHoje}>
+        Hoje
+      </Botao>
     </div>
   );
 }
@@ -210,7 +282,7 @@ export const Marca = ({ motivo }: { motivo: MotivoSaida }) => <Chip tom={MARCA[m
 
 // ---------- desktop: mês × dias ----------
 
-function GradeMes({ cal, blocos, aoAbrir }: { cal: CalendarioMes; blocos: Bloco[]; aoAbrir: (equipe: string, dia: string) => void }) {
+function GradeMes({ cal, blocos, aoAbrir, largo = false }: { cal: CalendarioMes; blocos: Bloco[]; aoAbrir: (equipe: string, dia: string) => void; largo?: boolean }) {
   const hj = hoje();
   const colunaDia = (dia: string) =>
     cn("border-b border-texto/6 px-0.5 text-center", dia === hj && "bg-primaria-fundo", feriadoDo(cal, dia) && dia !== hj && "bg-aviso-fundo/40");
@@ -218,7 +290,10 @@ function GradeMes({ cal, blocos, aoAbrir }: { cal: CalendarioMes; blocos: Bloco[
   if (blocos.length === 0) return <Aviso tom="info">Ninguém na escala neste mês.</Aviso>;
   return (
     <div className="overflow-x-auto rounded-3xl bg-superficie shadow-suave">
-      <table aria-label={`Escala de ${rotuloCompetencia(cal.competencia)}`} className="w-full min-w-244 table-fixed border-separate border-spacing-0 text-sm">
+      <table
+        aria-label={largo ? `Escala de ${rotuloIntervalo(cal.dias[0]!.dia, cal.dias.at(-1)!.dia)}` : `Escala de ${rotuloCompetencia(cal.competencia)}`}
+        className={cn("w-full table-fixed border-separate border-spacing-0 text-sm", largo ? "min-w-180" : "min-w-244")}
+      >
         <thead>
           <tr className="text-xs text-texto-fraco">
             <th scope="col" className="sticky left-0 z-10 w-56 min-w-56 border-b border-texto/6 bg-superficie px-4 py-2 text-left font-semibold 2xl:w-64 2xl:min-w-64">
@@ -239,7 +314,7 @@ function GradeMes({ cal, blocos, aoAbrir }: { cal: CalendarioMes; blocos: Bloco[
           </tr>
         </thead>
         {blocos.map((b) => (
-          <LinhasBloco key={b.id} b={b} cal={cal} colunaDia={colunaDia} aoAbrir={aoAbrir} />
+          <LinhasBloco key={b.id} b={b} cal={cal} colunaDia={colunaDia} aoAbrir={aoAbrir} largo={largo} />
         ))}
         {semPlantao && (
           <tbody>
@@ -270,7 +345,9 @@ function LinhasBloco({
   cal,
   colunaDia,
   aoAbrir,
+  largo,
 }: {
+  largo: boolean;
   b: Bloco;
   cal: CalendarioMes;
   colunaDia: (dia: string) => string;
@@ -320,7 +397,7 @@ function LinhasBloco({
       </tr>
       {b.membros.map(({ id, nome }) => (
         <tr key={id}>
-          <th scope="row" className="sticky left-0 z-10 border-b border-texto/6 bg-superficie px-4 py-1 text-left font-normal whitespace-nowrap 2xl:py-1.5">
+          <th scope="row" className="sticky left-0 z-10 truncate border-b border-texto/6 bg-superficie px-4 py-1 text-left font-normal whitespace-nowrap 2xl:py-1.5">
             {nome}
           </th>
           {cal.dias.map(({ dia }) => {
@@ -334,7 +411,13 @@ function LinhasBloco({
                   </>
                 ) : m ? (
                   <>
-                    <span aria-hidden className="mx-auto block size-1.5 rounded-full bg-primaria 2xl:size-2" />
+                    {largo ? (
+                      <span aria-hidden className="mx-auto grid h-6 w-9 place-items-center rounded-md bg-primaria/15 text-xs font-semibold text-primaria">
+                        {iniciaisDe(nome)}
+                      </span>
+                    ) : (
+                      <span aria-hidden className="mx-auto block size-1.5 rounded-full bg-primaria 2xl:size-2" />
+                    )}
                     <span className="sr-only">trabalha</span>
                   </>
                 ) : null}

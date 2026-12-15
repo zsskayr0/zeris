@@ -6,6 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EscalaDia } from "@/api/escala";
 import { App, criarApp } from "@/app";
+import { iniciaisDe, nomeCurto } from "@/lib/escala-periodo";
 import { rotasCalendario } from "@/teste/calendario-ficticio";
 import { rotasEscala } from "@/teste/escala-ficticia";
 import { criarBancoOcorrencias, rotasOcorrencias } from "@/teste/ocorrencias-ficticias";
@@ -17,7 +18,7 @@ const DIA_PADRAO = "2026-12-14";
 
 function abrir(
   papel: "direcao" | "administrativo" | "consulta" = "administrativo",
-  caminho: string | ((doente: string) => string) = "/escala",
+  caminho: string | ((doente: string) => string) = "/escala?visao=mes",
   DIA = DIA_PADRAO,
 ) {
   const banco = criarBanco(HOJE);
@@ -167,5 +168,58 @@ describe("calendário da escala", () => {
     const dia = within(lista).getByText("seg, 14/12").closest("li")!;
     expect(within(dia).getByRole("button", { name: new RegExp(`^${diurno.equipe.codigo}`) })).toHaveTextContent(`${doente.nome} · Atestado até 16/12`);
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
+  it("é por dia por padrão: Diurno e Noturno, o atestado e o extra que cobre, e ‹ › trocam o dia", async () => {
+    const user = userEvent.setup();
+    const { diurno, doente, cobre } = abrir("administrativo", "/escala?dia=2026-12-14");
+    const dia = await screen.findByRole("region", { name: "Diurno" });
+    expect(screen.getByRole("region", { name: "Noturno" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Dia" })).toBeChecked();
+    expect(screen.getByText(/segunda-feira, 14 de dezembro/)).toBeInTheDocument();
+    expect(within(dia).getByText(/\d+ no diurno/)).toBeInTheDocument();
+    const grupo = within(dia).getByRole("region", { name: diurno.equipe.codigo });
+    expect(within(grupo).getByText(doente.nome).closest("li")).toHaveTextContent("Atestado até 16/12");
+    expect(within(dia).getByText(cobre.nome).closest("li")).toHaveTextContent(`extra, cobrindo ${doente.nome}`);
+
+    await user.click(screen.getByRole("button", { name: "Dia seguinte" }));
+    expect(await screen.findByText(/terça-feira, 15 de dezembro/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Escolher data" })).toHaveTextContent("15/12/2026");
+  });
+
+  it("sem parâmetros abre hoje; Mês leva à grade", async () => {
+    const user = userEvent.setup();
+    abrir("administrativo", "/escala");
+    expect(await screen.findByRole("region", { name: "Diurno" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Hoje" })).toBeDisabled();
+    await user.click(screen.getByRole("radio", { name: "Mês" }));
+    expect(await screen.findByRole("table", { name: "Escala de dez/2026" })).toBeInTheDocument();
+  });
+
+  it("semana: sete colunas com nomes e o que muda o dia; ‹ › andam a semana", async () => {
+    const user = userEvent.setup();
+    const { diurno, doente, cobre } = abrir("administrativo", "/escala?visao=semana&dia=2026-12-14");
+    expect(await screen.findByText("14–20 dez/2026")).toBeInTheDocument();
+    const dias = within(await screen.findByRole("group", { name: "Semana de 14/12" })).getAllByRole("listitem", { name: /\d{2}\/12$/ });
+    expect(dias).toHaveLength(7);
+    expect(dias[0]).toHaveAccessibleName("seg, 14/12");
+    expect(dias[6]).toHaveAccessibleName("dom, 20/12");
+    const seg = within(dias[0]!);
+    const grupo = seg.getByRole("region", { name: `${diurno.equipe.codigo}, 14/12` });
+    expect(within(grupo).getByText(nomeCurto(doente.nome)).closest("li")).toHaveTextContent("Atestado até 16/12");
+    expect(within(grupo).getByText(nomeCurto(cobre.nome)).closest("li")).toHaveTextContent("extra, no lugar de");
+    await user.click(screen.getByRole("button", { name: "Próximo período" }));
+    expect(await screen.findByText("21–27 dez/2026")).toBeInTheDocument();
+  });
+
+  it("quinzena: a grade com as iniciais na célula; muda de 1–15 para 16–31", async () => {
+    const user = userEvent.setup();
+    const { doente } = abrir("administrativo", "/escala?visao=quinzena&dia=2026-12-14");
+    const tabela = await screen.findByRole("table", { name: "Escala de 1–15 dez/2026" });
+    const linha = within(tabela).getByRole("rowheader", { name: doente.nome }).closest("tr")!;
+    expect(within(linha).getByText("Atestado até 16/12")).toBeInTheDocument();
+    expect(within(linha).getAllByText(iniciaisDe(doente.nome), { ignore: ".sr-only" }).length).toBeGreaterThan(0);
+    await user.click(screen.getByRole("button", { name: "Próximo período" }));
+    expect(await screen.findByRole("table", { name: "Escala de 16–31 dez/2026" })).toBeInTheDocument();
   });
 });

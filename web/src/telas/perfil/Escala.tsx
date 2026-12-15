@@ -92,7 +92,7 @@ export function EscalaDaPessoa({ p }: { p: PerfilCompleto }) {
                   {equipe ? (
                     <Link
                       to="/escala"
-                      search={{ mes: competencia, dia: d.dia, equipe } as never}
+                      search={{ visao: "mes", dia: d.dia, equipe } as never}
                       className={cn(classe, "transition-colors outline-none hover:bg-primaria/20 focus-visible:ring-2 focus-visible:ring-foco")}
                     >
                       {conteudo}
