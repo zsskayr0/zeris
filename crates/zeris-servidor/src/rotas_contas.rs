@@ -305,6 +305,9 @@ pub struct PedidoAlterarUsuario {
     /// `false` desativa: encerra as sessões e revoga os links pendentes do usuário.
     #[serde(default)]
     pub ativo: Option<bool>,
+    /// Dar ou tirar "Conceder ajuste" (D46) de um Administrativo.
+    #[serde(default)]
+    pub conceder_ajuste: Option<bool>,
 }
 
 #[utoipa::path(patch, path = "/api/v1/usuarios/{id}", tag = "usuários",
@@ -326,7 +329,8 @@ pub async fn alterar_usuario(
     Json(p): Json<PedidoAlterarUsuario>,
 ) -> Result<Json<UsuarioResumo>, Erro> {
     exigir_direcao(&usuario)?;
-    let alt = AlteracaoUsuario { nome: p.nome, papel: p.papel, ativo: p.ativo };
+    let alt =
+        AlteracaoUsuario { nome: p.nome, papel: p.papel, ativo: p.ativo, conceder_ajuste: p.conceder_ajuste };
     Ok(Json(estado.banco.escrever(move |tx| contas::alterar_usuario(tx, &usuario.id, &id, alt)).await?))
 }
 

@@ -32,6 +32,10 @@ pub(crate) fn exigir_direcao(u: &UsuarioSessao) -> Result<(), Erro> {
     if u.papel.administra_plataforma() { Ok(()) } else { Err(Erro::Proibido) }
 }
 
+pub(crate) fn exigir_concessao(u: &UsuarioSessao) -> Result<(), Erro> {
+    if u.capacidades.conceder_ajuste { Ok(()) } else { Err(Erro::Proibido) }
+}
+
 pub(crate) fn chave_idempotencia(h: &HeaderMap) -> Result<String, Erro> {
     h.get(idempotencia::CABECALHO)
         .and_then(|v| v.to_str().ok())

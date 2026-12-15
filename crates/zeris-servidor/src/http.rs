@@ -260,6 +260,11 @@ pub fn rotas(estado: Estado) -> Router {
             "/api/v1/folha-rubricas",
             get(rotas_folha::rubricas_folha).put(rotas_folha::alterar_rubricas_folha),
         )
+        .route(
+            "/api/v1/concessoes",
+            get(crate::rotas_concessoes::listar_concessoes).post(crate::rotas_concessoes::conceder),
+        )
+        .route("/api/v1/concessoes/{id}/revogar", post(crate::rotas_concessoes::revogar_concessao))
         .route("/api/v1/folha/{competencia}", get(rotas_folha::folha_do_mes))
         .route("/api/v1/folha/{competencia}/atestados", get(rotas_folha::atestados_folha))
         .route("/api/v1/folha/{competencia}/atestados.zip", get(rotas_folha::atestados_folha_zip))

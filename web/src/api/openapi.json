@@ -284,7 +284,7 @@
             }
           },
           "403": {
-            "description": "Só a Direção",
+            "description": "Sem a permissão \"Conceder ajuste\"",
             "content": {
               "application/json": {
                 "schema": {
@@ -304,7 +304,7 @@
             }
           },
           "409": {
-            "description": "`item_alterado` ou `chave_reutilizada`",
+            "description": "`item_alterado`, `valor_concedido`, `competencia_fechada` ou `chave_reutilizada`",
             "content": {
               "application/json": {
                 "schema": {
@@ -1538,6 +1538,279 @@
           },
           "422": {
             "description": "Competência não posterior, data ou meio inválido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/concessoes": {
+      "get": {
+        "tags": [
+          "concessoes"
+        ],
+        "operationId": "listar_concessoes",
+        "parameters": [
+          {
+            "name": "competencia",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vinculo_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ocorrencia_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Concessões, inclusive as revogadas, da mais nova para a mais antiga",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Concessao"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Consulta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "concessoes"
+        ],
+        "operationId": "conceder",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Chave única por tentativa",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NovaConcessao"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Concedido; o rascunho já calculado é recalculado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Concessao"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão \"Conceder ajuste\"",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ocorrência inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`chave_reutilizada`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`motivo_obrigatorio`, `concessao_incompleta`, `sem_o_que_perdoar`, `sem_item`, `dias_invalidos` ou `valor_invalido`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/concessoes/{id}/revogar": {
+      "post": {
+        "tags": [
+          "concessoes"
+        ],
+        "operationId": "revogar_concessao",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id da concessão",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Chave única por tentativa",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevogarConcessao"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Revogada; continua no histórico",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Concessao"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão \"Conceder ajuste\"",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Concessão inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`ja_revogada` ou `chave_reutilizada`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`motivo_obrigatorio`",
             "content": {
               "application/json": {
                 "schema": {
@@ -15854,6 +16127,42 @@
           "plantao"
         ]
       },
+      "AjusteCelula": {
+        "type": "object",
+        "description": "Concessões (D46) numa célula: o selo \"Ajustado\".",
+        "required": [
+          "medida",
+          "calculado",
+          "valor",
+          "concessoes",
+          "revisar"
+        ],
+        "properties": {
+          "calculado": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Sem as concessões: minutos, ou dias em `dias_faltas`."
+          },
+          "concessoes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConcessaoAplicada"
+            }
+          },
+          "medida": {
+            "$ref": "#/components/schemas/MedidaFolha"
+          },
+          "revisar": {
+            "type": "boolean",
+            "description": "O calculado mudou depois de concedido o valor final."
+          },
+          "valor": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Como ficou, na mesma unidade."
+          }
+        }
+      },
       "AjusteItem": {
         "type": "object",
         "required": [
@@ -15878,6 +16187,14 @@
             "type": "integer",
             "format": "int64",
             "description": "Diferença sobre o calculado (no item com pendência, é o valor manual)."
+          },
+          "valor_concedido": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Veio de uma concessão de valor final (D46): é este valor que se mantém no recálculo."
           }
         }
       },
@@ -15908,6 +16225,14 @@
             ]
           }
         }
+      },
+      "AlcanceAbono": {
+        "type": "string",
+        "enum": [
+          "beneficios",
+          "folha",
+          "ambos"
+        ]
       },
       "AlteracaoAncora": {
         "type": "object",
@@ -17641,12 +17966,17 @@
         "description": "O que o usuário pode fazer na interface. A interface decide o que mostrar por aqui, sem\nolhar o papel; o servidor continua conferindo cada rota.",
         "required": [
           "administrar_plataforma",
-          "editar_dados"
+          "editar_dados",
+          "conceder_ajuste"
         ],
         "properties": {
           "administrar_plataforma": {
             "type": "boolean",
             "description": "Usuários, convites, parâmetros e estado do sistema (Direção)."
+          },
+          "conceder_ajuste": {
+            "type": "boolean",
+            "description": "Dar, mudar e revogar concessões e ajustes (D46). A Direção sempre; o Administrativo, se\na Direção der."
           },
           "editar_dados": {
             "type": "boolean",
@@ -18493,6 +18823,167 @@
             ],
             "format": "int64",
             "description": "Nulo: item do ZERIS sem valor (pendência)."
+          }
+        }
+      },
+      "Concessao": {
+        "type": "object",
+        "required": [
+          "id",
+          "tipo",
+          "vinculo_id",
+          "pessoa_id",
+          "nome",
+          "motivo",
+          "por",
+          "em"
+        ],
+        "properties": {
+          "alcance": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AlcanceAbono"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "calculado": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "O calculado na hora da concessão (só em `valor`)."
+          },
+          "competencia": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dias_va": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "dias_vt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "em": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "medida": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MedidaFolha"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "motivo": {
+            "type": "string"
+          },
+          "nome": {
+            "type": "string"
+          },
+          "ocorrencia_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pessoa_id": {
+            "type": "string"
+          },
+          "por": {
+            "type": "string",
+            "description": "Nome de quem concedeu."
+          },
+          "revogada_em": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revogada_motivo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revogada_por": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rubrica": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Rubrica"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tipo": {
+            "$ref": "#/components/schemas/TipoConcessao"
+          },
+          "valor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "vinculo_id": {
+            "type": "string"
+          }
+        }
+      },
+      "ConcessaoAplicada": {
+        "type": "object",
+        "description": "Uma concessão que mexeu neste item (D46).",
+        "required": [
+          "id",
+          "tipo",
+          "texto",
+          "motivo",
+          "por",
+          "em"
+        ],
+        "properties": {
+          "em": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "motivo": {
+            "type": "string"
+          },
+          "por": {
+            "type": "string"
+          },
+          "texto": {
+            "type": "string"
+          },
+          "tipo": {
+            "$ref": "#/components/schemas/TipoConcessao"
           }
         }
       },
@@ -21341,6 +21832,7 @@
           "folha_mudou",
           "compensacoes_abertas",
           "admissao_a_confirmar",
+          "ajustados",
           "versoes"
         ],
         "properties": {
@@ -21350,6 +21842,11 @@
               "$ref": "#/components/schemas/VinculoSemAdmissao"
             },
             "description": "Vínculos ativos sem admissão: fora dos benefícios e da folha, sem bloquear os outros."
+          },
+          "ajustados": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Valores com o selo \"Ajustado\" (itens dos benefícios e células da folha): aviso antes de\naprovar, sem bloquear."
           },
           "aprovado_em": {
             "type": [
@@ -22274,6 +22771,10 @@
           "calculado_em"
         ],
         "properties": {
+          "ajustado": {
+            "type": "boolean",
+            "description": "Selo \"Ajustado\": há ajuste ou concessão. O calculado é `memoria.sem_concessoes`, ou,\nsem ele, `valor_calculado`."
+          },
           "ajuste": {
             "oneOf": [
               {
@@ -23488,9 +23989,17 @@
           "nome",
           "celulas",
           "avisos",
+          "ajustes",
           "mudou_depois_da_aprovacao"
         ],
         "properties": {
+          "ajustes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AjusteCelula"
+            },
+            "description": "Células com o selo \"Ajustado\"."
+          },
           "avisos": {
             "type": "array",
             "items": {
@@ -24402,6 +24911,13 @@
             ],
             "default": null
           },
+          "concessoes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConcessaoAplicada"
+            },
+            "default": []
+          },
           "lancamentos": {
             "type": "array",
             "items": {
@@ -24467,6 +24983,15 @@
                 "type": "null"
               }
             ],
+            "default": null
+          },
+          "sem_concessoes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "O que o cálculo daria sem os perdões e os dias concedidos (nulo quando não há nenhum).",
             "default": null
           }
         }
@@ -24794,6 +25319,98 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "NovaConcessao": {
+        "type": "object",
+        "required": [
+          "tipo",
+          "motivo"
+        ],
+        "properties": {
+          "alcance": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AlcanceAbono",
+                "description": "`abono`: sem ele, `beneficios`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "competencia": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`dias` e `valor` (`YYYY-MM`)."
+          },
+          "dias_va": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "`dias`: positivo dá, negativo tira."
+          },
+          "dias_vt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "medida": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MedidaFolha",
+                "description": "`valor` numa célula da folha (no lugar de `rubrica`)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "motivo": {
+            "type": "string"
+          },
+          "ocorrencia_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`abono`: a ocorrência."
+          },
+          "rubrica": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Rubrica",
+                "description": "`valor` nos benefícios."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tipo": {
+            "$ref": "#/components/schemas/TipoConcessao"
+          },
+          "valor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "`valor`: centavos (benefícios), minutos, ou dias em `dias_faltas`."
+          },
+          "vinculo_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`dias` e `valor`."
           }
         }
       },
@@ -25869,6 +26486,17 @@
               "null"
             ]
           },
+          "perdao": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Concessao",
+                "description": "Perdão vigente (\"perdoado · Benefícios\"), D46; só na vista completa."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "tipo_id": {
             "type": [
               "string",
@@ -26388,6 +27016,13 @@
               "null"
             ],
             "description": "`false` desativa: encerra as sessões e revoga os links pendentes do usuário."
+          },
+          "conceder_ajuste": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Dar ou tirar \"Conceder ajuste\" (D46) de um Administrativo."
           },
           "nome": {
             "type": [
@@ -27964,10 +28599,15 @@
         "required": [
           "rubrica",
           "vinculo_id",
+          "ajustado",
           "creditado_centavos",
           "pendente"
         ],
         "properties": {
+          "ajustado": {
+            "type": "boolean",
+            "description": "Selo \"Ajustado\" (D46)."
+          },
           "creditado_centavos": {
             "type": "integer",
             "format": "int64",
@@ -28646,6 +29286,17 @@
           }
         }
       },
+      "RevogarConcessao": {
+        "type": "object",
+        "required": [
+          "motivo"
+        ],
+        "properties": {
+          "motivo": {
+            "type": "string"
+          }
+        }
+      },
       "Rubrica": {
         "type": "string",
         "description": "Rubrica apurada.",
@@ -29309,6 +29960,14 @@
           "aleatoria"
         ]
       },
+      "TipoConcessao": {
+        "type": "string",
+        "enum": [
+          "abono",
+          "dias",
+          "valor"
+        ]
+      },
       "TipoConta": {
         "type": "string",
         "enum": [
@@ -29592,6 +30251,7 @@
           "nome",
           "papel",
           "ativo",
+          "conceder_ajuste",
           "criado_em",
           "sessoes_ativas",
           "pessoa_desligada"
@@ -29599,6 +30259,10 @@
         "properties": {
           "ativo": {
             "type": "boolean"
+          },
+          "conceder_ajuste": {
+            "type": "boolean",
+            "description": "Tem a permissão \"Conceder ajuste\" (D46). A Direção sempre tem."
           },
           "criado_em": {
             "type": "string"

@@ -159,6 +159,9 @@ pub struct Fechamento {
     pub compensacoes_abertas: i64,
     /// Vínculos ativos sem admissão: fora dos benefícios e da folha, sem bloquear os outros.
     pub admissao_a_confirmar: Vec<crate::folha::VinculoSemAdmissao>,
+    /// Valores com o selo "Ajustado" (itens dos benefícios e células da folha): aviso antes de
+    /// aprovar, sem bloquear.
+    pub ajustados: i64,
     /// Da mais nova para a mais antiga.
     pub versoes: Vec<VersaoFechamento>,
 }
@@ -523,8 +526,13 @@ pub fn snapshot(conn: &Connection, c: Competencia, versao: i64) -> Result<Snapsh
         )
         .optional()?
         .ok_or(Erro::NaoEncontrado)?;
-    let apuracao: Apuracao =
+    let mut apuracao: Apuracao =
         serde_json::from_str(&conteudo).map_err(|e| Erro::interno(format!("snapshot: {e}")))?;
+    for l in &mut apuracao.linhas {
+        for i in [&mut l.va, &mut l.vt, &mut l.adiantamento].into_iter().flatten() {
+            i.marcar_ajustado();
+        }
+    }
     let versao = versoes(conn, c)?.into_iter().find(|v| v.versao == versao).ok_or(Erro::NaoEncontrado)?;
     Ok(SnapshotFechamento { versao, apuracao })
 }
@@ -597,6 +605,13 @@ fn listar(
             );
             revisar_manual = Some(texto.clone());
             textos.push((TipoPendencia::RevisarAjuste, texto));
+        } else if i.base_mudou && concedido(i) {
+            // Com o valor no texto, cada mudança pede um novo "ciente".
+            let agora = i.valor_calculado.map_or_else(|| "sem cálculo".into(), rs);
+            textos.push((
+                TipoPendencia::RevisarAjuste,
+                format!("o calculado mudou depois da concessão (agora {agora}): revisar"),
+            ));
         } else if i.base_mudou {
             textos.push((TipoPendencia::RevisarAjuste, "o calculado mudou depois do ajuste: revisar".into()));
         }
@@ -662,8 +677,11 @@ pub fn fechamento(conn: &Connection, c: Competencia) -> Result<Fechamento, Erro>
         |r| r.get(0),
     )?;
     let itens = itens_de(&a).count() as i64;
+    let ajustados =
+        itens_de(&a).filter(|(_, _, i)| i.ajustado).count() as i64 + crate::folha::ajustadas(conn, c)?;
     Ok(Fechamento {
         admissao_a_confirmar: crate::folha::sem_admissao(conn)?,
+        ajustados,
         competencia: c.to_string(),
         estado: f.as_ref().map_or(EstadoFechamento::Rascunho, |f| f.estado),
         versao: f.as_ref().map(|f| f.versao),
@@ -702,7 +720,16 @@ fn sem_contagem(x: &Computado) -> bool {
 /// O item aprovado mantém o seu valor: o cálculo ao vivo não consegue contar, ou o valor foi
 /// digitado à mão (somar o calculado ao valor manual contaria duas vezes).
 fn mantem_o_aprovado(aprovado: &ItemApuracao, vivo: &Computado) -> bool {
-    aprovado.valor_final.is_some() && (sem_contagem(vivo) || aprovado.valor_calculado.is_none())
+    let manual = aprovado.valor_calculado.is_none();
+    vivo.concedido.is_none()
+        && !concedido(aprovado)
+        && aprovado.valor_final.is_some()
+        && (sem_contagem(vivo) || manual)
+}
+
+/// O ajuste do item veio de uma concessão de valor final.
+fn concedido(i: &ItemApuracao) -> bool {
+    i.ajuste.as_ref().is_some_and(|a| a.valor_concedido.is_some())
 }
 
 fn final_vivo(calc: &Computado, ajuste: Option<i64>) -> Option<i64> {
@@ -796,6 +823,12 @@ fn mudancas(
     {
         m.push(format!("base: {} → {} dias", x.dias, y.dias));
     }
+    for x in d.concessoes.iter().filter(|x| !a.concessoes.iter().any(|y| y.id == x.id)) {
+        m.push(format!("concessão: {} ({})", x.texto, x.motivo));
+    }
+    for x in a.concessoes.iter().filter(|x| !d.concessoes.iter().any(|y| y.id == x.id)) {
+        m.push(format!("concessão revogada: {}", x.texto));
+    }
     for p in &d.parametros {
         if let Some(x) = a.parametros.iter().find(|x| x.chave == p.chave && x.valor != p.valor) {
             m.push(format!("{}: {} → {}", p.rotulo, x.valor, p.valor));
@@ -857,10 +890,17 @@ pub fn deriva(conn: &Connection, c: Competencia) -> Result<Deriva, Erro> {
     for k in chaves {
         let a = antes.get(&k);
         let v = vivo.get(&k);
-        let ajuste = a.and_then(|(_, _, i)| i.ajuste.as_ref().map(|j| j.valor_centavos));
+        // O ajuste de uma concessão não se repete: vale a concessão que estiver de pé.
+        let ajuste = a
+            .filter(|(_, _, i)| !concedido(i))
+            .and_then(|(_, _, i)| i.ajuste.as_ref().map(|j| j.valor_centavos));
         let antes_final = a.and_then(|(_, _, i)| i.valor_final);
         let mantido = matches!((a, v), (Some((_, _, i)), Some(x)) if mantem_o_aprovado(i, x));
-        let depois_final = if mantido { antes_final } else { v.and_then(|x| final_vivo(x, ajuste)) };
+        let depois_final = match v.and_then(|x| x.concedido.as_ref()) {
+            _ if mantido => antes_final,
+            Some(cc) => Some(cc.valor),
+            None => v.and_then(|x| final_vivo(x, ajuste)),
+        };
         let levado = levados.get(&k).copied().unwrap_or(0);
         let reconhecido = antes_final.unwrap_or(0) + levado;
         let situacao = match (a, v) {
@@ -1132,8 +1172,8 @@ fn manter_aprovados(
                 i.valor_calculado,
                 memoria,
                 pendencias,
-                i.ajuste.as_ref().map(|a| a.valor_centavos),
-                i.ajuste.as_ref().map(|a| a.motivo.as_str())
+                i.ajuste.as_ref().filter(|a| a.valor_concedido.is_none()).map(|a| a.valor_centavos),
+                i.ajuste.as_ref().filter(|a| a.valor_concedido.is_none()).map(|a| a.motivo.as_str())
             ],
         )?;
         mantidos.insert(k);

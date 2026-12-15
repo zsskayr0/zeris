@@ -559,6 +559,8 @@ pub struct UsuarioResumo {
     pub nome: String,
     pub papel: Papel,
     pub ativo: bool,
+    /// Tem a permissão "Conceder ajuste" (D46). A Direção sempre tem.
+    pub conceder_ajuste: bool,
     pub criado_em: String,
     /// Último uso registrado de qualquer sessão (atualizado no máximo uma vez por hora).
     pub ultimo_acesso_em: Option<String>,
@@ -604,7 +606,8 @@ static SQL_USUARIO_RESUMO: std::sync::LazyLock<String> = std::sync::LazyLock::ne
         (SELECT count(*) FROM sessao s
           WHERE s.usuario_id = u.id AND s.revogada_em IS NULL AND s.expira_em > ?1),
         u.foto_sha256, u.pessoa_id, (SELECT p.nome FROM pessoa p WHERE p.id = u.pessoa_id),
-        {SQL_PESSOA_DESLIGADA}
+        {SQL_PESSOA_DESLIGADA},
+        u.concede_ajuste
    FROM usuario u"
     )
 });
@@ -620,6 +623,7 @@ fn ler_resumo(r: &rusqlite::Row<'_>) -> rusqlite::Result<UsuarioResumo> {
         nome: r.get(2)?,
         papel,
         ativo: r.get(4)?,
+        conceder_ajuste: papel == Papel::Direcao || (papel.edita_dados() && r.get(12)?),
         criado_em: r.get(5)?,
         ultimo_acesso_em: r.get(6)?,
         sessoes_ativas: r.get(7)?,
@@ -736,6 +740,7 @@ pub struct AlteracaoUsuario {
     pub nome: Option<String>,
     pub papel: Option<Papel>,
     pub ativo: Option<bool>,
+    pub conceder_ajuste: Option<bool>,
 }
 
 /// Altera nome, papel ou situação. A última Direção ativa não pode ser rebaixada nem desativada.
@@ -754,6 +759,16 @@ pub fn alterar_usuario(
     };
     let papel = alt.papel.unwrap_or(atual.papel);
     let ativo = alt.ativo.unwrap_or(atual.ativo);
+    if alt.conceder_ajuste == Some(true) && !papel.edita_dados() {
+        return Err(Erro::InvalidoCodigo {
+            codigo: "permissao_sem_papel",
+            mensagem: "a Consulta não pode receber \"Conceder ajuste\"".into(),
+        });
+    }
+    // A Direção sempre tem; quem vira Consulta perde.
+    let concede = papel == Papel::Direcao
+        || (papel.edita_dados()
+            && alt.conceder_ajuste.unwrap_or(atual.papel != Papel::Direcao && atual.conceder_ajuste));
 
     let mut antes = serde_json::Map::new();
     let mut depois = serde_json::Map::new();
@@ -768,6 +783,10 @@ pub fn alterar_usuario(
     if ativo != atual.ativo {
         antes.insert("ativo".into(), json!(atual.ativo));
         depois.insert("ativo".into(), json!(ativo));
+    }
+    if concede != atual.conceder_ajuste {
+        antes.insert("conceder_ajuste".into(), json!(atual.conceder_ajuste));
+        depois.insert("conceder_ajuste".into(), json!(concede));
     }
     if depois.is_empty() {
         return Ok(atual);
@@ -793,8 +812,9 @@ pub fn alterar_usuario(
 
     let agora = relogio::agora();
     tx.execute(
-        "UPDATE usuario SET nome = ?1, papel = ?2, ativo = ?3, atualizado_em = ?4 WHERE id = ?5",
-        rusqlite::params![nome, papel.como_str(), ativo, agora, id],
+        "UPDATE usuario SET nome = ?1, papel = ?2, ativo = ?3, atualizado_em = ?4, concede_ajuste = ?6
+          WHERE id = ?5",
+        rusqlite::params![nome, papel.como_str(), ativo, agora, id, concede && papel != Papel::Direcao],
     )?;
     if atual.ativo && !ativo {
         let sessoes = tx.execute(

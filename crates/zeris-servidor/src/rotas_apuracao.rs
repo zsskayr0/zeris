@@ -13,7 +13,9 @@ use crate::apuracao::{self, Apuracao, ItemApuracao, PedidoAjuste, PrevistoDaPess
 use crate::erro::{CorpoErro, Erro};
 use crate::http::{Autenticado, Estado};
 use crate::livro::registrar_acesso;
-use crate::rotas_pessoas::{chave_idempotencia, corpo_json, de_json, exigir_direcao, exigir_edicao};
+use crate::rotas_pessoas::{
+    chave_idempotencia, corpo_json, de_json, exigir_concessao, exigir_direcao, exigir_edicao,
+};
 use crate::{exportacao, idempotencia};
 
 #[utoipa::path(post, path = "/api/v1/apuracoes/{competencia}/calcular", tag = "apuracao",
@@ -92,9 +94,9 @@ pub async fn ver_apuracao(
     responses(
         (status = 200, description = "Item ajustado (ou sem ajuste)", body = ItemApuracao),
         (status = 401, description = "Sem sessão válida", body = CorpoErro),
-        (status = 403, description = "Só a Direção", body = CorpoErro),
+        (status = 403, description = "Sem a permissão \"Conceder ajuste\"", body = CorpoErro),
         (status = 404, description = "Item inexistente", body = CorpoErro),
-        (status = 409, description = "`item_alterado` ou `chave_reutilizada`", body = CorpoErro),
+        (status = 409, description = "`item_alterado`, `valor_concedido`, `competencia_fechada` ou `chave_reutilizada`", body = CorpoErro),
         (status = 422, description = "`motivo_obrigatorio` ou ajuste zero", body = CorpoErro),
     ))]
 pub async fn ajustar_item_apuracao(
@@ -104,7 +106,7 @@ pub async fn ajustar_item_apuracao(
     cabecalhos: HeaderMap,
     Json(p): Json<PedidoAjuste>,
 ) -> Result<Json<ItemApuracao>, Erro> {
-    exigir_direcao(&usuario)?;
+    exigir_concessao(&usuario)?;
     let chave = chave_idempotencia(&cabecalhos)?;
     let corpo = corpo_json(&json!({ "id": id, "pedido": p }))?;
     let v = estado

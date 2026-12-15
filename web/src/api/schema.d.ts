@@ -260,6 +260,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/concessoes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listar_concessoes"];
+        put?: never;
+        post: operations["conceder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/concessoes/{id}/revogar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["revogar_concessao"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/contatos-emergencia/{id}": {
         parameters: {
             query?: never;
@@ -2786,6 +2818,23 @@ export interface components {
          * @enum {string}
          */
         Agrupamento: "departamento" | "plantao";
+        /** @description Concessões (D46) numa célula: o selo "Ajustado". */
+        AjusteCelula: {
+            /**
+             * Format: int64
+             * @description Sem as concessões: minutos, ou dias em `dias_faltas`.
+             */
+            calculado: number;
+            concessoes: components["schemas"]["ConcessaoAplicada"][];
+            medida: components["schemas"]["MedidaFolha"];
+            /** @description O calculado mudou depois de concedido o valor final. */
+            revisar: boolean;
+            /**
+             * Format: int64
+             * @description Como ficou, na mesma unidade.
+             */
+            valor: number;
+        };
         AjusteItem: {
             autor?: string | null;
             em: string;
@@ -2795,6 +2844,11 @@ export interface components {
              * @description Diferença sobre o calculado (no item com pendência, é o valor manual).
              */
             valor_centavos: number;
+            /**
+             * Format: int64
+             * @description Veio de uma concessão de valor final (D46): é este valor que se mantém no recálculo.
+             */
+            valor_concedido?: number | null;
         };
         /**
          * @description Correção de uma linha de vigência: mover o início (a fronteira com a anterior) ou remover
@@ -2807,6 +2861,8 @@ export interface components {
             remover?: boolean;
             versao?: string | null;
         };
+        /** @enum {string} */
+        AlcanceAbono: "beneficios" | "folha" | "ambos";
         AlteracaoAncora: {
             a_partir_de: string;
             motivo?: string | null;
@@ -3260,6 +3316,11 @@ export interface components {
         Capacidades: {
             /** @description Usuários, convites, parâmetros e estado do sistema (Direção). */
             administrar_plataforma: boolean;
+            /**
+             * @description Dar, mudar e revogar concessões e ajustes (D46). A Direção sempre; o Administrativo, se
+             *     a Direção der.
+             */
+            conceder_ajuste: boolean;
             /** @description Criar e alterar dados de funcionários (Direção e Administrativo). */
             editar_dados: boolean;
         };
@@ -3518,6 +3579,45 @@ export interface components {
              * @description Nulo: item do ZERIS sem valor (pendência).
              */
             zeris?: number | null;
+        };
+        Concessao: {
+            alcance?: components["schemas"]["AlcanceAbono"] | null;
+            /**
+             * Format: int64
+             * @description O calculado na hora da concessão (só em `valor`).
+             */
+            calculado?: number | null;
+            competencia?: string | null;
+            /** Format: int64 */
+            dias_va?: number | null;
+            /** Format: int64 */
+            dias_vt?: number | null;
+            em: string;
+            id: string;
+            medida?: components["schemas"]["MedidaFolha"] | null;
+            motivo: string;
+            nome: string;
+            ocorrencia_id?: string | null;
+            pessoa_id: string;
+            /** @description Nome de quem concedeu. */
+            por: string;
+            revogada_em?: string | null;
+            revogada_motivo?: string | null;
+            revogada_por?: string | null;
+            rubrica?: components["schemas"]["Rubrica"] | null;
+            tipo: components["schemas"]["TipoConcessao"];
+            /** Format: int64 */
+            valor?: number | null;
+            vinculo_id: string;
+        };
+        /** @description Uma concessão que mexeu neste item (D46). */
+        ConcessaoAplicada: {
+            em: string;
+            id: string;
+            motivo: string;
+            por: string;
+            texto: string;
+            tipo: components["schemas"]["TipoConcessao"];
         };
         /**
          * @description Conflito por campo (409 `conflito_campo`): outra pessoa alterou o campo depois da versão
@@ -4346,6 +4446,12 @@ export interface components {
         Fechamento: {
             /** @description Vínculos ativos sem admissão: fora dos benefícios e da folha, sem bloquear os outros. */
             admissao_a_confirmar: components["schemas"]["VinculoSemAdmissao"][];
+            /**
+             * Format: int64
+             * @description Valores com o selo "Ajustado" (itens dos benefícios e células da folha): aviso antes de
+             *     aprovar, sem bloquear.
+             */
+            ajustados: number;
             aprovado_em?: string | null;
             aprovado_por?: string | null;
             bloqueios: components["schemas"]["Bloqueio"][];
@@ -4604,6 +4710,11 @@ export interface components {
             nome_instituicao?: string | null;
         };
         ItemApuracao: {
+            /**
+             * @description Selo "Ajustado": há ajuste ou concessão. O calculado é `memoria.sem_concessoes`, ou,
+             *     sem ele, `valor_calculado`.
+             */
+            ajustado?: boolean;
             ajuste?: components["schemas"]["AjusteItem"] | null;
             /** @description Recalcular mudou o valor calculado de um item com ajuste: revisar o ajuste. */
             base_mudou: boolean;
@@ -4961,6 +5072,8 @@ export interface components {
             valor: components["schemas"]["Escala"];
         };
         LinhaFolha: {
+            /** @description Células com o selo "Ajustado". */
+            ajustes: components["schemas"]["AjusteCelula"][];
             avisos: string[];
             celulas: components["schemas"]["CelulasFolha"];
             lancado?: components["schemas"]["LancadoFolha"] | null;
@@ -5203,6 +5316,8 @@ export interface components {
             /** @default null */
             base_anterior: components["schemas"]["BaseMemoria"] | null;
             /** @default [] */
+            concessoes: components["schemas"]["ConcessaoAplicada"][];
+            /** @default [] */
             lancamentos: components["schemas"]["LancamentoConsiderado"][];
             /**
              * @description Diferenças de competências aprovadas levadas para esta (deriva resolvida com "levar para
@@ -5227,6 +5342,12 @@ export interface components {
             resultado: components["schemas"]["Resultado"] | null;
             /** @default null */
             salario: components["schemas"]["SalarioMemoria"] | null;
+            /**
+             * Format: int64
+             * @description O que o cálculo daria sem os perdões e os dias concedidos (nulo quando não há nenhum).
+             * @default null
+             */
+            sem_concessoes: number | null;
         };
         Mesclado: {
             movidos: components["schemas"]["Contagem"];
@@ -5312,6 +5433,31 @@ export interface components {
             /** Format: int64 */
             ordem?: number | null;
             retencao?: string | null;
+        };
+        NovaConcessao: {
+            alcance?: components["schemas"]["AlcanceAbono"] | null;
+            /** @description `dias` e `valor` (`YYYY-MM`). */
+            competencia?: string | null;
+            /**
+             * Format: int64
+             * @description `dias`: positivo dá, negativo tira.
+             */
+            dias_va?: number | null;
+            /** Format: int64 */
+            dias_vt?: number | null;
+            medida?: components["schemas"]["MedidaFolha"] | null;
+            motivo: string;
+            /** @description `abono`: a ocorrência. */
+            ocorrencia_id?: string | null;
+            rubrica?: components["schemas"]["Rubrica"] | null;
+            tipo: components["schemas"]["TipoConcessao"];
+            /**
+             * Format: int64
+             * @description `valor`: centavos (benefícios), minutos, ou dias em `dias_faltas`.
+             */
+            valor?: number | null;
+            /** @description `dias` e `valor`. */
+            vinculo_id?: string | null;
         };
         NovaEquipe: {
             /** @description Um dia de plantão da equipe (define a paridade). */
@@ -5595,6 +5741,7 @@ export interface components {
             id: string;
             inicio: string;
             observacao?: string | null;
+            perdao?: components["schemas"]["Concessao"] | null;
             /** @description Nulo quando o papel não vê a classe do tipo. */
             tipo_id?: string | null;
             /** @description "Ausência" quando o papel não vê a classe do tipo. */
@@ -5774,6 +5921,8 @@ export interface components {
         PedidoAlterarUsuario: {
             /** @description `false` desativa: encerra as sessões e revoga os links pendentes do usuário. */
             ativo?: boolean | null;
+            /** @description Dar ou tirar "Conceder ajuste" (D46) de um Administrativo. */
+            conceder_ajuste?: boolean | null;
             nome?: string | null;
             papel?: components["schemas"]["Papel"] | null;
         };
@@ -6241,6 +6390,8 @@ export interface components {
             pernas: components["schemas"]["PernaTroca"][];
         };
         PrevistoCreditado: {
+            /** @description Selo "Ajustado" (D46). */
+            ajustado: boolean;
             /**
              * Format: int64
              * @description Créditos lançados à mão na competência (crédito VA, crédito VT, adiantamento), com
@@ -6440,6 +6591,9 @@ export interface components {
             /** @description 11 dígitos (só quando `campo = pis`). */
             pis?: string | null;
             sensivel?: components["schemas"]["DadosSensiveis"] | null;
+        };
+        RevogarConcessao: {
+            motivo: string;
         };
         /**
          * @description Rubrica apurada.
@@ -6656,6 +6810,8 @@ export interface components {
         /** @enum {string} */
         TipoChavePix: "cpf" | "telefone" | "email" | "aleatoria";
         /** @enum {string} */
+        TipoConcessao: "abono" | "dias" | "valor";
+        /** @enum {string} */
         TipoConta: "corrente" | "poupanca" | "salario";
         /** @enum {string} */
         TipoDescarte: "fora_de_escopo" | "descarte" | "duplicata";
@@ -6747,6 +6903,8 @@ export interface components {
         /** @description Linha da tela Ajustes › Usuários. */
         UsuarioResumo: {
             ativo: boolean;
+            /** @description Tem a permissão "Conceder ajuste" (D46). A Direção sempre tem. */
+            conceder_ajuste: boolean;
             criado_em: string;
             /** @description SHA-256 da foto de perfil (em `/api/v1/usuarios/{id}/foto`); `null` = mostrar as iniciais. */
             foto?: string | null;
@@ -7147,7 +7305,7 @@ export interface operations {
                     "application/json": components["schemas"]["CorpoErro"];
                 };
             };
-            /** @description Só a Direção */
+            /** @description Sem a permissão "Conceder ajuste" */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7165,7 +7323,7 @@ export interface operations {
                     "application/json": components["schemas"]["CorpoErro"];
                 };
             };
-            /** @description `item_alterado` ou `chave_reutilizada` */
+            /** @description `item_alterado`, `valor_concedido`, `competencia_fechada` ou `chave_reutilizada` */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -8072,6 +8230,195 @@ export interface operations {
                 };
             };
             /** @description Competência não posterior, data ou meio inválido */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    listar_concessoes: {
+        parameters: {
+            query?: {
+                competencia?: string;
+                vinculo_id?: string;
+                ocorrencia_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Concessões, inclusive as revogadas, da mais nova para a mais antiga */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Concessao"][];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Consulta */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    conceder: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chave única por tentativa */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NovaConcessao"];
+            };
+        };
+        responses: {
+            /** @description Concedido; o rascunho já calculado é recalculado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Concessao"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Sem a permissão "Conceder ajuste" */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Ocorrência inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `chave_reutilizada` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `motivo_obrigatorio`, `concessao_incompleta`, `sem_o_que_perdoar`, `sem_item`, `dias_invalidos` ou `valor_invalido` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    revogar_concessao: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chave única por tentativa */
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description Id da concessão */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevogarConcessao"];
+            };
+        };
+        responses: {
+            /** @description Revogada; continua no histórico */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Concessao"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Sem a permissão "Conceder ajuste" */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Concessão inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `ja_revogada` ou `chave_reutilizada` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `motivo_obrigatorio` */
             422: {
                 headers: {
                     [name: string]: unknown;

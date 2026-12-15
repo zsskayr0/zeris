@@ -88,6 +88,7 @@ pub const MIGRACOES: &[Migracao] = &[
         nome: "vinculo_sem_inicio",
         sql: include_str!("../migracoes/0030_vinculo_sem_inicio.sql"),
     },
+    Migracao { versao: 31, nome: "concessoes", sql: include_str!("../migracoes/0031_concessoes.sql") },
 ];
 
 /// Migrações que recriam tabela com filhas: rodam com as chaves estrangeiras desligadas

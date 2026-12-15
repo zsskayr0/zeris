@@ -95,11 +95,25 @@ pub struct Capacidades {
     pub administrar_plataforma: bool,
     /// Criar e alterar dados de funcionários (Direção e Administrativo).
     pub editar_dados: bool,
+    /// Dar, mudar e revogar concessões e ajustes (D46). A Direção sempre; o Administrativo, se
+    /// a Direção der.
+    pub conceder_ajuste: bool,
 }
 
 impl Capacidades {
     pub fn do_papel(papel: Papel) -> Self {
-        Self { administrar_plataforma: papel.administra_plataforma(), editar_dados: papel.edita_dados() }
+        Self {
+            administrar_plataforma: papel.administra_plataforma(),
+            editar_dados: papel.edita_dados(),
+            conceder_ajuste: papel.administra_plataforma(),
+        }
+    }
+
+    /// A do papel, mais o que foi dado ao usuário.
+    pub fn do_usuario(papel: Papel, concede_ajuste: bool) -> Self {
+        let mut c = Self::do_papel(papel);
+        c.conceder_ajuste |= concede_ajuste && papel.edita_dados();
+        c
     }
 }
 
@@ -142,6 +156,8 @@ impl UsuarioSessao {
         let papel: Papel = papel.parse().map_err(|_| Erro::interno("papel inválido no banco"))?;
         let preferencias = preferencias::ler(conn, &id)?;
         let foto = foto::hash_atual(conn, &id)?;
+        let concede: bool =
+            conn.query_row("SELECT concede_ajuste FROM usuario WHERE id = ?1", [&id], |r| r.get(0))?;
         let pessoa = crate::contas::pessoa_do_usuario(conn, &id)?;
         Ok(Self {
             id,
@@ -149,7 +165,7 @@ impl UsuarioSessao {
             nome,
             papel,
             trocar_senha,
-            capacidades: Capacidades::do_papel(papel),
+            capacidades: Capacidades::do_usuario(papel, concede),
             preferencias,
             foto,
             pessoa,

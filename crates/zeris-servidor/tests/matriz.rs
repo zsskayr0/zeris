@@ -168,6 +168,9 @@ const MATRIZ: &[(&str, &str, Acesso, u16)] = &[
     ("post", "/api/v1/documentos/lotes/{id}/desfazer", Acesso::Edicao, 200),
     ("get", "/api/v1/documentos/importacoes", Acesso::Edicao, 200),
     ("get", "/api/v1/documentos/cruzamento", Acesso::Edicao, 200),
+    ("get", "/api/v1/concessoes", Acesso::Edicao, 200),
+    ("post", "/api/v1/concessoes", Acesso::Direcao, 200),
+    ("post", "/api/v1/concessoes/{id}/revogar", Acesso::Direcao, 200),
     ("get", "/api/v1/folha-rubricas", Acesso::Edicao, 200),
     ("put", "/api/v1/folha-rubricas", Acesso::Direcao, 409),
     ("get", "/api/v1/folha/{competencia}", Acesso::Edicao, 200),
@@ -1541,6 +1544,25 @@ fn preparar(a: &Ambiente, metodo: &str, caminho: &str, sessao_id: &str, n: usize
             };
             (caminho.replace("{id}", &id), Some(corpo))
         }
+        ("get", "/api/v1/concessoes") => (caminho.into(), None),
+        ("post", "/api/v1/concessoes") => {
+            let ocorrencia = falta_sintetica(a, n);
+            (
+                caminho.into(),
+                Some(json!({ "tipo": "abono", "ocorrencia_id": ocorrencia, "motivo": "Matriz" })),
+            )
+        }
+        ("post", "/api/v1/concessoes/{id}/revogar") => {
+            let ocorrencia = falta_sintetica(a, n);
+            let id = como_direcao(a, |tx, d| {
+                let p = serde_json::from_value(
+                    json!({ "tipo": "abono", "ocorrencia_id": ocorrencia, "motivo": "Matriz" }),
+                )
+                .unwrap();
+                Ok(zeris_servidor::concessoes::conceder(tx, d, &p)?.id)
+            });
+            (format!("/api/v1/concessoes/{id}/revogar"), Some(json!({ "motivo": "Teste da matriz" })))
+        }
         ("post", "/api/v1/apuracoes/itens/{id}/ajuste") => {
             let (_, vinculo) = vinculo_novo(a, n);
             let id = como_direcao(a, |tx, d| {
@@ -1642,4 +1664,18 @@ async fn cada_papel_recebe_o_status_esperado_em_cada_rota() {
         }
     }
     assert!(divergencias.is_empty(), "matriz papel × rota divergente:\n{}", divergencias.join("\n"));
+}
+
+/// Uma falta nova, num vínculo novo.
+fn falta_sintetica(a: &Ambiente, n: usize) -> String {
+    let (_, vinculo) = vinculo_novo(a, n);
+    como_direcao(a, |tx, d| {
+        let id = zeris_servidor::relogio::novo_id();
+        tx.execute(
+            "INSERT INTO ocorrencia (id, vinculo_id, tipo_id, inicio, fim, registrado_em, registrado_por)
+             VALUES (?1, ?2, '01a25104-d198-7018-8018-000000000018', '2026-11-03', '2026-11-03', ?3, ?4)",
+            rusqlite::params![id, vinculo, zeris_servidor::relogio::agora(), d],
+        )?;
+        Ok(id)
+    })
 }

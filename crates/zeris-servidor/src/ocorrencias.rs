@@ -17,6 +17,7 @@ use zeris_dominio::ficha::{DiasAfetados, EfeitoOcorrencia, ModalidadeExtra};
 use zeris_dominio::vigencia::br;
 use zeris_dominio::{ClasseSensibilidade, formatar_data, ler_data};
 
+use crate::concessoes::Concessao;
 use crate::erro::Erro;
 use crate::escala::{self, TipoDiaTrabalho};
 use crate::ficha::{IdCriado, auditar, classe_bd, conferir_versao};
@@ -402,6 +403,8 @@ pub struct OcorrenciaVista {
     pub observacao: Option<String>,
     pub ferias: Option<DadosFerias>,
     pub versao: i64,
+    /// Perdão vigente ("perdoado · Benefícios"), D46; só na vista completa.
+    pub perdao: Option<Box<Concessao>>,
 }
 
 pub fn do_vinculo(
@@ -424,8 +427,14 @@ pub fn do_vinculo(
         let efeito = efeito_bd(&r.get::<_, String>(3)?)?;
         let completa = vis.ve(classe);
         let tem_ferias: bool = r.get(13)?;
+        let id: String = r.get(0)?;
+        let perdao = match completa {
+            true => crate::concessoes::abono_de(conn, &id)?.map(Box::new),
+            false => None,
+        };
         saida.push(OcorrenciaVista {
-            id: r.get(0)?,
+            id,
+            perdao,
             tipo_id: if completa { Some(r.get(1)?) } else { None },
             tipo_nome: if completa { r.get(2)? } else { "Ausência".into() },
             // Quem não vê a classe enxerga uma ausência genérica.

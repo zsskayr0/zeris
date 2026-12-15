@@ -798,7 +798,7 @@ async fn manual_que_passa_a_ser_calculado_mantem_o_valor_e_bloqueia_ate_o_ciente
         "direcao",
         "POST",
         &format!("/api/v1/apuracoes/itens/{}/ajuste", bia["id"].as_str().unwrap()),
-        Some(json!({ "valor_centavos": null, "versao": bia["versao"] })),
+        Some(json!({ "valor_centavos": null, "motivo": "fica o calculado (exemplo)", "versao": bia["versao"] })),
     )
     .await;
     let f = a.fechamento("2026-12").await;

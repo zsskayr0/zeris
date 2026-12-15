@@ -13,9 +13,11 @@ use time::{Date, Duration, PrimitiveDateTime, Time};
 use zeris_dominio::escala::{self as dominio_escala, Horario};
 use zeris_dominio::{Competencia, Papel, formatar_data};
 
+use crate::apuracao::ConcessaoAplicada;
+use crate::concessoes::{self, Concessao, TipoConcessao};
 use crate::erro::Erro;
 use crate::escala::{MotivoEntrada, Quadro, listar_feriados};
-use crate::folha_rubricas::{self, ColunaFolha};
+use crate::folha_rubricas::{self, ColunaFolha, MedidaFolha};
 use crate::parametros::{self, Chave};
 use crate::pessoas::{Visibilidade, data_opcional, normalizar_busca};
 use crate::relogio;
@@ -74,6 +76,19 @@ pub struct CelulasFolha {
     pub feriado_trabalhado: CelulaHoras,
 }
 
+/// Concessões (D46) numa célula: o selo "Ajustado".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct AjusteCelula {
+    pub medida: MedidaFolha,
+    /// Sem as concessões: minutos, ou dias em `dias_faltas`.
+    pub calculado: i64,
+    /// Como ficou, na mesma unidade.
+    pub valor: i64,
+    pub concessoes: Vec<ConcessaoAplicada>,
+    /// O calculado mudou depois de concedido o valor final.
+    pub revisar: bool,
+}
+
 /// Uma linha do cálculo, como fica guardada.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LinhaCalculada {
@@ -83,6 +98,8 @@ pub struct LinhaCalculada {
     pub celulas: CelulasFolha,
     /// O que o cálculo não conseguiu contar.
     pub avisos: Vec<String>,
+    #[serde(default)]
+    pub ajustes: Vec<AjusteCelula>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -110,6 +127,8 @@ pub struct LinhaFolha {
     pub nome: String,
     pub celulas: CelulasFolha,
     pub avisos: Vec<String>,
+    /// Células com o selo "Ajustado".
+    pub ajustes: Vec<AjusteCelula>,
     pub lancado: Option<LancadoFolha>,
     /// Aprovado: a escala ou as ocorrências mudaram depois (a folha continua a da versão).
     pub mudou_depois_da_aprovacao: bool,
@@ -202,6 +221,10 @@ struct Acumulado {
     faltas: Vec<Date>,
     parciais: Vec<ParcelaFolha>,
     avisos: Vec<String>,
+    /// O que o perdão tirou, para mostrar o calculado.
+    faltas_abonadas: Vec<Date>,
+    parciais_abonadas: Vec<(i64, ConcessaoAplicada)>,
+    abonos_faltas: Vec<ConcessaoAplicada>,
 }
 
 struct Vinculo {
@@ -259,6 +282,91 @@ pub(crate) fn sem_admissao(conn: &Connection) -> Result<Vec<VinculoSemAdmissao>,
 
 /// A folha como está agora (escala + ocorrências).
 pub fn calcular(conn: &Connection, c: Competencia) -> Result<Calculo, Erro> {
+    let concedidas = concessoes::ativas(conn, c)?;
+    let mut calculo = sem_valores(conn, c, &concedidas)?;
+    for l in &mut calculo.linhas {
+        let vinculo = l.vinculo_id.clone();
+        for x in concedidas.iter().filter(|x| x.vinculo_id == vinculo && x.tipo == TipoConcessao::Valor) {
+            if let (Some(medida), Some(valor)) = (x.medida, x.valor) {
+                fixar(l, x, medida, valor, c);
+            }
+        }
+    }
+    Ok(calculo)
+}
+
+/// A célula sem o valor final concedido (com os perdões): é sobre ela que se concede.
+pub(crate) fn calculado(
+    conn: &Connection,
+    c: Competencia,
+    vinculo_id: &str,
+    medida: MedidaFolha,
+) -> Result<Option<i64>, Erro> {
+    let concedidas = concessoes::ativas(conn, c)?;
+    Ok(sem_valores(conn, c, &concedidas)?
+        .linhas
+        .iter()
+        .find(|l| l.vinculo_id == vinculo_id)
+        .map(|l| numero(&l.celulas, medida)))
+}
+
+fn numero(c: &CelulasFolha, medida: MedidaFolha) -> i64 {
+    match medida {
+        MedidaFolha::AdicionalNoturno => c.adicional_noturno.minutos,
+        MedidaFolha::HeFeriado => c.he_feriado.minutos,
+        MedidaFolha::DiasFaltas => c.dias_faltas.dias,
+        MedidaFolha::HorasFaltaParcial => c.horas_falta_parcial.minutos,
+        MedidaFolha::HeComum => c.he_comum.minutos,
+        MedidaFolha::FeriadoTrabalhado => c.feriado_trabalhado.minutos,
+    }
+}
+
+/// Põe o valor final concedido na célula, guardando o calculado.
+fn fixar(l: &mut LinhaCalculada, x: &Concessao, medida: MedidaFolha, valor: i64, c: Competencia) {
+    let antes = numero(&l.celulas, medida);
+    let celula = match medida {
+        MedidaFolha::AdicionalNoturno => Some(&mut l.celulas.adicional_noturno),
+        MedidaFolha::HeFeriado => Some(&mut l.celulas.he_feriado),
+        MedidaFolha::DiasFaltas => None,
+        MedidaFolha::HorasFaltaParcial => Some(&mut l.celulas.horas_falta_parcial),
+        MedidaFolha::HeComum => Some(&mut l.celulas.he_comum),
+        MedidaFolha::FeriadoTrabalhado => Some(&mut l.celulas.feriado_trabalhado),
+    };
+    match celula {
+        None => l.celulas.dias_faltas.dias = valor,
+        Some(h) => {
+            h.como_chegou.push(ParcelaFolha {
+                data: formatar_data(c.primeiro_dia()),
+                texto: format!("Ajustado: valor final concedido ({})", x.motivo),
+                minutos: valor - h.minutos,
+            });
+            h.minutos = valor;
+            h.texto = hhh_mm(valor);
+        }
+    }
+    let texto = match medida {
+        MedidaFolha::DiasFaltas => format!("Valor final concedido: {valor} dia(s)"),
+        _ => format!("Valor final concedido: {}", if valor == 0 { "0".into() } else { hhh_mm(valor) }),
+    };
+    let aplicada = ConcessaoAplicada::nova(x, texto);
+    let revisar = x.calculado != Some(antes);
+    match l.ajustes.iter_mut().find(|a| a.medida == medida) {
+        Some(a) => {
+            a.valor = valor;
+            a.revisar = revisar;
+            a.concessoes.push(aplicada);
+        }
+        None => l.ajustes.push(AjusteCelula {
+            medida,
+            calculado: antes,
+            valor,
+            concessoes: vec![aplicada],
+            revisar,
+        }),
+    }
+}
+
+fn sem_valores(conn: &Connection, c: Competencia, concedidas: &[Concessao]) -> Result<Calculo, Erro> {
     let ini = c.primeiro_dia();
     let fim = c.fim_exclusivo().previous_day().unwrap_or(ini);
     let vinculos = vinculos_clt(conn, ini, fim)?;
@@ -318,7 +426,7 @@ pub fn calcular(conn: &Connection, c: Competencia) -> Result<Calculo, Erro> {
         };
     }
 
-    ocorrencias(conn, c, &feriados, &mut acc)?;
+    ocorrencias(conn, c, &feriados, concedidas, &mut acc)?;
 
     let mut avisos = Vec::new();
     let mut linhas = Vec::with_capacity(vinculos.len());
@@ -340,12 +448,18 @@ fn ocorrencias(
     conn: &Connection,
     c: Competencia,
     feriados: &BTreeMap<Date, String>,
+    concedidas: &[Concessao],
     acc: &mut BTreeMap<String, Acumulado>,
 ) -> Result<(), Erro> {
+    let perdoada = |id: &str| {
+        concedidas
+            .iter()
+            .find(|x| x.ocorrencia_id.as_deref() == Some(id) && x.alcance.is_some_and(|a| a.na_folha()))
+    };
     let ini = c.primeiro_dia();
     let fim = c.fim_exclusivo().previous_day().unwrap_or(ini);
     let mut stmt = conn.prepare(
-        "SELECT o.vinculo_id, t.efeito, d.data, d.hora_inicio, d.hora_fim, x.turno
+        "SELECT o.vinculo_id, t.efeito, d.data, d.hora_inicio, d.hora_fim, x.turno, o.id
            FROM ocorrencia o JOIN ocorrencia_tipo t ON t.id = o.tipo_id
            JOIN ocorrencia_dia d ON d.ocorrencia_id = o.id
            LEFT JOIN ocorrencia_extra x ON x.ocorrencia_id = o.id
@@ -354,13 +468,13 @@ fn ocorrencias(
                  OR (t.efeito = 'extra' AND x.modalidade = 'interno_holerite'))
           ORDER BY d.data, o.id",
     )?;
-    type Dia = (String, String, String, Option<String>, Option<String>, Option<String>);
+    type Dia = (String, String, String, Option<String>, Option<String>, Option<String>, String);
     let dias: Vec<Dia> = stmt
         .query_map([c.to_string()], |r| {
-            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?))
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?))
         })?
         .collect::<Result<_, _>>()?;
-    for (vinculo, efeito, d, hora_inicio, hora_fim, turno) in dias {
+    for (vinculo, efeito, d, hora_inicio, hora_fim, turno, ocorrencia) in dias {
         let Some(x) = acc.get_mut(&vinculo) else { continue };
         let d = data(&d)?;
         let horario = match (&hora_inicio, &hora_fim) {
@@ -368,7 +482,13 @@ fn ocorrencias(
             _ => None,
         };
         match efeito.as_str() {
-            "falta" => x.faltas.push(d),
+            "falta" => match perdoada(&ocorrencia) {
+                Some(p) => {
+                    x.faltas_abonadas.push(d);
+                    x.abonos_faltas.push(ConcessaoAplicada::nova(p, format!("Perdoada: falta de {}", br(d))));
+                }
+                None => x.faltas.push(d),
+            },
             "extra" => {
                 let minutos = parametros::vigente(conn, Chave::ExtraHoleriteHoras, d)?
                     .map(|(_, h)| h * 60)
@@ -405,17 +525,24 @@ fn ocorrencias(
     }
 
     let mut stmt = conn.prepare(
-        "SELECT o.vinculo_id, o.inicio, o.minutos FROM ocorrencia o JOIN ocorrencia_tipo t ON t.id = o.tipo_id
+        "SELECT o.vinculo_id, o.inicio, o.minutos, o.id FROM ocorrencia o JOIN ocorrencia_tipo t ON t.id = o.tipo_id
           WHERE o.excluida_em IS NULL AND t.efeito = 'falta_parcial' AND o.vinculo_id IS NOT NULL
             AND o.inicio BETWEEN ?1 AND ?2
           ORDER BY o.inicio, o.id",
     )?;
-    let parciais: Vec<(String, String, Option<i64>)> = stmt
-        .query_map([formatar_data(ini), formatar_data(fim)], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+    let parciais: Vec<(String, String, Option<i64>, String)> = stmt
+        .query_map([formatar_data(ini), formatar_data(fim)], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+        })?
         .collect::<Result<_, _>>()?;
-    for (vinculo, d, minutos) in parciais {
+    for (vinculo, d, minutos, ocorrencia) in parciais {
         let Some(x) = acc.get_mut(&vinculo) else { continue };
         let d = data(&d)?;
+        if let Some(p) = perdoada(&ocorrencia) {
+            let texto = format!("Perdoada: falta parcial de {}", br(d));
+            x.parciais_abonadas.push((minutos.unwrap_or(0), ConcessaoAplicada::nova(p, texto)));
+            continue;
+        }
         match minutos {
             Some(m) => x.parciais.push(ParcelaFolha {
                 data: formatar_data(d),
@@ -487,6 +614,33 @@ fn linha(
 
     x.faltas.sort();
     x.faltas.dedup();
+    let dias = i64::try_from(x.faltas.len()).unwrap_or(0);
+    let mut ajustes = Vec::new();
+    if !x.abonos_faltas.is_empty() {
+        let mut antes = x.faltas.clone();
+        antes.extend(x.faltas_abonadas);
+        antes.sort();
+        antes.dedup();
+        ajustes.push(AjusteCelula {
+            medida: MedidaFolha::DiasFaltas,
+            calculado: i64::try_from(antes.len()).unwrap_or(0),
+            valor: dias,
+            concessoes: x.abonos_faltas,
+            revisar: false,
+        });
+    }
+    if !x.parciais_abonadas.is_empty() {
+        let valor: i64 = x.parciais.iter().map(|p| p.minutos).sum();
+        let (minutos, concessoes): (Vec<i64>, Vec<ConcessaoAplicada>) =
+            x.parciais_abonadas.into_iter().unzip();
+        ajustes.push(AjusteCelula {
+            medida: MedidaFolha::HorasFaltaParcial,
+            calculado: valor + minutos.iter().sum::<i64>(),
+            valor,
+            concessoes,
+            revisar: false,
+        });
+    }
     Ok(LinhaCalculada {
         vinculo_id: v.id.clone(),
         pessoa_id: v.pessoa_id.clone(),
@@ -494,15 +648,13 @@ fn linha(
         celulas: CelulasFolha {
             adicional_noturno: horas(noturno),
             he_feriado: horas(x.extras_feriado),
-            dias_faltas: CelulaFaltas {
-                dias: i64::try_from(x.faltas.len()).unwrap_or(0),
-                datas: x.faltas.into_iter().map(br).collect(),
-            },
+            dias_faltas: CelulaFaltas { dias, datas: x.faltas.into_iter().map(br).collect() },
             horas_falta_parcial: horas(x.parciais),
             he_comum: horas(x.extras_comuns),
             feriado_trabalhado: horas(feriado),
         },
         avisos: x.avisos,
+        ajustes,
     })
 }
 
@@ -604,6 +756,15 @@ fn marca(c: &CelulasFolha) -> String {
     .to_string()
 }
 
+/// Quantas células têm o selo "Ajustado" (na versão aprovada, se houver).
+pub(crate) fn ajustadas(conn: &Connection, c: Competencia) -> Result<i64, Erro> {
+    let calculo = match congelado(conn, c)? {
+        Some((_, guardado)) => guardado,
+        None => calcular(conn, c)?,
+    };
+    Ok(calculo.linhas.iter().map(|l| l.ajustes.len() as i64).sum())
+}
+
 pub fn do_mes(conn: &Connection, c: Competencia) -> Result<FolhaDoMes, Erro> {
     let vivo = calcular(conn, c)?;
     let (situacao, versao, calculo) = match congelado(conn, c)? {
@@ -649,6 +810,7 @@ pub fn do_mes(conn: &Connection, c: Competencia) -> Result<FolhaDoMes, Erro> {
                 nome: l.nome,
                 celulas: l.celulas,
                 avisos: l.avisos,
+                ajustes: l.ajustes,
                 lancado,
             }
         })

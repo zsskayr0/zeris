@@ -17,6 +17,7 @@ use zeris_dominio::beneficios::{self, Ancora, Escala, RegraBase, Resultado, SemB
 use zeris_dominio::calendario::Competencia;
 use zeris_dominio::{Vigencia, formatar_data, ler_data};
 
+use crate::concessoes::{Concessao, TipoConcessao};
 use crate::erro::Erro;
 use crate::exportacao::{Tabela, neutralizar};
 use crate::ficha::auditar;
@@ -189,6 +190,11 @@ pub struct MemoriaCalculo {
     /// Diferenças de competências aprovadas levadas para esta (deriva resolvida com "levar para
     /// o próximo mês"); já somadas ao valor.
     pub levados: Vec<DiferencaLevada>,
+    #[serde(default)]
+    pub concessoes: Vec<ConcessaoAplicada>,
+    /// O que o cálculo daria sem os perdões e os dias concedidos (nulo quando não há nenhum).
+    #[serde(default)]
+    pub sem_concessoes: Option<i64>,
 }
 
 /// Diferença de uma competência aprovada levada para a seguinte.
@@ -214,6 +220,20 @@ pub struct AjusteItem {
     pub motivo: String,
     pub autor: Option<String>,
     pub em: String,
+    /// Veio de uma concessão de valor final (D46): é este valor que se mantém no recálculo.
+    #[serde(default)]
+    pub valor_concedido: Option<i64>,
+}
+
+/// Uma concessão que mexeu neste item (D46).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct ConcessaoAplicada {
+    pub id: String,
+    pub tipo: TipoConcessao,
+    pub texto: String,
+    pub motivo: String,
+    pub por: String,
+    pub em: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
@@ -226,6 +246,10 @@ pub struct ItemApuracao {
     /// Nulo com pendência.
     pub valor_calculado: Option<i64>,
     pub ajuste: Option<AjusteItem>,
+    /// Selo "Ajustado": há ajuste ou concessão. O calculado é `memoria.sem_concessoes`, ou,
+    /// sem ele, `valor_calculado`.
+    #[serde(default)]
+    pub ajustado: bool,
     /// Calculado + ajuste; nulo sem os dois.
     pub valor_final: Option<i64>,
     /// O que impede o cálculo automático ("admissão no mês: revisar"...).
@@ -602,6 +626,10 @@ struct Contexto {
     /// Trocas sem retorno de M−1 (D45): dias que cobriu e dias em que foi coberto.
     cobriu: i64,
     coberto: i64,
+    /// Dias que o perdão tirou dos descontos.
+    faltas_abonadas: i64,
+    atestados_abonados: i64,
+    abonos: Vec<ConcessaoAplicada>,
     lancamentos: Vec<LancamentoConsiderado>,
 }
 
@@ -610,6 +638,7 @@ fn contexto(
     v: &VinculoApurado,
     c: Competencia,
     precisa_base: bool,
+    concedidas: &[Concessao],
 ) -> Result<Contexto, Erro> {
     let ini = formatar_data(c.primeiro_dia());
     let ultimo = formatar_data(c.fim_exclusivo().previous_day().unwrap_or(c.primeiro_dia()));
@@ -625,6 +654,9 @@ fn contexto(
         atestados: 0,
         cobriu: 0,
         coberto: 0,
+        faltas_abonadas: 0,
+        atestados_abonados: 0,
+        abonos: Vec::new(),
         lancamentos: Vec::new(),
     };
     if let Some(i) = v.inicio.as_deref().filter(|i| *i > ini.as_str()) {
@@ -678,6 +710,19 @@ fn contexto(
             _ => (EfeitoNaConta::Ignorada, Vec::new()),
         };
         let n = datas.len() as i64;
+        let perdao = concedidas.iter().find(|x| {
+            x.ocorrencia_id.as_deref() == Some(o.id.as_str()) && x.alcance.is_some_and(|a| a.nos_beneficios())
+        });
+        let (mut efeito, mut tipo) = (efeito, o.tipo);
+        if let Some(p) = perdao.filter(|_| efeito == EfeitoNaConta::Desconta) {
+            match o.efeito.as_str() {
+                "falta" => cx.faltas_abonadas += n,
+                _ => cx.atestados_abonados += n,
+            }
+            efeito = EfeitoNaConta::Ignorada;
+            cx.abonos.push(ConcessaoAplicada::nova(p, format!("Perdoado: {tipo} de {}", br(&o.inicio))));
+            tipo = format!("{tipo} (perdoado)");
+        }
         match (o.efeito.as_str(), efeito) {
             ("extra", EfeitoNaConta::Soma) => cx.extras += 1,
             ("falta", EfeitoNaConta::Desconta) => cx.faltas += n,
@@ -686,13 +731,17 @@ fn contexto(
         }
         cx.ocorrencias.push(OcorrenciaConsiderada {
             id: o.id,
-            tipo: o.tipo,
+            tipo,
             efeito_tipo: o.efeito,
             inicio: o.inicio,
             fim: o.fim,
             mes: ant.to_string(),
             efeito,
-            dias: if efeito == EfeitoNaConta::Soma { 1 } else { n },
+            dias: match efeito {
+                EfeitoNaConta::Soma => 1,
+                EfeitoNaConta::Ignorada => 0,
+                EfeitoNaConta::Desconta => n,
+            },
             datas: datas.into_iter().map(formatar_data).collect(),
             observacao: o.observacao,
         });
@@ -782,6 +831,7 @@ fn calcular_rubrica(
     v: &VinculoApurado,
     cx: &Contexto,
     d1: Date,
+    concedidas: &[Concessao],
 ) -> Result<Calculado, Erro> {
     let mut m = MemoriaCalculo {
         regra: r.regra().to_string(),
@@ -853,28 +903,52 @@ fn calcular_rubrica(
         .filter(|l| l.papel == PapelLancamento::Marmita)
         .map(|l| l.valor_centavos)
         .sum::<i64>();
+    // Dias concedidos (D46): os dados entram como extra; os tirados, como falta.
+    let mut concedidos = 0;
+    for x in concedidas {
+        if let Some(n) = if vt { x.dias_vt } else { x.dias_va } {
+            concedidos += n;
+            m.concessoes.push(ConcessaoAplicada::nova(
+                x,
+                format!("{n:+} dia(s) de {}", if vt { "VT" } else { "VA" }),
+            ));
+        }
+    }
+    m.concessoes.extend(cx.abonos.iter().cloned());
     // A troca sem retorno entra na conta como extra e como falta.
-    let (extras, faltas) = (cx.extras + cx.cobriu, cx.faltas + cx.coberto);
-    let res = if vt {
-        beneficios::vt_v2(beneficios::EntradaVt {
-            vt_dia: p.valor,
-            dias_base: b.dias,
-            extras,
-            faltas,
-            atestados: cx.atestados,
-            creditado_centavos: creditado,
-        })
-    } else {
-        Some(beneficios::va_v2(beneficios::EntradaVa {
-            va_dia: p.valor,
-            dias_base: b.dias,
-            extras,
-            faltas,
-            atestados: cx.atestados,
-            marmitas_centavos: marmitas,
-            creditado_centavos: creditado,
-        }))
+    let extras = cx.extras + cx.cobriu + concedidos.max(0);
+    let faltas = cx.faltas + cx.coberto + (-concedidos).max(0);
+    let calcular = |extras, faltas, atestados| {
+        if vt {
+            beneficios::vt_v2(beneficios::EntradaVt {
+                vt_dia: p.valor,
+                dias_base: b.dias,
+                extras,
+                faltas,
+                atestados,
+                creditado_centavos: creditado,
+            })
+        } else {
+            Some(beneficios::va_v2(beneficios::EntradaVa {
+                va_dia: p.valor,
+                dias_base: b.dias,
+                extras,
+                faltas,
+                atestados,
+                marmitas_centavos: marmitas,
+                creditado_centavos: creditado,
+            }))
+        }
     };
+    if !m.concessoes.is_empty() {
+        m.sem_concessoes = calcular(
+            cx.extras + cx.cobriu,
+            cx.faltas + cx.coberto + cx.faltas_abonadas,
+            cx.atestados + cx.atestados_abonados,
+        )
+        .map(|r| r.resultado_centavos);
+    }
+    let res = calcular(extras, faltas, cx.atestados);
     let Some(res) = res else {
         return Ok(Calculado {
             valor: None,
@@ -889,11 +963,18 @@ fn calcular_rubrica(
         valor_centavos: res.base_centavos,
     });
     let saldo = extras - faltas - cx.atestados;
-    let trocas = if cx.cobriu + cx.coberto > 0 {
-        format!(" + {} de trocas que cobriu − {} de trocas em que foi coberto", cx.cobriu, cx.coberto)
-    } else {
-        String::new()
-    };
+    let mut trocas = String::new();
+    if cx.cobriu + cx.coberto > 0 {
+        trocas =
+            format!(" + {} de trocas que cobriu − {} de trocas em que foi coberto", cx.cobriu, cx.coberto);
+    }
+    if concedidos != 0 {
+        trocas.push_str(&format!(
+            " {} {} concedidos",
+            if concedidos > 0 { "+" } else { "−" },
+            concedidos.abs()
+        ));
+    }
     m.linhas.push(LinhaConta {
         rotulo: "Diferença do mês anterior".into(),
         conta: format!(
@@ -1000,6 +1081,32 @@ pub(crate) struct Computado {
     pub valor: Option<i64>,
     pub memoria: MemoriaCalculo,
     pub pendencias: Vec<String>,
+    /// Valor final concedido (D46), que prevalece sobre o calculado.
+    pub concedido: Option<Concedido>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct Concedido {
+    pub id: String,
+    /// Já somadas as diferenças levadas de competências anteriores.
+    pub valor: i64,
+    /// O calculado quando foi concedido: se mudar, revisar.
+    pub calculado: Option<i64>,
+    pub motivo: String,
+    pub em: String,
+}
+
+impl ConcessaoAplicada {
+    pub(crate) fn nova(c: &Concessao, texto: String) -> Self {
+        Self {
+            id: c.id.clone(),
+            tipo: c.tipo,
+            texto,
+            motivo: c.motivo.clone(),
+            por: c.por.clone(),
+            em: c.em.clone(),
+        }
+    }
 }
 
 /// O cálculo ao vivo da competência, sem gravar (rascunho e deriva).
@@ -1007,7 +1114,9 @@ pub(crate) fn computar(conn: &Connection, c: Competencia) -> Result<Vec<Computad
     let d1 = c.primeiro_dia();
     let ini = formatar_data(d1);
     let mut itens = Vec::new();
+    let todas = crate::concessoes::ativas(conn, c)?;
     for v in vinculos(conn, c)? {
+        let concedidas: Vec<Concessao> = todas.iter().filter(|x| x.vinculo_id == v.id).cloned().collect();
         let referencia = v.inicio.clone().filter(|i| *i > ini).unwrap_or_else(|| ini.clone());
         let Some(e) = elegibilidade(conn, &v.id, &referencia)? else { continue };
         let rubricas: Vec<Rubrica> =
@@ -1018,16 +1127,37 @@ pub(crate) fn computar(conn: &Connection, c: Competencia) -> Result<Vec<Computad
         if rubricas.is_empty() {
             continue;
         }
-        let cx = contexto(conn, &v, c, e.va || e.vt)?;
+        let cx = contexto(conn, &v, c, e.va || e.vt, &concedidas)?;
         for r in rubricas {
-            let mut calc = calcular_rubrica(conn, r, &v, &cx, d1)?;
+            let mut calc = calcular_rubrica(conn, r, &v, &cx, d1, &concedidas)?;
             aplicar_levados(conn, &v.id, r, c, &mut calc)?;
+            let levado: i64 = calc.memoria.levados.iter().map(|l| l.diferenca_centavos).sum();
+            if let Some(s) = calc.memoria.sem_concessoes.as_mut() {
+                *s += levado;
+            }
+            let concedido = concedidas
+                .iter()
+                .filter(|x| x.tipo == TipoConcessao::Valor && x.rubrica == Some(r))
+                .find_map(|x| {
+                    let valor = x.valor? + levado;
+                    calc.memoria
+                        .concessoes
+                        .push(ConcessaoAplicada::nova(x, format!("Valor final concedido: {}", rs(valor))));
+                    Some(Concedido {
+                        id: x.id.clone(),
+                        valor,
+                        calculado: x.calculado,
+                        motivo: x.motivo.clone(),
+                        em: x.em.clone(),
+                    })
+                });
             itens.push(Computado {
                 vinculo_id: v.id.clone(),
                 rubrica: r,
                 valor: calc.valor,
                 memoria: calc.memoria,
                 pendencias: calc.pendencias,
+                concedido,
             });
         }
     }
@@ -1058,6 +1188,7 @@ struct Gravado {
     motivo: Option<String>,
     base_mudou: bool,
     manual_convertido: bool,
+    concessao_id: Option<String>,
 }
 
 /// O ajuste é a diferença sobre o calculado; num item sem cálculo, é o valor digitado. Quando o
@@ -1105,7 +1236,8 @@ pub(crate) fn gravar_calculo(
         let pendencias = para_json(&calc.pendencias)?;
         let antes: Option<Gravado> = tx
             .query_row(
-                "SELECT id, valor_calculado, ajuste_centavos, ajuste_motivo, base_mudou, manual_convertido
+                "SELECT id, valor_calculado, ajuste_centavos, ajuste_motivo, base_mudou, manual_convertido,
+                        concessao_id
                    FROM apuracao_item WHERE vinculo_id = ?1 AND competencia = ?2 AND rubrica = ?3",
                 params![calc.vinculo_id, comp, r.codigo()],
                 |x| {
@@ -1116,10 +1248,24 @@ pub(crate) fn gravar_calculo(
                         motivo: x.get(3)?,
                         base_mudou: x.get::<_, i64>(4)? == 1,
                         manual_convertido: x.get::<_, i64>(5)? == 1,
+                        concessao_id: x.get(6)?,
                     })
                 },
             )
             .optional()?;
+        let antes = match antes {
+            // Concessão revogada ou substituída: o ajuste que veio dela sai.
+            Some(mut g) if g.concessao_id.is_some() && calc.concedido.is_none() => {
+                tx.execute(
+                    "UPDATE apuracao_item SET ajuste_centavos = NULL, ajuste_motivo = NULL, ajuste_por = NULL,
+                            ajuste_em = NULL, concessao_id = NULL, base_mudou = 0 WHERE id = ?1",
+                    [&g.id],
+                )?;
+                (g.ajuste, g.motivo, g.base_mudou) = (None, None, false);
+                Some(g)
+            }
+            outro => outro,
+        };
         match antes {
             Some(g) => {
                 let mudou = g.ajuste.is_some() && (g.base_mudou || g.valor != calc.valor);
@@ -1171,6 +1317,24 @@ pub(crate) fn gravar_calculo(
                 novos += 1;
             }
         }
+        if let Some(cc) = &calc.concedido {
+            tx.execute(
+                "UPDATE apuracao_item SET ajuste_centavos = ?4, ajuste_motivo = ?5,
+                        ajuste_por = (SELECT por FROM concessao WHERE id = ?6), ajuste_em = ?7, concessao_id = ?6,
+                        base_mudou = ?8, manual_convertido = 0
+                  WHERE vinculo_id = ?1 AND competencia = ?2 AND rubrica = ?3",
+                params![
+                    calc.vinculo_id,
+                    comp,
+                    r.codigo(),
+                    cc.valor - calc.valor.unwrap_or(0),
+                    cc.motivo,
+                    cc.id,
+                    cc.em,
+                    cc.calculado != calc.valor,
+                ],
+            )?;
+        }
         tocados.insert((calc.vinculo_id, r));
     }
     // O que deixou de valer sai do rascunho.
@@ -1211,7 +1375,7 @@ pub(crate) fn gravar_calculo(
 const SELECT_ITEM: &str = "SELECT i.id, i.vinculo_id, i.competencia, i.rubrica, i.regra, i.valor_calculado,
         i.ajuste_centavos, i.ajuste_motivo, u.nome, i.ajuste_em, i.valor_final, i.pendencias, i.base_mudou,
         i.versao, i.memoria, i.calculado_em,
-        i.manual_convertido
+        i.manual_convertido, i.concessao_id
      FROM apuracao_item i LEFT JOIN usuario u ON u.id = i.ajuste_por";
 
 fn de_linha(r: &rusqlite::Row<'_>) -> rusqlite::Result<(ItemApuracao, String, String)> {
@@ -1231,9 +1395,14 @@ fn de_linha(r: &rusqlite::Row<'_>) -> rusqlite::Result<(ItemApuracao, String, St
                     motivo: r.get::<_, Option<String>>(7)?.unwrap_or_default(),
                     autor: r.get(8)?,
                     em: r.get::<_, Option<String>>(9)?.unwrap_or_default(),
+                    valor_concedido: match r.get::<_, Option<String>>(17)? {
+                        Some(_) => r.get(10)?,
+                        None => None,
+                    },
                 }),
                 None => None,
             },
+            ajustado: false,
             valor_final: r.get(10)?,
             pendencias: Vec::new(),
             base_mudou: r.get::<_, i64>(12)? == 1,
@@ -1250,7 +1419,14 @@ fn de_linha(r: &rusqlite::Row<'_>) -> rusqlite::Result<(ItemApuracao, String, St
 fn completar((mut i, pendencias, memoria): (ItemApuracao, String, String)) -> Result<ItemApuracao, Erro> {
     i.pendencias = de_json(&pendencias)?;
     i.memoria = de_json(&memoria)?;
+    i.marcar_ajustado();
     Ok(i)
+}
+
+impl ItemApuracao {
+    pub(crate) fn marcar_ajustado(&mut self) {
+        self.ajustado = self.ajuste.is_some() || !self.memoria.concessoes.is_empty();
+    }
 }
 
 pub fn item(conn: &Connection, id: &str) -> Result<ItemApuracao, Erro> {
@@ -1322,13 +1498,19 @@ pub fn ajustar(tx: &Transaction<'_>, usuario_id: &str, id: &str, p: &PedidoAjust
                 .into(),
         });
     }
-    let motivo = opcional(p.motivo.as_deref(), 300, "motivo")?;
+    if antes.ajuste.as_ref().is_some_and(|a| a.valor_concedido.is_some()) {
+        return Err(Erro::ConflitoCodigo {
+            codigo: "valor_concedido",
+            mensagem: "este item tem um valor final concedido: revogue a concessão antes".into(),
+        });
+    }
+    // Pôr, mudar e tirar o ajuste pedem motivo (D46).
+    let motivo = opcional(p.motivo.as_deref(), 300, "motivo")?.ok_or_else(|| Erro::InvalidoCodigo {
+        codigo: "motivo_obrigatorio",
+        mensagem: "informe o motivo do ajuste".into(),
+    })?;
     match p.valor_centavos {
         Some(v) => {
-            let motivo = motivo.clone().ok_or_else(|| Erro::InvalidoCodigo {
-                codigo: "motivo_obrigatorio",
-                mensagem: "informe o motivo do ajuste".into(),
-            })?;
             if v == 0 && antes.valor_calculado.is_some() {
                 return Err(Erro::Invalido(
                     "um ajuste de zero não muda nada; para tirar o ajuste, mande null".into(),
@@ -1374,6 +1556,8 @@ pub struct PrevistoCreditado {
     pub vinculo_id: String,
     /// Item da apuração (nulo se só houve crédito).
     pub item_id: Option<String>,
+    /// Selo "Ajustado" (D46).
+    pub ajustado: bool,
     /// Valor final do rascunho; nulo se não calculado ou pendente.
     pub previsto_centavos: Option<i64>,
     /// Créditos lançados à mão na competência (crédito VA, crédito VT, adiantamento), com
@@ -1412,16 +1596,18 @@ pub fn previsto_da_pessoa(
     let mut mapa: BTreeMap<(String, String, Rubrica), PrevistoCreditado> = BTreeMap::new();
     {
         let mut stmt = conn.prepare(
-            "SELECT i.competencia, i.vinculo_id, i.rubrica, i.id, i.valor_final FROM apuracao_item i
+            "SELECT i.competencia, i.vinculo_id, i.rubrica, i.id, i.valor_final,
+                    i.ajuste_centavos IS NOT NULL OR coalesce(json_array_length(i.memoria, '$.concessoes'), 0) > 0
+               FROM apuracao_item i
                JOIN vinculo v ON v.id = i.vinculo_id
               WHERE v.pessoa_id = ?1 AND (?2 IS NULL OR i.competencia >= ?2) AND (?3 IS NULL OR i.competencia <= ?3)",
         )?;
-        let linhas: Vec<(String, String, String, String, Option<i64>)> = stmt
+        let linhas: Vec<(String, String, String, String, Option<i64>, bool)> = stmt
             .query_map(params![pessoa_id, de, ate], |r| {
-                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?))
             })?
             .collect::<Result<_, _>>()?;
-        for (comp, vinculo_id, rubrica, id, previsto) in linhas {
+        for (comp, vinculo_id, rubrica, id, previsto, ajustado) in linhas {
             let Some(r) = Rubrica::de_codigo(&rubrica) else { continue };
             mapa.insert(
                 (comp, vinculo_id.clone(), r),
@@ -1429,6 +1615,7 @@ pub fn previsto_da_pessoa(
                     rubrica: r,
                     vinculo_id,
                     item_id: Some(id),
+                    ajustado,
                     previsto_centavos: previsto,
                     creditado_centavos: 0,
                     diferenca_centavos: None,
@@ -1460,6 +1647,7 @@ pub fn previsto_da_pessoa(
                     rubrica: r,
                     vinculo_id,
                     item_id: None,
+                    ajustado: false,
                     previsto_centavos: None,
                     creditado_centavos: 0,
                     diferenca_centavos: None,
@@ -1488,6 +1676,7 @@ pub fn previsto_da_pessoa(
                     rubrica: r,
                     vinculo_id,
                     item_id: None,
+                    ajustado: false,
                     previsto_centavos: None,
                     creditado_centavos: 0,
                     diferenca_centavos: None,
@@ -1533,8 +1722,18 @@ pub fn tabela(a: &Apuracao) -> Tabela {
         "VT final (R$)",
         "Adiantamento (R$)",
         "Pendências",
+        "VA ajustado",
+        "VA sem ajuste (R$)",
+        "VT ajustado",
+        "VT sem ajuste (R$)",
+        "Adiantamento ajustado",
+        "Adiantamento sem ajuste (R$)",
     ];
     let res = |i: &Option<ItemApuracao>| i.as_ref().and_then(|i| i.memoria.resultado);
+    let ajustado = |i: &Option<ItemApuracao>| i.as_ref().filter(|i| i.ajustado).cloned();
+    let selo = |i: &Option<ItemApuracao>| ajustado(i).map(|_| "sim".to_string()).unwrap_or_default();
+    let sem_ajuste =
+        |i: &Option<ItemApuracao>| ajustado(i).and_then(|i| i.memoria.sem_concessoes.or(i.valor_calculado));
     let linhas = a
         .linhas
         .iter()
@@ -1563,6 +1762,12 @@ pub fn tabela(a: &Apuracao) -> Tabela {
                 opt(l.vt.as_ref().and_then(|i| i.valor_final)),
                 opt(l.adiantamento.as_ref().and_then(|i| i.valor_final)),
                 neutralizar(&pendencias.join("; ")),
+                selo(&l.va),
+                opt(sem_ajuste(&l.va)),
+                selo(&l.vt),
+                opt(sem_ajuste(&l.vt)),
+                selo(&l.adiantamento),
+                opt(sem_ajuste(&l.adiantamento)),
             ]
         })
         .collect();

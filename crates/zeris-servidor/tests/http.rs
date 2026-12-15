@@ -449,7 +449,10 @@ async fn instalacao_cria_a_primeira_direcao_uma_vez_so() {
     assert_eq!(corpo["login"], "dir.sintetica", "login normalizado");
     assert_eq!(corpo["papel"], "direcao");
     assert_eq!(corpo["trocar_senha"], false);
-    assert_eq!(corpo["capacidades"], json!({ "administrar_plataforma": true, "editar_dados": true }));
+    assert_eq!(
+        corpo["capacidades"],
+        json!({ "administrar_plataforma": true, "editar_dados": true, "conceder_ajuste": true })
+    );
     let cookie = cookie_de(&h);
     let (s, _, _) = chamar(&a.estado, get("/api/v1/sistema/protecao", &cookie)).await;
     assert_eq!(s, StatusCode::OK, "entra direto, sem troca de senha");
@@ -567,7 +570,10 @@ async fn ciclo_do_convite_criar_consultar_aceitar_e_reusar() {
     assert_eq!(corpo["nome"], "Pessoa Convidada");
     assert_eq!(corpo["papel"], "administrativo");
     assert_eq!(corpo["trocar_senha"], false);
-    assert_eq!(corpo["capacidades"], json!({ "administrar_plataforma": false, "editar_dados": true }));
+    assert_eq!(
+        corpo["capacidades"],
+        json!({ "administrar_plataforma": false, "editar_dados": true, "conceder_ajuste": false })
+    );
     let convidada = cookie_de(&h);
     let (s, _, _) = chamar(&a.estado, get("/api/v1/sistema/protecao", &convidada)).await;
     assert_eq!(s, StatusCode::OK, "entra direto no Início");
@@ -876,7 +882,10 @@ async fn capacidades_e_meus_aparelhos() {
     let notebook = entrar_e_cookie(&a, "consulta", SENHA).await;
 
     let (_, _, eu) = chamar(&a.estado, get("/api/v1/eu", &notebook)).await;
-    assert_eq!(eu["capacidades"], json!({ "administrar_plataforma": false, "editar_dados": false }));
+    assert_eq!(
+        eu["capacidades"],
+        json!({ "administrar_plataforma": false, "editar_dados": false, "conceder_ajuste": false })
+    );
 
     let (s, _, lista) = chamar(&a.estado, get("/api/v1/eu/sessoes", &notebook)).await;
     assert_eq!(s, StatusCode::OK);
