@@ -11,7 +11,14 @@ import { pronto, servidorFalso, usuario } from "@/teste/servidor";
 const HOJE = "2026-12-07";
 type Papel = "direcao" | "administrativo" | "consulta";
 
-function abrir(caminho: string, { papel = "direcao", calculado = false }: { papel?: Papel; calculado?: boolean } = {}) {
+function abrir(
+  caminho: string,
+  {
+    papel = "direcao",
+    calculado = false,
+    preparar,
+  }: { papel?: Papel; calculado?: boolean; preparar?: (b: ReturnType<typeof criarBanco>, rotas: ReturnType<typeof rotasPessoas>) => void } = {},
+) {
   const banco = criarBanco(HOJE);
   const rotas = rotasPessoas(banco, { papel });
   const corpos: Array<{ rota: string; corpo: unknown }> = [];
@@ -24,6 +31,7 @@ function abrir(caminho: string, { papel = "direcao", calculado = false }: { pape
     const calcular = rotasPessoas(banco, { papel: "direcao" })["POST /api/v1/apuracoes/:competencia/calcular"]!;
     void calcular(new Request("http://x/", { method: "POST", headers: { "Idempotency-Key": "semente" } }), { competencia: "2026-12" });
   }
+  preparar?.(banco, rotas);
   servidorFalso({
     "GET /health/ready": pronto,
     "GET /api/v1/eu": () => ({ status: 200, corpo: { ...usuario(papel), foto: null } }),
@@ -189,6 +197,34 @@ describe("Benefícios do mês", () => {
 });
 
 describe("Ficha › Pagamentos: previsto × creditado", () => {
+  it("o mês aprovado entra no extrato: sem estorno, com a versão, o selo e o Como chegou (D41)", async () => {
+    const user = userEvent.setup();
+    abrir("/pessoas/p-01?aba=pagamentos", {
+      calculado: true,
+      preparar: (b, rotas) => {
+        const extrato = rotas["GET /api/v1/pessoas/:id/extrato"]!;
+        rotas["GET /api/v1/pessoas/:id/extrato"] = async (req, p) => {
+          const r = await extrato(req, p);
+          const item = b.apuracao!.itens.find((i) => i.rubrica === "va" && i.vinculo_id === b.pessoas[0]!.vinculos[0]!.id)!;
+          const linha = {
+            id: "f-1", competencia: "2026-12", data: "2026-12-07", natureza: "vale_alimentacao", natureza_rotulo: "Vale-alimentação", meio: "cartao",
+            valor_centavos: item.valor_final!, ocorrencias: [], criado_em: "2026-12-07T12:00:00.000Z", do_fechamento: true, fechamento_versao: 2,
+            item: { ...item, ajustado: true },
+          };
+          const corpo = r.corpo as { competencias: unknown[] };
+          return { status: 200, corpo: { ...corpo, competencias: [{ competencia: "2026-12", total_centavos: linha.valor_centavos, lancamentos: [linha] }] } };
+        };
+      },
+    });
+    const lista = await screen.findByRole("list", { name: "Lançamentos de dez/2026" });
+    expect(lista).toHaveTextContent("Fechamento v2");
+    expect(lista).toHaveTextContent("Ajustado");
+    expect(within(lista).queryByRole("button", { name: /^Estornar/ })).not.toBeInTheDocument();
+    await user.click(within(lista).getByRole("button", { name: /^VA de Alice/ }));
+    expect(await screen.findByRole("dialog", { name: /^Como chegou: VA de Alice/ })).toHaveTextContent("Calculado");
+  });
+
+
   it("por competência e rubrica, com a diferença do servidor e o link para a competência", async () => {
     const { banco } = abrir(`/pessoas/p-01?aba=pagamentos`, { calculado: true });
     void banco;

@@ -5,12 +5,14 @@
 // antes → agora, e a diferença (que é o que se digita).
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { consultaFechamento } from "@/api/fechamento";
-import { useNavigate, useSearch } from "@tanstack/react-router";
-import { CalendarDays, Check, Copy, Info, Maximize2, Minimize2, TriangleAlert } from "lucide-react";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { CalendarDays, Check, Copy, Download, Info, Maximize2, Minimize2, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
+  baixarAtestados,
   chavesFolha,
+  consultaAtestados,
   type AjusteCelula,
   type ColunaFolha,
   type ComplementoFolha,
@@ -23,6 +25,7 @@ import {
   marcarLancado,
   type ParcelaFolha,
 } from "@/api/folha";
+import { salvarArquivo } from "@/api/exportacao";
 import { conceder, type ConcessaoAplicada, relerAposConcessao } from "@/api/concessoes";
 import { consultaEu } from "@/api/consultas";
 import { BlocoAjustado, DialogoRevogar, SeloAjustado } from "@/componentes/concessoes/Concessoes";
@@ -37,7 +40,7 @@ import { formatarData, hoje } from "@/lib/datas";
 import { mensagemDeErro } from "@/lib/erros";
 import { cn } from "@/lib/utils";
 import { SeletorCompetencia } from "@/telas/ocorrencias/Competencia";
-import { rotuloCompetencia } from "@/telas/ocorrencias/entrada";
+import { ddmm, rotuloCompetencia } from "@/telas/ocorrencias/entrada";
 
 /** Como a coluna é chamada nos botões: o código, se houver. */
 const curto = (c: ColunaFolha) => c.codigo ?? c.rotulo;
@@ -90,12 +93,14 @@ export function TelaFolha() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <SeletorCompetencia competencia={competencia} aoMudar={(c) => ir(c)} />
+          {aba === "folha" && !meia && <BotaoAtestados competencia={competencia} />}
           <Botao variante="secundaria" aria-pressed={meia} onClick={() => setMeia((m) => !m)}>
             {meia ? <Minimize2 aria-hidden className="size-4" /> : <Maximize2 aria-hidden className="size-4" />}
             Meia tela
           </Botao>
         </div>
       </div>
+      {aba === "folha" && !meia && <AtestadosFaltando competencia={competencia} />}
       {temComplemento && (
         <Segmentos
           rotulo="Parte"
@@ -135,6 +140,59 @@ export function TelaFolha() {
   );
   // A meia tela cobre a janela inteira: vai para o `body`, porque o conteúdo da casca prende o `position: fixed`.
   return meia ? createPortal(tela, document.body) : tela;
+}
+
+/** ZIP dos atestados da competência (D42); sem nenhum atestado, não há botão. */
+function BotaoAtestados({ competencia }: { competencia: string }) {
+  const d = useQuery(consultaAtestados(competencia)).data;
+  const avisar = useAvisar();
+  const [baixando, setBaixando] = useState(false);
+  if (!d || (!d.arquivos.length && !d.faltando.length)) return null;
+  async function baixar() {
+    setBaixando(true);
+    try {
+      const { arquivo, nome } = await baixarAtestados(competencia);
+      salvarArquivo(arquivo, nome);
+    } catch (e) {
+      avisar(mensagemDeErro(e) ?? "Não foi possível baixar.", "perigo");
+    } finally {
+      setBaixando(false);
+    }
+  }
+  return (
+    <Botao variante="secundaria" carregando={baixando} onClick={() => void baixar()}>
+      <Download aria-hidden className="size-4" />
+      Atestados (ZIP)
+    </Botao>
+  );
+}
+
+function AtestadosFaltando({ competencia }: { competencia: string }) {
+  const d = useQuery(consultaAtestados(competencia)).data;
+  if (!d?.faltando.length) return null;
+  return (
+    <section aria-label="Atestados sem documento" className="flex flex-col gap-1 rounded-3xl bg-aviso/10 px-5 py-3 text-sm">
+      <h2 className="flex items-center gap-2 font-semibold text-aviso">
+        <TriangleAlert aria-hidden className="size-4" />
+        Atestados sem documento
+      </h2>
+      <ul className="flex flex-col gap-0.5">
+        {d.faltando.map((a) => (
+          <li key={a.ocorrencia_id}>
+            <Link
+              to="/pessoas/$id"
+              params={{ id: a.pessoa_id }}
+              search={{ aba: "ocorrencias", competencia }}
+              className="text-primaria hover:underline"
+            >
+              {a.nome} · {ddmm(a.inicio)}
+              {a.fim && a.fim !== a.inicio ? ` a ${ddmm(a.fim)}` : ""}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 }
 
 /** Uma célula pronta para a tabela: o que se digita (e se copia), com o que a acompanha. */

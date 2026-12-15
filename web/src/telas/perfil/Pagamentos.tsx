@@ -40,6 +40,7 @@ import { cn } from "@/lib/utils";
 import { SeletorCompetencia } from "@/telas/ocorrencias/Competencia";
 import { ddmm, rotuloCompetencia } from "@/telas/ocorrencias/entrada";
 import { Compensacoes } from "@/telas/beneficios/Fechamento";
+import { BotaoComoChegou } from "@/componentes/apuracao/ComoChegou";
 import { SeloAjustado } from "@/componentes/concessoes/Concessoes";
 import { Comprovante, Valor } from "@/telas/pagamentos/pecas";
 import { Bloco, Vazio } from "./comum";
@@ -127,7 +128,7 @@ export function PagamentosDaPessoa({ p }: { p: PerfilCompleto }) {
           <Bloco key={c.competencia} titulo={rotuloCompetencia(c.competencia)} acao={<Valor centavos={c.total_centavos} className="text-lg" />}>
             <ul aria-label={`Lançamentos de ${rotuloCompetencia(c.competencia)}`} className="flex flex-col">
               {ordenarComEstornos(c.lancamentos).map((l) => (
-                <LinhaLancamento key={l.id} l={l} todos={c.lancamentos} aoEstornar={pode.lancar ? () => setEstornando(l) : null} />
+                <LinhaLancamento key={l.id} l={l} todos={c.lancamentos} pessoa={p} aoEstornar={pode.lancar ? () => setEstornando(l) : null} />
               ))}
             </ul>
           </Bloco>
@@ -218,7 +219,17 @@ function PrevistoCreditado({ d }: { d: PrevistoDaPessoa }) {
   );
 }
 
-function LinhaLancamento({ l, todos, aoEstornar }: { l: LancamentoVista; todos: LancamentoVista[]; aoEstornar: (() => void) | null }) {
+function LinhaLancamento({
+  l,
+  todos,
+  pessoa,
+  aoEstornar,
+}: {
+  l: LancamentoVista;
+  todos: LancamentoVista[];
+  pessoa: PerfilCompleto;
+  aoEstornar: (() => void) | null;
+}) {
   const original = l.estorno_de ? todos.find((o) => o.id === l.estorno_de) : null;
   const estorno = l.estornado_por ? todos.find((o) => o.id === l.estornado_por) : null;
   return (
@@ -237,7 +248,8 @@ function LinhaLancamento({ l, todos, aoEstornar }: { l: LancamentoVista; todos: 
         </span>
         <span className="truncate text-xs text-texto-fraco">
           {[
-            ROTULO_MEIO[l.meio],
+            // Do fechamento aprovado (D41): a versão que gravou, em vez do meio.
+            l.do_fechamento ? `Fechamento v${l.fechamento_versao ?? 1}` : ROTULO_MEIO[l.meio],
             l.ocorrencias.length > 0 && (l.ocorrencias.length === 1 ? "1 extra" : `${l.ocorrencias.length} extras`),
             estorno && `estornado em ${ddmm(estorno.data)}`,
             l.observacao,
@@ -257,8 +269,23 @@ function LinhaLancamento({ l, todos, aoEstornar }: { l: LancamentoVista; todos: 
           <Paperclip aria-hidden className="size-4" />
         </a>
       )}
-      <Valor centavos={l.valor_centavos} riscado={!!l.estornado_por} className="shrink-0" />
-      {aoEstornar && !l.estorno_de && !l.estornado_por ? (
+      {l.item ? (
+        <BotaoComoChegou
+          item={l.item}
+          nome={pessoa.nome}
+          pessoaId={pessoa.id}
+          className="shrink-0"
+          gatilho={
+            <span className="inline-flex items-center gap-1.5">
+              <Valor centavos={l.valor_centavos} />
+              {l.item.ajustado && <SeloAjustado />}
+            </span>
+          }
+        />
+      ) : (
+        <Valor centavos={l.valor_centavos} riscado={!!l.estornado_por} className="shrink-0" />
+      )}
+      {aoEstornar && !l.estorno_de && !l.estornado_por && !l.do_fechamento ? (
         <Botao variante="fantasma" tamanho="pequeno" aria-label={`Estornar ${l.natureza_rotulo} de ${ddmm(l.data)}`} onClick={aoEstornar}>
           <Undo2 aria-hidden className="size-4" />
         </Botao>

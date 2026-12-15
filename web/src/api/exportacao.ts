@@ -48,6 +48,21 @@ export async function exportarPessoas(p: PedidoExportacao): Promise<{ arquivo: B
   return { arquivo: r.data as unknown as Blob, nome: nomeDoArquivo(r.response.headers.get("Content-Disposition"), p.formato) };
 }
 
+/** GET de um arquivo gerado pelo servidor; 4xx vira `ErroApi`, não um JSON baixado. O nome vem do cabeçalho. */
+export async function baixarArquivo(caminho: string): Promise<{ arquivo: Blob; nome: string }> {
+  let r: Response;
+  try {
+    r = await globalThis.fetch(new Request(`${globalThis.location?.origin ?? ""}${caminho}`, { credentials: "same-origin" }));
+  } catch {
+    throw new ErroDeRede();
+  }
+  if (!r.ok) {
+    const e = (await r.json().catch(() => ({}))) as { erro?: string; mensagem?: string };
+    throw new ErroApi(r.status, e.erro ?? "desconhecido", e.mensagem ?? `O servidor respondeu ${r.status}.`, e);
+  }
+  return { arquivo: await r.blob(), nome: nomeDoArquivo(r.headers.get("Content-Disposition"), "csv") };
+}
+
 /** Entrega o arquivo ao navegador como download. */
 export function salvarArquivo(arquivo: Blob, nome: string) {
   const url = URL.createObjectURL(arquivo);

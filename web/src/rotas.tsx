@@ -21,6 +21,7 @@ import { TelaImportarSentinela } from "@/telas/importacao/Sentinela";
 import { TelaOcorrencias } from "@/telas/Ocorrencias";
 import { TelaBeneficios } from "@/telas/beneficios/TelaBeneficios";
 import { TelaFolha } from "@/telas/folha/Folha";
+import { TelaParalelo } from "@/telas/paralelo/Paralelo";
 import { TelaExtras } from "@/telas/pagamentos/Extras";
 import { TelaPessoas } from "@/telas/Pessoas";
 import { TelaMesclar } from "@/telas/pessoas/Mesclar";
@@ -253,6 +254,17 @@ const rotaBeneficios = createRoute({
   component: TelaBeneficios,
 });
 
+/** Competência em paralelo (F4; D43): só a Direção; entra por Benefícios do mês. */
+const rotaParalelo = createRoute({
+  getParentRoute: () => rotaApp,
+  path: "/paralelo",
+  validateSearch: z.object({ competencia: z.string().regex(/^\d{4}-\d{2}$/).optional().catch(undefined) }),
+  beforeLoad: ({ context }) => {
+    if (!context.eu.capacidades.administrar_plataforma) throw redirect({ to: "/", replace: true });
+  },
+  component: TelaParalelo,
+});
+
 /** Importação do Sentinela (F2, fatia 1b): o lote fica na URL, para parar e voltar. */
 const rotaImportar = createRoute({
   getParentRoute: () => rotaApp,
@@ -309,5 +321,5 @@ export const arvore = raiz.addChildren([
   rotaInstalacao,
   rotaConvite,
   rotaTrocarSenha,
-  rotaApp.addChildren([rotaInicio, rotaAgora, rotaEscala, rotaCapturar, rotaAcervo, rotaAClassificar, rotaImportacoesDocumentos, rotaCruzamento, rotaPessoas, rotaMesclar, rotaPessoa, rotaOcorrencias, rotaImportar, rotaExtras, rotaBeneficios, rotaFolha, ...atalhos]),
+  rotaApp.addChildren([rotaInicio, rotaAgora, rotaEscala, rotaCapturar, rotaAcervo, rotaAClassificar, rotaImportacoesDocumentos, rotaCruzamento, rotaPessoas, rotaMesclar, rotaPessoa, rotaOcorrencias, rotaImportar, rotaExtras, rotaBeneficios, rotaFolha, rotaParalelo, ...atalhos]),
 ]);

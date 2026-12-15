@@ -49,6 +49,7 @@ export function BotaoComoChegou({
   pessoaId,
   acao,
   podeRevogar = false,
+  gatilho,
   className,
 }: {
   item: ItemApuracao;
@@ -56,6 +57,8 @@ export function BotaoComoChegou({
   pessoaId: string;
   acao?: { rotulo: string; aoClicar: () => void } | undefined;
   podeRevogar?: boolean;
+  /** O que se toca para abrir, quando não é o valor do item. */
+  gatilho?: ReactNode;
   className?: string;
 }) {
   const [revogando, setRevogando] = useState<ConcessaoAplicada | null>(null);
@@ -72,7 +75,7 @@ export function BotaoComoChegou({
         onClick={() => setAberto((a) => !a)}
         className={cn("-mx-1.5 -my-0.5 rounded-lg px-1.5 py-0.5 text-left transition-colors hover:bg-texto/8", className)}
       >
-        <ValorDoItem item={item} />
+        {gatilho ?? <ValorDoItem item={item} />}
       </button>
       <Balao ancora={ancora} aberto={aberto} aoFechar={() => setAberto(false)} rotulo={`Como chegou: ${titulo}`} lado="abaixo-fim" className="md:w-md">
         <ComoChegou

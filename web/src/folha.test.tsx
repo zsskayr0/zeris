@@ -72,6 +72,28 @@ describe("Folha do mês", () => {
     expect(atual()).toHaveTextContent("ALICE");
   });
 
+  it("atestados (D42): lista quem está sem documento e baixa o ZIP; sem atestado não há botão", async () => {
+    const user = userEvent.setup();
+    servidorFalso({
+      ...rotasFolha(criarBancoFolha()),
+      "GET /api/v1/folha/2026-12/atestados": () => ({
+        status: 200,
+        corpo: {
+          competencia: "2026-12",
+          versao: null,
+          arquivos: [],
+          faltando: [{ ocorrencia_id: "o-1", vinculo_id: "v-1", pessoa_id: "p-1", nome: "Alice Fictícia", inicio: "2026-12-08", fim: "2026-12-09" }],
+        },
+      }),
+      "GET /api/v1/folha/2026-12/atestados.zip": () => ({ status: 422, corpo: { erro: "sem_atestados", mensagem: "não há atestados" } }),
+    });
+    render(<App app={criarApp(createMemoryHistory({ initialEntries: ["/folha?competencia=2026-12"] }))} />);
+    const faltando = await screen.findByRole("region", { name: "Atestados sem documento" });
+    expect(within(faltando).getByRole("link", { name: "Alice Fictícia · 08/12 a 09/12" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Atestados (ZIP)" }));
+    expect(await screen.findByText("não há atestados")).toBeInTheDocument();
+  });
+
   it("menu: Folha do mês tem item próprio e é o único marcado na tela", async () => {
     await abrir();
     const menu = screen.getByRole("navigation", { name: "Principal" });
