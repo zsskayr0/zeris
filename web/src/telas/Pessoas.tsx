@@ -595,7 +595,7 @@ function Tabela({
     // nunca depende da altura da barra do topo, do zoom ou do conteúdo acima.
     <div
       ref={cartao}
-      style={{ maxHeight: `max(14rem, calc(100dvh - ${espaco}px - 0.5rem))` }}
+      style={{ maxHeight: `max(14rem, calc(100dvh - ${espaco}px - 1.5rem))` }}
       className="min-w-0 scroll-pt-10 overflow-auto overscroll-contain max-md:hidden"
     >
       <table className="w-full border-separate border-spacing-0" aria-label="Pessoas" aria-busy={carregando || undefined}>

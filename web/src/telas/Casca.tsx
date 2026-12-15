@@ -251,7 +251,7 @@ export function Casca() {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="vidro-fundo sticky top-0 z-20 flex h-14 items-center gap-3 px-4 md:h-16 md:px-8">
+        <header className="vidro-fundo sticky top-0 z-20 flex h-14 items-center gap-3 px-4 md:h-12 md:px-8">
           <div className="flex items-center gap-2.5 md:hidden">
             <SeloMarca className="size-8 rounded-lg" />
             <p className="font-display text-lg font-bold">ZERIS</p>
@@ -296,7 +296,7 @@ export function Casca() {
             </Menu>
           </div>
         </header>
-        <main id="conteudo" className="min-w-0 flex-1 px-4 pt-4 pb-28 md:px-10 md:pt-6 md:pb-10">
+        <main id="conteudo" className="min-w-0 flex-1 px-4 pt-4 pb-28 md:px-10 md:pt-2 md:pb-6">
           <div key={caminho} className={cn("anima-rota mx-auto w-full", caminho.startsWith("/pessoas") || caminho.startsWith("/ocorrencias") || caminho.startsWith("/linha-do-tempo") || caminho.startsWith("/beneficios") || caminho.startsWith("/folha") ? "max-w-7xl" : caminho.startsWith("/escala") ? "max-w-none" : "max-w-5xl")}>
             <Outlet />
           </div>
