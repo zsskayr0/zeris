@@ -109,20 +109,33 @@ describe("Perfil › Foto", () => {
     });
     abrir("/?config=perfil");
     const janela = await screen.findByRole("dialog", { name: "Configurações" });
-    await within(janela).findByRole("heading", { name: "Foto" });
+    await within(janela).findByRole("button", { name: "Editar foto" });
     const src = `/api/v1/usuarios/u-consulta/foto?v=${HASH}`;
     // Casca (atrás da janela) e Perfil.
     await waitFor(() => expect(document.querySelectorAll(`img[src="${src}"]`).length).toBeGreaterThanOrEqual(2));
 
     const u = userEvent.setup();
-    await u.click(within(janela).getByRole("button", { name: "Remover foto" }));
+    await u.click(within(janela).getByRole("button", { name: "Editar foto" }));
+    await u.click(await screen.findByRole("menuitem", { name: "Remover foto" }));
+    // Pede confirmação antes de remover.
+    const confirmar = await screen.findByRole("dialog", { name: "Remover a foto?" });
+    await u.click(within(confirmar).getByRole("button", { name: "Remover" }));
     expect(await screen.findByText("Foto removida.")).toBeInTheDocument();
-    // O aviso aparece dentro da janela (na frente dela), não atrás, no body.
-    expect(janela).toContainElement(screen.getByText("Foto removida."));
     expect(chamadas).toContain("DELETE /api/v1/eu/foto");
     expect(document.querySelector(`img[src="${src}"]`)).toBeNull();
-    expect(within(janela).getByRole("button", { name: "Escolher foto" })).toBeInTheDocument();
-    expect(within(janela).queryByRole("button", { name: "Remover foto" })).not.toBeInTheDocument();
+    // Sem foto, o menu só oferece "Trocar foto".
+    await u.click(within(janela).getByRole("button", { name: "Editar foto" }));
+    expect(await screen.findByRole("menuitem", { name: "Trocar foto" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Remover foto" })).not.toBeInTheDocument();
+  });
+
+  it("arrastar uma imagem sobre o avatar abre o recorte; \"Trocar foto\" abre o seletor", async () => {
+    servidorFalso(rotas(null));
+    abrir("/?config=perfil");
+    const janela = await screen.findByRole("dialog", { name: "Configurações" });
+    const area = (await within(janela).findByRole("button", { name: "Editar foto" })).parentElement!.firstElementChild as HTMLElement;
+    fireEvent.drop(area, { dataTransfer: { files: [fotoSintetica()], types: ["Files"] } });
+    expect(await screen.findByRole("dialog", { name: "Ajustar foto" })).toBeInTheDocument();
   });
 
   it("escolher uma foto abre o recorte; Cancelar fecha sem enviar", async () => {

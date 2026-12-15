@@ -1,5 +1,5 @@
 import { ImageUp } from "lucide-react";
-import { type ComponentType, type DragEvent, type ReactNode, useRef, useState } from "react";
+import { type ComponentType, type DragEvent, type ReactNode, type Ref, useImperativeHandle, useRef, useState } from "react";
 import { Botao } from "@/componentes/ui/botao";
 import { cn } from "@/lib/utils";
 
@@ -24,6 +24,8 @@ export function AreaArquivo({
   compacto = false,
   soIcone = false,
   variante = "secundaria",
+  controle,
+  envolvente,
 }: {
   /** Tipos MIME aceitos, separados por vírgula. Arquivos de outro tipo soltos na área são ignorados com aviso. */
   accept: string;
@@ -48,11 +50,16 @@ export function AreaArquivo({
   /** Botão redondo só com o ícone (ex.: 📎 na linha da grade); `rotuloBotao` vira o nome acessível. */
   soIcone?: boolean;
   variante?: "primaria" | "secundaria";
+  /** Dá a quem chama o `abrir()` do seletor (ex.: item de menu "Trocar foto"). */
+  controle?: Ref<{ abrir: () => void }>;
+  /** Sem botão nem área própria: os `children` viram a área de soltar (com o realce `classeSobre` durante o arrasto). */
+  envolvente?: { className: string; classeSobre: string };
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [sobre, setSobre] = useState(false);
   const [recusado, setRecusado] = useState(false);
   const tipos = accept.split(",").map((t) => t.trim());
+  useImperativeHandle(controle, () => ({ abrir: () => input.current?.click() }), []);
 
   function receber(arquivos: FileList | File[] | null | undefined) {
     const lista = [...(arquivos ?? [])].slice(0, multiplo ? undefined : 1);
@@ -85,6 +92,30 @@ export function AreaArquivo({
       }}
     />
   );
+
+  if (envolvente)
+    return (
+      <>
+        <div
+          onDragEnter={(e) => {
+            e.preventDefault();
+            if (!desativado) setSobre(true);
+          }}
+          onDragOver={(e) => e.preventDefault()}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setSobre(false);
+          }}
+          onDrop={aoSoltar}
+          className={cn(envolvente.className, sobre && envolvente.classeSobre)}
+        >
+          {children}
+        </div>
+        <span aria-live="polite" className="text-sm text-perigo empty:hidden">
+          {recusado ? recusa : ""}
+        </span>
+        {entrada}
+      </>
+    );
 
   if (soIcone)
     return (

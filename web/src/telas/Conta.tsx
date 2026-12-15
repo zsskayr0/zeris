@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { KeyRound, ShieldCheck, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { ImageUp, KeyRound, Pencil, ShieldCheck, Trash2 } from "lucide-react";
+import { useRef, useState } from "react";
 import { api, type Aparelho, chamar, type UsuarioSessao } from "@/api/cliente";
 import { chaves, consultaEu, consultaMinhasSessoes } from "@/api/consultas";
 import { Avatar } from "@/componentes/Avatar";
@@ -9,6 +9,7 @@ import { Cabecalho, Linha, Secao } from "@/componentes/config/pecas";
 import { ListaAparelhos } from "@/componentes/ListaAparelhos";
 import { RecorteFoto } from "@/componentes/RecorteFoto";
 import { AreaArquivo } from "@/componentes/ui/arquivo";
+import { ItemMenu, Menu } from "@/componentes/ui/menu";
 import { useAvisar } from "@/componentes/ui/avisos";
 import { Botao } from "@/componentes/ui/botao";
 import { Dialogo } from "@/componentes/ui/dialogo";
@@ -42,15 +43,7 @@ export function TelaConta() {
     <div className="flex flex-col gap-6">
       <Cabecalho titulo="Perfil" />
 
-      <div data-config="nome" className="flex flex-col items-center gap-3 text-center">
-        <Avatar nome={eu.nome} login={eu.login} matiz={preferencias.avatar_matiz} simbolo={preferencias.avatar_simbolo} foto={urlFoto(eu.id, eu.foto)} className="size-18 text-2xl" />
-        <div data-config="usuario" className="flex min-w-0 flex-col">
-          <span className="font-display text-2xl break-words">{eu.nome}</span>
-          <span className="text-texto-fraco">@{eu.login}</span>
-        </div>
-      </div>
-
-      <FotoPerfil temFoto={!!eu.foto} />
+      <FotoPerfil eu={eu} matiz={preferencias.avatar_matiz} simbolo={preferencias.avatar_simbolo} />
 
       <Secao titulo="Conta">
         <Linha Icone={ShieldCheck} titulo="Papel">
@@ -94,15 +87,21 @@ export function TelaConta() {
   );
 }
 
-/** Foto de perfil: escolher (arrastar ou botão), enquadrar e enviar; ou remover. */
-function FotoPerfil({ temFoto }: { temFoto: boolean }) {
+/**
+ * Avatar do topo com a foto: o lápis (menu "Trocar foto" / "Remover foto") fica preso na borda inferior direita, e
+ * arrastar uma imagem sobre o círculo também troca. A escolha passa pelo recorte antes de enviar.
+ */
+function FotoPerfil({ eu, matiz, simbolo }: { eu: UsuarioSessao; matiz: number | null; simbolo: string | null }) {
   const queryClient = useQueryClient();
   const avisar = useAvisar();
   const [arquivo, setArquivo] = useState<File | null>(null);
+  const [removendo, setRemovendo] = useState(false);
+  const seletor = useRef<{ abrir: () => void }>(null);
+  const temFoto = !!eu.foto;
 
   /** Atualiza a foto no cache da sessão (casca, menu e Perfil mudam na hora) e recarrega a lista de usuários. */
   async function adotar(foto: string | null) {
-    queryClient.setQueryData<UsuarioSessao>(chaves.eu, (eu) => (eu ? { ...eu, foto } : eu));
+    queryClient.setQueryData<UsuarioSessao>(chaves.eu, (u) => (u ? { ...u, foto } : u));
     await queryClient.invalidateQueries({ queryKey: chaves.usuarios });
   }
 
@@ -118,6 +117,7 @@ function FotoPerfil({ temFoto }: { temFoto: boolean }) {
     mutationFn: removerFoto,
     onSuccess: async () => {
       await adotar(null);
+      setRemovendo(false);
       avisar("Foto removida.");
     },
   });
@@ -129,32 +129,47 @@ function FotoPerfil({ temFoto }: { temFoto: boolean }) {
 
   return (
     <>
-      <Secao titulo="Foto">
-        <div className="flex flex-col gap-3 p-3">
+      <div data-config="nome" className="flex flex-col items-center gap-3 text-center">
+        <div className="relative">
           <AreaArquivo
             accept={TIPOS_FOTO}
-            rotuloBotao={temFoto ? "Trocar foto" : "Escolher foto"}
+            rotuloBotao="Trocar foto"
             recusa="Esse arquivo não serve. Use uma foto JPEG, PNG ou WebP."
-                        aoEscolher={escolher}
+            aoEscolher={escolher}
             desativado={remover.isPending}
-          />
-          {temFoto && (
-            <Botao
-              variante="fantasma"
-              tamanho="pequeno"
-              className="self-center"
-              carregando={remover.isPending}
-              onClick={() => remover.mutate()}
-            >
-              <Trash2 aria-hidden className="size-4" />
-              Remover foto
-            </Botao>
-          )}
-          <div aria-live="assertive" className="empty:hidden">
-            {remover.isError && <Aviso tom="perigo">{mensagemDeErro(remover.error)}</Aviso>}
-          </div>
+            controle={seletor}
+            envolvente={{ className: "rounded-full ring-2 ring-transparent transition-all duration-200 ease-mola", classeSobre: "scale-105 ring-primaria" }}
+          >
+            <Avatar nome={eu.nome} login={eu.login} matiz={matiz} simbolo={simbolo} foto={urlFoto(eu.id, eu.foto)} className="size-18 text-2xl" />
+          </AreaArquivo>
+          <Menu
+            rotulo="Foto de perfil"
+            className="w-44"
+            botao={
+              <button
+                type="button"
+                aria-label="Editar foto"
+                className="absolute right-0 bottom-0 grid size-7 place-items-center rounded-full border border-borda bg-superficie text-texto-suave shadow-suave transition-colors hover:text-texto"
+              >
+                <Pencil aria-hidden className="size-3.5" />
+              </button>
+            }
+          >
+            <ItemMenu icone={<ImageUp aria-hidden className="size-4" />} aoEscolher={() => seletor.current?.abrir()}>
+              Trocar foto
+            </ItemMenu>
+            {temFoto && (
+              <ItemMenu perigo icone={<Trash2 aria-hidden className="size-4" />} aoEscolher={() => setRemovendo(true)}>
+                Remover foto
+              </ItemMenu>
+            )}
+          </Menu>
         </div>
-      </Secao>
+        <div data-config="usuario" className="flex min-w-0 flex-col">
+          <span className="font-display text-2xl break-words">{eu.nome}</span>
+          <span className="text-texto-fraco">@{eu.login}</span>
+        </div>
+      </div>
       <Dialogo aberto={arquivo !== null} aoFechar={() => setArquivo(null)} titulo="Ajustar foto">
         {arquivo && (
           <RecorteFoto
@@ -165,6 +180,21 @@ function FotoPerfil({ temFoto }: { temFoto: boolean }) {
             aoCancelar={() => setArquivo(null)}
           />
         )}
+      </Dialogo>
+      <Dialogo aberto={removendo} aoFechar={() => setRemovendo(false)} titulo="Remover a foto?">
+        <div className="flex flex-col gap-4">
+          <div aria-live="assertive" className="empty:hidden">
+            {remover.isError && <Aviso tom="perigo">{mensagemDeErro(remover.error)}</Aviso>}
+          </div>
+          <div className="flex justify-end gap-2">
+            <Botao variante="fantasma" onClick={() => setRemovendo(false)}>
+              Cancelar
+            </Botao>
+            <Botao variante="perigo" carregando={remover.isPending} onClick={() => remover.mutate()}>
+              Remover
+            </Botao>
+          </div>
+        </div>
       </Dialogo>
     </>
   );

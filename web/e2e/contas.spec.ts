@@ -171,7 +171,9 @@ test("instalação, convite, registro e login do convidado", async ({ page, brow
     await expect(fotos).toHaveCount(2);
     expect(await fotos.first().evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(512);
 
-    await janela.getByRole("button", { name: "Remover foto" }).click();
+    await janela.getByRole("button", { name: "Editar foto" }).click();
+    await page.getByRole("menuitem", { name: "Remover foto" }).click();
+    await page.getByRole("dialog", { name: "Remover a foto?" }).getByRole("button", { name: "Remover" }).click();
     await expect(janela.getByText("Foto removida.")).toBeVisible();
     await expect(fotos).toHaveCount(0);
   });
