@@ -214,7 +214,7 @@ fn vinculos_clt(conn: &Connection, ini: Date, fim: Date) -> Result<Vec<Vinculo>,
     let mut stmt = conn.prepare(
         "SELECT v.id, p.id, p.nome FROM vinculo v JOIN pessoa p ON p.id = v.pessoa_id
           WHERE v.tipo = 'clt' AND p.mesclada_em IS NULL
-            AND (v.inicio IS NULL OR v.inicio <= ?2)
+            AND v.inicio IS NOT NULL AND v.inicio <= ?2
             AND (v.encerramento IS NULL OR v.encerramento >= ?1)
             AND (v.encerramento_desconhecido = 0 OR v.ultima_informacao >= ?1)",
     )?;
@@ -224,6 +224,36 @@ fn vinculos_clt(conn: &Connection, ini: Date, fim: Date) -> Result<Vec<Vinculo>,
         })?
         .collect::<Result<Vec<_>, _>>()?;
     v.sort_by_cached_key(|v| (normalizar_busca(&v.nome), v.id.clone()));
+    Ok(v)
+}
+
+/// Vínculo ativo sem admissão: fica fora dos benefícios e da folha até a data ser informada (D47).
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct VinculoSemAdmissao {
+    pub vinculo_id: String,
+    pub pessoa_id: String,
+    pub nome: String,
+    /// `clt`, `informal` ou `contrato`.
+    pub tipo: String,
+}
+
+pub(crate) fn sem_admissao(conn: &Connection) -> Result<Vec<VinculoSemAdmissao>, Erro> {
+    let mut stmt = conn.prepare(
+        "SELECT v.id, p.id, p.nome, v.tipo FROM vinculo v JOIN pessoa p ON p.id = v.pessoa_id
+          WHERE v.tipo <> 'externo_extra' AND p.mesclada_em IS NULL AND v.inicio IS NULL
+            AND v.encerramento IS NULL AND v.encerramento_desconhecido = 0",
+    )?;
+    let mut v = stmt
+        .query_map([], |r| {
+            Ok(VinculoSemAdmissao {
+                vinculo_id: r.get(0)?,
+                pessoa_id: r.get(1)?,
+                nome: r.get(2)?,
+                tipo: r.get(3)?,
+            })
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    v.sort_by_cached_key(|v| (normalizar_busca(&v.nome), v.vinculo_id.clone()));
     Ok(v)
 }
 
@@ -295,6 +325,10 @@ pub fn calcular(conn: &Connection, c: Competencia) -> Result<Calculo, Erro> {
     for v in &vinculos {
         let Some(x) = acc.remove(&v.id) else { continue };
         linhas.push(linha(conn, v, x, &feriados, &mut avisos)?);
+    }
+    let sem_admissao = sem_admissao(conn)?.into_iter().filter(|v| v.tipo == "clt").count();
+    if sem_admissao > 0 {
+        avisos.push(format!("{sem_admissao} vínculo(s) CLT com a admissão a confirmar ficaram de fora"));
     }
     avisos.sort();
     avisos.dedup();

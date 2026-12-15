@@ -537,6 +537,28 @@ pub fn fechar_tudo(tx: &Transaction<'_>, serie: Serie, dono_id: &str, fim: Date)
     gravar(tx, serie, dono_id, &passos, None)
 }
 
+/// Leva até `ate` o fim das linhas que terminavam em `de` (ambos exclusivos).
+pub(crate) fn estender_fim(
+    tx: &Transaction<'_>,
+    serie: Serie,
+    dono_id: &str,
+    de: Date,
+    ate: Date,
+) -> Result<(), Erro> {
+    let passos: Vec<Passo<String, Valor>> = carregar(tx, serie, dono_id)?
+        .into_iter()
+        .filter(|l| l.vigencia.fim == Some(de))
+        .filter_map(|l| {
+            Some(Passo::Ajustar {
+                id: l.id?,
+                vigencia: Vigencia { inicio: l.vigencia.inicio, fim: Some(ate) },
+                valor: l.valor,
+            })
+        })
+        .collect();
+    gravar(tx, serie, dono_id, &passos, None)
+}
+
 /// Valor vigente na data, se houver.
 pub fn vigente(linhas: &[LinhaSerie], d: Date) -> Option<&LinhaSerie> {
     linhas.iter().find(|l| l.vigencia.contem(d))

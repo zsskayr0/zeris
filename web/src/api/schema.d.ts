@@ -4344,6 +4344,8 @@ export interface components {
             pessoa_id: string;
         };
         Fechamento: {
+            /** @description Vínculos ativos sem admissão: fora dos benefícios e da folha, sem bloquear os outros. */
+            admissao_a_confirmar: components["schemas"]["VinculoSemAdmissao"][];
             aprovado_em?: string | null;
             aprovado_por?: string | null;
             bloqueios: components["schemas"]["Bloqueio"][];
@@ -4886,7 +4888,8 @@ export interface components {
             /** @description Exclusivo (`null` = vigente). O último dia é a véspera. */
             fim?: string | null;
             id: string;
-            inicio: string;
+            /** @description Nulo: desde a admissão, que ainda não foi informada. */
+            inicio?: string | null;
             valor: components["schemas"]["RefCargo"];
         };
         LinhaColada: {
@@ -4939,19 +4942,22 @@ export interface components {
         LinhaDepartamento: {
             fim?: string | null;
             id: string;
-            inicio: string;
+            /** @description Nulo: desde a admissão, que ainda não foi informada. */
+            inicio?: string | null;
             valor: components["schemas"]["RefDepartamento"];
         };
         LinhaElegibilidade: {
             fim?: string | null;
             id: string;
-            inicio: string;
+            /** @description Nulo: desde a admissão, que ainda não foi informada. */
+            inicio?: string | null;
             valor: components["schemas"]["Elegibilidade"];
         };
         LinhaEscala: {
             fim?: string | null;
             id: string;
-            inicio: string;
+            /** @description Nulo: desde a admissão, que ainda não foi informada. */
+            inicio?: string | null;
             valor: components["schemas"]["Escala"];
         };
         LinhaFolha: {
@@ -5063,7 +5069,8 @@ export interface components {
         LinhaSalario: {
             fim?: string | null;
             id: string;
-            inicio: string;
+            /** @description Nulo: desde a admissão, que ainda não foi informada. */
+            inicio?: string | null;
             motivo?: string | null;
             /** Format: int64 */
             valor_centavos: number;
@@ -5992,6 +5999,8 @@ export interface components {
         };
         /** @description Uma linha da lista de Pessoas (uma por pessoa). */
         PessoaLinha: {
+            /** @description Datas que faltam em algum vínculo (D47): `admissao`, `desligamento`. */
+            a_confirmar: string[];
             agendadas: components["schemas"]["Agendada"][];
             apelido?: string | null;
             cargo?: components["schemas"]["RefCargo"] | null;
@@ -6841,6 +6850,14 @@ export interface components {
              */
             numero: number;
             tipo: components["schemas"]["TipoVinculo"];
+        };
+        /** @description Vínculo ativo sem admissão: fica fora dos benefícios e da folha até a data ser informada (D47). */
+        VinculoSemAdmissao: {
+            nome: string;
+            pessoa_id: string;
+            /** @description `clt`, `informal` ou `contrato`. */
+            tipo: string;
+            vinculo_id: string;
         };
         VinculoVista: {
             /**

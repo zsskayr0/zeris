@@ -139,7 +139,7 @@ pub fn quadro(conn: &Connection, dia: Date, agrupar: Agrupamento) -> Result<Quad
                  WHERE x.vinculo_id = v.id AND x.inicio <= ?1 AND (x.fim IS NULL OR ?1 < x.fim))
          FROM vinculo v JOIN pessoa p ON p.id = v.pessoa_id
          LEFT JOIN vinculo_escala es ON es.vinculo_id = v.id AND es.inicio <= ?1 AND (es.fim IS NULL OR ?1 < es.fim)
-         WHERE p.mesclada_em IS NULL AND v.tipo <> 'externo_extra' AND v.inicio <= ?1
+         WHERE p.mesclada_em IS NULL AND v.tipo <> 'externo_extra' AND coalesce(v.inicio, '') <= ?1
            AND (v.encerramento IS NULL OR v.encerramento >= ?1)
            AND (v.encerramento_desconhecido = 0 OR v.ultima_informacao >= ?1)
          ORDER BY p.nome COLLATE NOCASE, v.id",

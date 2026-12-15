@@ -151,7 +151,7 @@ fn um_erro_nao_grava_nada_e_o_relatorio_nao_mostra_nome_nem_cpf() {
          1;Duda Fictícia;{c};;02/02/2026;;;Cuidador de Exemplo;5x2;;clt;;;;;\n\
          2;Edu Fictício;;;02/02/2026;;;Cargo Que Não Existe;5x2;;clt;;;;;\n\
          1;Fábio Fictício;;;02/02/2026;;;Cuidador de Exemplo;5x2;;clt;;;;;\n\
-         3;Gil Fictício;;;;;;Cuidador de Exemplo;5x2;;clt;;;;;\n\
+         3;Gil Fictício;;;02/02/2026;;Motivo sem desligamento;Cuidador de Exemplo;5x2;;clt;;;;;\n\
          4;Hugo Fictício;123;;02/02/2026;;;Cuidador de Exemplo;5x2;;clt;;;;;\n\
          6;Íris Fictícia;;;31/02/2026;;;Cuidador de Exemplo;5x2;;clt;;;;;\n"
     );
@@ -160,7 +160,7 @@ fn um_erro_nao_grava_nada_e_o_relatorio_nao_mostra_nome_nem_cpf() {
     assert_eq!(r.erros(), 5, "{r:?}");
     assert!(erro(&r, 1).contains("Cargo"), "{r:?}");
     assert!(erro(&r, 2).contains("#1"), "matrícula repetida: {r:?}");
-    assert!(erro(&r, 3).contains("admissão"), "CLT sem admissão: {r:?}");
+    assert!(erro(&r, 3).contains("ativa"), "motivo numa pessoa ativa: {r:?}");
     assert_eq!(a.contar("SELECT count(*) FROM pessoa"), 0, "tudo ou nada");
 
     let saida = format!("{r:?}");
@@ -190,9 +190,7 @@ fn homonimo_sem_dado_para_confirmar_nao_duplica() {
 fn o_modelo_tem_o_essencial_e_o_exemplo_e_aceito_como_cabecalho() {
     let m = modelo();
     let cabecalho = m.lines().next().unwrap();
-    assert!(
-        cabecalho.starts_with("matricula;nome;cpf;nascimento;admissao;desligamento;motivo_desligamento;")
-    );
+    assert!(cabecalho.starts_with("matricula;nome;cpf;nascimento;admissao;situacao;desligamento;"));
     assert_eq!(cabecalho.split(';').count(), m.lines().nth(1).unwrap().split(';').count());
     // O exemplo aponta cadastros que não existem: erro de linha, não de cabeçalho.
     let r = ambiente().rodar(&m, true);

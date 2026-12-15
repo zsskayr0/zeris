@@ -38,11 +38,6 @@ impl TipoVinculo {
         }
     }
 
-    /// Exige data de início (admissão).
-    pub fn exige_inicio(self) -> bool {
-        !matches!(self, TipoVinculo::ExternoExtra)
-    }
-
     /// Exige cargo vigente durante todo o vínculo.
     pub fn exige_cargo(self) -> bool {
         matches!(self, TipoVinculo::Clt | TipoVinculo::Informal)
@@ -143,6 +138,10 @@ impl DatasVinculo {
             return Some(if d > e { Situacao::Desligado } else { Situacao::Ativo });
         }
         if self.encerramento_desconhecido {
+            // Desligado sem data nenhuma (D47): nunca conta como ativo.
+            if self.ultima_informacao.is_none() {
+                return Some(Situacao::Desligado);
+            }
             return Some(match self.ultima_informacao {
                 Some(u) if d <= u => Situacao::Ativo,
                 _ => Situacao::Desconhecida,
@@ -196,7 +195,6 @@ mod testes {
         }
         assert!("ilegal".parse::<TipoVinculo>().is_err());
         assert!(TipoVinculo::Clt.exige_escala() && !TipoVinculo::Informal.exige_escala());
-        assert!(!TipoVinculo::ExternoExtra.exige_inicio());
     }
 
     #[test]

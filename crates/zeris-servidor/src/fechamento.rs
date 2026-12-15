@@ -157,6 +157,8 @@ pub struct Fechamento {
     /// Quem teve o folha do mês mudado desde a versão aprovada (vale mesmo com `deriva` nula).
     pub folha_mudou: Vec<String>,
     pub compensacoes_abertas: i64,
+    /// Vínculos ativos sem admissão: fora dos benefícios e da folha, sem bloquear os outros.
+    pub admissao_a_confirmar: Vec<crate::folha::VinculoSemAdmissao>,
     /// Da mais nova para a mais antiga.
     pub versoes: Vec<VersaoFechamento>,
 }
@@ -661,6 +663,7 @@ pub fn fechamento(conn: &Connection, c: Competencia) -> Result<Fechamento, Erro>
     )?;
     let itens = itens_de(&a).count() as i64;
     Ok(Fechamento {
+        admissao_a_confirmar: crate::folha::sem_admissao(conn)?,
         competencia: c.to_string(),
         estado: f.as_ref().map_or(EstadoFechamento::Rascunho, |f| f.estado),
         versao: f.as_ref().map(|f| f.versao),

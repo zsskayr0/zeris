@@ -563,6 +563,10 @@ impl Carga {
             ultima,
         ) in brutas
         {
+            // Desligado sem data nenhuma (D47): não aparece em escala.
+            if desconhecido && ultima.is_none() {
+                continue;
+            }
             // Encerramento desconhecido: vale a última informação como último dia conhecido.
             let encerramento = if desconhecido { data_bd_opcional(ultima)? } else { data_bd_opcional(enc)? };
             escalas.push(EscalaBd {

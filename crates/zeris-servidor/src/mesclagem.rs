@@ -145,7 +145,7 @@ fn periodos(conn: &Connection, id: &str) -> Result<Vec<(String, String, Option<i
     let mut stmt = conn.prepare_cached(
         "SELECT inicio,
                 CASE WHEN encerramento IS NOT NULL THEN encerramento
-                     WHEN encerramento_desconhecido = 1 THEN coalesce(ultima_informacao, '9999-12-31')
+                     WHEN encerramento_desconhecido = 1 THEN coalesce(ultima_informacao, inicio)
                      ELSE '9999-12-31' END,
                 matricula
          FROM vinculo WHERE pessoa_id = ?1 AND inicio IS NOT NULL",

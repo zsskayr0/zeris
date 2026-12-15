@@ -331,7 +331,8 @@ fn vinculos(conn: &Connection, c: Competencia) -> Result<Vec<VinculoApurado>, Er
                 v.encerramento, v.encerramento_desconhecido
          FROM vinculo v JOIN pessoa p ON p.id = v.pessoa_id
          WHERE v.tipo <> 'externo_extra' AND p.mesclada_em IS NULL
-           AND (v.inicio IS NULL OR v.inicio < ?2) AND (v.encerramento IS NULL OR v.encerramento >= ?1)
+           AND v.inicio IS NOT NULL AND v.inicio < ?2 AND (v.encerramento IS NULL OR v.encerramento >= ?1)
+           AND (v.encerramento_desconhecido = 0 OR v.ultima_informacao >= ?1)
          ORDER BY 3 COLLATE NOCASE, v.id",
     )?;
     let v = stmt

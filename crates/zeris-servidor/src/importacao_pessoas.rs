@@ -16,8 +16,8 @@ use crate::auditoria::{ComOrigem, EmLote};
 use crate::erro::Erro;
 use crate::importacao_cargos::{autor_direcao, campos, conferir_versao, reais_em_centavos};
 use crate::pessoas::{
-    self, CampoPessoa, CampoVinculo, Desligamento, Efeito, Elegibilidade, NovaPessoa, NovoVinculo,
-    Readmissao, TipoEscala, Turno, ValorVinculo, normalizar_busca, sim_ou_nao,
+    self, CampoPessoa, CampoVinculo, CorrecaoAdmissao, Desligamento, Efeito, Elegibilidade, NovaPessoa,
+    NovoVinculo, Readmissao, TipoEscala, Turno, ValorVinculo, normalizar_busca, sim_ou_nao,
 };
 use crate::relogio;
 
@@ -26,6 +26,7 @@ const DO_VINCULO: &[&str] = &[
     "matricula",
     "regime",
     "admissao",
+    "situacao",
     "desligamento",
     "motivo_desligamento",
     "cargo",
@@ -56,6 +57,7 @@ const PRINCIPAIS: &[&str] = &[
     "cpf",
     "nascimento",
     "admissao",
+    "situacao",
     "desligamento",
     "motivo_desligamento",
     "cargo",
@@ -251,7 +253,8 @@ fn por_nome(tx: &Transaction<'_>, sql: &str, nome: &str, o_que: &str) -> Result<
 struct Vinculo {
     novo: NovoVinculo,
     elegibilidade: Option<Elegibilidade>,
-    desligamento: Option<(String, Option<String>)>,
+    /// Desligado: a data e o motivo, quando se sabe.
+    desligamento: Option<(Option<String>, Option<String>)>,
 }
 
 fn vinculo(tx: &Transaction<'_>, r: &Registro) -> Result<Vinculo, Erro> {
@@ -280,10 +283,19 @@ fn vinculo(tx: &Transaction<'_>, r: &Registro) -> Result<Vinculo, Erro> {
         vt_passagens_dia: vt.unwrap_or(false).then_some(Elegibilidade::PASSAGENS_PADRAO),
         adiantamento: adiantamento.unwrap_or(false),
     });
-    let desligamento = dia("desligamento")?.map(|d| (d, r.get("motivo_desligamento").map(str::to_string)));
-    if desligamento.is_none() && r.get("motivo_desligamento").is_some() {
-        return Err(invalido("motivo de desligamento sem a data"));
+    let data_desligamento = dia("desligamento")?;
+    let desligado = match r.get("situacao").map(normalizar_busca).as_deref() {
+        None => data_desligamento.is_some(),
+        Some("desligado") => true,
+        Some("ativo") if data_desligamento.is_none() => false,
+        Some("ativo") => return Err(invalido("situação ativo com data de desligamento")),
+        Some(_) => return Err(invalido("situação: use ativo ou desligado")),
+    };
+    let motivo = r.get("motivo_desligamento").map(str::to_string);
+    if !desligado && motivo.is_some() {
+        return Err(invalido("motivo de desligamento numa pessoa ativa"));
     }
+    let desligamento = desligado.then_some((data_desligamento, motivo));
     let salario = r
         .get("salario_individual")
         .map(|s| reais_em_centavos(s).map_err(|_| invalido("salário individual inválido (use 2.000,00)")))
@@ -372,7 +384,13 @@ fn criar(tx: &Transaction<'_>, autor: &str, r: &Registro, v: &Vinculo) -> Result
 
 /// O vínculo da pessoa com a mesma matrícula; sem matrícula no arquivo, o do mesmo regime e
 /// admissão.
-fn achar_vinculo(tx: &Transaction<'_>, pessoa_id: &str, v: &NovoVinculo) -> Result<Option<String>, Erro> {
+fn achar_vinculo(
+    tx: &Transaction<'_>,
+    pessoa_id: &str,
+    v: &NovoVinculo,
+    desligado: bool,
+    usados: &Usados,
+) -> Result<Option<String>, Erro> {
     Ok(match v.matricula {
         Some(m) => tx
             .query_row(
@@ -381,14 +399,26 @@ fn achar_vinculo(tx: &Transaction<'_>, pessoa_id: &str, v: &NovoVinculo) -> Resu
                 |x| x.get(0),
             )
             .optional()?,
-        None => tx
-            .query_row(
-                "SELECT id FROM vinculo WHERE pessoa_id = ?1 AND tipo = ?2 AND inicio IS ?3
-                  ORDER BY criado_em LIMIT 1",
-                rusqlite::params![pessoa_id, v.tipo.como_str(), v.inicio],
-                |x| x.get(0),
-            )
-            .optional()?,
+        // Sem a matrícula: mesmo regime e admissão. Faltando a data num dos lados, serve o do mesmo
+        // regime, menos o que outra linha deste arquivo já tomou com a situação oposta (quem saiu
+        // e voltou são dois vínculos, mesmo sem data nenhuma).
+        None => {
+            let candidatos = tx
+                .prepare(
+                    "SELECT id, inicio IS NULL OR ?3 IS NULL FROM vinculo
+                      WHERE pessoa_id = ?1 AND tipo = ?2 AND (inicio IS ?3 OR inicio IS NULL)
+                      ORDER BY inicio IS ?3 DESC,
+                               (encerramento IS NOT NULL OR encerramento_desconhecido = 1) = ?4 DESC, criado_em",
+                )?
+                .query_map(rusqlite::params![pessoa_id, v.tipo.como_str(), v.inicio, desligado], |x| {
+                    Ok((x.get::<_, String>(0)?, x.get::<_, bool>(1)?))
+                })?
+                .collect::<Result<Vec<_>, _>>()?;
+            candidatos
+                .into_iter()
+                .find(|(id, sem_data)| !sem_data || usados.get(id).is_none_or(|d| *d == desligado))
+                .map(|(id, _)| id)
+        }
     })
 }
 
@@ -408,8 +438,19 @@ fn completar_vinculo(
     if tipo != novo.tipo.como_str() {
         efeitos.push(("regime".into(), Efeito::Diverge));
     }
-    if novo.inicio.is_some() && novo.inicio != admissao {
-        efeitos.push(("admissao".into(), Efeito::Diverge));
+    let mut admissao = admissao;
+    match (&admissao, &novo.inicio) {
+        // Admissão que estava a confirmar: preenche.
+        (None, Some(inicio)) if tipo != "externo_extra" => {
+            let versao =
+                tx.query_row("SELECT versao FROM vinculo WHERE id = ?1", [vinculo_id], |x| x.get(0))?;
+            let c = CorrecaoAdmissao { inicio: inicio.clone(), motivo: None, versao };
+            pessoas::corrigir_admissao(tx, autor, vinculo_id, &c)?;
+            efeitos.push(("admissao".into(), Efeito::Completado));
+            admissao = Some(inicio.clone());
+        }
+        (a, Some(inicio)) if a.as_ref() != Some(inicio) => efeitos.push(("admissao".into(), Efeito::Diverge)),
+        _ => {}
     }
     for campo in CAMPOS_VINCULO {
         let Some(texto) = r.get(campo.como_str()) else { continue };
@@ -421,7 +462,10 @@ fn completar_vinculo(
         let e = pessoas::completar_campo_vinculo(tx, autor, vinculo_id, CampoVinculo::SindicatoId, s)?;
         efeitos.push(("sindicato".into(), e));
     }
-    let Some(admissao) = &admissao else { return Ok(()) };
+    if tipo == "externo_extra" {
+        return Ok(());
+    }
+    let admissao = admissao.unwrap_or_else(|| formatar_data(pessoas::inicio_a_confirmar()));
     let series = [
         ("cargo", novo.cargo_id.clone().map(|c| ValorVinculo::Cargo(Some((c, novo.cargo_confianca))))),
         ("departamento", novo.departamento_id.clone().map(|d| ValorVinculo::Departamento(Some(d)))),
@@ -433,17 +477,20 @@ fn completar_vinculo(
     ];
     for (coluna, valor) in series {
         let Some(valor) = valor else { continue };
-        let e = pessoas::completar_serie_vinculo(tx, autor, vinculo_id, valor, admissao)?;
+        let e = pessoas::completar_serie_vinculo(tx, autor, vinculo_id, valor, &admissao)?;
         efeitos.push((coluna.into(), e));
     }
     Ok(())
 }
 
-fn linha(tx: &Transaction<'_>, autor: &str, r: &Registro) -> Result<Situacao, Erro> {
+/// Vínculos já tomados por uma linha deste arquivo, e se a linha era de desligado.
+type Usados = HashMap<String, bool>;
+
+fn linha(tx: &Transaction<'_>, autor: &str, r: &Registro, usados: &mut Usados) -> Result<Situacao, Erro> {
     let v = vinculo(tx, r)?;
     let pessoa = achar_pessoa(tx, r)?;
     let existente = match &pessoa {
-        Some(p) => achar_vinculo(tx, p, &v.novo)?,
+        Some(p) => achar_vinculo(tx, p, &v.novo, v.desligamento.is_some(), usados)?,
         None => None,
     };
     // Vínculo novo, de pessoa nova ou já cadastrada: é uma criação.
@@ -470,11 +517,15 @@ fn linha(tx: &Transaction<'_>, autor: &str, r: &Registro) -> Result<Situacao, Er
     }
 
     // Antes do desligamento, que fecha as séries.
-    let admissao: Option<String> =
-        tx.query_row("SELECT inicio FROM vinculo WHERE id = ?1", [&vinculo_id], |x| x.get(0))?;
-    if let (Some(e), Some(admissao)) = (v.elegibilidade, &admissao) {
+    usados.insert(vinculo_id.clone(), v.desligamento.is_some());
+    let (admissao, tipo): (Option<String>, String) =
+        tx.query_row("SELECT inicio, tipo FROM vinculo WHERE id = ?1", [&vinculo_id], |x| {
+            Ok((x.get(0)?, x.get(1)?))
+        })?;
+    if let Some(e) = v.elegibilidade.filter(|_| tipo != "externo_extra") {
+        let desde = admissao.unwrap_or_else(|| formatar_data(pessoas::inicio_a_confirmar()));
         let valor = ValorVinculo::Elegibilidade(Some(e));
-        let efeito = pessoas::completar_serie_vinculo(tx, autor, &vinculo_id, valor, admissao)?;
+        let efeito = pessoas::completar_serie_vinculo(tx, autor, &vinculo_id, valor, &desde)?;
         efeitos.push(("recebe_va/recebe_vt/recebe_adiantamento".into(), efeito));
     }
 
@@ -484,13 +535,14 @@ fn linha(tx: &Transaction<'_>, autor: &str, r: &Registro) -> Result<Situacao, Er
             [&vinculo_id],
             |x| Ok((x.get(0)?, x.get(1)?)),
         )?;
-        let efeito = match fim {
-            Some(f) if f == *dia => Efeito::Igual,
-            Some(_) => Efeito::Diverge,
-            None if desconhecido => Efeito::Diverge,
-            None => {
-                let d = Desligamento { data: Some(dia.clone()), desconhecida: false, motivo: motivo.clone() };
-                pessoas::desligar(tx, autor, &vinculo_id, &d, "cli")?;
+        let efeito = match (fim, dia) {
+            (Some(f), Some(dia)) if f != *dia => Efeito::Diverge,
+            (Some(_), _) => Efeito::Igual,
+            (None, None) if desconhecido => Efeito::Igual,
+            (None, dia) => {
+                let d =
+                    Desligamento { data: dia.clone(), desconhecida: dia.is_none(), motivo: motivo.clone() };
+                pessoas::desligar_como(tx, autor, &vinculo_id, &d, "cli", dia.is_none())?;
                 Efeito::Completado
             }
         };
@@ -521,11 +573,14 @@ pub fn importar(conn: &mut Connection, texto: &str, login: &str, simular: bool) 
     let mut registros = ler_csv(texto)?;
     // Os vínculos antigos primeiro: o novo começa depois do fim do anterior.
     registros.sort_by_cached_key(|r| {
-        (r.get("admissao").and_then(|a| data(a, "admissao").ok()).unwrap_or_default(), r.numero)
+        let ativo = r.get("desligamento").is_none()
+            && r.get("situacao").is_none_or(|s| normalizar_busca(s) != "desligado");
+        (ativo, r.get("admissao").and_then(|a| data(a, "admissao").ok()).unwrap_or_default(), r.numero)
     });
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let autor = autor_direcao(&tx, login)?;
     let lote_id = relogio::novo_id();
+    let mut usados = Usados::new();
     let mut linhas = Vec::with_capacity(registros.len());
     {
         let _origem = ComOrigem::iniciar("cli");
@@ -533,7 +588,7 @@ pub fn importar(conn: &mut Connection, texto: &str, login: &str, simular: bool) 
         for r in &registros {
             // Cada linha num savepoint: o erro de uma não deixa meia escrita para as outras.
             tx.execute_batch("SAVEPOINT linha")?;
-            let situacao = match linha(&tx, &autor, r) {
+            let situacao = match linha(&tx, &autor, r, &mut usados) {
                 Ok(s) => {
                     tx.execute_batch("RELEASE linha")?;
                     s

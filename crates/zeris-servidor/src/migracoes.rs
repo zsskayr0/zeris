@@ -83,11 +83,16 @@ pub const MIGRACOES: &[Migracao] = &[
         sql: include_str!("../migracoes/0028_extrato_fechamento_paralelo.sql"),
     },
     Migracao { versao: 29, nome: "folha", sql: include_str!("../migracoes/0029_folha.sql") },
+    Migracao {
+        versao: 30,
+        nome: "vinculo_sem_inicio",
+        sql: include_str!("../migracoes/0030_vinculo_sem_inicio.sql"),
+    },
 ];
 
 /// Migrações que recriam tabela com filhas: rodam com as chaves estrangeiras desligadas
 /// (procedimento do SQLite) e só gravam se `foreign_key_check` vier vazio.
-const SEM_CHAVES_ESTRANGEIRAS: &[i64] = &[18, 23, 24];
+const SEM_CHAVES_ESTRANGEIRAS: &[i64] = &[18, 23, 24, 30];
 
 pub fn versao_suportada() -> i64 {
     MIGRACOES.last().map_or(0, |m| m.versao)
@@ -546,5 +551,46 @@ mod testes {
         )
         .unwrap();
         assert!(conn.execute("UPDATE vinculo SET matricula = -1 WHERE id = 'v0'", []).is_err());
+    }
+
+    /// A 0030 recria `vinculo`: nenhuma coluna pode se perder na cópia.
+    #[test]
+    fn migra_da_0029_copiando_todas_as_colunas_do_vinculo() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut conn = abrir_conexao(&dir.path().join("z.db"), false).unwrap();
+        garantir_tabela_controle(&conn).unwrap();
+        // Como o `migrar`: as que recriam tabela rodam com as chaves estrangeiras desligadas.
+        for m in &MIGRACOES[..29] {
+            aplicar(&mut conn, m, SEM_CHAVES_ESTRANGEIRAS.contains(&m.versao)).unwrap();
+        }
+        conn.execute_batch(
+            "INSERT INTO pessoa (id, nome, nome_busca, criado_em, atualizado_em) VALUES
+                ('p1', 'Ana Exemplo', 'ana exemplo', 't', 't');
+             INSERT INTO sindicato (id, nome, criado_em, atualizado_em) VALUES ('s1', 'Sindicato Exemplo', 't', 't');
+             INSERT INTO vinculo (id, pessoa_id, tipo, inicio, encerramento, motivo_encerramento, codigo_contabilidade,
+                especialidade, versao, criado_em, atualizado_em, matricula, inicio_atividades, primeiro_emprego,
+                aso_data, sindicato_id, contribuicao_situacao, contribuicao_valor_centavos, contribuicao_percentual,
+                contribuicao_observacao) VALUES
+                ('v1', 'p1', 'clt', '2020-01-02', '2024-03-04', 'motivo', 'cod', 'esp', 3, 'c', 'a', 7,
+                 '2020-01-03', 1, '2019-12-30', 's1', 'autorizada', 100, 200, 'obs');",
+        )
+        .unwrap();
+        let tudo = |c: &rusqlite::Connection| -> Vec<(String, rusqlite::types::Value)> {
+            let mut stmt = c.prepare("SELECT * FROM vinculo").unwrap();
+            let nomes: Vec<String> = stmt.column_names().map(|n| n.to_string()).collect();
+            stmt.query_row([], |r| {
+                nomes.iter().enumerate().map(|(i, n)| Ok((n.clone(), r.get(i)?))).collect()
+            })
+            .unwrap()
+        };
+        let antes = tudo(&conn);
+        migrar(&mut conn, &dir.path().join("snap")).unwrap();
+        assert_eq!(tudo(&conn), antes);
+        conn.execute(
+            "INSERT INTO vinculo (id, pessoa_id, tipo, encerramento_desconhecido, matricula, criado_em, atualizado_em)
+             VALUES ('v2', 'p1', 'clt', 1, 8, 't', 't')",
+            [],
+        )
+        .unwrap();
     }
 }

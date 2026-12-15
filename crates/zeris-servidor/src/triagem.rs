@@ -539,7 +539,8 @@ pub struct Classificado {
 pub(crate) fn vinculo_na_data(conn: &Connection, pessoa_id: &str, dia: &str) -> Result<Option<String>, Erro> {
     Ok(conn
         .query_row(
-            "SELECT id FROM vinculo WHERE pessoa_id = ?1 AND inicio IS NOT NULL AND inicio <= ?2
+            "SELECT id FROM vinculo WHERE pessoa_id = ?1 AND (tipo <> 'externo_extra' OR inicio IS NOT NULL)
+               AND coalesce(inicio, '') <= ?2
                AND (encerramento IS NULL OR encerramento >= ?2)
                AND (encerramento_desconhecido = 0 OR ultima_informacao >= ?2)
              ORDER BY inicio DESC, id DESC LIMIT 1",

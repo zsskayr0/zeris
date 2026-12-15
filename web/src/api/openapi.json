@@ -21340,9 +21340,17 @@
           "pendencias",
           "folha_mudou",
           "compensacoes_abertas",
+          "admissao_a_confirmar",
           "versoes"
         ],
         "properties": {
+          "admissao_a_confirmar": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VinculoSemAdmissao"
+            },
+            "description": "Vínculos ativos sem admissão: fora dos benefícios e da folha, sem bloquear os outros."
+          },
           "aprovado_em": {
             "type": [
               "string",
@@ -23164,7 +23172,6 @@
         "type": "object",
         "required": [
           "id",
-          "inicio",
           "valor",
           "cargo_confianca"
         ],
@@ -23184,7 +23191,11 @@
             "type": "string"
           },
           "inicio": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nulo: desde a admissão, que ainda não foi informada."
           },
           "valor": {
             "$ref": "#/components/schemas/RefCargo"
@@ -23389,7 +23400,6 @@
         "type": "object",
         "required": [
           "id",
-          "inicio",
           "valor"
         ],
         "properties": {
@@ -23403,7 +23413,11 @@
             "type": "string"
           },
           "inicio": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nulo: desde a admissão, que ainda não foi informada."
           },
           "valor": {
             "$ref": "#/components/schemas/RefDepartamento"
@@ -23414,7 +23428,6 @@
         "type": "object",
         "required": [
           "id",
-          "inicio",
           "valor"
         ],
         "properties": {
@@ -23428,7 +23441,11 @@
             "type": "string"
           },
           "inicio": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nulo: desde a admissão, que ainda não foi informada."
           },
           "valor": {
             "$ref": "#/components/schemas/Elegibilidade"
@@ -23439,7 +23456,6 @@
         "type": "object",
         "required": [
           "id",
-          "inicio",
           "valor"
         ],
         "properties": {
@@ -23453,7 +23469,11 @@
             "type": "string"
           },
           "inicio": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nulo: desde a admissão, que ainda não foi informada."
           },
           "valor": {
             "$ref": "#/components/schemas/Escala"
@@ -23908,7 +23928,6 @@
         "type": "object",
         "required": [
           "id",
-          "inicio",
           "valor_centavos"
         ],
         "properties": {
@@ -23922,7 +23941,11 @@
             "type": "string"
           },
           "inicio": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nulo: desde a admissão, que ainda não foi informada."
           },
           "motivo": {
             "type": [
@@ -27142,9 +27165,17 @@
         "required": [
           "id",
           "nome",
-          "agendadas"
+          "agendadas",
+          "a_confirmar"
         ],
         "properties": {
+          "a_confirmar": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Datas que faltam em algum vínculo (D47): `admissao`, `desligamento`."
+          },
           "agendadas": {
             "type": "array",
             "items": {
@@ -29913,6 +29944,31 @@
           },
           "tipo": {
             "$ref": "#/components/schemas/TipoVinculo"
+          }
+        }
+      },
+      "VinculoSemAdmissao": {
+        "type": "object",
+        "description": "Vínculo ativo sem admissão: fica fora dos benefícios e da folha até a data ser informada (D47).",
+        "required": [
+          "vinculo_id",
+          "pessoa_id",
+          "nome",
+          "tipo"
+        ],
+        "properties": {
+          "nome": {
+            "type": "string"
+          },
+          "pessoa_id": {
+            "type": "string"
+          },
+          "tipo": {
+            "type": "string",
+            "description": "`clt`, `informal` ou `contrato`."
+          },
+          "vinculo_id": {
+            "type": "string"
           }
         }
       },

@@ -611,7 +611,7 @@ fn candidatas(conn: &Connection, dia: Date) -> Result<Vec<Candidata>, Erro> {
                  WHERE e.vinculo_id = v.id AND e.inicio <= ?1 AND (e.fim IS NULL OR e.fim > ?1) LIMIT 1)
          FROM pessoa p JOIN vinculo v ON v.pessoa_id = p.id
          WHERE p.mesclada_em IS NULL AND (
-             (v.inicio IS NOT NULL AND v.inicio <= ?1 AND (v.encerramento IS NULL OR v.encerramento >= ?1)
+             (v.tipo <> 'externo_extra' AND coalesce(v.inicio, '') <= ?1 AND (v.encerramento IS NULL OR v.encerramento >= ?1)
               AND (v.encerramento_desconhecido = 0 OR v.ultima_informacao >= ?1))
              OR (v.tipo = 'externo_extra' AND v.encerramento IS NULL AND v.encerramento_desconhecido = 0
                  AND (v.inicio IS NULL OR v.inicio <= ?1)))
