@@ -22,14 +22,14 @@ import {
   ROTULO_UF,
 } from "@/api/ficha";
 import { eErroApi } from "@/api/cliente";
-import { chavesPessoas, revelar } from "@/api/pessoas";
+import { alterarCampo, chavesPessoas, revelar } from "@/api/pessoas";
 import { Calculado, CampoSimples, Linha, valorDoTexto } from "@/componentes/pessoas/edicao";
 import { Aviso } from "@/componentes/ui/aviso";
 import { useAvisar } from "@/componentes/ui/avisos";
 import { Botao } from "@/componentes/ui/botao";
 import { Campo } from "@/componentes/ui/campo";
 import { Dialogo } from "@/componentes/ui/dialogo";
-import { mascararCpf } from "@/lib/cpf";
+import { cpfValido, mascararCpf } from "@/lib/cpf";
 import { formatarData, hoje, idade } from "@/lib/datas";
 import { mensagemDeErro } from "@/lib/erros";
 import { Bloco, BotaoAdicionar, Excluir, Revelar, SemAcesso, Vazio } from "./comum";
@@ -185,6 +185,73 @@ function usePreencherPeloCep(p: PerfilCompleto) {
 
 export const formatarCep = (c: string) => (c.length === 8 ? `${c.slice(0, 5)}-${c.slice(5)}` : c);
 
+/** O CPF não se edita na linha (é revelado à parte): digita-se o novo; vazio apaga. */
+function CorrigirCpf({ p, aoSalvar }: { p: PerfilCompleto; aoSalvar: () => void }) {
+  const tem = !!p.cpf_mascarado;
+  const rotulo = tem ? "Corrigir" : "Adicionar";
+  const [aberto, setAberto] = useState(false);
+  return (
+    <>
+      <Botao variante="fantasma" tamanho="pequeno" className="ml-2" aria-label={`${rotulo} CPF`} onClick={() => setAberto(true)}>
+        {rotulo}
+      </Botao>
+      <Dialogo aberto={aberto} aoFechar={() => setAberto(false)} titulo="CPF" descricao={p.nome} className="md:w-md">
+        {aberto && <FormCpf p={p} aoFechar={() => setAberto(false)} aoSalvar={aoSalvar} />}
+      </Dialogo>
+    </>
+  );
+}
+
+function FormCpf({ p, aoFechar, aoSalvar }: { p: PerfilCompleto; aoFechar: () => void; aoSalvar: () => void }) {
+  const qc = useQueryClient();
+  const avisar = useAvisar();
+  const [texto, setTexto] = useState("");
+  const [erro, setErro] = useState<string | undefined>(undefined);
+  const [salvando, setSalvando] = useState(false);
+
+  async function salvar() {
+    const digitos = texto.replace(/\D/g, "");
+    if (texto.trim() && !cpfValido(digitos)) return setErro("CPF inválido. Confira os dígitos.");
+    setSalvando(true);
+    setErro(undefined);
+    try {
+      await alterarCampo(p.id, "cpf", digitos || null, p.versao);
+      aoSalvar();
+      avisar("CPF salvo.");
+      aoFechar();
+    } catch (x) {
+      // A mensagem do servidor fala em readmissão, que não cabe numa correção.
+      setErro(eErroApi(x, 409, "cpf_em_uso") ? "CPF já cadastrado em outra pessoa." : (mensagemDeErro(x) ?? "Não foi possível salvar."));
+    } finally {
+      setSalvando(false);
+      void qc.invalidateQueries({ queryKey: chavesPessoas.perfil(p.id) });
+      void qc.invalidateQueries({ queryKey: ["pessoas", "lista"] });
+    }
+  }
+
+  return (
+    <form
+      noValidate
+      className="flex flex-col gap-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void salvar();
+      }}
+    >
+      <Campo rotulo="CPF novo" inputMode="numeric" autoComplete="off" data-autofocus value={texto} erro={erro} onChange={(e) => setTexto(mascararCpf(e.target.value))} />
+      {p.cpf_mascarado && !texto && <p className="text-sm text-aviso">Vazio apaga o CPF.</p>}
+      <div className="flex justify-end gap-2">
+        <Botao variante="fantasma" onClick={aoFechar}>
+          Cancelar
+        </Botao>
+        <Botao type="submit" carregando={salvando}>
+          Salvar
+        </Botao>
+      </div>
+    </form>
+  );
+}
+
 export function Pessoais({ p, podeEditar }: { p: PerfilCompleto; podeEditar: boolean }) {
   const hj = hoje();
   const pessoal = p.visivel.pessoal;
@@ -240,6 +307,7 @@ export function Pessoais({ p, podeEditar }: { p: PerfilCompleto; podeEditar: boo
             ) : (
               <span className="text-texto-fraco">—</span>
             )}
+            {podeEditar && <CorrigirCpf p={p} aoSalvar={() => setCpf(null)} />}
           </Linha>
         )}
         {topo("rg", "RG")}

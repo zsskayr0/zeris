@@ -1025,6 +1025,8 @@ export function rotasPessoas(
       // Texto vazio apaga; sim/não e listas vão como vieram (ValorCampo).
       const novo = typeof valor === "string" ? valor.trim() || null : (valor ?? null);
       if (campo === "nome" && !novo) return invalido("informe o nome");
+      if (campo === "cpf" && novo != null && b.pessoas.some((o) => o.id !== p.id && o.cpf === novo))
+        return conflito("cpf_em_uso", "já existe uma pessoa com este CPF; use a busca de readmissão");
       if (!alvo && novo != null && typeof novo !== "string") return invalido("este campo é texto");
       const antes = texto(registro[campo]);
       const guardado = alvo ? lerValorFicha(campo, novo) : novo;

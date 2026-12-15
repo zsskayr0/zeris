@@ -346,6 +346,54 @@ describe("visibilidade e revelar", () => {
   });
 });
 
+describe("correção do CPF", () => {
+  // CPF sintético montado aqui: o repositório não leva CPF escrito (ADR 0016).
+  const comDigitos = (base: string) => {
+    let d = base;
+    for (const n of [9, 10]) {
+      const resto = ([...d].reduce((t, x, i) => t + Number(x) * (n + 1 - i), 0) * 10) % 11;
+      d += String(resto === 10 ? 0 : resto);
+    }
+    return d;
+  };
+
+  it("salva o CPF novo sem motivo; inválido não sai; vazio apaga", async () => {
+    const user = userEvent.setup();
+    const { banco, corpos } = abrir("/pessoas/p-01?aba=pessoais");
+    const novo = comDigitos("123123123");
+    await user.click(await screen.findByRole("button", { name: "Corrigir CPF" }));
+    let dlg = await screen.findByRole("dialog", { name: "CPF" });
+    await user.type(within(dlg).getByLabelText("CPF novo"), "123");
+    await user.click(within(dlg).getByRole("button", { name: "Salvar" }));
+    expect(within(dlg).getByText("CPF inválido. Confira os dígitos.")).toBeInTheDocument();
+    expect(corpos).toHaveLength(0);
+    // CPF de outra pessoa: o texto é o da correção, não o da readmissão.
+    await user.clear(within(dlg).getByLabelText("CPF novo"));
+    await user.type(within(dlg).getByLabelText("CPF novo"), pessoa(banco, "p-02").cpf!);
+    await user.click(within(dlg).getByRole("button", { name: "Salvar" }));
+    expect(await within(dlg).findByText("CPF já cadastrado em outra pessoa.")).toBeInTheDocument();
+    await user.clear(within(dlg).getByLabelText("CPF novo"));
+    await user.type(within(dlg).getByLabelText("CPF novo"), novo);
+    await user.click(within(dlg).getByRole("button", { name: "Salvar" }));
+    expect(await screen.findByText("CPF salvo.")).toBeInTheDocument();
+    expect(corpos.at(-1)!.corpo).toMatchObject({ campo: "cpf", valor: novo });
+    expect(pessoa(banco, "p-01").cpf).toBe(novo);
+
+    await user.click(screen.getByRole("button", { name: "Corrigir CPF" }));
+    dlg = await screen.findByRole("dialog", { name: "CPF" });
+    expect(within(dlg).getByText("Vazio apaga o CPF.")).toBeInTheDocument();
+    await user.click(within(dlg).getByRole("button", { name: "Salvar" }));
+    expect(await screen.findByRole("button", { name: "Adicionar CPF" })).toBeInTheDocument();
+    expect(corpos.at(-1)!.corpo).toMatchObject({ campo: "cpf", valor: null });
+  });
+
+  it("Consulta não corrige", async () => {
+    abrir("/pessoas/p-01?aba=pessoais", "consulta");
+    await screen.findByRole("heading", { level: 1, name: "Alice Fictícia" });
+    expect(screen.queryByRole("button", { name: "Corrigir CPF" })).not.toBeInTheDocument();
+  });
+});
+
 describe("classe B: salário e conflito de vigência", () => {
   it("salário individual vazio volta a valer o do cargo", async () => {
     const user = userEvent.setup();
