@@ -6,7 +6,7 @@
 // e, no celular, por toque longo. O mesmo menu leva a "Trocar um plantão…" (F2, fatia 2) para quem é 12x36.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeftRight, ChevronDown, ChevronUp, Crown, Expand, Maximize2, Minus, MoveRight, Plus, Search, UsersRound, X } from "lucide-react";
+import { ArrowLeftRight, ChevronDown, ChevronUp, Crown, Expand, Maximize2, Minimize2, Minus, Scan, MoveRight, Plus, Search, UsersRound, X } from "lucide-react";
 import { type CSSProperties, createContext, type PointerEvent as EventoPonteiro, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { consultaEu, consultaInstalacao } from "@/api/consultas";
@@ -335,7 +335,7 @@ function VisaoColunas({ colunas, todas, arraste, alvo, aoMover }: { colunas: Col
 const ZOOM_MIN = 0.4;
 const ZOOM_MAX = 1.6;
 
-function VisaoOrganograma({ colunas, todas, arraste, alvo, aoMover, cheia = false }: { colunas: ColunaQuadro[]; todas: ColunaQuadro[]; arraste: Arraste; alvo: Alvo | null; aoMover: (m: Movimento) => void; cheia?: boolean }) {
+function VisaoOrganograma({ colunas, todas, arraste, alvo, aoMover, cheia = false, aoAlternarCheia }: { colunas: ColunaQuadro[]; todas: ColunaQuadro[]; arraste: Arraste; alvo: Alvo | null; aoMover: (m: Movimento) => void; cheia?: boolean; aoAlternarCheia: () => void }) {
   const { data: instalacao } = useQuery(consultaInstalacao);
   const area = useRef<HTMLDivElement>(null);
   const conteudo = useRef<HTMLDivElement>(null);
@@ -423,7 +423,10 @@ function VisaoOrganograma({ colunas, todas, arraste, alvo, aoMover, cheia = fals
           <Plus aria-hidden className="size-4" />
         </button>
         <button type="button" aria-label="Ver tudo" onClick={ajustar} className="grid size-8 place-items-center rounded-lg hover:bg-texto/8">
-          <Maximize2 aria-hidden className="size-4" />
+          <Scan aria-hidden className="size-4" />
+        </button>
+        <button type="button" aria-label={cheia ? "Restaurar" : "Maximizar"} onClick={aoAlternarCheia} className="grid size-8 place-items-center rounded-lg hover:bg-texto/8">
+          {cheia ? <Minimize2 aria-hidden className="size-4" /> : <Maximize2 aria-hidden className="size-4" />}
         </button>
       </div>
       <div
@@ -727,13 +730,33 @@ export function Quadro({
   const [recolhido, setRecolhido] = useState(false);
   const botaoCheia = useRef<HTMLButtonElement>(null);
 
+  // A sobreposição fixa é o modo; a tela cheia nativa do navegador é só um extra (pode ser recusada, sem problema).
+  // `requestFullscreen` roda dentro do clique, sem await antes.
+  const entrarNaCheia = () => {
+    setCheia(true);
+    void document.documentElement.requestFullscreen?.().catch(() => undefined);
+  };
+  const sairDaCheia = () => {
+    setCheia(false);
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+    requestAnimationFrame(() => botaoCheia.current?.focus());
+  };
+  // Esc na tela cheia nativa fecha só ela (o navegador não entrega a tecla à página): a sobreposição acompanha.
+  useEffect(() => {
+    if (!cheia) return;
+    const mudou = () => {
+      if (!document.fullscreenElement) setCheia(false);
+    };
+    document.addEventListener("fullscreenchange", mudou);
+    return () => document.removeEventListener("fullscreenchange", mudou);
+  }, [cheia]);
+
   // Esc sai da tela cheia (a não ser que o Esc seja de um menu ou diálogo aberto, que o tratam antes).
   useEffect(() => {
     if (!cheia) return;
     const tecla = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented || document.querySelector("dialog[open], [data-flutuante]")) return;
-      setCheia(false);
-      requestAnimationFrame(() => botaoCheia.current?.focus());
+      sairDaCheia();
     };
     document.addEventListener("keydown", tecla);
     return () => document.removeEventListener("keydown", tecla);
@@ -808,7 +831,7 @@ export function Quadro({
         {visao === "colunas" ? (
           <VisaoColunas colunas={colunas} todas={todas} arraste={arraste} alvo={alvo} aoMover={setMovimento} />
         ) : (
-          <VisaoOrganograma colunas={colunas} todas={todas} arraste={arraste} alvo={alvo} aoMover={setMovimento} cheia={alta} />
+          <VisaoOrganograma colunas={colunas} todas={todas} arraste={arraste} alvo={alvo} aoMover={setMovimento} cheia={alta} aoAlternarCheia={alta ? sairDaCheia : entrarNaCheia} />
         )}
       </TrocaNoQuadro>
     );
@@ -835,10 +858,7 @@ export function Quadro({
                   <button
                     type="button"
                     aria-label="Sair da tela cheia"
-                    onClick={() => {
-                      setCheia(false);
-                      requestAnimationFrame(() => botaoCheia.current?.focus());
-                    }}
+                    onClick={sairDaCheia}
                     className="grid size-8 place-items-center rounded-lg hover:bg-texto/8"
                   >
                     <X aria-hidden className="size-4" />
@@ -854,7 +874,7 @@ export function Quadro({
         <>
           <div className="flex flex-wrap items-center gap-2">
             {controles(false)}
-            <Botao ref={botaoCheia} variante="secundaria" className="ml-auto" onClick={() => setCheia(true)}>
+            <Botao ref={botaoCheia} variante="secundaria" className="ml-auto" onClick={entrarNaCheia}>
               <Expand aria-hidden className="size-4" />
               Tela cheia
             </Botao>
