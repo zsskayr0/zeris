@@ -233,7 +233,10 @@ const rotaExtras = createRoute({
 const rotaOnvio = createRoute({
   getParentRoute: () => rotaApp,
   path: "/beneficios/onvio",
-  validateSearch: z.object({ competencia: z.string().regex(/^\d{4}-\d{2}$/).optional().catch(undefined) }),
+  validateSearch: z.object({
+    competencia: z.string().regex(/^\d{4}-\d{2}$/).optional().catch(undefined),
+    aba: z.enum(["pacote", "complemento"]).optional().catch(undefined),
+  }),
   beforeLoad: ({ context }) => {
     if (!context.eu.capacidades.editar_dados) throw redirect({ to: "/", replace: true });
   },

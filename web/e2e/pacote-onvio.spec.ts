@@ -1,9 +1,10 @@
 // Pacote Onvio contra o servidor real (F3, fatia 4): aprovar a competência → abrir o pacote → copiar as datas das
-// faltas e uma coluna → marcar "lançado". Pessoa sintética (ADR 0016).
+// faltas e uma coluna → marcar "lançado" → enviar, retificar e conferir o Complemento.
+// Pessoa sintética (ADR 0016).
 import { expect, test } from "@playwright/test";
 import { entrarComoDirecao } from "./direcao";
 
-test("aprovar → pacote Onvio → copiar → marcar lançado", async ({ page, context, baseURL }) => {
+test("aprovar → pacote Onvio → copiar → marcar lançado → Complemento", async ({ page, context, baseURL }) => {
   const s = `${Date.now().toString(36).slice(-4)}${Math.random().toString(36).slice(2, 5)}`;
   const nome = `Onvio ${s} Sintética`;
   const maiusculas = nome.toLocaleUpperCase("pt-BR");
@@ -60,4 +61,23 @@ test("aprovar → pacote Onvio → copiar → marcar lançado", async ({ page, c
   await expect(marca).toBeChecked();
   await page.reload();
   await expect(marca).toBeChecked();
+
+  // Enviada e depois retificada com mais uma falta: a aba Complemento traz só a diferença.
+  await enviar("/api/v1/fechamentos/2026-08/enviado", { data: "2026-09-01" });
+  await enviar("/api/v1/ocorrencias", { pessoa_id: pessoa.id, tipo_id: falta.id, inicio: "2026-08-18" });
+  const deriva = (await (await page.request.get("/api/v1/fechamentos/2026-08/deriva")).json()) as { assinatura: string };
+  await enviar("/api/v1/fechamentos/2026-08/retificar", { motivo: "Falta lançada depois do envio", assinatura: deriva.assinatura });
+  await page.reload();
+  await page.getByRole("radio", { name: "Complemento" }).click();
+  const complemento = page.getByRole("table", { name: /^Complemento/ }).getByRole("row").filter({ hasText: maiusculas });
+  await expect(complemento).toContainText("2 → 3");
+  await expect(complemento).toContainText("+ 18/08/2026");
+  await complemento.getByRole("button", { name: `Copiar 8792 de ${maiusculas}: 1` }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("1");
+  const marcaDoComplemento = complemento.getByRole("checkbox", { name: `Lançado no Onvio: ${maiusculas}` });
+  const salvo = page.waitForResponse((r) => r.request().method() === "PUT" && r.url().includes("/complemento/"));
+  await marcaDoComplemento.check();
+  expect((await salvo).ok()).toBe(true);
+  await page.reload();
+  await expect(marcaDoComplemento).toBeChecked();
 });

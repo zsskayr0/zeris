@@ -1,5 +1,5 @@
 // Falso do pacote Onvio (F3, fatia 4) sobre o contrato. Nomes e horas fictícios.
-import type { CelulaHoras, LinhaOnvio, PacoteOnvio } from "@/api/onvio";
+import type { CelulaHoras, ComplementoOnvio, LinhaOnvio, PacoteOnvio } from "@/api/onvio";
 import { pronto, type Resposta, usuario } from "@/teste/servidor";
 
 const json = (status: number, corpo?: unknown): Resposta => ({ status, corpo });
@@ -36,8 +36,39 @@ export function criarBancoOnvio(): PacoteOnvio {
   };
 }
 
-export function rotasOnvio(b: PacoteOnvio) {
+export function criarComplemento(): ComplementoOnvio {
   return {
+    competencia: "2026-12",
+    versao_enviada: 1,
+    versao: 2,
+    avisos: [],
+    linhas: [
+      {
+        vinculo_id: "v-1",
+        pessoa_id: "p-v-1",
+        nome: "ALICE FICTÍCIA",
+        versao_base: 1,
+        celulas: {
+          adicional_noturno: { antes: "014:00", agora: "007:00", diferenca: "-007:00", antes_minutos: 840, agora_minutos: 420, diferenca_minutos: -420 },
+          dias_faltas: { antes_dias: 2, agora_dias: 3, diferenca_dias: 1, datas_novas: ["12/12/2026"], datas_removidas: [] },
+        },
+      },
+    ],
+  };
+}
+
+export function rotasOnvio(b: PacoteOnvio, extra: { complemento?: ComplementoOnvio; marcas?: number[] } = {}) {
+  const c = extra.complemento;
+  return {
+    "GET /api/v1/fechamentos/:competencia": (_r: Request, { competencia }: Record<string, string>) =>
+      json(200, { competencia, estado: c ? "enviado" : "rascunho", versao: c?.versao ?? null, enviado_versao: c?.versao_enviada ?? null }),
+    "GET /api/v1/onvio/:competencia/complemento": () => json(200, c),
+    "PUT /api/v1/onvio/:competencia/complemento/:id": async (r: Request) => {
+      const { lancado, versao } = (await r.clone().json()) as { lancado: boolean; versao: number };
+      extra.marcas?.push(versao);
+      c!.linhas = c!.linhas.map((l) => ({ ...l, lancado: lancado ? { em: "2026-12-14T12:00:00.000Z", por: "Direção Fictícia" } : null }));
+      return json(200, c);
+    },
     "GET /health/ready": pronto,
     "GET /api/v1/eu": () => json(200, { ...usuario("direcao"), foto: null }),
     "GET /api/v1/sistema/protecao": () => json(200, { situacao: "em_dia", protegido_ate: null }),

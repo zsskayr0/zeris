@@ -4,7 +4,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { App, criarApp } from "@/app";
-import { criarBancoOnvio, rotasOnvio } from "@/teste/onvio-ficticio";
+import { criarBancoOnvio, criarComplemento, rotasOnvio } from "@/teste/onvio-ficticio";
 import { servidorFalso } from "@/teste/servidor";
 
 async function abrir() {
@@ -18,6 +18,31 @@ async function abrir() {
 }
 
 describe("Pacote Onvio", () => {
+  it("retificada depois de enviada: a aba Complemento mostra só o que mudou e a diferença é o que se copia", async () => {
+    const user = userEvent.setup();
+    const copiar = vi.spyOn(navigator.clipboard, "writeText");
+    const marcas: number[] = [];
+    const complemento = criarComplemento();
+    servidorFalso(rotasOnvio(criarBancoOnvio(), { complemento, marcas }));
+    render(<App app={criarApp(createMemoryHistory({ initialEntries: ["/beneficios/onvio?competencia=2026-12"] }))} />);
+    await user.click(await screen.findByRole("radio", { name: "Complemento" }));
+    const tabela = await screen.findByRole("table", { name: /^Complemento/ });
+    expect(within(tabela).getAllByRole("row")).toHaveLength(2);
+    expect(within(tabela).getByText("014:00 → 007:00")).toBeInTheDocument();
+    expect(within(tabela).getByText("+ 12/12/2026")).toBeInTheDocument();
+    await user.click(within(tabela).getByRole("button", { name: "Copiar 25 de ALICE FICTÍCIA: -007:00" }));
+    expect(copiar).toHaveBeenLastCalledWith("-007:00");
+    await user.click(within(tabela).getByRole("button", { name: "Copiar as datas das faltas de ALICE FICTÍCIA" }));
+    expect(copiar).toHaveBeenLastCalledWith("12/12/2026");
+    await user.click(within(tabela).getByRole("checkbox", { name: "Lançado no Onvio: ALICE FICTÍCIA" }));
+    await waitFor(() => expect(marcas).toEqual([2]));
+  });
+
+  it("sem retificação depois do envio não há aba", async () => {
+    await abrir();
+    expect(screen.queryByRole("radio", { name: "Complemento" })).not.toBeInTheDocument();
+  });
+
   it("colunas na ordem do Onvio, rascunho avisado e cópia por célula, coluna e datas", async () => {
     const { user, copiar, tabela } = await abrir();
     const cabecalhos = within(tabela).getAllByRole("columnheader").map((c) => c.textContent);
