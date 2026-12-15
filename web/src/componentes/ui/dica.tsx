@@ -37,6 +37,9 @@ export function Dica({
   const gatilho = cloneElement(children, {
     ref: (el: HTMLElement | null) => {
       ancora.current = el;
+      // Mantém o ref do próprio gatilho (ex.: âncora de um balão).
+      if (typeof p.ref === "function") p.ref(el);
+      else if (p.ref) (p.ref as { current: HTMLElement | null }).current = el;
     },
     onMouseEnter: (e: MouseEvent) => {
       setAberta(true);

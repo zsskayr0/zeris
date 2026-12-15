@@ -1,4 +1,5 @@
 import { type KeyboardEvent, type ReactNode, useRef } from "react";
+import { Dica } from "@/componentes/ui/dica";
 import { cn } from "@/lib/utils";
 
 /**
@@ -11,12 +12,15 @@ export function Segmentos<V extends string>({
   valor,
   aoMudar,
   className,
+  soIcone = false,
 }: {
   rotulo: string;
   opcoes: ReadonlyArray<{ valor: V; rotulo: string; icone?: ReactNode }>;
   valor: V;
   aoMudar: (v: V) => void;
   className?: string;
+  /** Só o ícone na célula; o rótulo vira nome acessível e dica (exige `icone` em todas). */
+  soIcone?: boolean;
 }) {
   const grupo = useRef<HTMLDivElement>(null);
   const indice = Math.max(0, opcoes.findIndex((o) => o.valor === valor));
@@ -45,12 +49,13 @@ export function Segmentos<V extends string>({
       />
       {opcoes.map((o) => {
         const ativo = o.valor === valor;
-        return (
+        const botao = (
           <button
             key={o.valor}
             type="button"
             role="radio"
             aria-checked={ativo}
+            aria-label={soIcone ? o.rotulo : undefined}
             tabIndex={ativo ? 0 : -1}
             onClick={() => aoMudar(o.valor)}
             className={cn(
@@ -59,8 +64,15 @@ export function Segmentos<V extends string>({
             )}
           >
             {o.icone}
-            {o.rotulo}
+            {soIcone ? null : o.rotulo}
           </button>
+        );
+        return soIcone ? (
+          <Dica key={o.valor} texto={o.rotulo} lado="abaixo-inicio">
+            {botao}
+          </Dica>
+        ) : (
+          botao
         );
       })}
     </div>

@@ -24,6 +24,7 @@ import { Botao } from "@/componentes/ui/botao";
 import { Calendario } from "@/componentes/ui/data";
 import { ChipFiltro, NovoFiltro } from "@/componentes/ui/filtros";
 import { Interruptor } from "@/componentes/ui/interruptor";
+import { Dica } from "@/componentes/ui/dica";
 import { Segmentos } from "@/componentes/ui/segmentos";
 import { normalizarBusca } from "@/componentes/ui/seletor";
 import { mascararCpf } from "@/lib/cpf";
@@ -236,7 +237,7 @@ export function TelaPessoas() {
           ]}
           valor={busca.aba ?? "lista"}
           aoMudar={(a) => mudar({ aba: a === "quadro" ? "quadro" : undefined })}
-          className="max-md:w-full"
+          soIcone
         />
           </div>
           <Quadro
@@ -259,7 +260,7 @@ export function TelaPessoas() {
           ]}
           valor={busca.aba ?? "lista"}
           aoMudar={(a) => mudar({ aba: a === "quadro" ? "quadro" : undefined })}
-          className="max-md:w-full"
+          soIcone
         />
         <Segmentos
           rotulo="Visão"
@@ -269,7 +270,7 @@ export function TelaPessoas() {
           className="max-md:w-full"
         />
         <SituacaoEm em={em} aoMudar={(d) => mudar({ em: d === hj ? undefined : d })} />
-        <div className="flex h-10 min-w-48 flex-1 items-center gap-2 rounded-xl bg-texto/6 px-3 transition-colors focus-within:bg-texto/10 md:max-w-64">
+        <div className="flex h-10 min-w-28 flex-1 items-center gap-2 rounded-xl bg-texto/6 px-3 transition-colors focus-within:bg-texto/10">
           <Search aria-hidden className="size-4 shrink-0 text-texto-fraco" />
           <input
             type="text"
@@ -308,15 +309,17 @@ export function TelaPessoas() {
           </button>
         )}
         <EscolherColunas visiveis={colunas.map((c) => c.id)} aoMudar={(ids) => mudar({ colunas: ids })} />
-        <button
-          type="button"
-          aria-haspopup="dialog"
-          onClick={() => setExportando(true)}
-          className="flex h-8 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-texto-suave transition-colors hover:bg-texto/6 hover:text-texto max-md:ml-auto"
-        >
-          <Download aria-hidden className="size-4" />
-          Exportar
-        </button>
+        <Dica texto="Exportar" lado="abaixo-fim">
+          <button
+            type="button"
+            aria-label="Exportar"
+            aria-haspopup="dialog"
+            onClick={() => setExportando(true)}
+            className="grid size-9 place-items-center rounded-full text-texto-suave transition-colors hover:bg-texto/6 hover:text-texto max-md:ml-auto"
+          >
+            <Download aria-hidden className="size-4.5" />
+          </button>
+        </Dica>
       </div>
 
       {em && (
@@ -398,22 +401,23 @@ function SituacaoEm({ em, aoMudar, rotulo = "Situação em" }: { em: string | un
   const ancora = useRef<HTMLButtonElement>(null);
   return (
     <>
-      <button
-        ref={ancora}
-        type="button"
-        aria-haspopup="dialog"
-        aria-expanded={aberto}
-        onClick={() => setAberto((a) => !a)}
-        className={cn(
-          "flex h-10 items-center gap-2 rounded-xl px-3 font-medium transition-colors",
-          em ? "bg-info-fundo text-info" : "bg-texto/6 text-texto-suave hover:bg-texto/10 hover:text-texto",
-        )}
-      >
-        <CalendarClock aria-hidden className="size-4.5" strokeWidth={1.75} />
-        <span>
-          {rotulo}: <span className="tabular-nums">{em ? formatarData(em) : "hoje"}</span>
-        </span>
-      </button>
+      <Dica texto={rotulo} lado="abaixo-inicio">
+        <button
+          ref={ancora}
+          type="button"
+          aria-label={`${rotulo}: ${em ? formatarData(em) : "hoje"}`}
+          aria-haspopup="dialog"
+          aria-expanded={aberto}
+          onClick={() => setAberto((a) => !a)}
+          className={cn(
+            "flex h-10 items-center gap-2 rounded-xl px-3 font-medium transition-colors",
+            em ? "bg-info-fundo text-info" : "bg-texto/6 text-texto-suave hover:bg-texto/10 hover:text-texto",
+          )}
+        >
+          <CalendarClock aria-hidden className="size-4.5" strokeWidth={1.75} />
+          <span className="tabular-nums">{em ? formatarData(em) : "hoje"}</span>
+        </button>
+      </Dica>
       <Balao ancora={ancora} aberto={aberto} aoFechar={() => setAberto(false)} rotulo={rotulo}>
         <div className="flex flex-col gap-3">
           <Calendario
@@ -472,17 +476,19 @@ function EscolherColunas({ visiveis, aoMudar }: { visiveis: string[]; aoMudar: (
   const ancora = useRef<HTMLButtonElement>(null);
   return (
     <>
-      <button
-        ref={ancora}
-        type="button"
-        aria-haspopup="dialog"
-        aria-expanded={aberto}
-        onClick={() => setAberto((a) => !a)}
-        className="ml-auto flex h-8 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-texto-suave transition-colors hover:bg-texto/6 hover:text-texto max-md:hidden"
-      >
-        <Columns3 aria-hidden className="size-4" />
-        Colunas
-      </button>
+      <Dica texto="Colunas" lado="abaixo-fim">
+        <button
+          ref={ancora}
+          type="button"
+          aria-label="Colunas"
+          aria-haspopup="dialog"
+          aria-expanded={aberto}
+          onClick={() => setAberto((a) => !a)}
+          className="grid size-9 place-items-center rounded-full text-texto-suave transition-colors hover:bg-texto/6 hover:text-texto max-md:hidden"
+        >
+          <Columns3 aria-hidden className="size-4.5" />
+        </button>
+      </Dica>
       <Balao ancora={ancora} aberto={aberto} aoFechar={() => setAberto(false)} rotulo="Colunas" lado="abaixo-fim">
         <div className="flex min-w-56 flex-col">
           {COLUNAS.map((c) => (
@@ -634,7 +640,7 @@ function Tabela({
                       <CaixaSelecao marcada={selecao.marcada(l.id)} rotulo={`Selecionar ${l.nome}`} aoMudar={(m, e) => selecao.alternar(l.id, m, e.shiftKey)} />
                     </td>
                   )}
-                  <td className={cn("w-full min-w-32 max-w-0 border-b border-texto/6 py-1.5 pr-3 pl-2 transition-colors group-hover:bg-texto/4", selecao?.marcada(l.id) && "bg-primaria-fundo group-hover:bg-primaria-fundo")}>
+                  <td className={cn("w-full min-w-40 max-w-0 border-b border-texto/6 py-1.5 pr-3 pl-2 transition-colors group-hover:bg-texto/4", selecao?.marcada(l.id) && "bg-primaria-fundo group-hover:bg-primaria-fundo")}>
                     <Link
                       to="/pessoas/$id"
                       params={{ id: l.id }}
