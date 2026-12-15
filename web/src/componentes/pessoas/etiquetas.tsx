@@ -1,6 +1,7 @@
 import { CalendarClock, CircleCheck, CircleHelp, CircleMinus, CirclePause, Clock3 } from "lucide-react";
 import { type Agendada, ROTULO_SITUACAO, ROTULO_VINCULO, type Situacao, type TipoVinculo } from "@/api/pessoas";
-import { formatarDataCurta } from "@/lib/datas";
+import { Dica } from "@/componentes/ui/dica";
+import { formatarData, formatarDataCurta } from "@/lib/datas";
 import { cn } from "@/lib/utils";
 
 /** Vínculo sempre em texto (nunca só cor, ZERIS-FRONTEND §3.1). */
@@ -49,6 +50,27 @@ export function SeloSituacao({ situacao, className }: { situacao: Situacao | nul
       <Icone aria-hidden className="size-4 shrink-0" strokeWidth={2} />
       <span className={chave === "desligado" || chave === "antes" ? "text-texto-suave" : undefined}>{rotuloSituacao(situacao)}</span>
     </span>
+  );
+}
+
+/** Situação de uma linha da lista: no afastado, o tipo e o período aparecem ao passar o mouse (ou focar). */
+export function SituacaoDaLinha({
+  situacao,
+  afastamento,
+  className,
+}: {
+  situacao: Situacao | null | undefined;
+  afastamento?: { tipo: string; inicio: string; fim?: string | null } | null | undefined;
+  className?: string;
+}) {
+  if (situacao !== "afastado" || !afastamento) return <SeloSituacao situacao={situacao} {...(className ? { className } : {})} />;
+  const texto = `${afastamento.tipo} · desde ${formatarData(afastamento.inicio)}${afastamento.fim ? ` até ${formatarData(afastamento.fim)}` : ""}`;
+  return (
+    <Dica texto={texto} lado="acima">
+      <span tabIndex={0} className="inline-flex rounded-md outline-none focus-visible:ring-2 focus-visible:ring-foco">
+        <SeloSituacao situacao={situacao} {...(className ? { className } : {})} />
+      </span>
+    </Dica>
   );
 }
 

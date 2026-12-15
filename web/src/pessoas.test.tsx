@@ -153,6 +153,8 @@ describe("tabela de Pessoas", () => {
     t = await tabela();
     const linha = within(t).getByRole("link", { name: "Alice Fictícia" }).closest("tr")!;
     expect(within(linha).getByText("Afastado")).toBeInTheDocument();
+    await userEvent.setup().hover(within(linha).getByText("Afastado"));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Afastamento por doença · desde 01/12/2026");
   });
 
   it("colunas sob demanda: ligar o CPF mostra só o mascarado; revelar pede ao servidor", async () => {

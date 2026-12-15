@@ -41,6 +41,9 @@ import { Botao } from "@/componentes/ui/botao";
 import { Campo } from "@/componentes/ui/campo";
 import { CampoData } from "@/componentes/ui/data";
 import { Dialogo } from "@/componentes/ui/dialogo";
+import { Segmentos } from "@/componentes/ui/segmentos";
+import { TrajetoriaDaPessoa } from "@/componentes/pessoas/LinhaDoTempo";
+import { rotuloDoCampo } from "@/lib/campos";
 import { AdicionarPeriodo } from "@/telas/perfil/Periodo";
 import { Interruptor } from "@/componentes/ui/interruptor";
 import { ItemMenu, Menu } from "@/componentes/ui/menu";
@@ -1060,30 +1063,9 @@ function diaAnterior(d: string): string {
   return t.toISOString().slice(0, 10);
 }
 
-const ROTULO_CAMPO: Record<string, string> = {
-  cargo: "Cargo",
-  escala: "Escala",
-  salario_individual: "Salário individual",
-  cpf: "CPF",
-  banco: "Banco",
-  agencia: "Agência",
-  conta: "Conta",
-  pix_chave: "PIX",
-  conta_situacao: "Situação da conta",
-  nome: "Nome",
-  nome_social: "Nome social",
-  apelido: "Apelido",
-  telefone: "Telefone",
-  email: "E-mail",
-  endereco: "Endereço",
-  rg: "RG",
-  nascimento: "Nascimento",
-  observacao: "Observação",
-};
-
 /** O servidor já manda `antes`/`depois` prontos para ler (nomes, datas e valores formatados, mascarados). */
 function descrever(h: EventoHistorico): string {
-  const troca = `${ROTULO_CAMPO[h.campo] ?? h.campo}: ${h.antes ?? "vazio"} → ${h.depois ?? "vazio"}`;
+  const troca = `${rotuloDoCampo(h.campo)}: ${h.antes ?? "vazio"} → ${h.depois ?? "vazio"}`;
   switch (h.acao) {
     case "criacao":
       return h.campo === "cadastro" ? `Cadastro · ${h.depois ?? ""}` : `Admissão · ${h.depois ?? ""}`;
@@ -1102,6 +1084,25 @@ function descrever(h: EventoHistorico): string {
 
 /** Linha do tempo derivada: a data do fato manda; o registro aparece em cinza; correções ocultas por padrão. */
 function Historico({ p }: { p: PessoaPerfil }) {
+  const [visao, setVisao] = useState<"registro" | "linha">("registro");
+  return (
+    <div className="flex flex-col gap-4">
+      <Segmentos
+        rotulo="Visão do histórico"
+        opcoes={[
+          { valor: "registro", rotulo: "Registro" },
+          { valor: "linha", rotulo: "Linha do tempo" },
+        ]}
+        valor={visao}
+        aoMudar={setVisao}
+        className="self-start"
+      />
+      {visao === "registro" ? <Registro p={p} /> : <TrajetoriaDaPessoa pessoaId={p.id} />}
+    </div>
+  );
+}
+
+function Registro({ p }: { p: PessoaPerfil }) {
   const [correcoes, setCorrecoes] = useState(false);
   const eventos = p.historico.filter((h) => correcoes || h.acao !== "correcao");
   const ocultas = p.historico.length - eventos.length;

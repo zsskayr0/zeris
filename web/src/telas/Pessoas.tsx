@@ -17,7 +17,7 @@ import {
   type Visao,
 } from "@/api/pessoas";
 import { Avatar } from "@/componentes/Avatar";
-import { ChipAgendada, EtiquetaVinculo, Matricula, rotuloSituacao, SeloSituacao } from "@/componentes/pessoas/etiquetas";
+import { ChipAgendada, EtiquetaVinculo, Matricula, rotuloSituacao, SituacaoDaLinha } from "@/componentes/pessoas/etiquetas";
 import { Aviso } from "@/componentes/ui/aviso";
 import { Balao } from "@/componentes/ui/balao";
 import { Botao } from "@/componentes/ui/botao";
@@ -94,7 +94,7 @@ const COLUNAS: Coluna[] = [
     titulo: "Situação",
     padrao: true,
     ordenar: (l) => rotuloSituacao(l.situacao),
-    celula: (l) => <SeloSituacao situacao={l.situacao} />,
+    celula: (l) => <SituacaoDaLinha situacao={l.situacao} afastamento={l.afastamento} />,
   },
   {
     id: "equipe",
@@ -668,7 +668,7 @@ function Cartoes({ linhas, carregando, em }: { linhas: PessoaLinha[]; carregando
               <span className="truncate text-sm text-texto-suave">
                 {[l.cargo?.nome, l.equipe?.codigo].filter(Boolean).join(" · ") || "—"}
               </span>
-              <SeloSituacao situacao={l.situacao} className="text-sm" />
+              <SituacaoDaLinha situacao={l.situacao} afastamento={l.afastamento} className="text-sm" />
             </span>
           </Link>
           {l.telefone && (

@@ -21,6 +21,7 @@ const TelaConvite = lazyRouteComponent(() => import("@/telas/Convite"), "TelaCon
 const TelaInstalacao = lazyRouteComponent(() => import("@/telas/Instalacao"), "TelaInstalacao");
 const TelaPessoa = lazyRouteComponent(() => import("@/telas/PessoaPerfil"), "TelaPessoa");
 const TelaImportarSentinela = lazyRouteComponent(() => import("@/telas/importacao/Sentinela"), "TelaImportarSentinela");
+const TelaLinhaDoTempo = lazyRouteComponent(() => import("@/telas/LinhaDoTempo"), "TelaLinhaDoTempo");
 const TelaOcorrencias = lazyRouteComponent(() => import("@/telas/Ocorrencias"), "TelaOcorrencias");
 const TelaBeneficios = lazyRouteComponent(() => import("@/telas/beneficios/TelaBeneficios"), "TelaBeneficios");
 const TelaFolha = lazyRouteComponent(() => import("@/telas/folha/Folha"), "TelaFolha");
@@ -206,6 +207,19 @@ const rotaPessoas = createRoute({
   component: TelaPessoas,
 });
 
+/** Linha do tempo de todos: filtros na URL. */
+const rotaLinhaDoTempo = createRoute({
+  getParentRoute: () => rotaApp,
+  path: "/linha-do-tempo",
+  validateSearch: z.object({
+    periodo: z.enum(["30", "90", "ano"]).optional().catch(undefined),
+    tipos: lista(z.string()),
+    departamento: z.string().optional().catch(undefined),
+    pessoa: z.string().optional().catch(undefined),
+  }),
+  component: TelaLinhaDoTempo,
+});
+
 /** Ocorrências (F2): competência, visão e filtros na URL, para voltar e compartilhar. */
 const rotaOcorrencias = createRoute({
   getParentRoute: () => rotaApp,
@@ -323,5 +337,5 @@ export const arvore = raiz.addChildren([
   rotaInstalacao,
   rotaConvite,
   rotaTrocarSenha,
-  rotaApp.addChildren([rotaInicio, rotaAgora, rotaEscala, rotaCapturar, rotaAcervo, rotaAClassificar, rotaImportacoesDocumentos, rotaCruzamento, rotaPessoas, rotaMesclar, rotaPessoa, rotaOcorrencias, rotaImportar, rotaExtras, rotaBeneficios, rotaFolha, rotaParalelo, ...atalhos]),
+  rotaApp.addChildren([rotaInicio, rotaAgora, rotaEscala, rotaCapturar, rotaAcervo, rotaAClassificar, rotaImportacoesDocumentos, rotaCruzamento, rotaPessoas, rotaMesclar, rotaPessoa, rotaLinhaDoTempo, rotaOcorrencias, rotaImportar, rotaExtras, rotaBeneficios, rotaFolha, rotaParalelo, ...atalhos]),
 ]);

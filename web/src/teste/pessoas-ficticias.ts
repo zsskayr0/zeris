@@ -573,6 +573,7 @@ export function linha(p: PessoaInterna, d: string, papel: Papel = "administrativ
     nome: p.nome,
     apelido: p.apelido ?? null,
     situacao: pr?.s ?? null,
+    ...(pr?.s === "afastado" ? { afastamento: { tipo: "Afastamento por doença", inicio: "2026-12-01", fim: null } } : {}),
     a_confirmar: v && v.tipo !== "externo_extra" && !v.inicio ? ["admissao"] : [],
     vinculo: v
       ? {

@@ -59,3 +59,41 @@ export const ROTULO_CAMPO_PESSOA: Record<CampoPessoa, string> = {
   tipo_conta: "Tipo de conta",
   pix_tipo: "Tipo da chave PIX",
 };
+
+/** Campos do vínculo e das séries que o histórico mostra, com o mesmo rótulo da ficha. */
+const ROTULO_CAMPO_VINCULO: Record<string, string> = {
+  cargo: "Cargo",
+  escala: "Escala",
+  departamento: "Departamento",
+  salario_individual: "Salário individual",
+  salario_do_cargo: "Salário do cargo",
+  elegibilidade: "Benefícios",
+  inicio_atividades: "Início das atividades",
+  primeiro_emprego: "Primeiro emprego",
+  codigo_contabilidade: "Código na contabilidade",
+  especialidade: "Especialidade",
+  sindicato_id: "Sindicato",
+  contribuicao_situacao: "Contribuição sindical",
+  contribuicao_valor_centavos: "Valor da contribuição",
+  contribuicao_percentual: "Percentual da contribuição",
+  contribuicao_observacao: "Observação da contribuição",
+  aso_data: "Exame admissional (ASO)",
+  cadastro: "Cadastro",
+  vinculo: "Vínculo",
+  mescla: "Cadastro unido",
+  dependente: "Dependente",
+  contato_emergencia: "Contato de emergência",
+  experiencia: "Experiência",
+  beneficio: "Benefício",
+  adicional: "Adicional",
+  ocorrencia: "Ocorrência",
+  documento: "Documento",
+};
+
+/** Rótulo de um campo do histórico: nunca o nome técnico (sem rótulo conhecido, vira texto legível). */
+export function rotuloDoCampo(campo: string): string {
+  const r = (ROTULO_CAMPO_PESSOA as Record<string, string>)[campo] ?? ROTULO_CAMPO_VINCULO[campo];
+  if (r) return r;
+  const t = campo.replace(/_/g, " ").trim();
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
