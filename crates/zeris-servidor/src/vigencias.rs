@@ -5,6 +5,7 @@
 //! ordem segura para os triggers de não sobreposição e audita antes e depois, tudo na mesma
 //! transação.
 
+use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::str::FromStr;
 
@@ -136,31 +137,57 @@ fn data(texto: &str) -> Result<Date, Erro> {
 
 /// Linhas atuais da série de um dono, em ordem de início.
 pub fn carregar(conn: &Connection, serie: Serie, dono_id: &str) -> Result<Vec<LinhaSerie>, Erro> {
+    let filtro = format!("{} = ?1", serie.dono());
+    Ok(consultar(conn, serie, &filtro, Some(dono_id))?.into_iter().map(|(_, l)| l).collect())
+}
+
+/// As séries de todos os vínculos (ou só os da pessoa) numa consulta só, por dono.
+pub(crate) fn carregar_por_vinculo(
+    conn: &Connection,
+    serie: Serie,
+    pessoa_id: Option<&str>,
+) -> Result<HashMap<String, Vec<LinhaSerie>>, Erro> {
+    let filtro = format!("?1 IS NULL OR {} IN (SELECT id FROM vinculo WHERE pessoa_id = ?1)", serie.dono());
+    let mut saida: HashMap<String, Vec<LinhaSerie>> = HashMap::new();
+    for (dono, linha) in consultar(conn, serie, &filtro, pessoa_id)? {
+        saida.entry(dono).or_default().push(linha);
+    }
+    Ok(saida)
+}
+
+/// Linhas da série como `(dono, linha)`, por dono e início.
+fn consultar(
+    conn: &Connection,
+    serie: Serie,
+    filtro: &str,
+    parametro: Option<&str>,
+) -> Result<Vec<(String, LinhaSerie)>, Erro> {
     let colunas = serie.colunas();
+    let dono = serie.dono();
     let sql = format!(
-        "SELECT id, inicio, fim, {} FROM {} WHERE {} = ?1 ORDER BY inicio",
+        "SELECT id, inicio, fim, {dono}, {} FROM {} WHERE {filtro} ORDER BY {dono}, inicio",
         colunas.join(", "),
-        serie.tabela(),
-        serie.dono()
+        serie.tabela()
     );
     let mut stmt = conn.prepare_cached(&sql)?;
     let brutas = stmt
-        .query_map([dono_id], |r| {
+        .query_map([parametro], |r| {
             let id: String = r.get(0)?;
             let inicio: String = r.get(1)?;
             let fim: Option<String> = r.get(2)?;
+            let dono: String = r.get(3)?;
             let mut valor = Vec::with_capacity(colunas.len());
             for i in 0..colunas.len() {
-                valor.push(r.get::<_, Sql>(3 + i)?);
+                valor.push(r.get::<_, Sql>(4 + i)?);
             }
-            Ok((id, inicio, fim, valor))
+            Ok((id, inicio, fim, dono, valor))
         })?
         .collect::<Result<Vec<_>, _>>()?;
     brutas
         .into_iter()
-        .map(|(id, inicio, fim, valor)| {
+        .map(|(id, inicio, fim, dono, valor)| {
             let vigencia = Vigencia { inicio: data(&inicio)?, fim: fim.as_deref().map(data).transpose()? };
-            Ok(Linha::existente(id, vigencia, valor))
+            Ok((dono, Linha::existente(id, vigencia, valor)))
         })
         .collect()
 }

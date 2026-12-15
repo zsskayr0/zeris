@@ -1082,3 +1082,43 @@ async fn preferencias_sao_por_usuario_e_vem_no_eu_e_no_login() {
         chamar(&a.estado, Request::get("/api/v1/eu/preferencias").body(Body::empty()).unwrap()).await;
     assert_eq!(s, StatusCode::UNAUTHORIZED);
 }
+
+#[tokio::test]
+async fn texto_sai_comprimido_para_quem_aceita_gzip() {
+    use std::io::Read as _;
+    let a = ambiente();
+    a.estado
+        .banco
+        .escrever_sync(|tx| {
+            let u = auth::NovoUsuario {
+                login: "direcao.gzip",
+                nome: "Pessoa Sintética",
+                papel: Papel::Direcao,
+                senha: SENHA,
+                trocar_senha: false,
+            };
+            auth::criar_usuario(tx, u, auth::Autor::Nenhum, "teste", None)
+        })
+        .unwrap();
+    let (s, h, _) = chamar(&a.estado, pedido_login("direcao.gzip", SENHA)).await;
+    assert_eq!(s, StatusCode::OK);
+    let cookie = cookie_de(&h);
+    let pedir = |aceita: Option<&'static str>| {
+        let mut req = Request::builder().uri("/api/v1/parametros").header(header::COOKIE, cookie.clone());
+        if let Some(v) = aceita {
+            req = req.header(header::ACCEPT_ENCODING, v);
+        }
+        rotas(a.estado.clone()).oneshot(req.body(Body::empty()).unwrap())
+    };
+    let puro = pedir(None).await.unwrap();
+    assert!(puro.headers().get(header::CONTENT_ENCODING).is_none());
+    let puro = puro.into_body().collect().await.unwrap().to_bytes();
+
+    let gz = pedir(Some("gzip, deflate, br")).await.unwrap();
+    assert_eq!(gz.headers().get(header::CONTENT_ENCODING).unwrap(), "gzip");
+    let gz = gz.into_body().collect().await.unwrap().to_bytes();
+    assert!(gz.len() < puro.len() / 2, "{} de {}", gz.len(), puro.len());
+    let mut aberto = Vec::new();
+    flate2::read::GzDecoder::new(&gz[..]).read_to_end(&mut aberto).unwrap();
+    assert_eq!(aberto, puro.to_vec());
+}

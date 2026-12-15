@@ -25,6 +25,7 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 pdf-writer = "0.15.0"
 rand = "0.10.4"
 rpassword = "7.5.5"
+flate2 = "1.1"
 rusqlite = { version = "0.43.0", features = ["bundled", "backup"] }
 rust_xlsxwriter = "0.105"
 # ZIP dos anexos (MIT); já vem com o rust_xlsxwriter.

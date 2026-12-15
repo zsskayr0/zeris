@@ -959,19 +959,29 @@ fn carregar_vinculos(conn: &Connection, pessoa_id: Option<&str>) -> Result<Vec<V
         });
     }
     drop(linhas);
-    let mut afast = conn.prepare_cached(
-        "SELECT o.inicio, o.fim FROM ocorrencia o JOIN ocorrencia_tipo t ON t.id = o.tipo_id
-         WHERE o.vinculo_id = ?1 AND o.excluida_em IS NULL AND t.efeito = 'afastamento'",
+    // Uma consulta por tabela, e não seis por vínculo: a lista cresce com o quadro.
+    let mut cargo = vigencias::carregar_por_vinculo(conn, Serie::VinculoCargo, pessoa_id)?;
+    let mut escala = vigencias::carregar_por_vinculo(conn, Serie::VinculoEscala, pessoa_id)?;
+    let mut salario = vigencias::carregar_por_vinculo(conn, Serie::VinculoSalarioExcecao, pessoa_id)?;
+    let mut departamento = vigencias::carregar_por_vinculo(conn, Serie::VinculoDepartamento, pessoa_id)?;
+    let mut elegibilidade = vigencias::carregar_por_vinculo(conn, Serie::VinculoElegibilidade, pessoa_id)?;
+    let mut afastamentos: HashMap<String, Vec<(String, Option<String>)>> = HashMap::new();
+    let mut stmt = conn.prepare_cached(
+        "SELECT o.vinculo_id, o.inicio, o.fim FROM ocorrencia o JOIN ocorrencia_tipo t ON t.id = o.tipo_id
+         WHERE o.excluida_em IS NULL AND t.efeito = 'afastamento' AND o.vinculo_id IS NOT NULL
+           AND (?1 IS NULL OR o.vinculo_id IN (SELECT id FROM vinculo WHERE pessoa_id = ?1))",
     )?;
+    let mut linhas = stmt.query([pessoa_id])?;
+    while let Some(r) = linhas.next()? {
+        afastamentos.entry(r.get(0)?).or_default().push((r.get(1)?, r.get(2)?));
+    }
     for mut v in brutos {
-        v.cargo = vigencias::carregar(conn, Serie::VinculoCargo, &v.id)?;
-        v.escala = vigencias::carregar(conn, Serie::VinculoEscala, &v.id)?;
-        v.salario = vigencias::carregar(conn, Serie::VinculoSalarioExcecao, &v.id)?;
-        v.departamento = vigencias::carregar(conn, Serie::VinculoDepartamento, &v.id)?;
-        v.elegibilidade = vigencias::carregar(conn, Serie::VinculoElegibilidade, &v.id)?;
-        let periodos: Vec<(String, Option<String>)> =
-            afast.query_map([&v.id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
-        for (i, f) in periodos {
+        v.cargo = cargo.remove(&v.id).unwrap_or_default();
+        v.escala = escala.remove(&v.id).unwrap_or_default();
+        v.salario = salario.remove(&v.id).unwrap_or_default();
+        v.departamento = departamento.remove(&v.id).unwrap_or_default();
+        v.elegibilidade = elegibilidade.remove(&v.id).unwrap_or_default();
+        for (i, f) in afastamentos.remove(&v.id).unwrap_or_default() {
             if let Some(i) = data_bd(Some(i))? {
                 v.afastamentos.push((i, data_bd(f)?));
             }

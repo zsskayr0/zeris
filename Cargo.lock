@@ -2019,6 +2019,7 @@ dependencies = [
  "base64",
  "calamine",
  "clap",
+ "flate2",
  "fs4",
  "hex",
  "http-body-util",

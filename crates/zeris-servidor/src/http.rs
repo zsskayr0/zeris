@@ -3,6 +3,13 @@
 //! A API fica em `/api/v1` e o contrato é gerado destas anotações (`crate::api`). A SPA é servida
 //! na mesma origem, a partir de `Config::dir_web`.
 
+use std::io::Write as _;
+use std::time::Instant;
+
+use axum::body::Body;
+use axum::extract::MatchedPath;
+use flate2::Compression;
+use flate2::write::GzEncoder;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -341,6 +348,8 @@ pub fn rotas(estado: Estado) -> Router {
     }
     app.layer(middleware::from_fn_with_state(estado.clone(), conferir_origem))
         .layer(middleware::from_fn(cabecalhos_seguranca))
+        .layer(middleware::from_fn(comprimir))
+        .layer(middleware::from_fn(registrar_requisicao))
         .with_state(estado)
 }
 
@@ -353,6 +362,73 @@ async fn nao_encontrado() -> Erro {
 }
 
 // ---------- camadas ----------
+
+/// Uma linha de log por requisição, com o padrão da rota (nunca o caminho: nada de id, busca ou
+/// dado pessoal). As sondas de saúde que dão certo ficam de fora.
+async fn registrar_requisicao(req: Request, next: Next) -> Response {
+    let metodo = req.method().clone();
+    let rota = req.extensions().get::<MatchedPath>().map(|m| m.as_str().to_string());
+    let inicio = Instant::now();
+    let resp = next.run(req).await;
+    let rota = rota.as_deref().unwrap_or("(estático)");
+    if !(rota.starts_with("/health") && resp.status().is_success()) {
+        tracing::info!(
+            metodo = %metodo,
+            rota,
+            status = resp.status().as_u16(),
+            ms = inicio.elapsed().as_millis() as u64,
+            "requisição"
+        );
+    }
+    resp
+}
+
+/// Menor resposta que vale comprimir.
+const MINIMO_PARA_COMPRIMIR: usize = 1024;
+
+/// gzip no que é texto (JSON, JS, CSS): o acesso é pela rede, muitas vezes do celular.
+async fn comprimir(req: Request, next: Next) -> Response {
+    let aceita =
+        req.method() == Method::GET
+            && req.headers().get(header::ACCEPT_ENCODING).and_then(|v| v.to_str().ok()).is_some_and(|v| {
+                v.split(',').map(str::trim).any(|e| e == "gzip" || e.starts_with("gzip;q=1"))
+            });
+    let resp = next.run(req).await;
+    let texto = resp.headers().get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).is_some_and(|t| {
+        t.starts_with("text/")
+            || ["application/json", "application/javascript", "application/manifest+json", "image/svg+xml"]
+                .iter()
+                .any(|x| t.starts_with(x))
+    });
+    if !aceita
+        || !texto
+        || resp.status() != StatusCode::OK
+        || resp.headers().contains_key(header::CONTENT_ENCODING)
+    {
+        return resp;
+    }
+    let (mut partes, corpo) = resp.into_parts();
+    let Ok(bytes) = axum::body::to_bytes(corpo, usize::MAX).await else {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    };
+    if bytes.len() < MINIMO_PARA_COMPRIMIR {
+        return Response::from_parts(partes, Body::from(bytes));
+    }
+    let original = bytes.clone();
+    let comprimido = tokio::task::spawn_blocking(move || {
+        let mut gz = GzEncoder::new(Vec::new(), Compression::default());
+        gz.write_all(&original).and_then(|()| gz.finish())
+    })
+    .await;
+    let Ok(Ok(comprimido)) = comprimido else {
+        return Response::from_parts(partes, Body::from(bytes));
+    };
+    partes.headers.insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
+    partes.headers.insert(header::VARY, HeaderValue::from_static("accept-encoding"));
+    partes.headers.remove(header::CONTENT_LENGTH);
+    partes.headers.remove(header::ACCEPT_RANGES);
+    Response::from_parts(partes, Body::from(comprimido))
+}
 
 /// Recusa requisições que alteram dados vindas de outra origem (defesa contra CSRF,
 /// em conjunto com o cookie `SameSite=Lax`).
