@@ -2,7 +2,7 @@
 //! competência × rubrica, em rascunho, com a memória de cálculo ("Como chegou a este valor").
 //!
 //! - Referência das vigências: o dia 1º da competência (D30).
-//! - Base de M; faltas, atestados e extras de M−1 (D15). Só os dias de falta/atestado que caem na
+//! - Base de M; faltas, atestados, extras e trocas sem retorno (D45) de M−1 (D15). Só os dias de falta/atestado que caem na
 //!   base de M−1 descontam [HIPÓTESE].
 //! - Admissão ou desligamento no mês: nada é calculado; fica a pendência (sem proporcionalidade).
 //! - Recalcular preserva os ajustes e marca `base_mudou` quando o valor calculado mudou.
@@ -598,6 +598,9 @@ struct Contexto {
     extras: i64,
     faltas: i64,
     atestados: i64,
+    /// Trocas sem retorno de M−1 (D45): dias que cobriu e dias em que foi coberto.
+    cobriu: i64,
+    coberto: i64,
     lancamentos: Vec<LancamentoConsiderado>,
 }
 
@@ -619,6 +622,8 @@ fn contexto(
         extras: 0,
         faltas: 0,
         atestados: 0,
+        cobriu: 0,
+        coberto: 0,
         lancamentos: Vec::new(),
     };
     if let Some(i) = v.inicio.as_deref().filter(|i| *i > ini.as_str()) {
@@ -691,8 +696,71 @@ fn contexto(
             observacao: o.observacao,
         });
     }
+    trocas_sem_retorno(conn, &v.id, ant, &mut cx)?;
     cx.base_anterior = Some(base_ant);
     Ok(cx)
+}
+
+/// D45: na troca sem retorno de M−1, quem cobriu ganha um dia e quem foi coberto perde um, como
+/// um extra e uma falta. Com retorno (as duas pernas de pé), nada muda, em qualquer mês. A base
+/// de M não considera trocas.
+fn trocas_sem_retorno(
+    conn: &Connection,
+    vinculo_id: &str,
+    mes: Competencia,
+    cx: &mut Contexto,
+) -> Result<(), Erro> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT o.id, o.inicio, o.observacao, o.vinculo_id = ?1,
+                coalesce(pa.nome_social, pa.nome), coalesce(pb.nome_social, pb.nome)
+           FROM ocorrencia o JOIN ocorrencia_troca x ON x.ocorrencia_id = o.id
+           JOIN vinculo a ON a.id = o.vinculo_id JOIN pessoa pa ON pa.id = a.pessoa_id
+           JOIN vinculo b ON b.id = x.substituto_vinculo_id JOIN pessoa pb ON pb.id = b.pessoa_id
+           LEFT JOIN ocorrencia par ON par.id = x.par_ocorrencia_id AND par.excluida_em IS NULL
+          WHERE o.excluida_em IS NULL AND par.id IS NULL
+            AND (o.vinculo_id = ?1 OR x.substituto_vinculo_id = ?1)
+            AND o.inicio >= ?2 AND o.inicio < ?3
+          ORDER BY o.inicio, o.id",
+    )?;
+    type Perna = (String, String, Option<String>, bool, String, String);
+    let pernas: Vec<Perna> = stmt
+        .query_map(
+            params![vinculo_id, formatar_data(mes.primeiro_dia()), formatar_data(mes.fim_exclusivo())],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)),
+        )?
+        .collect::<Result<_, _>>()?;
+    // Falta ou atestado já descontou o dia cedido: não desconta duas vezes.
+    let descontados: Vec<String> = cx
+        .ocorrencias
+        .iter()
+        .filter(|o| o.efeito == EfeitoNaConta::Desconta)
+        .flat_map(|o| o.datas.iter().cloned())
+        .collect();
+    for (id, dia, observacao, cedeu, cedente, substituto) in pernas {
+        let (efeito, rotulo) = if !cedeu {
+            cx.cobriu += 1;
+            (EfeitoNaConta::Soma, format!("Troca: cobriu {cedente}"))
+        } else if descontados.contains(&dia) {
+            (EfeitoNaConta::Ignorada, format!("Troca: {substituto} cobriu (dia já descontado)"))
+        } else {
+            cx.coberto += 1;
+            (EfeitoNaConta::Desconta, format!("Troca: {substituto} cobriu"))
+        };
+        cx.ocorrencias.push(OcorrenciaConsiderada {
+            id,
+            tipo: rotulo,
+            efeito_tipo: "troca".into(),
+            inicio: dia.clone(),
+            fim: dia.clone(),
+            mes: mes.to_string(),
+            efeito,
+            dias: i64::from(efeito != EfeitoNaConta::Ignorada),
+            datas: if efeito == EfeitoNaConta::Ignorada { Vec::new() } else { vec![dia] },
+            observacao,
+        });
+    }
+    cx.ocorrencias.sort_by(|a, b| a.inicio.cmp(&b.inicio));
+    Ok(())
 }
 
 struct Calculado {
@@ -784,12 +852,14 @@ fn calcular_rubrica(
         .filter(|l| l.papel == PapelLancamento::Marmita)
         .map(|l| l.valor_centavos)
         .sum::<i64>();
+    // A troca sem retorno entra na conta como extra e como falta.
+    let (extras, faltas) = (cx.extras + cx.cobriu, cx.faltas + cx.coberto);
     let res = if vt {
         beneficios::vt_v2(beneficios::EntradaVt {
             vt_dia: p.valor,
             dias_base: b.dias,
-            extras: cx.extras,
-            faltas: cx.faltas,
+            extras,
+            faltas,
             atestados: cx.atestados,
             creditado_centavos: creditado,
         })
@@ -797,8 +867,8 @@ fn calcular_rubrica(
         Some(beneficios::va_v2(beneficios::EntradaVa {
             va_dia: p.valor,
             dias_base: b.dias,
-            extras: cx.extras,
-            faltas: cx.faltas,
+            extras,
+            faltas,
             atestados: cx.atestados,
             marmitas_centavos: marmitas,
             creditado_centavos: creditado,
@@ -817,11 +887,16 @@ fn calcular_rubrica(
         conta: format!("{dia} × {} dias ({})", b.dias, b.regra.rotulo()),
         valor_centavos: res.base_centavos,
     });
-    let saldo = cx.extras - cx.faltas - cx.atestados;
+    let saldo = extras - faltas - cx.atestados;
+    let trocas = if cx.cobriu + cx.coberto > 0 {
+        format!(" + {} de trocas que cobriu − {} de trocas em que foi coberto", cx.cobriu, cx.coberto)
+    } else {
+        String::new()
+    };
     m.linhas.push(LinhaConta {
         rotulo: "Diferença do mês anterior".into(),
         conta: format!(
-            "{dia} × ({} extras − {} faltas − {} atestados = {saldo}){}",
+            "{dia} × ({} extras − {} faltas − {} atestados{trocas} = {saldo}){}",
             cx.extras,
             cx.faltas,
             cx.atestados,

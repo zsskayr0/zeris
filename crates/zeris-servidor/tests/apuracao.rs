@@ -516,3 +516,65 @@ async fn parametro_aposentado_nao_aceita_valor() {
             .unwrap()
     );
 }
+
+#[tokio::test]
+async fn troca_sem_retorno_ajusta_os_dois_e_com_retorno_nao_muda_nada() {
+    let a = ambiente();
+    a.parametro("va_dia", 2000, "2026-11-01").await;
+    a.parametro("vt_dia", 1020, "2026-11-01").await;
+    let mut ids = Vec::new();
+    for nome in ["Ana Troca Exemplo", "Beto Troca Exemplo", "Cida Troca Exemplo"] {
+        let (pessoa, vinculo) = a.pessoa(nome).await;
+        a.beneficios(&pessoa, &vinculo, true, true, false, "2026-11-01").await;
+        ids.push(pessoa);
+    }
+    let [ana, beto, cida] = [ids[0].clone(), ids[1].clone(), ids[2].clone()];
+    let troca = async |de: &str, dia_x: &str, para: &str, dia_y: Option<&str>| {
+        let corpo = json!({ "pessoa_a": de, "dia_x": dia_x, "pessoa_b": para, "dia_y": dia_y });
+        a.ok("administrativo", "POST", "/api/v1/escala/trocas", Some(corpo)).await
+    };
+    // Sem retorno: Beto cobre Ana; depois Cida cobre Beto (a mesma pessoa cobre e é coberta).
+    troca(&ana, "2026-11-04", &beto, None).await;
+    troca(&beto, "2026-11-05", &cida, None).await;
+    // Com retorno, no mesmo mês e em mês diferente: nada muda.
+    let com_retorno = troca(&ana, "2026-11-10", &cida, Some("2026-11-11")).await;
+    troca(&ana, "2026-11-20", &cida, Some("2026-12-03")).await;
+    // Dia cedido e com falta: desconta uma vez só.
+    troca(&ana, "2026-11-16", &beto, None).await;
+    a.ocorrencia(json!({ "pessoa_id": ana, "tipo_id": FALTA, "inicio": "2026-11-16" })).await;
+
+    let conferir = |r: &Value, saldos: [i64; 3]| {
+        for (nome, saldo) in
+            ["Ana Troca Exemplo", "Beto Troca Exemplo", "Cida Troca Exemplo"].iter().zip(saldos)
+        {
+            let l = linha(&r["apuracao"], nome);
+            // Dezembro de 2026 tem 23 dias úteis sem feriado cadastrado: a base não vê as trocas.
+            assert_eq!(l["va"]["memoria"]["base"]["dias"], 23, "{l}");
+            assert_eq!(l["va"]["valor_calculado"], 2000 * (23 + saldo), "{nome}: {l}");
+            assert_eq!(l["vt"]["valor_calculado"], 1020 * (23 + saldo), "{nome}: {l}");
+        }
+    };
+    let r = a.calcular("2026-12").await;
+    conferir(&r, [-2, 1, 1]);
+
+    let va = &linha(&r["apuracao"], "Beto Troca Exemplo")["va"]["memoria"];
+    let como: Vec<(&str, &str, &str)> = va["ocorrencias"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|o| (o["inicio"].as_str().unwrap(), o["tipo"].as_str().unwrap(), o["efeito"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        como,
+        [
+            ("2026-11-04", "Troca: cobriu Ana Troca Exemplo", "soma"),
+            ("2026-11-05", "Troca: Cida Troca Exemplo cobriu", "desconta"),
+            ("2026-11-16", "Troca: cobriu Ana Troca Exemplo", "soma"),
+        ]
+    );
+
+    // Apagada a volta, a ida fica sem retorno.
+    let volta = com_retorno["ids"][1].as_str().unwrap();
+    a.ok("administrativo", "DELETE", &format!("/api/v1/ocorrencias/{volta}"), None).await;
+    conferir(&a.calcular("2026-12").await, [-3, 1, 2]);
+}
