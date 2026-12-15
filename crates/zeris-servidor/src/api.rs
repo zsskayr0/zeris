@@ -54,6 +54,7 @@ use crate::rotas_pessoas as pessoas;
         pessoas::alterar_escala_vinculo,
         pessoas::alterar_salario_vinculo,
         pessoas::linha_do_tempo,
+        pessoas::linha_do_tempo_faixas,
         pessoas::periodo_cargo_vinculo,
         pessoas::periodo_escala_vinculo,
         pessoas::periodo_departamento_vinculo,

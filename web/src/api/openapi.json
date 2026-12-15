@@ -9247,6 +9247,98 @@
         ]
       }
     },
+    "/api/v1/linha-do-tempo/faixas": {
+      "get": {
+        "tags": [
+          "pessoas"
+        ],
+        "operationId": "linha_do_tempo_faixas",
+        "parameters": [
+          {
+            "name": "de",
+            "in": "query",
+            "description": "Primeiro dia da janela (inclusive); só entram as faixas que a tocam.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ate",
+            "in": "query",
+            "description": "Último dia da janela (inclusive).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tipos",
+            "in": "query",
+            "description": "Tipos de faixa separados por vírgula: `vinculo`, `cargo`, `escala`, `departamento`,\n`salario`, `ferias`, `afastamento`. Sem o filtro, todos.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "departamento",
+            "in": "query",
+            "description": "Id do departamento: só quem esteve nele na janela (mostra todas as faixas dessa pessoa).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pessoa",
+            "in": "query",
+            "description": "Id da pessoa.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Intervalos da vida de cada pessoa na casa (vínculo, cargo, escala, departamento, salário, férias, afastamento), por nome, para o gráfico. Mesmas regras de visibilidade da lista de eventos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListaFaixas"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Data ou tipo inválido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
     "/api/v1/listas": {
       "get": {
         "tags": [
@@ -22393,6 +22485,41 @@
           }
         }
       },
+      "Faixa": {
+        "type": "object",
+        "description": "Um intervalo na vida da pessoa na casa.",
+        "required": [
+          "tipo",
+          "valor",
+          "vinculo_id"
+        ],
+        "properties": {
+          "fim": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Último dia, inclusive. Nulo: aberto (vigente, ou afastamento sem volta)."
+          },
+          "inicio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Primeiro dia (`AAAA-MM-DD`). Nulo: desde a admissão, que ainda não foi informada (D47)."
+          },
+          "tipo": {
+            "$ref": "#/components/schemas/TipoFaixa"
+          },
+          "valor": {
+            "type": "string",
+            "description": "Texto pronto para mostrar: tipo de vínculo, nome do cargo, escala, departamento, salário,\n\"Férias\"; no afastamento, o nome do tipo (\"Afastamento\" para quem não vê a classe dele)."
+          },
+          "vinculo_id": {
+            "type": "string"
+          }
+        }
+      },
       "Fechamento": {
         "type": "object",
         "required": [
@@ -25121,6 +25248,21 @@
               "$ref": "#/components/schemas/GrupoExtras"
             },
             "description": "Por nome do beneficiário."
+          }
+        }
+      },
+      "ListaFaixas": {
+        "type": "object",
+        "required": [
+          "pessoas"
+        ],
+        "properties": {
+          "pessoas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PessoaFaixas"
+            },
+            "description": "Por nome."
           }
         }
       },
@@ -28592,6 +28734,45 @@
           }
         }
       },
+      "PessoaFaixas": {
+        "type": "object",
+        "required": [
+          "pessoa",
+          "faixas"
+        ],
+        "properties": {
+          "admissao": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Primeira admissão da pessoa, se alguma foi informada."
+          },
+          "departamento": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Departamento hoje (para ordenar)."
+          },
+          "desligamento": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Último dia, se a pessoa não tem nenhum vínculo aberto."
+          },
+          "faixas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Faixa"
+            }
+          },
+          "pessoa": {
+            "$ref": "#/components/schemas/PessoaDoEvento"
+          }
+        }
+      },
       "PessoaLinha": {
         "type": "object",
         "description": "Uma linha da lista de Pessoas (uma por pessoa).",
@@ -30825,6 +31006,19 @@
           "ferias_fim",
           "afastamento_inicio",
           "afastamento_fim"
+        ]
+      },
+      "TipoFaixa": {
+        "type": "string",
+        "description": "O que a faixa mostra.",
+        "enum": [
+          "vinculo",
+          "cargo",
+          "escala",
+          "departamento",
+          "salario",
+          "ferias",
+          "afastamento"
         ]
       },
       "TipoPendencia": {

@@ -1068,3 +1068,20 @@ pub async fn linha_do_tempo(
     let vis = crate::pessoas::Visibilidade::de(usuario.papel);
     Ok(Json(estado.banco.ler(move |c| crate::linha_do_tempo::listar(c, vis, &f)).await?))
 }
+
+#[utoipa::path(get, path = "/api/v1/linha-do-tempo/faixas", tag = "pessoas", operation_id = "linha_do_tempo_faixas",
+    security(("sessao" = [])),
+    params(crate::linha_do_tempo::FiltroFaixas),
+    responses(
+        (status = 200, description = "Intervalos da vida de cada pessoa na casa (vínculo, cargo, escala, departamento, salário, férias, afastamento), por nome, para o gráfico. Mesmas regras de visibilidade da lista de eventos", body = crate::linha_do_tempo::ListaFaixas),
+        (status = 401, description = "Sem sessão válida", body = CorpoErro),
+        (status = 422, description = "Data ou tipo inválido", body = CorpoErro),
+    ))]
+pub async fn linha_do_tempo_faixas(
+    State(estado): State<Estado>,
+    Autenticado(usuario): Autenticado,
+    Query(f): Query<crate::linha_do_tempo::FiltroFaixas>,
+) -> Result<Json<crate::linha_do_tempo::ListaFaixas>, Erro> {
+    let vis = crate::pessoas::Visibilidade::de(usuario.papel);
+    Ok(Json(estado.banco.ler(move |c| crate::linha_do_tempo::faixas(c, vis, &f)).await?))
+}
