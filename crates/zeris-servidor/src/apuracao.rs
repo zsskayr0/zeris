@@ -357,6 +357,8 @@ fn vinculos(conn: &Connection, c: Competencia) -> Result<Vec<VinculoApurado>, Er
          WHERE v.tipo <> 'externo_extra' AND p.mesclada_em IS NULL
            AND v.inicio IS NOT NULL AND v.inicio < ?2 AND (v.encerramento IS NULL OR v.encerramento >= ?1)
            AND (v.encerramento_desconhecido = 0 OR v.ultima_informacao >= ?1)
+           AND (v.tipo <> 'clt' OR EXISTS (SELECT 1 FROM vinculo_escala s
+                 WHERE s.vinculo_id = v.id AND s.inicio < ?2 AND (s.fim IS NULL OR s.fim > ?1)))
          ORDER BY 3 COLLATE NOCASE, v.id",
     )?;
     let v = stmt

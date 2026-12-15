@@ -4468,6 +4468,8 @@ export interface components {
              * @description Versão que foi enviada. Menor que `versao`: há Complemento do folha do mês.
              */
             enviado_versao?: number | null;
+            /** @description CLT sem escala no mês: fora dos benefícios e da folha, sem bloquear os outros. */
+            escala_a_definir?: components["schemas"]["VinculoSemAdmissao"][];
             estado: components["schemas"]["EstadoFechamento"];
             /** @description Quem teve o folha do mês mudado desde a versão aprovada (vale mesmo com `deriva` nula). */
             folha_mudou: string[];

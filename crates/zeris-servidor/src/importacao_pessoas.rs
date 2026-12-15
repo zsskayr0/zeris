@@ -300,6 +300,8 @@ fn vinculo(tx: &Transaction<'_>, r: &Registro) -> Result<Vinculo, Erro> {
         .get("salario_individual")
         .map(|s| reais_em_centavos(s).map_err(|_| invalido("salário individual inválido (use 2.000,00)")))
         .transpose()?;
+    let tipo_escala = r.get("escala").map(tipo_escala).transpose()?;
+    let plantao_a_definir = tipo_escala == Some(TipoEscala::Plantao12x36) && equipe_id.is_none();
     let novo = NovoVinculo {
         tipo,
         inicio: dia("admissao")?,
@@ -310,13 +312,15 @@ fn vinculo(tx: &Transaction<'_>, r: &Registro) -> Result<Vinculo, Erro> {
         primeiro_emprego: marcado("primeiro_emprego")?,
         aso_data: dia("aso_data")?,
         sindicato_id,
-        tipo_escala: r.get("escala").map(tipo_escala).transpose()?,
+        tipo_escala: tipo_escala.filter(|_| !plantao_a_definir),
+        plantao_a_definir,
         equipe_id,
         turno,
         codigo_contabilidade: r.get("codigo_contabilidade").map(str::to_string),
         matricula: matricula(r)?,
         especialidade: r.get("especialidade").map(str::to_string),
         salario_individual_centavos: salario,
+        historico: desligamento.is_some(),
     };
     Ok(Vinculo { novo, elegibilidade, desligamento })
 }

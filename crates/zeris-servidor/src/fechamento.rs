@@ -159,6 +159,9 @@ pub struct Fechamento {
     pub compensacoes_abertas: i64,
     /// Vínculos ativos sem admissão: fora dos benefícios e da folha, sem bloquear os outros.
     pub admissao_a_confirmar: Vec<crate::folha::VinculoSemAdmissao>,
+    /// CLT sem escala no mês: fora dos benefícios e da folha, sem bloquear os outros.
+    #[serde(default)]
+    pub escala_a_definir: Vec<crate::folha::VinculoSemAdmissao>,
     /// Valores com o selo "Ajustado" (itens dos benefícios e células da folha): aviso antes de
     /// aprovar, sem bloquear.
     pub ajustados: i64,
@@ -681,6 +684,7 @@ pub fn fechamento(conn: &Connection, c: Competencia) -> Result<Fechamento, Erro>
         itens_de(&a).filter(|(_, _, i)| i.ajustado).count() as i64 + crate::folha::ajustadas(conn, c)?;
     Ok(Fechamento {
         admissao_a_confirmar: crate::folha::sem_admissao(conn)?,
+        escala_a_definir: crate::folha::sem_escala(conn, c)?,
         ajustados,
         competencia: c.to_string(),
         estado: f.as_ref().map_or(EstadoFechamento::Rascunho, |f| f.estado),

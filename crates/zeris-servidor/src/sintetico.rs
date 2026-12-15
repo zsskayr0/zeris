@@ -598,6 +598,8 @@ fn vinculo(tipo: TipoVinculo, inicio: Option<Date>) -> NovoVinculo {
         matricula: None,
         especialidade: None,
         salario_individual_centavos: None,
+        historico: false,
+        plantao_a_definir: false,
     }
 }
 

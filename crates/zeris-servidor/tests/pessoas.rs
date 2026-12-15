@@ -381,14 +381,14 @@ async fn cpf_validado_e_unico_e_obrigatorios_por_tipo() {
     let (s, e) = a.criar_pessoa(base(&c.to_string()), "chave-cpf-repetido").await;
     assert_eq!((s, e["erro"].as_str()), (StatusCode::CONFLICT, Some("cpf_em_uso")));
 
-    // CLT exige escala; contrato exige especialidade; externo exige telefone e PIX.
+    // CLT sem escala entra, com pendência (D48); contrato exige especialidade; externo exige telefone e PIX.
     let (s, e) = a
         .criar_pessoa(
             json!({ "nome": "Felipe Exemplo", "tipo": "clt", "inicio": "2025-01-02", "cargo_id": cargo }),
             "chave-clt-sem-escala",
         )
         .await;
-    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY, "{e}");
+    assert_eq!(s, StatusCode::CREATED, "{e}");
     let (s, _) = a
         .criar_pessoa(
             json!({ "nome": "Gabriela Exemplo", "tipo": "contrato", "inicio": "2025-01-02" }),

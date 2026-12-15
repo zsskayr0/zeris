@@ -21911,6 +21911,13 @@
             "format": "int64",
             "description": "Versão que foi enviada. Menor que `versao`: há Complemento do folha do mês."
           },
+          "escala_a_definir": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VinculoSemAdmissao"
+            },
+            "description": "CLT sem escala no mês: fora dos benefícios e da folha, sem bloquear os outros."
+          },
           "estado": {
             "$ref": "#/components/schemas/EstadoFechamento"
           },

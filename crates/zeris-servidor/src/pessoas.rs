@@ -896,9 +896,12 @@ impl VinculoBd {
         }
         let inicio = self.datas.inicio.unwrap_or_else(inicio_a_confirmar);
         let fim = self.datas.fim_exclusivo();
+        // Sem cargo ou escala desde o começo (D48), a primeira linha pode começar quando for
+        // definida; só a série que começa junto com o vínculo precisa cobri-lo inteiro.
+        let desde_o_comeco = |ls: &[LinhaSerie]| ls.iter().any(|l| l.vigencia.inicio <= inicio);
         let cobre = match serie {
-            Serie::VinculoCargo => self.tipo.exige_cargo(),
-            Serie::VinculoEscala => self.tipo.exige_escala(),
+            Serie::VinculoCargo => self.tipo.exige_cargo() && desde_o_comeco(&self.cargo),
+            Serie::VinculoEscala => self.tipo.exige_escala() && desde_o_comeco(&self.escala),
             _ => false,
         };
         Ok(if cobre { Limite::Cobertura { inicio, fim } } else { Limite::Dentro { inicio, fim } })
@@ -1130,6 +1133,10 @@ fn principal<'a>(vinculos: &[&'a VinculoBd], d: Date) -> Option<(&'a VinculoBd, 
     com_situacao.iter().min_by_key(|(v, _)| v.ordem()).copied()
 }
 
+fn na_casa(v: &VinculoBd, d: Date) -> bool {
+    !matches!(v.situacao(d), Some(Situacao::Desligado | Situacao::Desconhecida))
+}
+
 fn numeros(vinculos: &[&VinculoBd]) -> HashMap<String, u32> {
     let mut ordenados: Vec<&&VinculoBd> = vinculos.iter().collect();
     ordenados.sort_by_key(|v| v.ordem());
@@ -1350,6 +1357,14 @@ pub fn listar(conn: &Connection, papel: Papel, f: &FiltroLista) -> Result<Vec<Pe
                     vinculos.iter().any(|v| v.tipo != TipoVinculo::ExternoExtra && v.datas.inicio.is_none()),
                 ),
                 ("desligamento", vinculos.iter().any(|v| v.datas.encerramento_desconhecido)),
+                (
+                    "cargo",
+                    vinculos.iter().any(|v| na_casa(v, em) && v.tipo.exige_cargo() && v.cargo.is_empty()),
+                ),
+                (
+                    "escala",
+                    vinculos.iter().any(|v| na_casa(v, em) && v.tipo.exige_escala() && v.escala.is_empty()),
+                ),
             ]
             .into_iter()
             .filter(|(_, falta)| *falta)
@@ -1790,6 +1805,13 @@ fn pendencias(
                 alvo_id: v.id.clone(),
             });
         };
+        let na_casa = !matches!(v.situacao, Some(Situacao::Desligado | Situacao::Desconhecida));
+        if na_casa && v.tipo.exige_cargo() && v.cargo.is_empty() {
+            falta("cargo_a_definir", "Cargo a definir");
+        }
+        if na_casa && v.tipo.exige_escala() && v.escala.is_empty() {
+            falta("escala_a_definir", "Escala a definir");
+        }
         if v.tipo != TipoVinculo::ExternoExtra && v.inicio.is_none() {
             falta("admissao_a_confirmar", "Admissão a confirmar");
         }
@@ -2022,6 +2044,12 @@ pub struct NovoVinculo {
     /// Salário individual (exceção, rara). Sem ele vale o salário do cargo.
     #[serde(default)]
     pub salario_individual_centavos: Option<i64>,
+    /// Só o importador: vínculo de quem já saiu aceita cargo e plantão desativados (D48).
+    #[serde(skip)]
+    pub historico: bool,
+    /// Só o importador: 12x36 sem plantão no arquivo fica "a definir" (D48).
+    #[serde(skip)]
+    pub plantao_a_definir: bool,
 }
 
 /// Pessoa nova com o primeiro vínculo.
@@ -2103,17 +2131,27 @@ fn valor_escala(
             match ativa {
                 None => Err(Erro::Invalido("plantão inexistente".into())),
                 Some(false) => Err(Erro::Invalido("plantão desativado".into())),
-                Some(true) => Ok(vec![Sql::Text(tipo.como_str().into()), Sql::Text(eq.into()), Sql::Null]),
+                Some(true) => Ok(cru_escala(tipo, Some(eq), None)),
             }
         }
         (TipoEscala::Plantao12x36, None) => Err(Erro::Invalido("a escala 12x36 exige o plantão".into())),
         (_, Some(_)) => Err(Erro::Invalido("só a escala 12x36 tem plantão".into())),
-        (_, None) => Ok(vec![
-            Sql::Text(tipo.como_str().into()),
-            Sql::Null,
-            turno.map_or(Sql::Null, |t| Sql::Text(t.como_str().into())),
-        ]),
+        (_, None) => Ok(cru_escala(tipo, None, turno)),
     }
+}
+
+/// Colunas da linha de escala, sem conferir o plantão.
+fn cru_escala(tipo: TipoEscala, equipe_id: Option<&str>, turno: Option<Turno>) -> Valor {
+    vec![
+        Sql::Text(tipo.como_str().into()),
+        equipe_id.map_or(Sql::Null, |e| Sql::Text(e.into())),
+        turno.filter(|_| equipe_id.is_none()).map_or(Sql::Null, |t| Sql::Text(t.como_str().into())),
+    ]
+}
+
+/// Colunas da linha de cargo, sem conferir o cargo.
+fn cru_cargo(cargo_id: &str, confianca: bool) -> Valor {
+    vec![Sql::Text(cargo_id.into()), Sql::Integer(i64::from(confianca))]
 }
 
 fn valor_cargo(tx: &Connection, cargo_id: &str, confianca: bool) -> Result<Valor, Erro> {
@@ -2122,7 +2160,7 @@ fn valor_cargo(tx: &Connection, cargo_id: &str, confianca: bool) -> Result<Valor
     match ativo {
         None => Err(Erro::Invalido("cargo inexistente".into())),
         Some(false) => Err(Erro::Invalido("cargo desativado".into())),
-        Some(true) => Ok(vec![Sql::Text(cargo_id.into()), Sql::Integer(i64::from(confianca))]),
+        Some(true) => Ok(cru_cargo(cargo_id, confianca)),
     }
 }
 
@@ -2173,9 +2211,6 @@ fn criar_vinculo(
     {
         return Err(Erro::Invalido("o vínculo externo não tem cargo, escala nem salário".into()));
     }
-    if tipo.exige_cargo() && cargo_id.is_none() {
-        return Err(Erro::Invalido("informe o cargo".into()));
-    }
     // Padrão do cargo: sem escala informada, o vínculo herda o regime do cargo (só na criação).
     let regime_cargo: Option<TipoEscala> = match cargo_id {
         Some(c) if tipo.aceita_cargo_e_escala() => tx
@@ -2187,10 +2222,8 @@ fn criar_vinculo(
             .filter(|t| *t != TipoEscala::Plantao12x36 || n.equipe_id.is_some()),
         _ => None,
     };
-    let tipo_escala = n.tipo_escala.or(regime_cargo);
-    if tipo.exige_escala() && tipo_escala.is_none() {
-        return Err(Erro::Invalido("informe a escala".into()));
-    }
+    // Com o plantão a definir, nem o regime do cargo entra no lugar do que o arquivo disse.
+    let tipo_escala = n.tipo_escala.or(regime_cargo).filter(|_| !n.plantao_a_definir);
     if tipo == TipoVinculo::ExternoExtra {
         let (telefone, pix): (Option<String>, Option<String>) =
             tx.query_row("SELECT telefone, pix_chave FROM pessoa WHERE id = ?1", [pessoa_id], |r| {
@@ -2226,7 +2259,12 @@ fn criar_vinculo(
             )));
         }
     }
-    let valor_cargo_v = cargo_id.map(|c| valor_cargo(tx, c, n.cargo_confianca)).transpose()?;
+    let valor_cargo_v = cargo_id
+        .map(|c| match n.historico {
+            true => Ok(cru_cargo(c, n.cargo_confianca)),
+            false => valor_cargo(tx, c, n.cargo_confianca),
+        })
+        .transpose()?;
     let departamento_informado = n.departamento_id.as_deref().map(str::trim).filter(|c| !c.is_empty());
     if departamento_informado.is_some() && !tipo.aceita_cargo_e_escala() {
         return Err(Erro::Invalido("o vínculo externo não tem departamento".into()));
@@ -2251,8 +2289,12 @@ fn criar_vinculo(
     if let Some(s) = sindicato_id {
         CampoVinculo::SindicatoId.normalizar(tx, Some(&ValorCampo::Texto(s.to_string())))?;
     }
-    let valor_escala_v =
-        tipo_escala.map(|t| valor_escala(tx, t, n.equipe_id.as_deref(), n.turno)).transpose()?;
+    let valor_escala_v = tipo_escala
+        .map(|t| match n.historico && (t == TipoEscala::Plantao12x36) == n.equipe_id.is_some() {
+            true => Ok(cru_escala(t, n.equipe_id.as_deref(), n.turno)),
+            false => valor_escala(tx, t, n.equipe_id.as_deref(), n.turno),
+        })
+        .transpose()?;
     if tipo_escala.is_none() && n.equipe_id.is_some() {
         return Err(Erro::Invalido("informe o tipo de escala do plantão".into()));
     }
@@ -3984,6 +4026,19 @@ pub(crate) fn completar_serie_vinculo(
     valor: ValorVinculo,
     admissao: &str,
 ) -> Result<Efeito, Erro> {
+    // Já gravado e igual: nem confere se o cargo ou o plantão continuam ativos.
+    let gravado = match &valor {
+        ValorVinculo::Cargo(Some((c, conf))) => Some((Serie::VinculoCargo, cru_cargo(c, *conf))),
+        ValorVinculo::Escala(Some((t, eq, turno))) => {
+            Some((Serie::VinculoEscala, cru_escala(*t, eq.as_deref(), *turno)))
+        }
+        _ => None,
+    };
+    if let Some((serie, igual)) = gravado
+        && vigencias::carregar(tx, serie, vinculo_id)?.last().is_some_and(|a| a.valor == igual)
+    {
+        return Ok(Efeito::Igual);
+    }
     let (serie, novo) = match &valor {
         ValorVinculo::Cargo(Some((c, conf))) => (Serie::VinculoCargo, valor_cargo(tx, c, *conf)?),
         ValorVinculo::Departamento(Some(d)) => (Serie::VinculoDepartamento, valor_departamento(tx, d)?),

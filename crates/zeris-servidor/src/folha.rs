@@ -239,7 +239,9 @@ fn vinculos_clt(conn: &Connection, ini: Date, fim: Date) -> Result<Vec<Vinculo>,
           WHERE v.tipo = 'clt' AND p.mesclada_em IS NULL
             AND v.inicio IS NOT NULL AND v.inicio <= ?2
             AND (v.encerramento IS NULL OR v.encerramento >= ?1)
-            AND (v.encerramento_desconhecido = 0 OR v.ultima_informacao >= ?1)",
+            AND (v.encerramento_desconhecido = 0 OR v.ultima_informacao >= ?1)
+            AND EXISTS (SELECT 1 FROM vinculo_escala s
+                 WHERE s.vinculo_id = v.id AND s.inicio <= ?2 AND (s.fim IS NULL OR s.fim > ?1))",
     )?;
     let mut v = stmt
         .query_map([formatar_data(ini), formatar_data(fim)], |r| {
@@ -268,6 +270,31 @@ pub(crate) fn sem_admissao(conn: &Connection) -> Result<Vec<VinculoSemAdmissao>,
     )?;
     let mut v = stmt
         .query_map([], |r| {
+            Ok(VinculoSemAdmissao {
+                vinculo_id: r.get(0)?,
+                pessoa_id: r.get(1)?,
+                nome: r.get(2)?,
+                tipo: r.get(3)?,
+            })
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    v.sort_by_cached_key(|v| (normalizar_busca(&v.nome), v.vinculo_id.clone()));
+    Ok(v)
+}
+
+/// CLT que entraria no mês mas não tem escala nele: fica de fora até ela ser definida (D48).
+pub(crate) fn sem_escala(conn: &Connection, c: Competencia) -> Result<Vec<VinculoSemAdmissao>, Erro> {
+    let mut stmt = conn.prepare(
+        "SELECT v.id, p.id, p.nome, v.tipo FROM vinculo v JOIN pessoa p ON p.id = v.pessoa_id
+          WHERE v.tipo = 'clt' AND p.mesclada_em IS NULL AND v.inicio IS NOT NULL AND v.inicio < ?2
+            AND (v.encerramento IS NULL OR v.encerramento >= ?1)
+            AND (v.encerramento_desconhecido = 0 OR v.ultima_informacao >= ?1)
+            AND NOT EXISTS (SELECT 1 FROM vinculo_escala s
+                 WHERE s.vinculo_id = v.id AND s.inicio < ?2 AND (s.fim IS NULL OR s.fim > ?1))",
+    )?;
+    let mes = [formatar_data(c.primeiro_dia()), formatar_data(c.fim_exclusivo())];
+    let mut v = stmt
+        .query_map(mes, |r| {
             Ok(VinculoSemAdmissao {
                 vinculo_id: r.get(0)?,
                 pessoa_id: r.get(1)?,
@@ -437,6 +464,10 @@ fn sem_valores(conn: &Connection, c: Competencia, concedidas: &[Concessao]) -> R
     let sem_admissao = sem_admissao(conn)?.into_iter().filter(|v| v.tipo == "clt").count();
     if sem_admissao > 0 {
         avisos.push(format!("{sem_admissao} vínculo(s) CLT com a admissão a confirmar ficaram de fora"));
+    }
+    let sem_escala = sem_escala(conn, c)?.len();
+    if sem_escala > 0 {
+        avisos.push(format!("{sem_escala} vínculo(s) CLT com a escala a definir ficaram de fora"));
     }
     avisos.sort();
     avisos.dedup();

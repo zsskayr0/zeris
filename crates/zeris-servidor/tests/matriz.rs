@@ -1284,6 +1284,12 @@ fn preparar(a: &Ambiente, metodo: &str, caminho: &str, sessao_id: &str, n: usize
             a.estado
                 .banco
                 .escrever_sync(|tx| {
+                    tx.execute(
+                        "INSERT INTO vinculo_escala (id, vinculo_id, inicio, tipo_escala)
+                         SELECT 'escala-' || id, id, inicio, 'expediente_5x2' FROM vinculo WHERE id = ?1
+                            AND NOT EXISTS (SELECT 1 FROM vinculo_escala WHERE vinculo_id = ?1)",
+                        [&vinculo],
+                    )?;
                     Ok(tx.execute("UPDATE vinculo SET tipo = 'clt' WHERE id = ?1", [&vinculo])?)
                 })
                 .unwrap();

@@ -335,3 +335,82 @@ fn importador_aceita_sem_admissao_e_desligado_sem_data() {
     assert_eq!(r.linhas.iter().filter(|l| l.situacao == Situacao::JaExiste).count(), 2, "{r:?}");
     assert_eq!(a.contar("SELECT count(*) FROM vinculo"), 6);
 }
+
+#[tokio::test]
+async fn clt_sem_cargo_ou_escala_entra_com_pendencia_e_fica_fora_sem_escala() {
+    let a = ambiente();
+    a.parametro("va_dia", 2000, "2026-11-01").await;
+    let c = a
+        .ok(
+            "administrativo",
+            "POST",
+            "/api/v1/pessoas",
+            Some(json!({ "nome": "Joana Semescala Exemplo", "tipo": "clt", "inicio": "2026-01-05" })),
+        )
+        .await;
+    let (p, v) = (c["id"].as_str().unwrap().to_string(), c["vinculo_id"].as_str().unwrap().to_string());
+    let perfil = a.perfil(&p).await;
+    assert_eq!(tipos_de_pendencia(&perfil), ["cargo_a_definir", "escala_a_definir"], "{perfil}");
+    let lista = a.ok("direcao", "GET", "/api/v1/pessoas", None).await;
+    assert!(lista.to_string().contains("\"a_confirmar\":[\"cargo\",\"escala\"]"), "{lista}");
+    assert_eq!(a.nomes_apurados().await, Vec::<String>::new());
+    let f = a.fechamento().await;
+    assert_eq!(f["escala_a_definir"][0]["nome"], "Joana Semescala Exemplo", "{f}");
+    assert_eq!(f["bloqueios"], json!([]));
+    let (nomes, avisos) = a.nomes_na_folha().await;
+    assert_eq!(nomes, Vec::<String>::new());
+    assert!(avisos.contains("escala a definir"), "{avisos}");
+
+    // Definida depois da admissão, sem obrigar a voltar até ela.
+    let versoes = perfil["vinculos"][0]["versoes"].clone();
+    a.ok(
+        "direcao",
+        "POST",
+        &format!("/api/v1/vinculos/{v}/escala"),
+        Some(json!({ "valor": { "tipo": "expediente_5x2" }, "a_partir_de": "2026-11-01",
+                     "tipo": "mudanca", "versao": versoes["escala"] })),
+    )
+    .await;
+    let perfil = a.perfil(&p).await;
+    assert_eq!(tipos_de_pendencia(&perfil), ["cargo_a_definir"], "{perfil}");
+    assert_eq!(a.nomes_na_folha().await.0, ["JOANA SEMESCALA EXEMPLO"]);
+    assert_eq!(a.fechamento().await["escala_a_definir"], json!([]));
+}
+
+#[test]
+fn importador_aceita_sem_cargo_e_escala_e_cargo_desativado_so_no_desligado() {
+    let a = ambiente();
+    a.estado
+        .banco
+        .escrever_sync(|tx| {
+            let d = contas::usuario_por_login(tx, "direcao")?;
+            let cargo = serde_json::from_value(json!({ "nome": "Cargo Antigo" })).unwrap();
+            cadastros::criar_cargo(tx, &d, &cargo)?;
+            tx.execute("UPDATE cargo SET ativo = 0 WHERE nome = 'Cargo Antigo'", [])?;
+            Ok(())
+        })
+        .unwrap();
+    let cab = "nome;regime;admissao;situacao;desligamento;motivo_desligamento;cargo;escala";
+    let rodar =
+        |texto: &str| a.estado.banco.com_conexao_escrita(|c| importar(c, texto, "direcao", false)).unwrap();
+    let csv = format!(
+        "{cab}\n\
+         Kaio Semtudo Fictício;clt;05/01/2026;;;;;\n\
+         Lia Plantao Fictícia;clt;05/01/2026;;;;Cargo Exemplo;12x36\n\
+         Meg Antiga Fictícia;clt;;desligado;;;Cargo Antigo;\n\
+         Nei Antigo Fictício;clt;02/01/2020;desligado;30/06/2020;Fim de exemplo;Cargo Antigo;12x36\n"
+    );
+    let r = rodar(&csv);
+    assert!(r.aplicado, "{r:?}");
+    assert_eq!(a.contar("SELECT count(*) FROM vinculo"), 4);
+    assert_eq!(a.contar("SELECT count(*) FROM vinculo_escala"), 0);
+    assert_eq!(a.contar("SELECT count(*) FROM vinculo_cargo"), 3);
+    let antes = a.contar("SELECT count(*) FROM auditoria");
+    let r = rodar(&csv);
+    assert_eq!(r.linhas.iter().filter(|l| l.situacao == Situacao::JaExiste).count(), 4, "{r:?}");
+    assert_eq!(a.contar("SELECT count(*) FROM auditoria"), antes);
+
+    let r = rodar(&format!("{cab}\nOto Ativo Fictício;clt;05/01/2026;;;;Cargo Antigo;5x2\n"));
+    let Situacao::Erro(e) = &r.linhas[0].situacao else { panic!("{r:?}") };
+    assert!(e.contains("desativado"), "{e}");
+}
