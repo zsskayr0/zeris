@@ -16,6 +16,20 @@ import { pronto, servidorFalso, usuario } from "@/teste/servidor";
 const HOJE = "2026-12-12";
 const DIA_PADRAO = "2026-12-14";
 
+const faixasDe = (id: string, nome: string, equipe: string | null, valor: string, extra: object[] = []) => ({
+  pessoa: { id, nome, matricula: 1 },
+  admissao: "2025-01-01",
+  desligamento: null,
+  departamento: null,
+  equipe,
+  faixas: [{ tipo: "escala", valor, equipe, vinculo_id: `v-${id}`, inicio: "2025-01-01", fim: null }, ...extra],
+});
+const FAIXAS_ESCALA = [
+  faixasDe("x1", "Ana Plantonista", "PL1D", "Plantão 12x36 PL1D", [{ tipo: "ferias", valor: "Férias", equipe: null, vinculo_id: "v-x1", inicio: "2026-12-01", fim: "2026-12-10" }]),
+  faixasDe("x2", "Beto Plantonista", "PL2N", "Plantão 12x36 PL2N"),
+  faixasDe("x3", "Carla Expediente", null, "Expediente 5x2"),
+];
+
 function abrir(
   papel: "direcao" | "administrativo" | "consulta" = "administrativo",
   caminho: string | ((doente: string) => string) = "/escala?visao=mes",
@@ -47,6 +61,7 @@ function abrir(
     ...rotasPessoas(banco, { papel }),
     ...rotasOcorrencias(banco, bo, papel),
     ...cal.rotas,
+    "GET /api/v1/linha-do-tempo/faixas": () => ({ status: 200, corpo: { pessoas: FAIXAS_ESCALA } }),
   });
   render(<App app={criarApp(createMemoryHistory({ initialEntries: [typeof caminho === "string" ? caminho : caminho(doente.pessoa_id)] }))} />);
   return { diurno, noturnoVespera, doente, cobre, cal };
@@ -221,5 +236,15 @@ describe("calendário da escala", () => {
     expect(within(linha).getAllByText(iniciaisDe(doente.nome), { ignore: ".sr-only" }).length).toBeGreaterThan(0);
     await user.click(screen.getByRole("button", { name: "Próximo período" }));
     expect(await screen.findByRole("table", { name: "Escala de 16–31 dez/2026" })).toBeInTheDocument();
+  });
+
+  it("linha do tempo: o Gantt da escala, agrupado por plantão, com o expediente no fim", async () => {
+    abrir("administrativo", "/escala?visao=linha");
+    const grupo1 = await screen.findByRole("group", { name: "PL1D" });
+    expect(within(grupo1).getByText("Ana Plantonista")).toBeInTheDocument();
+    expect(within(grupo1).getByRole("img", { name: /^Férias · Férias/ })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "PL2N" })).toBeInTheDocument();
+    const nomes = screen.getAllByRole("group").map((g) => g.getAttribute("aria-label"));
+    expect(nomes.at(-1) === "Linha do tempo da escala" ? nomes.at(-2) : nomes.at(-1)).toBe("Expediente");
   });
 });

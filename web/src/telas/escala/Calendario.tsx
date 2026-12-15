@@ -122,7 +122,7 @@ export function TelaEscala() {
   const ir = (b: BuscaEscala = {}) => {
     const v = "visao" in b ? b.visao : visao;
     const d = "dia" in b ? b.dia : ancora;
-    void navigate({ to: "/escala", search: { visao: v === "dia" ? undefined : v, dia: d === hj ? undefined : d, equipe: b.equipe } } as never);
+    void navigate({ to: "/escala", search: { visao: v === "dia" ? undefined : v, dia: d === hj && !b.equipe ? undefined : d, equipe: b.equipe } } as never);
   };
   const { data: eu } = useQuery(consultaEu);
   const podeEditar = !!eu?.capacidades.editar_dados;
