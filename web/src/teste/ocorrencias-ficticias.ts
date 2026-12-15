@@ -419,6 +419,8 @@ export function rotasOcorrencias(b: Banco, bo: BancoOcorrencias, papel: Papel): 
             sugestoes,
             tipo_id: t?.id ?? null,
             tipo_nome: t?.nome ?? null,
+            // Como o servidor: afastamento sem "até" fica aberto (sem data de volta).
+            sem_volta: t?.efeito === "afastamento" && !l.fim?.trim(),
             dados,
             impacto: a?.impacto ?? null,
             avisos: a?.avisos ?? [],

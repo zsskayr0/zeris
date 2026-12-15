@@ -117,7 +117,7 @@ function Conteudo({ aoFechar, competencia }: { aoFechar: () => void; competencia
           />
           <p id={`${id}-dica`} className="text-sm text-texto-fraco">
             Uma ocorrência por linha, nesta ordem: data, pessoa, tipo (nome ou atalho), até e observação (as duas últimas são opcionais). Datas
-            em dd/mm usam o ano de {ano}. Extra se lança pela grade.
+            em dd/mm usam o ano de {ano}. Em afastamento, "até" vazio é sem data de volta. Extra se lança pela grade.
           </p>
         </div>
         <div className="flex justify-end gap-2">
@@ -171,7 +171,11 @@ function Conteudo({ aoFechar, competencia }: { aoFechar: () => void; competencia
                     {p?.inicio ? (
                       <>
                         {ddmm(p.inicio)} <span className="text-texto-fraco">{diaSemanaCurto(p.inicio)}</span>
-                        {p.fim && p.fim !== p.inicio && <span className="text-texto-suave"> a {ddmm(p.fim)}</span>}
+                        {p.sem_volta ? (
+                          <span className="text-aviso"> sem volta</span>
+                        ) : (
+                          p.fim && p.fim !== p.inicio && <span className="text-texto-suave"> a {ddmm(p.fim)}</span>
+                        )}
                       </>
                     ) : (
                       <span className={cn(p && "text-perigo")}>{l.inicio}</span>

@@ -222,6 +222,26 @@ describe("grade de ocorrências", () => {
     expect(await within(g).findByText("Anotação")).toBeInTheDocument();
   });
 
+  it("colar afastamento sem \"até\": a prévia mostra \"sem volta\"; com \"até\", o período", async () => {
+    const user = userEvent.setup();
+    const { banco } = abrir();
+    await grade();
+    const tipo = banco.tiposOcorrencia.find((t) => t.efeito === "afastamento" && t.ativo)!;
+    const nome = banco.pessoas[0]!.nome;
+    await user.click(screen.getByRole("button", { name: "Colar linhas" }));
+    const dlg = await screen.findByRole("dialog", { name: "Colar linhas" });
+    expect(within(dlg).getByText(/"até" vazio é sem data de volta/)).toBeInTheDocument();
+    await user.click(within(dlg).getByLabelText("Linhas"));
+    await user.paste([`08/12\t${nome}\t${tipo.nome}`, `09/12\t${nome}\t${tipo.nome}\t11/12`].join("\n"));
+    await user.click(within(dlg).getByRole("button", { name: "Ver prévia de 2 linhas" }));
+    const tabela = await within(dlg).findByRole("table", { name: "Prévia das linhas coladas" });
+    await waitFor(() => expect(tabela).not.toHaveAttribute("aria-busy"));
+    const [aberta, fechada] = within(tabela).getAllByRole("row").slice(1);
+    expect(aberta).toHaveTextContent("sem volta");
+    expect(fechada).not.toHaveTextContent("sem volta");
+    expect(fechada).toHaveTextContent(/a 11\/12/);
+  });
+
   it("colar 5 linhas com 1 nome desconhecido: sugestão, gravar tudo e desfazer pelo lote", async () => {
     const user = userEvent.setup();
     const { banco, bo } = abrir();
