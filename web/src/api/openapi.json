@@ -28923,6 +28923,13 @@
             ],
             "description": "Rótulo da saída do dia (férias, afastamento, falta, atestado, suspensão, troca).\n\"Ausência\" para quem não vê a classe do tipo. Igual a `saida.rotulo`."
           },
+          "cargo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nome do cargo vigente no dia (`null` se não houver)."
+          },
           "feriado_trabalhado": {
             "type": "boolean",
             "description": "Tem \"feriado trabalhado\" lançado no dia."
