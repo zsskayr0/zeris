@@ -280,3 +280,21 @@ export const ROTULO_TURNO: Record<Turno, string> = {
   D: "diurno",
   N: "noturno",
 };
+
+/** Série do vínculo que aceita um período retroativo. */
+export type SerieComPeriodo = "cargo" | "escala" | "departamento" | "salario";
+export type CorpoPeriodo = {
+  cargo: Esquemas["PeriodoCargoVinculo"];
+  escala: Esquemas["PeriodoEscalaVinculo"];
+  departamento: Esquemas["PeriodoDepartamentoVinculo"];
+  salario: Esquemas["PeriodoSalario"];
+};
+
+/** Lança "foi X de tal dia a tal dia" numa chamada só (grava como correção). Devolve o perfil atualizado. */
+export function lancarPeriodo<S extends SerieComPeriodo>(vinculoId: string, serie: S, corpo: CorpoPeriodo[S]) {
+  const params = { path: { id: vinculoId } };
+  if (serie === "cargo") return chamar(api.POST("/api/v1/vinculos/{id}/cargo/periodo", { params, body: corpo as CorpoPeriodo["cargo"] }));
+  if (serie === "escala") return chamar(api.POST("/api/v1/vinculos/{id}/escala/periodo", { params, body: corpo as CorpoPeriodo["escala"] }));
+  if (serie === "departamento") return chamar(api.POST("/api/v1/vinculos/{id}/departamento/periodo", { params, body: corpo as CorpoPeriodo["departamento"] }));
+  return chamar(api.POST("/api/v1/vinculos/{id}/salario/periodo", { params, body: corpo as CorpoPeriodo["salario"] }));
+}

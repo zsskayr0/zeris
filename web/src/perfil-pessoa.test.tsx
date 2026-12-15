@@ -10,7 +10,7 @@ import { pronto, servidorFalso, usuario } from "@/teste/servidor";
 
 const HOJE = "2026-12-07";
 
-function abrir(caminho: string, papel: "direcao" | "administrativo" | "consulta" = "administrativo", preparar?: (b: Banco) => void) {
+function abrir(caminho: string, papel: "direcao" | "administrativo" | "consulta" = "administrativo", preparar?: (b: Banco) => void, extras: Record<string, (req: Request, params: Record<string, string>) => unknown> = {}) {
   const banco: Banco = criarBanco(HOJE);
   preparar?.(banco);
   const corpos: Array<{ chave: string; corpo: unknown }> = [];
@@ -29,6 +29,7 @@ function abrir(caminho: string, papel: "direcao" | "administrativo" | "consulta"
     "GET /api/v1/eu": () => ({ status: 200, corpo: { ...usuario(papel), foto: null } }),
     "GET /api/v1/sistema/protecao": () => ({ status: 200, corpo: { situacao: "em_dia", protegido_ate: null } }),
     ...comCorpo,
+    ...extras,
   });
   const app = criarApp(createMemoryHistory({ initialEntries: [caminho] }));
   render(<App app={app} />);
@@ -343,6 +344,38 @@ describe("visibilidade e revelar", () => {
     await user.click(screen.getByRole("button", { name: "Revelar dados bancários" }));
     expect(await screen.findByText("20000-0")).toBeInTheDocument();
     expect(corpos.at(-1)).toEqual({ chave: "POST /api/v1/pessoas/p-01/revelar", corpo: { campo: "bancario" } });
+  });
+});
+
+describe("adicionar período", () => {
+  it("lança o período de cargo numa chamada só, com a prévia da linha do tempo", async () => {
+    const user = userEvent.setup();
+    let corpo: unknown = null;
+    const { banco } = abrir("/pessoas/p-06?aba=vinculo", "administrativo", undefined, {
+      "POST /api/v1/vinculos/:id/cargo/periodo": async (req) => {
+        corpo = await req.json();
+        return { status: 200, corpo: await (await fetch("/api/v1/pessoas/p-06")).json() };
+      },
+    });
+    const cargos = (await (await fetch("/api/v1/cargos")).json()) as Array<{ id: string; nome: string }>;
+    await user.click((await screen.findAllByRole("button", { name: "Adicionar período de cargo" }))[0]!);
+    const dlg = await screen.findByRole("dialog", { name: "Período · Cargo" });
+    await user.click(within(dlg).getByRole("button", { name: "Salvar" }));
+    expect(within(dlg).getByText("Escolha o valor.")).toBeInTheDocument();
+    await user.click(within(dlg).getByRole("button", { name: /^Cargo:/ }));
+    await user.click(await screen.findByRole("option", { name: cargos[0]!.nome }));
+    expect(within(dlg).getByRole("list", { name: "Como fica" })).toHaveTextContent(cargos[0]!.nome);
+    await user.click(within(dlg).getByRole("button", { name: "Salvar" }));
+    expect(await screen.findByText("Período salvo.")).toBeInTheDocument();
+    expect(corpo).toMatchObject({ valor: cargos[0]!.id, inicio: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), versao: expect.any(String) });
+    expect(corpo).not.toHaveProperty("fim");
+    expect(banco.pessoas.length).toBeGreaterThan(0);
+  });
+
+  it("Consulta não vê o botão", async () => {
+    abrir("/pessoas/p-06?aba=vinculo", "consulta");
+    await screen.findByText("Cargos");
+    expect(screen.queryByRole("button", { name: /Adicionar período/ })).not.toBeInTheDocument();
   });
 });
 

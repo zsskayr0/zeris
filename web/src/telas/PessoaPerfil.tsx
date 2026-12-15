@@ -41,6 +41,7 @@ import { Botao } from "@/componentes/ui/botao";
 import { Campo } from "@/componentes/ui/campo";
 import { CampoData } from "@/componentes/ui/data";
 import { Dialogo } from "@/componentes/ui/dialogo";
+import { AdicionarPeriodo } from "@/telas/perfil/Periodo";
 import { Interruptor } from "@/componentes/ui/interruptor";
 import { ItemMenu, Menu } from "@/componentes/ui/menu";
 import { formatarData, formatarDataCurta, hoje, tempoEntre } from "@/lib/datas";
@@ -877,6 +878,7 @@ function Vinculos({ p, podeEditar, podeCorrigirMatricula }: { p: PerfilCompleto;
       {p.vinculos.map((v) => {
         const aberto = abertos.includes(v.id);
         const idCorpo = `vinculo-${v.id}`;
+        const editarPeriodo = podeEditar && v.tipo !== "externo_extra";
         return (
           <section key={v.id} className="anima-item overflow-hidden rounded-3xl bg-superficie shadow-suave">
             <h2>
@@ -943,6 +945,7 @@ function Vinculos({ p, podeEditar, podeCorrigirMatricula }: { p: PerfilCompleto;
                 <div className="flex flex-col gap-4 pt-2">
                   <Trilha
                     titulo="Cargos"
+                    acao={editarPeriodo && <AdicionarPeriodo p={p} v={v} serie="cargo" />}
                     fimVinculo={v.encerramento}
                     itens={v.cargo.map((x) => ({
                       id: x.id,
@@ -953,6 +956,7 @@ function Vinculos({ p, podeEditar, podeCorrigirMatricula }: { p: PerfilCompleto;
                   />
                   <Trilha
                     titulo="Escala"
+                    acao={editarPeriodo && <AdicionarPeriodo p={p} v={v} serie="escala" />}
                     fimVinculo={v.encerramento}
                     itens={v.escala.map((x) => ({
                       id: x.id,
@@ -961,9 +965,10 @@ function Vinculos({ p, podeEditar, podeCorrigirMatricula }: { p: PerfilCompleto;
                       texto: textoEscala(x.valor),
                     }))}
                   />
-                  {v.salario_excecao.length > 0 && (
+                  {(v.salario_excecao.length > 0 || (editarPeriodo && p.visivel.remuneracao && v.tipo !== "externo_extra")) && (
                     <Trilha
                       titulo="Salário individual"
+                      acao={editarPeriodo && p.visivel.remuneracao && <AdicionarPeriodo p={p} v={v} serie="salario" />}
                       fimVinculo={v.encerramento}
                       itens={v.salario_excecao.map((x) => ({
                         id: x.id,
@@ -973,9 +978,10 @@ function Vinculos({ p, podeEditar, podeCorrigirMatricula }: { p: PerfilCompleto;
                       }))}
                     />
                   )}
-                  {v.departamento.length > 1 && (
+                  {(v.departamento.length > 1 || (editarPeriodo && v.departamento.length > 0)) && (
                     <Trilha
                       titulo="Departamento"
+                      acao={editarPeriodo && <AdicionarPeriodo p={p} v={v} serie="departamento" />}
                       fimVinculo={v.encerramento}
                       itens={v.departamento.map((x) => ({ id: x.id, inicio: x.inicio, fim: x.fim, texto: x.valor.nome }))}
                     />
@@ -1003,8 +1009,11 @@ function Trilha({
   titulo,
   itens,
   fimVinculo,
+  acao,
 }: {
   titulo: string;
+  /** "Adicionar período", ao lado do título. */
+  acao?: ReactNode;
   itens: Array<{
     id: string;
     inicio?: string | null | undefined;
@@ -1017,7 +1026,11 @@ function Trilha({
   const hj = hoje();
   return (
     <div>
-      <h3 className="mb-2 text-xs font-semibold tracking-wide text-texto-fraco uppercase">{titulo}</h3>
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <h3 className="text-xs font-semibold tracking-wide text-texto-fraco uppercase">{titulo}</h3>
+        {acao}
+      </div>
+      {itens.length === 0 && <p className="text-sm text-texto-fraco">—</p>}
       <ol className="flex flex-col gap-1.5 border-l-2 border-texto/10 pl-4">
         {[...itens].reverse().map((x) => {
           const vigente = (x.inicio == null || x.inicio <= hj) && (x.fim == null || hj < x.fim) && (fimVinculo == null || hj <= fimVinculo);
