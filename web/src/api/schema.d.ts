@@ -4569,6 +4569,8 @@ export interface components {
         };
         /** @description Um intervalo na vida da pessoa na casa. */
         Faixa: {
+            /** @description Código da equipe (`PL1D`…) nas faixas de escala de plantão; nulo nas demais. */
+            equipe?: string | null;
             /** @description Último dia, inclusive. Nulo: aberto (vigente, ou afastamento sem volta). */
             fim?: string | null;
             /** @description Primeiro dia (`AAAA-MM-DD`). Nulo: desde a admissão, que ainda não foi informada (D47). */
@@ -6369,6 +6371,8 @@ export interface components {
             departamento?: string | null;
             /** @description Último dia, se a pessoa não tem nenhum vínculo aberto. */
             desligamento?: string | null;
+            /** @description Código do plantão vigente hoje, ou o último que a pessoa teve (para agrupar). */
+            equipe?: string | null;
             faixas: components["schemas"]["Faixa"][];
             pessoa: components["schemas"]["PessoaDoEvento"];
         };

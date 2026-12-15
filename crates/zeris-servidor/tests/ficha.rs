@@ -1450,6 +1450,8 @@ async fn faixas_trazem_os_intervalos_por_pessoa_com_o_mesmo_recorte_de_permissao
     // Vínculo aberto; cargo em três trechos (o do meio é o período); fim = último dia, inclusive.
     assert_eq!(faixas(&dir, "vinculo").len(), 1);
     assert_eq!(faixas(&dir, "vinculo")[0].2, Value::Null);
+    assert!(dir["pessoas"][0]["equipe"].is_null(), "sem plantão, sem equipe");
+    assert!(dir["pessoas"][0]["faixas"].as_array().unwrap().iter().all(|f| f["equipe"].is_null()));
     let cargos = faixas(&dir, "cargo");
     assert_eq!(cargos.len(), 3, "{dir}");
     assert_eq!(
