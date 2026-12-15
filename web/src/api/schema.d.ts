@@ -4458,14 +4458,26 @@ export interface components {
             backups: components["schemas"]["DestinoBackup"][];
             /** @description Resultado de `PRAGMA quick_check` agora. */
             banco_integro: boolean;
+            /** @description Commit curto do build (`ZERIS_COMMIT`); "dev" quando não informado. */
+            commit: string;
             /** Format: int64 */
             disco_livre_bytes?: number | null;
             /** Format: int64 */
             documentos_bytes: number;
             /** Format: int64 */
             documentos_registrados: number;
+            /** @description Início do processo atual ("no ar desde"). */
             iniciado_em: string;
+            /** @description Quando o servidor foi instalado: o registro mais antigo do banco, gravado uma vez. */
+            instalado_em?: string | null;
             protecao: components["schemas"]["Protecao"];
+            /**
+             * @description Quando esta versão foi construída (`ZERIS_PUBLICADO_EM`); sem isso, o primeiro arranque
+             *     desta versão (ver `publicado_em_fonte`).
+             */
+            publicado_em?: string | null;
+            /** @description `build` ou `primeiro_arranque`. */
+            publicado_em_fonte: string;
             /** Format: int64 */
             sessoes_ativas: number;
             ultimo_snapshot?: components["schemas"]["Snapshot"] | null;
@@ -4476,6 +4488,8 @@ export interface components {
             versao_banco: number;
             /** Format: int64 */
             versao_banco_suportada: number;
+            /** @description `0.1.0 · abc1234`, pronto para mostrar. */
+            versao_completa: string;
         };
         /** @description Item do histórico, derivado da auditoria e das vigências. */
         EventoHistorico: {

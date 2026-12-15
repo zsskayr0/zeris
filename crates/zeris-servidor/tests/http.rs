@@ -284,6 +284,55 @@ async fn estado_do_sistema_so_para_direcao() {
     assert_eq!(corpo["sessoes_ativas"], 2);
     assert_eq!(corpo["protecao"]["situacao"], "sem_backup");
     assert!(corpo["ultimo_snapshot"].is_null(), "banco novo não tem snapshot");
+    // Versão, instalação e publicação.
+    assert_eq!(
+        corpo["versao_completa"],
+        format!("{} · {}", corpo["versao_app"].as_str().unwrap(), corpo["commit"].as_str().unwrap())
+    );
+    assert!(corpo["instalado_em"].is_string(), "{corpo}");
+    assert!(corpo["iniciado_em"].is_string());
+    assert!(["build", "primeiro_arranque"].contains(&corpo["publicado_em_fonte"].as_str().unwrap()));
+}
+
+#[tokio::test]
+async fn registrar_arranque_guarda_o_commit_e_nunca_sobrescreve_instalado_em() {
+    let a = ambiente();
+    let instalado = |a: &Ambiente| -> Option<String> {
+        a.estado
+            .banco
+            .ler_sync(|c| {
+                Ok(c.query_row("SELECT valor FROM configuracao WHERE chave = 'instalado_em'", [], |r| {
+                    r.get(0)
+                })?)
+            })
+            .ok()
+    };
+    a.estado
+        .banco
+        .escrever_sync(|tx| {
+            tx.execute(
+                "UPDATE configuracao SET valor = '2026-01-01T00:00:00.000Z' WHERE chave = 'instalado_em'",
+                [],
+            )?;
+            zeris_servidor::sistema::registrar_arranque(tx)
+        })
+        .unwrap();
+    a.estado.banco.escrever_sync(zeris_servidor::sistema::registrar_arranque).unwrap();
+    assert_eq!(instalado(&a).as_deref(), Some("2026-01-01T00:00:00.000Z"));
+    let (commit, desde): (String, String) = a
+        .estado
+        .banco
+        .ler_sync(|c| {
+            Ok(c.query_row(
+                "SELECT (SELECT valor FROM configuracao WHERE chave = 'versao_commit'),
+                        (SELECT valor FROM configuracao WHERE chave = 'versao_primeiro_arranque')",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )?)
+        })
+        .unwrap();
+    assert_eq!(commit, zeris_servidor::sistema::commit());
+    assert!(!desde.is_empty());
 }
 
 #[tokio::test]
@@ -516,7 +565,7 @@ async fn instalacao_em_duas_abas_ao_mesmo_tempo_so_uma_vence() {
     assert_eq!(status.iter().filter(|s| **s == StatusCode::OK).count(), 1, "{status:?}");
     assert_eq!(status.iter().filter(|s| **s == StatusCode::CONFLICT).count(), 3, "{status:?}");
     assert_eq!(contar(&a, "SELECT count(*) FROM usuario"), 1);
-    assert_eq!(contar(&a, "SELECT count(*) FROM configuracao"), 1);
+    assert_eq!(contar(&a, "SELECT count(*) FROM configuracao WHERE chave <> 'instalado_em'"), 1);
 }
 
 #[tokio::test]

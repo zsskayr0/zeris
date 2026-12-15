@@ -22150,6 +22150,9 @@
         "description": "Ajustes › Estado do sistema (só Direção).",
         "required": [
           "versao_app",
+          "commit",
+          "versao_completa",
+          "publicado_em_fonte",
           "versao_banco",
           "versao_banco_suportada",
           "banco_integro",
@@ -22172,6 +22175,10 @@
             "type": "boolean",
             "description": "Resultado de `PRAGMA quick_check` agora."
           },
+          "commit": {
+            "type": "string",
+            "description": "Commit curto do build (`ZERIS_COMMIT`); \"dev\" quando não informado."
+          },
           "disco_livre_bytes": {
             "type": [
               "integer",
@@ -22189,10 +22196,29 @@
             "format": "int64"
           },
           "iniciado_em": {
-            "type": "string"
+            "type": "string",
+            "description": "Início do processo atual (\"no ar desde\")."
+          },
+          "instalado_em": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Quando o servidor foi instalado: o registro mais antigo do banco, gravado uma vez."
           },
           "protecao": {
             "$ref": "#/components/schemas/Protecao"
+          },
+          "publicado_em": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Quando esta versão foi construída (`ZERIS_PUBLICADO_EM`); sem isso, o primeiro arranque\ndesta versão (ver `publicado_em_fonte`)."
+          },
+          "publicado_em_fonte": {
+            "type": "string",
+            "description": "`build` ou `primeiro_arranque`."
           },
           "sessoes_ativas": {
             "type": "integer",
@@ -22222,6 +22248,10 @@
           "versao_banco_suportada": {
             "type": "integer",
             "format": "int64"
+          },
+          "versao_completa": {
+            "type": "string",
+            "description": "`0.1.0 · abc1234`, pronto para mostrar."
           }
         }
       },

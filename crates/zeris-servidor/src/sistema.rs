@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension, Transaction};
 use serde::Serialize;
 use time::OffsetDateTime;
 
@@ -58,10 +58,22 @@ pub struct Snapshot {
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct EstadoSistema {
     pub versao_app: String,
+    /// Commit curto do build (`ZERIS_COMMIT`); "dev" quando não informado.
+    pub commit: String,
+    /// `0.1.0 · abc1234`, pronto para mostrar.
+    pub versao_completa: String,
+    /// Quando esta versão foi construída (`ZERIS_PUBLICADO_EM`); sem isso, o primeiro arranque
+    /// desta versão (ver `publicado_em_fonte`).
+    pub publicado_em: Option<String>,
+    /// `build` ou `primeiro_arranque`.
+    pub publicado_em_fonte: String,
+    /// Quando o servidor foi instalado: o registro mais antigo do banco, gravado uma vez.
+    pub instalado_em: Option<String>,
     pub versao_banco: i64,
     pub versao_banco_suportada: i64,
     /// Resultado de `PRAGMA quick_check` agora.
     pub banco_integro: bool,
+    /// Início do processo atual ("no ar desde").
     pub iniciado_em: String,
     pub usuarios_ativos: i64,
     pub sessoes_ativas: i64,
@@ -71,6 +83,51 @@ pub struct EstadoSistema {
     pub ultimo_snapshot: Option<Snapshot>,
     pub protecao: Protecao,
     pub backups: Vec<DestinoBackup>,
+}
+
+const CHAVE_INSTALADO_EM: &str = "instalado_em";
+const CHAVE_COMMIT: &str = "versao_commit";
+const CHAVE_PRIMEIRO_ARRANQUE: &str = "versao_primeiro_arranque";
+
+/// Commit curto (até 7 caracteres) embutido na compilação (`ZERIS_COMMIT`); "dev" por padrão.
+pub fn commit() -> String {
+    let c = option_env!("ZERIS_COMMIT").map(str::trim).filter(|c| !c.is_empty()).unwrap_or("dev");
+    c.chars().take(7).collect()
+}
+
+fn chave(conn: &Connection, chave: &str) -> Result<Option<String>, Erro> {
+    Ok(conn.query_row("SELECT valor FROM configuracao WHERE chave = ?1", [chave], |r| r.get(0)).optional()?)
+}
+
+fn gravar_chave(tx: &Transaction<'_>, chave: &str, valor: &str) -> Result<(), Erro> {
+    tx.execute(
+        "INSERT INTO configuracao (chave, valor, atualizado_em) VALUES (?1, ?2, ?3)
+         ON CONFLICT (chave) DO UPDATE SET valor = excluded.valor, atualizado_em = excluded.atualizado_em",
+        rusqlite::params![chave, valor, relogio::agora()],
+    )?;
+    Ok(())
+}
+
+/// Chamado a cada arranque: grava `instalado_em` se ainda não existe (nunca sobrescreve) e, se o
+/// commit do build mudou, guarda `(commit, primeiro arranque)`.
+pub fn registrar_arranque(tx: &Transaction<'_>) -> Result<(), Erro> {
+    let agora = relogio::agora();
+    if chave(tx, CHAVE_INSTALADO_EM)?.is_none() {
+        gravar_chave(tx, CHAVE_INSTALADO_EM, &agora)?;
+    }
+    if chave(tx, CHAVE_COMMIT)?.as_deref() != Some(commit().as_str()) {
+        gravar_chave(tx, CHAVE_COMMIT, &commit())?;
+        gravar_chave(tx, CHAVE_PRIMEIRO_ARRANQUE, &agora)?;
+    }
+    Ok(())
+}
+
+/// Data do build, se foi embutida (`ZERIS_PUBLICADO_EM`); senão o primeiro arranque do commit.
+fn publicado_em(conn: &Connection) -> Result<(Option<String>, &'static str), Erro> {
+    match option_env!("ZERIS_PUBLICADO_EM").map(str::trim).filter(|c| !c.is_empty()) {
+        Some(d) => Ok((Some(d.to_string()), "build")),
+        None => Ok((chave(conn, CHAVE_PRIMEIRO_ARRANQUE)?, "primeiro_arranque")),
+    }
 }
 
 fn destinos(conn: &Connection) -> Result<Vec<DestinoBackup>, Erro> {
@@ -148,10 +205,16 @@ pub fn estado(
         [&agora],
         |r| r.get(0),
     )?;
+    let publicado = publicado_em(conn)?;
     let backups = destinos(conn)?;
     let protecao = avaliar_protecao(&backups, OffsetDateTime::now_utc());
     Ok(EstadoSistema {
         versao_app: env!("CARGO_PKG_VERSION").to_string(),
+        commit: commit(),
+        versao_completa: format!("{} · {}", env!("CARGO_PKG_VERSION"), commit()),
+        publicado_em: publicado.0,
+        publicado_em_fonte: publicado.1.to_string(),
+        instalado_em: chave(conn, CHAVE_INSTALADO_EM)?,
         versao_banco: migracoes::versao_atual(conn)?,
         versao_banco_suportada: migracoes::versao_suportada(),
         banco_integro: integro == "ok",

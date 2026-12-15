@@ -14,6 +14,11 @@ FROM rust:1.98-bookworm AS servidor
 WORKDIR /src
 COPY Cargo.toml Cargo.lock rustfmt.toml ./
 COPY crates ./crates
+# Versão mostrada em Configurações → Sistema. Passe no build:
+#   --build-arg ZERIS_COMMIT=$(git rev-parse --short HEAD) --build-arg ZERIS_PUBLICADO_EM=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
+ARG ZERIS_COMMIT=dev
+ARG ZERIS_PUBLICADO_EM=
+ENV ZERIS_COMMIT=$ZERIS_COMMIT ZERIS_PUBLICADO_EM=$ZERIS_PUBLICADO_EM
 RUN cargo build --release --locked -p zeris-servidor
 
 # ---- execução ----

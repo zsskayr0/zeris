@@ -99,6 +99,7 @@ pub const MIGRACOES: &[Migracao] = &[
         nome: "feriado_tipo_e_lugar",
         sql: include_str!("../migracoes/0033_feriado_tipo_e_lugar.sql"),
     },
+    Migracao { versao: 34, nome: "instalado_em", sql: include_str!("../migracoes/0034_instalado_em.sql") },
 ];
 
 /// Migrações que recriam tabela com filhas: rodam com as chaves estrangeiras desligadas
@@ -722,5 +723,55 @@ mod testes {
             )
             .is_err()
         );
+    }
+
+    /// A 0034 grava `instalado_em` com o registro mais antigo (migração, usuário ou auditoria),
+    /// uma vez só; num banco novo vale o primeiro arranque.
+    #[test]
+    fn instalado_em_vem_do_registro_mais_antigo_e_nao_e_sobrescrito() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut conn = abrir_conexao(&dir.path().join("z.db"), false).unwrap();
+        garantir_tabela_controle(&conn).unwrap();
+        for m in &MIGRACOES[..33] {
+            aplicar(&mut conn, m, SEM_CHAVES_ESTRANGEIRAS.contains(&m.versao)).unwrap();
+        }
+        // Banco de produção já existente: migrações datadas de dezembro, usuário e auditoria
+        // mais antigos que elas (o usuário é o mais velho).
+        conn.execute("UPDATE schema_migracao SET aplicada_em = '2026-12-01T10:00:00.000Z'", []).unwrap();
+        conn.execute(
+            "INSERT INTO usuario (id, login, nome, senha_hash, papel, criado_em, atualizado_em)
+             VALUES ('u1', 'dir', 'Direção', 'x', 'direcao', '2026-11-20T09:00:00.000Z', 't')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO auditoria (ocorrido_em, acao, entidade, entidade_id, origem)
+             VALUES ('2026-11-25T09:00:00.000Z', 'criacao', 'usuario', 'u1', 'ui')",
+            [],
+        )
+        .unwrap();
+        migrar(&mut conn, &dir.path().join("snap")).unwrap();
+        let lido = |c: &rusqlite::Connection| -> String {
+            c.query_row("SELECT valor FROM configuracao WHERE chave = 'instalado_em'", [], |r| r.get(0))
+                .unwrap()
+        };
+        assert_eq!(lido(&conn), "2026-11-20T09:00:00.000Z");
+    }
+
+    /// Banco novo: as migrações do mesmo arranque dão o `instalado_em`.
+    #[test]
+    fn banco_novo_grava_instalado_em_no_primeiro_arranque() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut conn = abrir_conexao(&dir.path().join("z.db"), false).unwrap();
+        migrar(&mut conn, &dir.path().join("snap")).unwrap();
+        let (v, primeira): (String, String) = conn
+            .query_row(
+                "SELECT (SELECT valor FROM configuracao WHERE chave = 'instalado_em'),
+                        (SELECT min(aplicada_em) FROM schema_migracao)",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(v, primeira);
     }
 }
