@@ -519,6 +519,18 @@ fn congelado(conn: &Connection, c: Competencia) -> Result<Option<(i64, Calculo)>
         .transpose()
 }
 
+/// Versão pedida (ou a última) do pacote congelado.
+pub(crate) fn versao_congelada(
+    conn: &Connection,
+    c: Competencia,
+    versao: Option<i64>,
+) -> Result<Option<(i64, Calculo)>, Erro> {
+    match versao {
+        None => congelado(conn, c),
+        Some(v) => Ok(congelado_na_versao(conn, c, v)?.map(|calculo| (v, calculo))),
+    }
+}
+
 pub(crate) fn congelado_na_versao(
     conn: &Connection,
     c: Competencia,

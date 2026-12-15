@@ -173,6 +173,14 @@ const MATRIZ: &[(&str, &str, Acesso, u16)] = &[
     ("get", "/api/v1/onvio/{competencia}/complemento", Acesso::Edicao, 200),
     // Sem fechamento na competência: a versão informada não é a vigente.
     ("put", "/api/v1/onvio/{competencia}/complemento/{vinculo_id}", Acesso::Edicao, 409),
+    ("get", "/api/v1/onvio/{competencia}/atestados", Acesso::Edicao, 200),
+    ("get", "/api/v1/onvio/{competencia}/atestados.zip", Acesso::Edicao, 422),
+    ("get", "/api/v1/paralelo/{competencia}", Acesso::Direcao, 200),
+    ("post", "/api/v1/paralelo/{competencia}/arquivo", Acesso::Direcao, 422),
+    ("put", "/api/v1/paralelo/{competencia}/colunas", Acesso::Direcao, 404),
+    ("put", "/api/v1/paralelo/{competencia}/casamentos", Acesso::Direcao, 200),
+    ("put", "/api/v1/paralelo/{competencia}/classificacoes", Acesso::Direcao, 200),
+    ("get", "/api/v1/paralelo/{competencia}/diferencas.csv", Acesso::Direcao, 200),
     ("get", "/api/v1/documentos/{id}/sugestoes", Acesso::Edicao, 200),
     ("post", "/api/v1/documentos/{id}/classificar", Acesso::Edicao, 200),
     ("post", "/api/v1/documentos/{id}/fora-de-escopo", Acesso::Edicao, 200),
@@ -426,12 +434,12 @@ enum Etapa {
     ComDeriva,
 }
 
-/// Competência própria da chamada `n` (ano 2100 + n), com um vínculo que recebe adiantamento
+/// Competência própria da chamada `n` (um mês por chamada, a partir de 2100), com um vínculo que recebe adiantamento
 /// (sem salário: pendência, com valor manual). Devolve `(competência, vínculo, chave de uma
 /// pendência, assinatura da deriva)`.
 fn competencia_sintetica(a: &Ambiente, n: usize, etapa: Etapa) -> (String, String, String, String) {
     let (_, vinculo) = vinculo_novo(a, n);
-    let comp = format!("{}-01", 2100 + n);
+    let comp = format!("{}-{:02}", 2100 + n / 12, n % 12 + 1);
     como_direcao(a, |tx, d| {
         let mudou = tx
             .execute("UPDATE vinculo_elegibilidade SET adiantamento = 1 WHERE vinculo_id = ?1", [&vinculo])?;
@@ -1282,6 +1290,28 @@ fn preparar(a: &Ambiente, metodo: &str, caminho: &str, sessao_id: &str, n: usize
             format!("/api/v1/onvio/2030-01/complemento/{}", a.pessoa_id),
             Some(json!({ "lancado": true, "versao": 1 })),
         ),
+        ("get", "/api/v1/onvio/{competencia}/atestados") => ("/api/v1/onvio/2030-01/atestados".into(), None),
+        ("get", "/api/v1/onvio/{competencia}/atestados.zip") => {
+            ("/api/v1/onvio/2030-01/atestados.zip".into(), None)
+        }
+        ("get", "/api/v1/paralelo/{competencia}") => ("/api/v1/paralelo/2030-01".into(), None),
+        ("post", "/api/v1/paralelo/{competencia}/arquivo") => {
+            ("/api/v1/paralelo/2030-01/arquivo".into(), None)
+        }
+        ("put", "/api/v1/paralelo/{competencia}/colunas") => (
+            "/api/v1/paralelo/2030-01/colunas".into(),
+            Some(json!({ "beneficio": "va", "campo": "base", "coluna": 0 })),
+        ),
+        ("put", "/api/v1/paralelo/{competencia}/casamentos") => (
+            "/api/v1/paralelo/2030-01/casamentos".into(),
+            Some(json!({ "nome": "Nome Fictício", "ignorar": true })),
+        ),
+        ("put", "/api/v1/paralelo/{competencia}/classificacoes") => {
+            ("/api/v1/paralelo/2030-01/classificacoes".into(), Some(json!({ "itens": [] })))
+        }
+        ("get", "/api/v1/paralelo/{competencia}/diferencas.csv") => {
+            ("/api/v1/paralelo/2030-01/diferencas.csv".into(), None)
+        }
         ("get", "/api/v1/documentos/{id}/sugestoes") => {
             (format!("/api/v1/documentos/{}/sugestoes", a_classificar_novo(a, n)), None)
         }
@@ -1502,7 +1532,7 @@ fn preparar(a: &Ambiente, metodo: &str, caminho: &str, sessao_id: &str, n: usize
                 Ok(id)
             });
             let corpo = if caminho.ends_with("lancar") {
-                json!({ "competencia": format!("{}-02", 2100 + n), "data": "2026-12-20", "meio": "pix" })
+                json!({ "competencia": format!("{}-02", 2500 + n / 12), "data": "2026-12-20", "meio": "pix" })
             } else {
                 json!({ "motivo": "Teste da matriz" })
             };

@@ -1732,6 +1732,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/onvio/{competencia}/atestados": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["atestados_onvio"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/onvio/{competencia}/atestados.zip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["atestados_onvio_zip"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/onvio/{competencia}/complemento": {
         parameters: {
             query?: never;
@@ -1773,6 +1805,102 @@ export interface paths {
         };
         get?: never;
         put: operations["marcar_lancado_onvio"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/paralelo/{competencia}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["paralelo_da_competencia"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/paralelo/{competencia}/arquivo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["enviar_paralelo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/paralelo/{competencia}/casamentos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["casar_nome_paralelo"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/paralelo/{competencia}/classificacoes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["classificar_paralelo"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/paralelo/{competencia}/colunas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["mapear_coluna_paralelo"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/paralelo/{competencia}/diferencas.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["csv_paralelo"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -2557,6 +2685,15 @@ export interface components {
          * @enum {string}
          */
         AbaExtras: "a_pagar" | "pagos";
+        AbaParalelo: {
+            /** @description Nome da aba na planilha; nulo se não existe. */
+            aba?: string | null;
+            beneficio: components["schemas"]["Beneficio"];
+            cabecalho: components["schemas"]["CelulaCabecalho"][];
+            colunas: components["schemas"]["ColunaLida"][];
+            /** @description Falta coluna obrigatória: a aba não é comparada até mapear. */
+            falta_mapear: boolean;
+        };
         /**
          * @description Abrangência de um feriado (arquitetura §5).
          * @enum {string}
@@ -2904,12 +3041,40 @@ export interface components {
             caminho: string;
             motivo: string;
         };
+        ArquivoParalelo: {
+            enviado_em: string;
+            enviado_por?: string | null;
+            nome_arquivo?: string | null;
+        };
         AtestadoCriado: {
             afeta: components["schemas"]["Afeta"];
             documento_id: string;
             /** @description Documentos que já têm algum destes arquivos. */
             duplicata_de: components["schemas"]["RefDuplicata"][];
             ocorrencia_id: string;
+        };
+        /** @description Atestado sem documento no acervo (pendência; não bloqueia). */
+        AtestadoSemDocumento: {
+            /** @description Nulo no período aberto. */
+            fim?: string | null;
+            inicio: string;
+            /** Format: int64 */
+            matricula?: number | null;
+            nome: string;
+            ocorrencia_id: string;
+            pessoa_id: string;
+            vinculo_id: string;
+        };
+        AtestadosDoPacote: {
+            /** @description Nomes dos arquivos que o ZIP terá, em ordem. */
+            arquivos: string[];
+            competencia: string;
+            faltando: components["schemas"]["AtestadoSemDocumento"][];
+            /**
+             * Format: int64
+             * @description Versão do pacote (nula em rascunho).
+             */
+            versao?: number | null;
         };
         /** @enum {string} */
         Aviso: "desligado" | "agendada_depois" | "campo_sensivel";
@@ -2967,6 +3132,8 @@ export interface components {
             pix_chave?: string | null;
             tipo: components["schemas"]["TipoBeneficiario"];
         };
+        /** @enum {string} */
+        Beneficio: "va" | "vt";
         BeneficioVista: {
             descricao?: string | null;
             /** @description Exclusivo (`[inicio, fim)`); nulo = vigente. */
@@ -3024,6 +3191,11 @@ export interface components {
             competencia: string;
             dias: components["schemas"]["DiaCalendario"][];
         };
+        /**
+         * @description Coluna lida da planilha.
+         * @enum {string}
+         */
+        Campo: "nome" | "regime" | "base" | "faltas" | "atestados" | "extras" | "marmitas" | "depositado" | "diferenca" | "resultado";
         CampoMescla: {
             campo: components["schemas"]["CampoPessoa"];
             classe: components["schemas"]["ClasseSensibilidade"];
@@ -3097,6 +3269,14 @@ export interface components {
             salarios: components["schemas"]["LinhaSalarioCargo"][];
             versao_salarios: string;
         };
+        CasarNome: {
+            /** @description A linha não é de funcionário. */
+            ignorar?: boolean;
+            /** @description Como está na planilha. */
+            nome: string;
+            /** @description Com `ignorar` falso e sem pessoa: desfaz o casamento. */
+            pessoa_id?: string | null;
+        };
         /**
          * @description Categoria da CNH: A a E (CTB, art. 143) e a ACC (resolução do Contran). As combinações
          *     impressas na carteira (AB, AC, AD, AE) [HIPÓTESE] também são aceitas.
@@ -3123,6 +3303,11 @@ export interface components {
             /** @description Tipo da ocorrência ("Atestado") ou natureza do lançamento. */
             rotulo: string;
             tipo: components["schemas"]["TipoCausa"];
+        };
+        CelulaCabecalho: {
+            /** Format: int64 */
+            coluna: number;
+            texto: string;
         };
         /** @description Rubrica 8792: quantidade e as datas que o diálogo do Onvio pede. */
         CelulaFaltas: {
@@ -3173,6 +3358,8 @@ export interface components {
             em: string;
         };
         /** @enum {string} */
+        ClasseDiferenca: "bug_zeris" | "bug_planilha" | "ajuste_manual" | "regra_nova";
+        /** @enum {string} */
         ClasseSensibilidade: "geral" | "pessoal" | "saude" | "beneficios" | "remuneracao" | "bancario" | "disciplinar" | "sensivel";
         Classificacao: {
             categoria_id: string;
@@ -3186,10 +3373,19 @@ export interface components {
             /** Format: int64 */
             versao: number;
         };
+        ClassificacaoParalelo: {
+            classe: components["schemas"]["ClasseDiferenca"];
+            em: string;
+            por?: string | null;
+            texto: string;
+        };
         Classificado: {
             documento: components["schemas"]["DocumentoVista"];
             /** @description Ocorrência criada junto, se pedida. */
             ocorrencia_criada?: string | null;
+        };
+        Classificar: {
+            itens: components["schemas"]["ItemClassificacao"][];
         };
         /** @enum {string} */
         CodigoAvisoTroca: "ja_trabalha" | "plantoes_seguidos" | "substituto_ausente";
@@ -3199,6 +3395,16 @@ export interface components {
             ids: string[];
             /** @description Para desfazer: `POST /lotes/{lote_id}/desfazer`. */
             lote_id: string;
+        };
+        ColunaLida: {
+            campo: components["schemas"]["Campo"];
+            /**
+             * Format: int64
+             * @description Índice em `cabecalho`; nulo = não achada.
+             */
+            coluna?: number | null;
+            obrigatoria: boolean;
+            rotulo: string;
         };
         Compensacao: {
             /**
@@ -3263,6 +3469,25 @@ export interface components {
              * @description Nula: ainda não foi enviada (não há complemento).
              */
             versao_enviada?: number | null;
+        };
+        ComponenteParalelo: {
+            classificacao?: components["schemas"]["ClassificacaoParalelo"] | null;
+            componente: components["schemas"]["Campo"];
+            /**
+             * Format: int64
+             * @description ZERIS − planilha.
+             */
+            diferenca?: number | null;
+            /** Format: int64 */
+            planilha: number;
+            rotulo: string;
+            sugestao?: components["schemas"]["SugestaoParalelo"] | null;
+            unidade: components["schemas"]["UnidadeValor"];
+            /**
+             * Format: int64
+             * @description Nulo: item do ZERIS sem valor (pendência).
+             */
+            zeris?: number | null;
         };
         /**
          * @description Conflito por campo (409 `conflito_campo`): outra pessoa alterou o campo depois da versão
@@ -4369,6 +4594,13 @@ export interface components {
             versao: number;
             vinculo_id: string;
         };
+        ItemClassificacao: {
+            beneficio: components["schemas"]["Beneficio"];
+            classe?: components["schemas"]["ClasseDiferenca"] | null;
+            componente: components["schemas"]["Campo"];
+            pessoa_id: string;
+            texto?: string | null;
+        };
         ItemDeriva: {
             /**
              * Format: int64
@@ -4522,13 +4754,24 @@ export interface components {
             criado_em: string;
             criado_por?: string | null;
             data: string;
+            /**
+             * @description Gravado pelo fechamento aprovado (D41): é o resultado do mês, não um depósito. Não se
+             *     estorna à mão.
+             */
+            do_fechamento: boolean;
             documento_id?: string | null;
             /** @description Este lançamento foi estornado por outro. */
             estornado_por?: string | null;
             /** @description Este lançamento é o estorno de outro. */
             estorno_de?: string | null;
+            /**
+             * Format: int64
+             * @description Do fechamento: a versão que gravou a linha.
+             */
+            fechamento_versao?: number | null;
             fornecedor_id?: string | null;
             id: string;
+            item?: components["schemas"]["ItemApuracao"] | null;
             meio: components["schemas"]["Meio"];
             natureza: components["schemas"]["Natureza"];
             /** @description Rótulo da natureza ("Crédito de VA", ...). */
@@ -4754,6 +4997,18 @@ export interface components {
             pessoa_id: string;
             vinculo_id: string;
         };
+        LinhaParalelo: {
+            beneficio: components["schemas"]["Beneficio"];
+            componentes: components["schemas"]["ComponenteParalelo"][];
+            iguais: boolean;
+            nome: string;
+            /** @description Como está na planilha; nulo se a pessoa só está no ZERIS. */
+            nome_na_planilha?: string | null;
+            /** @description O item do ZERIS está sem valor: não dá para comparar. */
+            pendente: boolean;
+            pessoa_id: string;
+            regime?: string | null;
+        };
         LinhaParametro: {
             criado_em: string;
             /** @description Fim exclusivo; nulo = vigente. */
@@ -4816,6 +5071,15 @@ export interface components {
         LoteDesfeito: {
             /** @description Documentos que voltaram a "a classificar" como estavam antes. */
             revertidos: number;
+        };
+        MapearColuna: {
+            beneficio: components["schemas"]["Beneficio"];
+            campo: components["schemas"]["Campo"];
+            /**
+             * Format: int64
+             * @description Índice da coluna em `cabecalho`.
+             */
+            coluna: number;
         };
         MarcaComplemento: {
             em: string;
@@ -5390,6 +5654,17 @@ export interface components {
          * @enum {string}
          */
         PapelLancamento: "creditado" | "marmita";
+        ParaleloVista: {
+            abas: components["schemas"]["AbaParalelo"][];
+            arquivo?: components["schemas"]["ArquivoParalelo"] | null;
+            avisos: string[];
+            competencia: string;
+            /** @description Nomes marcados como "não é funcionário". */
+            ignorados: string[];
+            linhas: components["schemas"]["LinhaParalelo"][];
+            resumo: components["schemas"]["ResumoParalelo"];
+            sem_correspondencia: components["schemas"]["SemCorrespondencia"][];
+        };
         ParametroCopiado: {
             chave: string;
             desde: string;
@@ -5922,8 +6197,9 @@ export interface components {
         PrevistoCreditado: {
             /**
              * Format: int64
-             * @description Créditos do livro na competência (crédito VA, crédito VT, adiantamento), com estornos,
-             *     mais as compensações lançadas para ela.
+             * @description Créditos lançados à mão na competência (crédito VA, crédito VT, adiantamento), com
+             *     estornos, mais as compensações lançadas para ela. O que o fechamento aprovado grava no
+             *     extrato (D41) não conta: é o previsto aprovado, não um depósito.
              */
             creditado_centavos: number;
             /**
@@ -6097,6 +6373,20 @@ export interface components {
             pendentes: number;
             total: number;
         };
+        ResumoParalelo: {
+            /** Format: int64 */
+            classificadas: number;
+            /** Format: int64 */
+            diferencas: number;
+            /** Format: int64 */
+            iguais: number;
+            /**
+             * Format: int64
+             * @description Pessoa × benefício.
+             */
+            linhas: number;
+            reconciliada: boolean;
+        };
         Revelado: {
             bancario?: components["schemas"]["DadosBancarios"] | null;
             /** @description 11 dígitos, sem pontuação (só quando `campo = cpf` ou `dependente_cpf`). */
@@ -6140,6 +6430,13 @@ export interface components {
             protegido_em?: string | null;
             /** @description "Salvo, ainda não protegido" ou "Protegido às HH:MM". */
             texto: string;
+        };
+        SemCorrespondencia: {
+            beneficios: components["schemas"]["Beneficio"][];
+            /** @description "nenhuma pessoa com este nome", "mais de uma pessoa", "pessoa repetida na aba". */
+            motivo: string;
+            nome: string;
+            sugestoes: components["schemas"]["PessoaRef"][];
         };
         /** @description Só diz **se** há dado sensível; o valor sai pelo "revelar" (`campo = sensivel`). */
         SensivelInformado: {
@@ -6249,6 +6546,10 @@ export interface components {
             inicio: string;
             ocorrencia_id: string;
             tipo_nome: string;
+        };
+        SugestaoParalelo: {
+            classe: components["schemas"]["ClasseDiferenca"];
+            texto: string;
         };
         SugestaoPessoa: {
             ativa: boolean;
@@ -6377,6 +6678,8 @@ export interface components {
         Unidade: "centavos" | "percentual" | "numero" | "sim_nao";
         /** @enum {string} */
         UnidadeCarga: "semanal" | "mensal";
+        /** @enum {string} */
+        UnidadeValor: "reais" | "quantidade";
         /** @description Usuário vinculado a uma pessoa (no perfil da pessoa). */
         UsuarioDaPessoa: {
             ativo: boolean;
@@ -13985,6 +14288,130 @@ export interface operations {
             };
         };
     };
+    atestados_onvio: {
+        parameters: {
+            query?: {
+                /** @description Versão do pacote; sem ela, a última (ou o rascunho). */
+                versao?: number;
+            };
+            header?: never;
+            path: {
+                /** @description `YYYY-MM` */
+                competencia: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description O que o ZIP terá e os atestados sem documento */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AtestadosDoPacote"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Versão inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Competência inválida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    atestados_onvio_zip: {
+        parameters: {
+            query?: {
+                /** @description Versão do pacote; sem ela, a última (ou o rascunho). */
+                versao?: number;
+            };
+            header?: never;
+            path: {
+                /** @description `YYYY-MM` */
+                competencia: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ZIP dos atestados (com `faltando.txt` se houver pendência) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": number[];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Versão inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `sem_atestados` ou competência inválida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
     complemento_onvio: {
         parameters: {
             query?: never;
@@ -14147,6 +14574,352 @@ export interface operations {
             };
             /** @description Vínculo fora do pacote */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    paralelo_da_competencia: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `YYYY-MM` */
+                competencia: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Planilha × ZERIS (vazio se nada foi enviado) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParaleloVista"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só a Direção */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Competência inválida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    enviar_paralelo: {
+        parameters: {
+            query?: {
+                nome?: string;
+            };
+            header?: never;
+            path: {
+                /** @description `YYYY-MM` */
+                competencia: string;
+            };
+            cookie?: never;
+        };
+        /** @description O XLSX da planilha "Cálculo de Benefícios" */
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            /** @description Planilha guardada e comparada */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParaleloVista"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só a Direção */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Arquivo grande demais */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `planilha_invalida` ou competência inválida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    casar_nome_paralelo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `YYYY-MM` */
+                competencia: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CasarNome"];
+            };
+        };
+        responses: {
+            /** @description Nome casado, ignorado ou solto */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParaleloVista"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só a Direção */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Pessoa inexistente ou nome vazio */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    classificar_paralelo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `YYYY-MM` */
+                competencia: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Classificar"];
+            };
+        };
+        responses: {
+            /** @description Classificações gravadas (várias de uma vez) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParaleloVista"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só a Direção */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `sem_diferenca`: a diferença não existe mais */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `texto_obrigatorio` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    mapear_coluna_paralelo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `YYYY-MM` */
+                competencia: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MapearColuna"];
+            };
+        };
+        responses: {
+            /** @description Coluna lembrada; comparação refeita */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParaleloVista"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só a Direção */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Sem planilha ou sem a aba */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Coluna sem cabeçalho ou campo da outra aba */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    csv_paralelo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `YYYY-MM` */
+                competencia: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Diferenças e nomes sem correspondência */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só a Direção */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Competência inválida */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

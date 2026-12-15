@@ -18,6 +18,7 @@ use zeris_dominio::extra_holerite::{self, EntradaExtraHolerite};
 use zeris_dominio::ficha::ModalidadeExtra;
 use zeris_dominio::{ClasseSensibilidade, formatar_data, ler_data};
 
+use crate::apuracao::ItemApuracao;
 use crate::documentos::{Gravacao, NovoArquivo, OrigemDocumento};
 use crate::erro::Erro;
 use crate::exportacao::{Tabela, neutralizar};
@@ -202,6 +203,14 @@ pub struct LancamentoVista {
     pub ocorrencias: Vec<String>,
     pub criado_em: String,
     pub criado_por: Option<String>,
+    /// Gravado pelo fechamento aprovado (D41): é o resultado do mês, não um depósito. Não se
+    /// estorna à mão.
+    pub do_fechamento: bool,
+    /// Do fechamento: a versão que gravou a linha.
+    pub fechamento_versao: Option<i64>,
+    /// Só no extrato, nas linhas do fechamento: o item aprovado naquela versão ("Como chegou").
+    /// Nulo quando o item deixou de existir na versão.
+    pub item: Option<Box<ItemApuracao>>,
 }
 
 pub(crate) fn competencia_valida(c: &str) -> Result<String, Erro> {
@@ -292,7 +301,7 @@ const SELECT_LANCAMENTO: &str =
         l.valor_centavos, l.documento_id, l.observacao, l.estorno_de,
         (SELECT e.id FROM lancamento e WHERE e.estorno_de = l.id),
         (SELECT group_concat(lo.ocorrencia_id) FROM lancamento_ocorrencia lo WHERE lo.lancamento_id = l.id),
-        l.criado_em, u.nome
+        l.criado_em, u.nome, l.origem, l.fechamento_versao
      FROM lancamento l LEFT JOIN usuario u ON u.id = l.criado_por";
 
 fn de_linha(r: &rusqlite::Row<'_>) -> rusqlite::Result<LancamentoVista> {
@@ -323,6 +332,9 @@ fn de_linha(r: &rusqlite::Row<'_>) -> rusqlite::Result<LancamentoVista> {
             .unwrap_or_default(),
         criado_em: r.get(13)?,
         criado_por: r.get(14)?,
+        do_fechamento: r.get::<_, String>(15)? == "fechamento",
+        fechamento_versao: r.get(16)?,
+        item: None,
     })
 }
 
@@ -343,14 +355,17 @@ pub(crate) struct Gravar<'a> {
     pub(crate) documento_id: Option<&'a str>,
     pub(crate) observacao: Option<&'a str>,
     pub(crate) estorno_de: Option<&'a str>,
+    /// Preenchido só pelo fechamento (D41).
+    pub(crate) fechamento_versao: Option<i64>,
 }
 
 pub(crate) fn gravar(tx: &Transaction<'_>, usuario_id: &str, g: &Gravar<'_>) -> Result<String, Erro> {
     let id = relogio::novo_id();
     tx.execute(
         "INSERT INTO lancamento (id, vinculo_id, fornecedor_id, natureza, meio, competencia, data, valor_centavos,
-                                 documento_id, observacao, estorno_de, criado_em, criado_por)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+                                 documento_id, observacao, estorno_de, criado_em, criado_por, origem,
+                                 fechamento_versao)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
         params![
             id,
             g.vinculo_id,
@@ -364,7 +379,9 @@ pub(crate) fn gravar(tx: &Transaction<'_>, usuario_id: &str, g: &Gravar<'_>) -> 
             g.observacao,
             g.estorno_de,
             relogio::agora(),
-            usuario_id
+            usuario_id,
+            if g.fechamento_versao.is_some() { "fechamento" } else { "manual" },
+            g.fechamento_versao
         ],
     )?;
     auditar(
@@ -378,7 +395,7 @@ pub(crate) fn gravar(tx: &Transaction<'_>, usuario_id: &str, g: &Gravar<'_>) -> 
             "vinculo_id": g.vinculo_id, "fornecedor_id": g.fornecedor_id, "natureza": g.natureza.codigo(),
             "meio": g.meio.codigo(), "competencia": g.competencia, "data": g.data,
             "valor_centavos": g.valor_centavos, "documento_id": g.documento_id, "observacao": g.observacao,
-            "estorno_de": g.estorno_de, "classe": "remuneracao",
+            "estorno_de": g.estorno_de, "fechamento_versao": g.fechamento_versao, "classe": "remuneracao",
         })),
     )?;
     Ok(id)
@@ -448,6 +465,7 @@ pub fn lancar(tx: &Transaction<'_>, usuario_id: &str, n: &NovoLancamento) -> Res
             documento_id: documento_id.as_deref(),
             observacao: observacao.as_deref(),
             estorno_de: None,
+            fechamento_versao: None,
         },
     )
 }
@@ -460,6 +478,12 @@ pub fn estornar(tx: &Transaction<'_>, usuario_id: &str, id: &str, p: &PedidoEsto
         return Err(Erro::InvalidoCodigo {
             codigo: "estorno_de_estorno",
             mensagem: "este lançamento já é um estorno e não pode ser estornado".into(),
+        });
+    }
+    if o.do_fechamento {
+        return Err(Erro::InvalidoCodigo {
+            codigo: "lancamento_do_fechamento",
+            mensagem: "este lançamento é do fechamento aprovado: corrija retificando a competência".into(),
         });
     }
     if o.estornado_por.is_some() {
@@ -488,6 +512,7 @@ pub fn estornar(tx: &Transaction<'_>, usuario_id: &str, id: &str, p: &PedidoEsto
             documento_id: None,
             observacao: Some(&motivo),
             estorno_de: Some(id),
+            fechamento_versao: None,
         },
     )?;
     if o.natureza == Natureza::Compensacao {
@@ -1055,6 +1080,7 @@ pub fn quitar(tx: &Transaction<'_>, usuario_id: &str, p: &PedidoQuitacao) -> Res
             documento_id: documento_id.as_deref(),
             observacao: observacao.as_deref(),
             estorno_de: None,
+            fechamento_versao: None,
         },
     )?;
     for (ocorrencia_id, valor, memoria) in &valores {
@@ -1118,8 +1144,9 @@ pub fn extrato(
          WHERE v.pessoa_id = ?1 AND (?2 IS NULL OR l.competencia >= ?2) AND (?3 IS NULL OR l.competencia <= ?3)
          ORDER BY l.competencia DESC, l.data, l.criado_em, l.id"
     ))?;
-    let linhas: Vec<LancamentoVista> =
+    let mut linhas: Vec<LancamentoVista> =
         stmt.query_map(params![pessoa_id, de, ate], de_linha)?.collect::<Result<_, _>>()?;
+    crate::fechamento::como_chegou(conn, &mut linhas)?;
     let mut competencias: Vec<CompetenciaExtrato> = Vec::new();
     for l in linhas {
         match competencias.last_mut() {

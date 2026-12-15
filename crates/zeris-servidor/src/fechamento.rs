@@ -374,7 +374,111 @@ fn gravar_versao(
         params![relogio::novo_id(), c.to_string(), versao, motivo, conteudo, hash, relogio::agora(), usuario_id],
     )?;
     crate::onvio::congelar(tx, c, versao)?;
+    lancar_no_extrato(tx, usuario_id, c, versao, &a)?;
     Ok(hash)
+}
+
+/// D41: grava no livro o VA, o VT e o adiantamento da versão. Na retificação entra só a
+/// diferença para o que as versões anteriores já gravaram (v2 − v1); nada é estornado.
+fn lancar_no_extrato(
+    tx: &Transaction<'_>,
+    usuario_id: &str,
+    c: Competencia,
+    versao: i64,
+    a: &Apuracao,
+) -> Result<(), Erro> {
+    let comp = c.to_string();
+    let mut gravado: BTreeMap<Chave, i64> = {
+        let mut stmt = tx.prepare(
+            "SELECT vinculo_id, natureza, sum(valor_centavos) FROM lancamento
+              WHERE origem = 'fechamento' AND competencia = ?1 GROUP BY 1, 2",
+        )?;
+        let linhas: Vec<(String, String, i64)> =
+            stmt.query_map([&comp], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<Result<_, _>>()?;
+        linhas
+            .into_iter()
+            .filter_map(|(v, n, soma)| {
+                Rubrica::TODAS.into_iter().find(|r| lancamento_de(*r).0.codigo() == n).map(|r| ((v, r), soma))
+            })
+            .collect()
+    };
+    let mut alvos: Vec<(Chave, i64)> = Vec::new();
+    for (_, _, i) in itens_de(a) {
+        let k = (i.vinculo_id.clone(), i.rubrica);
+        // Item ainda sem valor (pendência): o extrato fica como está até haver um.
+        let ja = gravado.remove(&k);
+        let Some(valor) = i.valor_final else { continue };
+        alvos.push((k, valor - ja.unwrap_or(0)));
+    }
+    // Deixou de existir na versão nova.
+    alvos.extend(gravado.into_iter().map(|(k, soma)| (k, -soma)));
+    let data = formatar_data(relogio::hoje());
+    let observacao = if versao == 1 {
+        "Fechamento aprovado (v1)".to_string()
+    } else {
+        format!("Retificação do fechamento (v{versao})")
+    };
+    for ((vinculo_id, rubrica), valor) in alvos {
+        if valor == 0 {
+            continue;
+        }
+        let (natureza, meio) = lancamento_de(rubrica);
+        livro::gravar(
+            tx,
+            usuario_id,
+            &Gravar {
+                vinculo_id: Some(&vinculo_id),
+                fornecedor_id: None,
+                natureza,
+                meio,
+                competencia: &comp,
+                data: &data,
+                valor_centavos: valor,
+                documento_id: None,
+                observacao: Some(&observacao),
+                estorno_de: None,
+                fechamento_versao: Some(versao),
+            },
+        )?;
+    }
+    Ok(())
+}
+
+/// Natureza e meio da linha que o fechamento grava. O meio do adiantamento é o mesmo que a tela
+/// sugere na compensação (PIX).
+fn lancamento_de(r: Rubrica) -> (Natureza, Meio) {
+    match r {
+        Rubrica::Va => (Natureza::CreditoVa, Meio::Flash),
+        Rubrica::Vt => (Natureza::CreditoVt, Meio::Gvbus),
+        Rubrica::Adiantamento => (Natureza::Adiantamento, Meio::Pix),
+    }
+}
+
+/// Preenche o "Como chegou" das linhas do extrato gravadas pelo fechamento.
+pub(crate) fn como_chegou(conn: &Connection, linhas: &mut [livro::LancamentoVista]) -> Result<(), Erro> {
+    let mut lidas: BTreeMap<(String, i64), Apuracao> = BTreeMap::new();
+    for l in linhas {
+        let (Some(versao), Some(vinculo_id)) = (l.fechamento_versao, l.vinculo_id.as_deref()) else {
+            continue;
+        };
+        let k = (l.competencia.clone(), versao);
+        if !lidas.contains_key(&k) {
+            let c = apuracao::competencia(&l.competencia)?;
+            lidas.insert(k.clone(), snapshot(conn, c, versao)?.apuracao);
+        }
+        l.item = lidas[&k]
+            .linhas
+            .iter()
+            .filter(|x| x.vinculo_id == vinculo_id)
+            .find_map(|x| match l.natureza {
+                Natureza::CreditoVa => x.va.clone(),
+                Natureza::CreditoVt => x.vt.clone(),
+                Natureza::Adiantamento => x.adiantamento.clone(),
+                _ => None,
+            })
+            .map(Box::new);
+    }
+    Ok(())
 }
 
 fn versoes(conn: &Connection, c: Competencia) -> Result<Vec<VersaoFechamento>, Erro> {
@@ -1480,6 +1584,7 @@ pub fn lancar_compensacao(
             documento_id: None,
             observacao: Some(&observacao),
             estorno_de: None,
+            fechamento_versao: None,
         },
     )?;
     tx.execute(

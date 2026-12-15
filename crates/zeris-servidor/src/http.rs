@@ -200,6 +200,20 @@ pub fn rotas(estado: Estado) -> Router {
         .route("/api/v1/compensacoes", get(crate::rotas_fechamento::listar_compensacoes))
         .route("/api/v1/compensacoes/{id}/lancar", post(crate::rotas_fechamento::lancar_compensacao))
         .route("/api/v1/compensacoes/{id}/dispensar", post(crate::rotas_fechamento::dispensar_compensacao))
+        .route("/api/v1/paralelo/{competencia}", get(crate::rotas_paralelo::paralelo_da_competencia))
+        .route(
+            "/api/v1/paralelo/{competencia}/arquivo",
+            post(crate::rotas_paralelo::enviar_paralelo).layer(DefaultBodyLimit::max(
+                usize::try_from(estado.config.limite_upload_bytes).unwrap_or(usize::MAX),
+            )),
+        )
+        .route("/api/v1/paralelo/{competencia}/colunas", put(crate::rotas_paralelo::mapear_coluna_paralelo))
+        .route("/api/v1/paralelo/{competencia}/casamentos", put(crate::rotas_paralelo::casar_nome_paralelo))
+        .route(
+            "/api/v1/paralelo/{competencia}/classificacoes",
+            put(crate::rotas_paralelo::classificar_paralelo),
+        )
+        .route("/api/v1/paralelo/{competencia}/diferencas.csv", get(crate::rotas_paralelo::csv_paralelo))
         .route(
             "/api/v1/importacoes/sentinela",
             post(crate::rotas_importacao::enviar).layer(DefaultBodyLimit::max(
@@ -243,6 +257,8 @@ pub fn rotas(estado: Estado) -> Router {
         .route("/api/v1/documentos/importacoes", get(massa::listar_importacoes_documentos))
         .route("/api/v1/documentos/cruzamento", get(massa::cruzamento_de_atestados))
         .route("/api/v1/onvio/{competencia}", get(rotas_onvio::pacote_onvio))
+        .route("/api/v1/onvio/{competencia}/atestados", get(rotas_onvio::atestados_onvio))
+        .route("/api/v1/onvio/{competencia}/atestados.zip", get(rotas_onvio::atestados_onvio_zip))
         .route("/api/v1/onvio/{competencia}/linhas/{vinculo_id}", put(rotas_onvio::marcar_lancado_onvio))
         .route("/api/v1/onvio/{competencia}/complemento", get(rotas_onvio::complemento_onvio))
         .route(

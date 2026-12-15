@@ -1300,8 +1300,9 @@ pub struct PrevistoCreditado {
     pub item_id: Option<String>,
     /// Valor final do rascunho; nulo se não calculado ou pendente.
     pub previsto_centavos: Option<i64>,
-    /// Créditos do livro na competência (crédito VA, crédito VT, adiantamento), com estornos,
-    /// mais as compensações lançadas para ela.
+    /// Créditos lançados à mão na competência (crédito VA, crédito VT, adiantamento), com
+    /// estornos, mais as compensações lançadas para ela. O que o fechamento aprovado grava no
+    /// extrato (D41) não conta: é o previsto aprovado, não um depósito.
     pub creditado_centavos: i64,
     /// Creditado − previsto.
     pub diferenca_centavos: Option<i64>,
@@ -1365,6 +1366,7 @@ pub fn previsto_da_pessoa(
             "SELECT l.competencia, l.vinculo_id, l.natureza, sum(l.valor_centavos) FROM lancamento l
                JOIN vinculo v ON v.id = l.vinculo_id
               WHERE v.pessoa_id = ?1 AND l.natureza IN ('credito_va', 'credito_vt', 'adiantamento')
+                AND l.origem = 'manual'
                 AND (?2 IS NULL OR l.competencia >= ?2) AND (?3 IS NULL OR l.competencia <= ?3)
               GROUP BY 1, 2, 3",
         )?;

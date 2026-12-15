@@ -10047,6 +10047,183 @@
         ]
       }
     },
+    "/api/v1/onvio/{competencia}/atestados": {
+      "get": {
+        "tags": [
+          "fechamento"
+        ],
+        "operationId": "atestados_onvio",
+        "parameters": [
+          {
+            "name": "competencia",
+            "in": "path",
+            "description": "`YYYY-MM`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "versao",
+            "in": "query",
+            "description": "Versão do pacote; sem ela, a última (ou o rascunho).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "O que o ZIP terá e os atestados sem documento",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AtestadosDoPacote"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Versão inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Competência inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/onvio/{competencia}/atestados.zip": {
+      "get": {
+        "tags": [
+          "fechamento"
+        ],
+        "operationId": "atestados_onvio_zip",
+        "parameters": [
+          {
+            "name": "competencia",
+            "in": "path",
+            "description": "`YYYY-MM`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "versao",
+            "in": "query",
+            "description": "Versão do pacote; sem ela, a última (ou o rascunho).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ZIP dos atestados (com `faltando.txt` se houver pendência)",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Versão inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`sem_atestados` ou competência inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
     "/api/v1/onvio/{competencia}/complemento": {
       "get": {
         "tags": [
@@ -10277,6 +10454,486 @@
           },
           "404": {
             "description": "Vínculo fora do pacote",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/paralelo/{competencia}": {
+      "get": {
+        "tags": [
+          "paralelo"
+        ],
+        "operationId": "paralelo_da_competencia",
+        "parameters": [
+          {
+            "name": "competencia",
+            "in": "path",
+            "description": "`YYYY-MM`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Planilha × ZERIS (vazio se nada foi enviado)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParaleloVista"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só a Direção",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Competência inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/paralelo/{competencia}/arquivo": {
+      "post": {
+        "tags": [
+          "paralelo"
+        ],
+        "operationId": "enviar_paralelo",
+        "parameters": [
+          {
+            "name": "competencia",
+            "in": "path",
+            "description": "`YYYY-MM`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "nome",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "O XLSX da planilha \"Cálculo de Benefícios\"",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Planilha guardada e comparada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParaleloVista"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só a Direção",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Arquivo grande demais",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`planilha_invalida` ou competência inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/paralelo/{competencia}/casamentos": {
+      "put": {
+        "tags": [
+          "paralelo"
+        ],
+        "operationId": "casar_nome_paralelo",
+        "parameters": [
+          {
+            "name": "competencia",
+            "in": "path",
+            "description": "`YYYY-MM`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CasarNome"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Nome casado, ignorado ou solto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParaleloVista"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só a Direção",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Pessoa inexistente ou nome vazio",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/paralelo/{competencia}/classificacoes": {
+      "put": {
+        "tags": [
+          "paralelo"
+        ],
+        "operationId": "classificar_paralelo",
+        "parameters": [
+          {
+            "name": "competencia",
+            "in": "path",
+            "description": "`YYYY-MM`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Classificar"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Classificações gravadas (várias de uma vez)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParaleloVista"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só a Direção",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`sem_diferenca`: a diferença não existe mais",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`texto_obrigatorio`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/paralelo/{competencia}/colunas": {
+      "put": {
+        "tags": [
+          "paralelo"
+        ],
+        "operationId": "mapear_coluna_paralelo",
+        "parameters": [
+          {
+            "name": "competencia",
+            "in": "path",
+            "description": "`YYYY-MM`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MapearColuna"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Coluna lembrada; comparação refeita",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParaleloVista"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só a Direção",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sem planilha ou sem a aba",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Coluna sem cabeçalho ou campo da outra aba",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/paralelo/{competencia}/diferencas.csv": {
+      "get": {
+        "tags": [
+          "paralelo"
+        ],
+        "operationId": "csv_paralelo",
+        "parameters": [
+          {
+            "name": "competencia",
+            "in": "path",
+            "description": "`YYYY-MM`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Diferenças e nomes sem correspondência",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só a Direção",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Competência inválida",
             "content": {
               "application/json": {
                 "schema": {
@@ -14820,6 +15477,43 @@
           "pagos"
         ]
       },
+      "AbaParalelo": {
+        "type": "object",
+        "required": [
+          "beneficio",
+          "colunas",
+          "cabecalho",
+          "falta_mapear"
+        ],
+        "properties": {
+          "aba": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nome da aba na planilha; nulo se não existe."
+          },
+          "beneficio": {
+            "$ref": "#/components/schemas/Beneficio"
+          },
+          "cabecalho": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CelulaCabecalho"
+            }
+          },
+          "colunas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ColunaLida"
+            }
+          },
+          "falta_mapear": {
+            "type": "boolean",
+            "description": "Falta coluna obrigatória: a aba não é comparada até mapear."
+          }
+        }
+      },
       "AbrangenciaFeriado": {
         "type": "string",
         "description": "Abrangência de um feriado (arquitetura §5).",
@@ -16105,6 +16799,29 @@
           }
         }
       },
+      "ArquivoParalelo": {
+        "type": "object",
+        "required": [
+          "enviado_em"
+        ],
+        "properties": {
+          "enviado_em": {
+            "type": "string"
+          },
+          "enviado_por": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nome_arquivo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "AtestadoCriado": {
         "type": "object",
         "required": [
@@ -16129,6 +16846,82 @@
           },
           "ocorrencia_id": {
             "type": "string"
+          }
+        }
+      },
+      "AtestadoSemDocumento": {
+        "type": "object",
+        "description": "Atestado sem documento no acervo (pendência; não bloqueia).",
+        "required": [
+          "ocorrencia_id",
+          "vinculo_id",
+          "pessoa_id",
+          "nome",
+          "inicio"
+        ],
+        "properties": {
+          "fim": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nulo no período aberto."
+          },
+          "inicio": {
+            "type": "string"
+          },
+          "matricula": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "nome": {
+            "type": "string"
+          },
+          "ocorrencia_id": {
+            "type": "string"
+          },
+          "pessoa_id": {
+            "type": "string"
+          },
+          "vinculo_id": {
+            "type": "string"
+          }
+        }
+      },
+      "AtestadosDoPacote": {
+        "type": "object",
+        "required": [
+          "competencia",
+          "arquivos",
+          "faltando"
+        ],
+        "properties": {
+          "arquivos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Nomes dos arquivos que o ZIP terá, em ordem."
+          },
+          "competencia": {
+            "type": "string"
+          },
+          "faltando": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AtestadoSemDocumento"
+            }
+          },
+          "versao": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Versão do pacote (nula em rascunho)."
           }
         }
       },
@@ -16332,6 +17125,13 @@
           }
         }
       },
+      "Beneficio": {
+        "type": "string",
+        "enum": [
+          "va",
+          "vt"
+        ]
+      },
       "BeneficioVista": {
         "type": "object",
         "required": [
@@ -16494,6 +17294,22 @@
             }
           }
         }
+      },
+      "Campo": {
+        "type": "string",
+        "description": "Coluna lida da planilha.",
+        "enum": [
+          "nome",
+          "regime",
+          "base",
+          "faltas",
+          "atestados",
+          "extras",
+          "marmitas",
+          "depositado",
+          "diferenca",
+          "resultado"
+        ]
       },
       "CampoMescla": {
         "type": "object",
@@ -16774,6 +17590,29 @@
           }
         }
       },
+      "CasarNome": {
+        "type": "object",
+        "required": [
+          "nome"
+        ],
+        "properties": {
+          "ignorar": {
+            "type": "boolean",
+            "description": "A linha não é de funcionário."
+          },
+          "nome": {
+            "type": "string",
+            "description": "Como está na planilha."
+          },
+          "pessoa_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Com `ignorar` falso e sem pessoa: desfaz o casamento."
+          }
+        }
+      },
       "CategoriaCnh": {
         "type": "string",
         "description": "Categoria da CNH: A a E (CTB, art. 143) e a ACC (resolução do Contran). As combinações\nimpressas na carteira (AB, AC, AD, AE) [HIPÓTESE] também são aceitas.",
@@ -16856,6 +17695,22 @@
           },
           "tipo": {
             "$ref": "#/components/schemas/TipoCausa"
+          }
+        }
+      },
+      "CelulaCabecalho": {
+        "type": "object",
+        "required": [
+          "coluna",
+          "texto"
+        ],
+        "properties": {
+          "coluna": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "texto": {
+            "type": "string"
           }
         }
       },
@@ -17045,6 +17900,15 @@
           }
         }
       },
+      "ClasseDiferenca": {
+        "type": "string",
+        "enum": [
+          "bug_zeris",
+          "bug_planilha",
+          "ajuste_manual",
+          "regra_nova"
+        ]
+      },
       "ClasseSensibilidade": {
         "type": "string",
         "enum": [
@@ -17110,6 +17974,31 @@
           }
         }
       },
+      "ClassificacaoParalelo": {
+        "type": "object",
+        "required": [
+          "classe",
+          "texto",
+          "em"
+        ],
+        "properties": {
+          "classe": {
+            "$ref": "#/components/schemas/ClasseDiferenca"
+          },
+          "em": {
+            "type": "string"
+          },
+          "por": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "texto": {
+            "type": "string"
+          }
+        }
+      },
       "Classificado": {
         "type": "object",
         "required": [
@@ -17125,6 +18014,20 @@
               "null"
             ],
             "description": "Ocorrência criada junto, se pedida."
+          }
+        }
+      },
+      "Classificar": {
+        "type": "object",
+        "required": [
+          "itens"
+        ],
+        "properties": {
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemClassificacao"
+            }
           }
         }
       },
@@ -17159,6 +18062,33 @@
           "lote_id": {
             "type": "string",
             "description": "Para desfazer: `POST /lotes/{lote_id}/desfazer`."
+          }
+        }
+      },
+      "ColunaLida": {
+        "type": "object",
+        "required": [
+          "campo",
+          "rotulo",
+          "obrigatoria"
+        ],
+        "properties": {
+          "campo": {
+            "$ref": "#/components/schemas/Campo"
+          },
+          "coluna": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Índice em `cabecalho`; nulo = não achada."
+          },
+          "obrigatoria": {
+            "type": "boolean"
+          },
+          "rotulo": {
+            "type": "string"
           }
         }
       },
@@ -17336,6 +18266,67 @@
             ],
             "format": "int64",
             "description": "Nula: ainda não foi enviada (não há complemento)."
+          }
+        }
+      },
+      "ComponenteParalelo": {
+        "type": "object",
+        "required": [
+          "componente",
+          "rotulo",
+          "unidade",
+          "planilha"
+        ],
+        "properties": {
+          "classificacao": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ClassificacaoParalelo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "componente": {
+            "$ref": "#/components/schemas/Campo"
+          },
+          "diferenca": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "ZERIS − planilha."
+          },
+          "planilha": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "rotulo": {
+            "type": "string"
+          },
+          "sugestao": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SugestaoParalelo",
+                "description": "Regra conhecida que explica a diferença; só vale depois de aceita."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unidade": {
+            "$ref": "#/components/schemas/UnidadeValor"
+          },
+          "zeris": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Nulo: item do ZERIS sem valor (pendência)."
           }
         }
       },
@@ -21133,6 +22124,42 @@
           }
         }
       },
+      "ItemClassificacao": {
+        "type": "object",
+        "required": [
+          "pessoa_id",
+          "beneficio",
+          "componente"
+        ],
+        "properties": {
+          "beneficio": {
+            "$ref": "#/components/schemas/Beneficio"
+          },
+          "classe": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ClasseDiferenca",
+                "description": "Nulo tira a classificação."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "componente": {
+            "$ref": "#/components/schemas/Campo"
+          },
+          "pessoa_id": {
+            "type": "string"
+          },
+          "texto": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "ItemDeriva": {
         "type": "object",
         "required": [
@@ -21600,7 +22627,8 @@
           "data",
           "valor_centavos",
           "ocorrencias",
-          "criado_em"
+          "criado_em",
+          "do_fechamento"
         ],
         "properties": {
           "competencia": {
@@ -21617,6 +22645,10 @@
           },
           "data": {
             "type": "string"
+          },
+          "do_fechamento": {
+            "type": "boolean",
+            "description": "Gravado pelo fechamento aprovado (D41): é o resultado do mês, não um depósito. Não se\nestorna à mão."
           },
           "documento_id": {
             "type": [
@@ -21638,6 +22670,14 @@
             ],
             "description": "Este lançamento é o estorno de outro."
           },
+          "fechamento_versao": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Do fechamento: a versão que gravou a linha."
+          },
           "fornecedor_id": {
             "type": [
               "string",
@@ -21646,6 +22686,17 @@
           },
           "id": {
             "type": "string"
+          },
+          "item": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ItemApuracao",
+                "description": "Só no extrato, nas linhas do fechamento: o item aprovado naquela versão (\"Como chegou\").\nNulo quando o item deixou de existir na versão."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "meio": {
             "$ref": "#/components/schemas/Meio"
@@ -22557,6 +23608,54 @@
           }
         }
       },
+      "LinhaParalelo": {
+        "type": "object",
+        "required": [
+          "pessoa_id",
+          "nome",
+          "beneficio",
+          "pendente",
+          "iguais",
+          "componentes"
+        ],
+        "properties": {
+          "beneficio": {
+            "$ref": "#/components/schemas/Beneficio"
+          },
+          "componentes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComponenteParalelo"
+            }
+          },
+          "iguais": {
+            "type": "boolean"
+          },
+          "nome": {
+            "type": "string"
+          },
+          "nome_na_planilha": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Como está na planilha; nulo se a pessoa só está no ZERIS."
+          },
+          "pendente": {
+            "type": "boolean",
+            "description": "O item do ZERIS está sem valor: não dá para comparar."
+          },
+          "pessoa_id": {
+            "type": "string"
+          },
+          "regime": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "LinhaParametro": {
         "type": "object",
         "required": [
@@ -22816,6 +23915,27 @@
             "type": "integer",
             "description": "Documentos que voltaram a \"a classificar\" como estavam antes.",
             "minimum": 0
+          }
+        }
+      },
+      "MapearColuna": {
+        "type": "object",
+        "required": [
+          "beneficio",
+          "campo",
+          "coluna"
+        ],
+        "properties": {
+          "beneficio": {
+            "$ref": "#/components/schemas/Beneficio"
+          },
+          "campo": {
+            "$ref": "#/components/schemas/Campo"
+          },
+          "coluna": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Índice da coluna em `cabecalho`."
           }
         }
       },
@@ -24823,6 +25943,68 @@
           "marmita"
         ]
       },
+      "ParaleloVista": {
+        "type": "object",
+        "required": [
+          "competencia",
+          "abas",
+          "sem_correspondencia",
+          "ignorados",
+          "linhas",
+          "resumo",
+          "avisos"
+        ],
+        "properties": {
+          "abas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AbaParalelo"
+            }
+          },
+          "arquivo": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ArquivoParalelo",
+                "description": "Nulo: nada enviado."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "avisos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "competencia": {
+            "type": "string"
+          },
+          "ignorados": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Nomes marcados como \"não é funcionário\"."
+          },
+          "linhas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinhaParalelo"
+            }
+          },
+          "resumo": {
+            "$ref": "#/components/schemas/ResumoParalelo"
+          },
+          "sem_correspondencia": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SemCorrespondencia"
+            }
+          }
+        }
+      },
       "ParametroCopiado": {
         "type": "object",
         "required": [
@@ -26572,7 +27754,7 @@
           "creditado_centavos": {
             "type": "integer",
             "format": "int64",
-            "description": "Créditos do livro na competência (crédito VA, crédito VT, adiantamento), com estornos,\nmais as compensações lançadas para ela."
+            "description": "Créditos lançados à mão na competência (crédito VA, crédito VT, adiantamento), com\nestornos, mais as compensações lançadas para ela. O que o fechamento aprovado grava no\nextrato (D41) não conta: é o previsto aprovado, não um depósito."
           },
           "diferenca_centavos": {
             "type": [
@@ -27174,6 +28356,38 @@
           }
         }
       },
+      "ResumoParalelo": {
+        "type": "object",
+        "required": [
+          "linhas",
+          "iguais",
+          "diferencas",
+          "classificadas",
+          "reconciliada"
+        ],
+        "properties": {
+          "classificadas": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "diferencas": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "iguais": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "linhas": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Pessoa × benefício."
+          },
+          "reconciliada": {
+            "type": "boolean"
+          }
+        }
+      },
       "Revelado": {
         "type": "object",
         "properties": {
@@ -27319,6 +28533,36 @@
           "texto": {
             "type": "string",
             "description": "\"Salvo, ainda não protegido\" ou \"Protegido às HH:MM\"."
+          }
+        }
+      },
+      "SemCorrespondencia": {
+        "type": "object",
+        "required": [
+          "nome",
+          "beneficios",
+          "motivo",
+          "sugestoes"
+        ],
+        "properties": {
+          "beneficios": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Beneficio"
+            }
+          },
+          "motivo": {
+            "type": "string",
+            "description": "\"nenhuma pessoa com este nome\", \"mais de uma pessoa\", \"pessoa repetida na aba\"."
+          },
+          "nome": {
+            "type": "string"
+          },
+          "sugestoes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PessoaRef"
+            }
           }
         }
       },
@@ -27653,6 +28897,21 @@
             "type": "string"
           },
           "tipo_nome": {
+            "type": "string"
+          }
+        }
+      },
+      "SugestaoParalelo": {
+        "type": "object",
+        "required": [
+          "classe",
+          "texto"
+        ],
+        "properties": {
+          "classe": {
+            "$ref": "#/components/schemas/ClasseDiferenca"
+          },
+          "texto": {
             "type": "string"
           }
         }
@@ -28047,6 +29306,13 @@
         "enum": [
           "semanal",
           "mensal"
+        ]
+      },
+      "UnidadeValor": {
+        "type": "string",
+        "enum": [
+          "reais",
+          "quantidade"
         ]
       },
       "UsuarioDaPessoa": {
