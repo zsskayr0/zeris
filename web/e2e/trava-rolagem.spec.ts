@@ -32,7 +32,8 @@ test("Configurações aberta trava a rolagem da página de trás", async ({ page
   await page.keyboard.press("Escape");
   await expect(janela).toBeHidden();
   await expect.poll(() => page.evaluate(() => document.documentElement.style.overflow)).toBe("");
-  await page.mouse.move(683, 400);
+  // Sobre a barra lateral (fora do cartão da tabela, que rola por conta própria), a roda anda a página.
+  await page.mouse.move(120, 650);
   await page.mouse.wheel(0, 900);
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
 });
