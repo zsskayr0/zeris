@@ -5135,6 +5135,11 @@ export interface components {
             /** @description Número da linha (1, 2…). */
             n: number;
             pessoa?: components["schemas"]["PessoaSugerida"] | null;
+            /**
+             * @description Afastamento sem "até": fica aberto (sem data de volta), não um dia só. A tela mostra
+             *     "sem volta". Nos outros efeitos, "até" vazio continua sendo o dia do início.
+             */
+            sem_volta: boolean;
             /** @description Sugestões quando o nome não foi reconhecido (quem estava escalado primeiro). */
             sugestoes: components["schemas"]["PessoaSugerida"][];
             tipo_id?: string | null;

@@ -24322,6 +24322,7 @@
         "required": [
           "n",
           "sugestoes",
+          "sem_volta",
           "avisos",
           "duplicatas"
         ],
@@ -24393,6 +24394,10 @@
                 "type": "null"
               }
             ]
+          },
+          "sem_volta": {
+            "type": "boolean",
+            "description": "Afastamento sem \"até\": fica aberto (sem data de volta), não um dia só. A tela mostra\n\"sem volta\". Nos outros efeitos, \"até\" vazio continua sendo o dia do início."
           },
           "sugestoes": {
             "type": "array",
