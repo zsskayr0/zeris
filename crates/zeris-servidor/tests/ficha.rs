@@ -1402,3 +1402,93 @@ async fn linha_do_tempo_traz_os_fatos_com_a_data_e_respeita_o_que_cada_papel_ve(
     let (s, _) = a.pedir("direcao", "GET", &format!("{url}&tipos=inventado"), None).await;
     assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
 }
+
+#[tokio::test]
+async fn faixas_trazem_os_intervalos_por_pessoa_com_o_mesmo_recorte_de_permissao() {
+    let a = ambiente();
+    let (ana, v) = a.pessoa("Ana Faixas").await;
+    let (_bia, _) = a.pessoa("Bia Faixas").await;
+    let outro = a.ok("direcao", "POST", "/api/v1/cargos", Some(json!({ "nome": "Cargo Faixas" }))).await;
+    let outro = outro["id"].as_str().unwrap().to_string();
+    a.ok(
+        "administrativo",
+        "POST",
+        &format!("/api/v1/vinculos/{v}/cargo/periodo"),
+        Some(json!({ "valor": outro, "inicio": "2026-02-01", "fim": "2026-03-31" })),
+    )
+    .await;
+    a.ok(
+        "administrativo",
+        "POST",
+        &format!("/api/v1/vinculos/{v}/salario/periodo"),
+        Some(json!({ "valor": 300_000, "inicio": "2026-02-01", "fim": "2026-02-28", "motivo": "histórico" })),
+    )
+    .await;
+    a.ok(
+        "administrativo",
+        "POST",
+        &format!("/api/v1/vinculos/{v}/ocorrencias"),
+        Some(json!({ "tipo_id": TIPO_DOENCA, "inicio": "2026-05-04" })),
+    )
+    .await;
+
+    let url = format!("/api/v1/linha-do-tempo/faixas?pessoa={ana}");
+    let faixas = |p: &Value, tipo: &str| -> Vec<(String, Value, Value)> {
+        p["pessoas"][0]["faixas"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|f| f["tipo"] == tipo)
+            .map(|f| (f["valor"].as_str().unwrap().to_string(), f["inicio"].clone(), f["fim"].clone()))
+            .collect()
+    };
+    let dir = a.ok("direcao", "GET", &url, None).await;
+    assert_eq!(dir["pessoas"].as_array().unwrap().len(), 1, "{dir}");
+    assert_eq!(dir["pessoas"][0]["pessoa"]["nome"], "Ana Faixas");
+    assert_eq!(dir["pessoas"][0]["admissao"], "2026-01-05");
+    assert!(dir["pessoas"][0]["desligamento"].is_null());
+    // Vínculo aberto; cargo em três trechos (o do meio é o período); fim = último dia, inclusive.
+    assert_eq!(faixas(&dir, "vinculo").len(), 1);
+    assert_eq!(faixas(&dir, "vinculo")[0].2, Value::Null);
+    let cargos = faixas(&dir, "cargo");
+    assert_eq!(cargos.len(), 3, "{dir}");
+    assert_eq!(
+        (cargos[1].0.as_str(), &cargos[1].1, &cargos[1].2),
+        ("Cargo Faixas", &json!("2026-02-01"), &json!("2026-03-31"))
+    );
+    assert_eq!(cargos[2].2, Value::Null, "o último segue aberto");
+    assert_eq!(
+        faixas(&dir, "salario"),
+        [("R$ 3000,00".to_string(), json!("2026-02-01"), json!("2026-02-28"))]
+    );
+    assert_eq!(
+        faixas(&dir, "afastamento"),
+        [("Afastamento por doença".to_string(), json!("2026-05-04"), Value::Null)],
+        "sem volta: fim nulo"
+    );
+
+    // Consulta: sem o salário e sem o tipo do afastamento.
+    let cons = a.ok("consulta", "GET", &url, None).await;
+    assert!(faixas(&cons, "salario").is_empty(), "{cons}");
+    assert_eq!(faixas(&cons, "afastamento")[0].0, "Afastamento");
+    assert!(!cons.to_string().contains("doença") && !cons.to_string().contains("3000"), "{cons}");
+
+    // Filtros: tipos, janela, departamento desconhecido e tipo inválido.
+    let so = a.ok("direcao", "GET", &format!("{url}&tipos=afastamento,ferias"), None).await;
+    assert_eq!(so["pessoas"][0]["faixas"].as_array().unwrap().len(), 1);
+    let janela =
+        a.ok("direcao", "GET", &format!("{url}&tipos=cargo&de=2026-04-01&ate=2026-04-30"), None).await;
+    assert_eq!(faixas(&janela, "cargo").len(), 1, "só o trecho que toca abril");
+    let fora = a.ok("direcao", "GET", &format!("{url}&tipos=salario&de=2026-04-01"), None).await;
+    assert!(fora["pessoas"].as_array().unwrap().is_empty());
+    let dep = a.ok("direcao", "GET", "/api/v1/linha-do-tempo/faixas?departamento=inexistente", None).await;
+    assert!(dep["pessoas"].as_array().unwrap().is_empty());
+    let (s, _) = a.pedir("direcao", "GET", &format!("{url}&tipos=inventado"), None).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // Todos: por nome.
+    let todos = a.ok("direcao", "GET", "/api/v1/linha-do-tempo/faixas", None).await;
+    let nomes: Vec<&str> =
+        todos["pessoas"].as_array().unwrap().iter().map(|p| p["pessoa"]["nome"].as_str().unwrap()).collect();
+    assert_eq!(nomes, ["Ana Faixas", "Bia Faixas"]);
+}

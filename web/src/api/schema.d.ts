@@ -1588,6 +1588,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/linha-do-tempo/faixas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["linha_do_tempo_faixas"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/listas": {
         parameters: {
             query?: never;
@@ -4551,6 +4567,20 @@ export interface components {
             nome: string;
             pessoa_id: string;
         };
+        /** @description Um intervalo na vida da pessoa na casa. */
+        Faixa: {
+            /** @description Último dia, inclusive. Nulo: aberto (vigente, ou afastamento sem volta). */
+            fim?: string | null;
+            /** @description Primeiro dia (`AAAA-MM-DD`). Nulo: desde a admissão, que ainda não foi informada (D47). */
+            inicio?: string | null;
+            tipo: components["schemas"]["TipoFaixa"];
+            /**
+             * @description Texto pronto para mostrar: tipo de vínculo, nome do cargo, escala, departamento, salário,
+             *     "Férias"; no afastamento, o nome do tipo ("Afastamento" para quem não vê a classe dele).
+             */
+            valor: string;
+            vinculo_id: string;
+        };
         Fechamento: {
             /** @description Vínculos ativos sem admissão: fora dos benefícios e da folha, sem bloquear os outros. */
             admissao_a_confirmar: components["schemas"]["VinculoSemAdmissao"][];
@@ -5323,6 +5353,10 @@ export interface components {
             data_sugerida: string;
             /** @description Por nome do beneficiário. */
             grupos: components["schemas"]["GrupoExtras"][];
+        };
+        ListaFaixas: {
+            /** @description Por nome. */
+            pessoas: components["schemas"]["PessoaFaixas"][];
         };
         /** @description Listas de domínio da ficha (código estável + rótulo). */
         Listas: {
@@ -6328,6 +6362,16 @@ export interface components {
             id: string;
             nome: string;
         };
+        PessoaFaixas: {
+            /** @description Primeira admissão da pessoa, se alguma foi informada. */
+            admissao?: string | null;
+            /** @description Departamento hoje (para ordenar). */
+            departamento?: string | null;
+            /** @description Último dia, se a pessoa não tem nenhum vínculo aberto. */
+            desligamento?: string | null;
+            faixas: components["schemas"]["Faixa"][];
+            pessoa: components["schemas"]["PessoaDoEvento"];
+        };
         /** @description Uma linha da lista de Pessoas (uma por pessoa). */
         PessoaLinha: {
             /** @description Datas que faltam em algum vínculo (D47): `admissao`, `desligamento`. */
@@ -7013,6 +7057,11 @@ export interface components {
          * @enum {string}
          */
         TipoEvento: "admissao" | "readmissao" | "desligamento" | "cargo" | "escala" | "departamento" | "salario" | "ferias_inicio" | "ferias_fim" | "afastamento_inicio" | "afastamento_fim";
+        /**
+         * @description O que a faixa mostra.
+         * @enum {string}
+         */
+        TipoFaixa: "vinculo" | "cargo" | "escala" | "departamento" | "salario" | "ferias" | "afastamento";
         /** @enum {string} */
         TipoPendencia: "pendencia" | "aviso" | "negativo" | "revisar_ajuste";
         /**
@@ -14052,6 +14101,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaginaLinhaDoTempo"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Data ou tipo inválido */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    linha_do_tempo_faixas: {
+        parameters: {
+            query?: {
+                /** @description Primeiro dia da janela (inclusive); só entram as faixas que a tocam. */
+                de?: string;
+                /** @description Último dia da janela (inclusive). */
+                ate?: string;
+                /**
+                 * @description Tipos de faixa separados por vírgula: `vinculo`, `cargo`, `escala`, `departamento`,
+                 *     `salario`, `ferias`, `afastamento`. Sem o filtro, todos.
+                 */
+                tipos?: string;
+                /** @description Id do departamento: só quem esteve nele na janela (mostra todas as faixas dessa pessoa). */
+                departamento?: string;
+                /** @description Id da pessoa. */
+                pessoa?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Intervalos da vida de cada pessoa na casa (vínculo, cargo, escala, departamento, salário, férias, afastamento), por nome, para o gráfico. Mesmas regras de visibilidade da lista de eventos */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListaFaixas"];
                 };
             };
             /** @description Sem sessão válida */

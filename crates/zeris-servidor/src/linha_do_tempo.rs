@@ -147,6 +147,8 @@ struct VinculoLinha {
     inicio: Option<String>,
     encerramento: Option<String>,
     encerramento_desconhecido: bool,
+    ultima_informacao: Option<String>,
+    tipo: String,
 }
 
 /// Linha de uma série: valor em texto e, no departamento, o id.
@@ -265,28 +267,27 @@ fn eventos_da_serie(
     }
 }
 
-/// Linha do tempo de todos, filtrada e paginada.
-pub fn listar(
-    conn: &Connection,
-    vis: Visibilidade,
-    f: &FiltroLinhaDoTempo,
-) -> Result<PaginaLinhaDoTempo, Erro> {
-    let hoje = formatar_data(relogio::hoje());
-    let de = data_opcional(f.de.as_deref(), "de")?.map(formatar_data);
-    let ate = data_opcional(f.ate.as_deref(), "até")?.map(formatar_data);
-    let tipos = parse_tipos(f.tipos.as_deref())?;
-    let pagina = f.pagina.unwrap_or(1).max(1);
-    let por_pagina = f.por_pagina.unwrap_or(POR_PAGINA_PADRAO).clamp(1, POR_PAGINA_MAXIMO);
+struct Dados {
+    vinculos: Vec<VinculoLinha>,
+    cargo: Series,
+    escala: Series,
+    departamento: Series,
+    salario: Series,
+}
 
+/// Vínculos e séries de todos, uma consulta por tabela. Salário individual só para quem vê
+/// remuneração.
+fn carregar(conn: &Connection, vis: Visibilidade, pessoa: Option<&str>) -> Result<Dados, Erro> {
     // Vínculos (menos os externos eventuais, que não têm trajetória na casa).
     let mut stmt = conn.prepare_cached(
-        "SELECT v.id, v.pessoa_id, p.nome, v.matricula, v.inicio, v.encerramento, v.encerramento_desconhecido
+        "SELECT v.id, v.pessoa_id, p.nome, v.matricula, v.inicio, v.encerramento, v.encerramento_desconhecido,
+                v.ultima_informacao, v.tipo
          FROM vinculo v JOIN pessoa p ON p.id = v.pessoa_id
          WHERE p.mesclada_em IS NULL AND v.tipo <> 'externo_extra'
            AND (?1 IS NULL OR v.pessoa_id = ?1)",
     )?;
     let vinculos: Vec<VinculoLinha> = stmt
-        .query_map([f.pessoa.as_deref()], |r| {
+        .query_map([pessoa], |r| {
             Ok(VinculoLinha {
                 id: r.get(0)?,
                 pessoa_id: r.get(1)?,
@@ -295,6 +296,8 @@ pub fn listar(
                 inicio: r.get(4)?,
                 encerramento: r.get(5)?,
                 encerramento_desconhecido: r.get::<_, i64>(6)? == 1,
+                ultima_informacao: r.get(7)?,
+                tipo: r.get(8)?,
             })
         })?
         .collect::<Result<_, _>>()?;
@@ -327,6 +330,23 @@ pub fn listar(
     } else {
         Series::new()
     };
+    Ok(Dados { vinculos, cargo, escala, departamento, salario })
+}
+
+/// Linha do tempo de todos, filtrada e paginada.
+pub fn listar(
+    conn: &Connection,
+    vis: Visibilidade,
+    f: &FiltroLinhaDoTempo,
+) -> Result<PaginaLinhaDoTempo, Erro> {
+    let hoje = formatar_data(relogio::hoje());
+    let de = data_opcional(f.de.as_deref(), "de")?.map(formatar_data);
+    let ate = data_opcional(f.ate.as_deref(), "até")?.map(formatar_data);
+    let tipos = parse_tipos(f.tipos.as_deref())?;
+    let pagina = f.pagina.unwrap_or(1).max(1);
+    let por_pagina = f.por_pagina.unwrap_or(POR_PAGINA_PADRAO).clamp(1, POR_PAGINA_MAXIMO);
+
+    let Dados { vinculos, cargo, escala, departamento, salario } = carregar(conn, vis, f.pessoa.as_deref())?;
 
     // Admissão ou readmissão: readmissão quando a pessoa já tinha outro vínculo encerrado antes.
     let mut por_pessoa: HashMap<&str, Vec<&VinculoLinha>> = HashMap::new();
@@ -449,4 +469,267 @@ pub fn listar(
         .map(|e| e.e)
         .collect();
     Ok(PaginaLinhaDoTempo { itens, total, pagina, por_pagina })
+}
+
+// =============================================================================================
+// Faixas (Gantt)
+// =============================================================================================
+
+/// O que a faixa mostra.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum TipoFaixa {
+    Vinculo,
+    Cargo,
+    Escala,
+    Departamento,
+    Salario,
+    Ferias,
+    Afastamento,
+}
+
+impl TipoFaixa {
+    fn de_str(s: &str) -> Option<Self> {
+        Some(match s {
+            "vinculo" => Self::Vinculo,
+            "cargo" => Self::Cargo,
+            "escala" => Self::Escala,
+            "departamento" => Self::Departamento,
+            "salario" => Self::Salario,
+            "ferias" => Self::Ferias,
+            "afastamento" => Self::Afastamento,
+            _ => return None,
+        })
+    }
+}
+
+/// Um intervalo na vida da pessoa na casa.
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct Faixa {
+    pub tipo: TipoFaixa,
+    /// Texto pronto para mostrar: tipo de vínculo, nome do cargo, escala, departamento, salário,
+    /// "Férias"; no afastamento, o nome do tipo ("Afastamento" para quem não vê a classe dele).
+    pub valor: String,
+    pub vinculo_id: String,
+    /// Primeiro dia (`AAAA-MM-DD`). Nulo: desde a admissão, que ainda não foi informada (D47).
+    pub inicio: Option<String>,
+    /// Último dia, inclusive. Nulo: aberto (vigente, ou afastamento sem volta).
+    pub fim: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct PessoaFaixas {
+    pub pessoa: PessoaDoEvento,
+    /// Primeira admissão da pessoa, se alguma foi informada.
+    pub admissao: Option<String>,
+    /// Último dia, se a pessoa não tem nenhum vínculo aberto.
+    pub desligamento: Option<String>,
+    /// Departamento hoje (para ordenar).
+    pub departamento: Option<String>,
+    pub faixas: Vec<Faixa>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct ListaFaixas {
+    /// Por nome.
+    pub pessoas: Vec<PessoaFaixas>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct FiltroFaixas {
+    /// Primeiro dia da janela (inclusive); só entram as faixas que a tocam.
+    #[serde(default)]
+    pub de: Option<String>,
+    /// Último dia da janela (inclusive).
+    #[serde(default)]
+    pub ate: Option<String>,
+    /// Tipos de faixa separados por vírgula: `vinculo`, `cargo`, `escala`, `departamento`,
+    /// `salario`, `ferias`, `afastamento`. Sem o filtro, todos.
+    #[serde(default)]
+    pub tipos: Option<String>,
+    /// Id do departamento: só quem esteve nele na janela (mostra todas as faixas dessa pessoa).
+    #[serde(default)]
+    pub departamento: Option<String>,
+    /// Id da pessoa.
+    #[serde(default)]
+    pub pessoa: Option<String>,
+}
+
+fn rotulo_vinculo(tipo: &str) -> String {
+    match tipo {
+        "clt" => "CLT",
+        "informal" => "Informal",
+        "contrato" => "Contrato",
+        outro => outro,
+    }
+    .to_string()
+}
+
+/// A faixa `[inicio, fim]` (inclusive; nulo = sem limite) toca a janela `[de, ate]`?
+fn toca(inicio: Option<&str>, fim: Option<&str>, de: Option<&str>, ate: Option<&str>) -> bool {
+    fim.zip(de).is_none_or(|(f, d)| f >= d) && inicio.zip(ate).is_none_or(|(i, a)| i <= a)
+}
+
+/// Último dia (inclusive) de uma linha de série, que guarda o fim exclusivo.
+fn ultimo_dia(fim_exclusivo: Option<&str>) -> Option<String> {
+    fim_exclusivo.and_then(|f| ler_data(f).ok()).and_then(|d| d.previous_day()).map(formatar_data)
+}
+
+/// Faixas de todos, por pessoa, em ordem de nome. As mesmas regras de visibilidade da lista de
+/// eventos: salário só para quem vê remuneração; o tipo do afastamento só para quem vê a classe.
+pub fn faixas(conn: &Connection, vis: Visibilidade, f: &FiltroFaixas) -> Result<ListaFaixas, Erro> {
+    let hoje = formatar_data(relogio::hoje());
+    let marca = formatar_data(inicio_a_confirmar());
+    let de = data_opcional(f.de.as_deref(), "de")?.map(formatar_data);
+    let ate = data_opcional(f.ate.as_deref(), "até")?.map(formatar_data);
+    let tipos: Option<Vec<TipoFaixa>> = match f.tipos.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        None => None,
+        Some(s) => Some(
+            s.split(',')
+                .map(str::trim)
+                .filter(|p| !p.is_empty())
+                .map(|p| {
+                    TipoFaixa::de_str(p).ok_or_else(|| Erro::Invalido(format!("tipo desconhecido: {p}")))
+                })
+                .collect::<Result<_, _>>()?,
+        ),
+    };
+    let Dados { vinculos, cargo, escala, departamento, salario } = carregar(conn, vis, f.pessoa.as_deref())?;
+    let (de_s, ate_s) = (de.as_deref(), ate.as_deref());
+
+    let mut por_vinculo: HashMap<String, Vec<Faixa>> = HashMap::new();
+    let mut empilhar =
+        |v: &VinculoLinha, tipo: TipoFaixa, valor: String, inicio: Option<String>, fim: Option<String>| {
+            por_vinculo.entry(v.id.clone()).or_default().push(Faixa {
+                tipo,
+                valor,
+                vinculo_id: v.id.clone(),
+                inicio,
+                fim,
+            });
+        };
+    for v in &vinculos {
+        let fim =
+            if v.encerramento_desconhecido { v.ultima_informacao.clone() } else { v.encerramento.clone() };
+        empilhar(v, TipoFaixa::Vinculo, rotulo_vinculo(&v.tipo), v.inicio.clone(), fim);
+        for (tipo, serie) in [
+            (TipoFaixa::Cargo, &cargo),
+            (TipoFaixa::Escala, &escala),
+            (TipoFaixa::Departamento, &departamento),
+            (TipoFaixa::Salario, &salario),
+        ] {
+            for l in serie.get(&v.id).into_iter().flatten() {
+                let inicio = (l.inicio != marca).then(|| l.inicio.clone());
+                empilhar(v, tipo, l.texto.clone(), inicio, ultimo_dia(l.fim.as_deref()));
+            }
+        }
+    }
+
+    // Férias e afastamentos.
+    let por_id: HashMap<&str, &VinculoLinha> = vinculos.iter().map(|v| (v.id.as_str(), v)).collect();
+    let mut stmt = conn.prepare_cached(
+        "SELECT o.vinculo_id, t.nome, t.classe_sensibilidade, t.efeito, o.inicio, o.fim
+         FROM ocorrencia o JOIN ocorrencia_tipo t ON t.id = o.tipo_id
+         WHERE o.excluida_em IS NULL AND t.efeito IN ('ferias', 'afastamento')",
+    )?;
+    let mut linhas = stmt.query([])?;
+    while let Some(r) = linhas.next()? {
+        let vinculo_id: String = r.get(0)?;
+        let Some(v) = por_id.get(vinculo_id.as_str()) else { continue };
+        let (nome_tipo, classe, efeito): (String, String, String) = (r.get(1)?, r.get(2)?, r.get(3)?);
+        let (inicio, fim): (String, Option<String>) = (r.get(4)?, r.get(5)?);
+        if efeito == "ferias" {
+            empilhar(v, TipoFaixa::Ferias, "Férias".into(), Some(inicio), fim);
+        } else {
+            let visivel = classe.parse::<ClasseSensibilidade>().ok().is_some_and(|c| vis.ve(c));
+            let valor = if visivel { nome_tipo } else { "Afastamento".into() };
+            empilhar(v, TipoFaixa::Afastamento, valor, Some(inicio), fim);
+        }
+    }
+    drop(linhas);
+    drop(stmt);
+
+    // Por pessoa.
+    let mut por_pessoa: HashMap<&str, Vec<&VinculoLinha>> = HashMap::new();
+    for v in &vinculos {
+        por_pessoa.entry(v.pessoa_id.as_str()).or_default().push(v);
+    }
+    let mut pessoas = Vec::new();
+    for (pid, vs) in por_pessoa {
+        let mut todas: Vec<Faixa> =
+            vs.iter().flat_map(|v| por_vinculo.remove(v.id.as_str()).unwrap_or_default()).collect();
+        if let Some(d) = f.departamento.as_deref() {
+            let esteve = vs.iter().any(|v| {
+                departamento.get(&v.id).into_iter().flatten().any(|l| {
+                    l.id.as_deref() == Some(d)
+                        && toca(
+                            (l.inicio != marca).then_some(l.inicio.as_str()),
+                            ultimo_dia(l.fim.as_deref()).as_deref(),
+                            de_s,
+                            ate_s,
+                        )
+                })
+            });
+            if !esteve {
+                continue;
+            }
+        }
+        todas.retain(|x| {
+            tipos.as_ref().is_none_or(|t| t.contains(&x.tipo))
+                && toca(x.inicio.as_deref(), x.fim.as_deref(), de_s, ate_s)
+        });
+        if todas.is_empty() {
+            continue;
+        }
+        todas.sort_by(|a, b| {
+            (a.inicio.as_deref().unwrap_or(""), (a.tipo as u8), &a.vinculo_id).cmp(&(
+                b.inicio.as_deref().unwrap_or(""),
+                (b.tipo as u8),
+                &b.vinculo_id,
+            ))
+        });
+        let principal = vs
+            .iter()
+            .max_by_key(|v| (v.encerramento.is_none(), v.inicio.clone().unwrap_or_default()))
+            .unwrap();
+        let aberto = vs.iter().any(|v| v.encerramento.is_none() && !v.encerramento_desconhecido);
+        let depto_hoje = vs.iter().find_map(|v| {
+            departamento.get(&v.id)?.iter().find_map(|l| {
+                (l.inicio.as_str() <= hoje.as_str() && l.fim.as_deref().is_none_or(|x| hoje.as_str() < x))
+                    .then(|| l.texto.clone())
+            })
+        });
+        pessoas.push(PessoaFaixas {
+            pessoa: PessoaDoEvento {
+                id: pid.to_string(),
+                nome: principal.nome.clone(),
+                matricula: principal.matricula,
+            },
+            admissao: vs.iter().filter_map(|v| v.inicio.clone()).min(),
+            desligamento: if aberto {
+                None
+            } else {
+                vs.iter()
+                    .filter_map(|v| {
+                        if v.encerramento_desconhecido {
+                            v.ultima_informacao.clone()
+                        } else {
+                            v.encerramento.clone()
+                        }
+                    })
+                    .max()
+            },
+            departamento: depto_hoje,
+            faixas: todas,
+        });
+    }
+    pessoas.sort_by(|a, b| {
+        a.pessoa
+            .nome
+            .to_lowercase()
+            .cmp(&b.pessoa.nome.to_lowercase())
+            .then_with(|| a.pessoa.id.cmp(&b.pessoa.id))
+    });
+    Ok(ListaFaixas { pessoas })
 }

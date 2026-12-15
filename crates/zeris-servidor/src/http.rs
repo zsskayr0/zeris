@@ -306,6 +306,7 @@ pub fn rotas(estado: Estado) -> Router {
         .route("/api/v1/vinculos/{id}/escala", post(pessoas::alterar_escala_vinculo))
         .route("/api/v1/vinculos/{id}/salario", post(pessoas::alterar_salario_vinculo))
         .route("/api/v1/linha-do-tempo", get(pessoas::linha_do_tempo))
+        .route("/api/v1/linha-do-tempo/faixas", get(pessoas::linha_do_tempo_faixas))
         .route("/api/v1/vinculos/{id}/cargo/periodo", post(pessoas::periodo_cargo_vinculo))
         .route("/api/v1/vinculos/{id}/escala/periodo", post(pessoas::periodo_escala_vinculo))
         .route("/api/v1/vinculos/{id}/departamento/periodo", post(pessoas::periodo_departamento_vinculo))
