@@ -141,7 +141,7 @@ pub async fn ciente_pendencia_fechamento(
            ("Idempotency-Key" = String, Header, description = "Chave única por tentativa")),
     request_body = PedidoEnviado,
     responses(
-        (status = 200, description = "Marcada como enviada (digitada no Onvio)", body = Fechamento),
+        (status = 200, description = "Marcada como enviada (digitada na folha)", body = Fechamento),
         (status = 401, description = "Sem sessão válida", body = CorpoErro),
         (status = 403, description = "Só a Direção", body = CorpoErro),
         (status = 409, description = "`competencia_em_rascunho`, `competencia_fechada` ou `chave_reutilizada`", body = CorpoErro),

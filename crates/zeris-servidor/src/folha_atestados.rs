@@ -1,8 +1,8 @@
 //! ZIP dos atestados do mês para a contabilidade (F4, fatia 2; D42): os documentos da categoria
-//! Atestado ligados a ocorrências de atestado da competência, só dos vínculos CLT do pacote
-//! Onvio. Gerado sob demanda, sem guardar no disco; a geração é registrada como acesso à saúde.
+//! Atestado ligados a ocorrências de atestado da competência, só dos vínculos CLT da folha do
+//! mês. Gerado sob demanda, sem guardar no disco; a geração é registrada como acesso à saúde.
 //!
-//! A versão escolhe **quem** entra (as linhas do pacote congelado); os atestados e os
+//! A versão escolhe **quem** entra (as linhas da folha congelada); os atestados e os
 //! documentos são os de agora.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -19,7 +19,7 @@ use crate::documentos::CATEGORIA_ATESTADO;
 use crate::erro::Erro;
 use crate::grade::ItemZip;
 use crate::pessoas::Visibilidade;
-use crate::{ocorrencias, onvio, relogio};
+use crate::{folha, ocorrencias, relogio};
 
 /// Atestado sem documento no acervo (pendência; não bloqueia).
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
@@ -35,9 +35,9 @@ pub struct AtestadoSemDocumento {
 }
 
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
-pub struct AtestadosDoPacote {
+pub struct AtestadosDaFolha {
     pub competencia: String,
-    /// Versão do pacote (nula em rascunho).
+    /// Versão da folha (nula em rascunho).
     pub versao: Option<i64>,
     /// Nomes dos arquivos que o ZIP terá, em ordem.
     pub arquivos: Vec<String>,
@@ -45,7 +45,7 @@ pub struct AtestadosDoPacote {
 }
 
 pub struct Selecao {
-    pub vista: AtestadosDoPacote,
+    pub vista: AtestadosDaFolha,
     pub itens: Vec<ItemZip>,
     documentos: Vec<String>,
 }
@@ -115,12 +115,12 @@ pub fn selecionar(
     if !vis.documentos || !vis.saude {
         return Err(Erro::Proibido);
     }
-    let (versao, calculo) = match onvio::versao_congelada(conn, c, versao)? {
+    let (versao, calculo) = match folha::versao_congelada(conn, c, versao)? {
         Some((v, calculo)) => (Some(v), calculo),
-        None if versao.is_none() => (None, onvio::calcular(conn, c)?),
+        None if versao.is_none() => (None, folha::calcular(conn, c)?),
         None => return Err(Erro::NaoEncontrado),
     };
-    let do_pacote: BTreeSet<&str> = calculo.linhas.iter().map(|l| l.vinculo_id.as_str()).collect();
+    let da_folha: BTreeSet<&str> = calculo.linhas.iter().map(|l| l.vinculo_id.as_str()).collect();
 
     let ini = formatar_data(c.primeiro_dia());
     let ultimo = formatar_data(c.fim_exclusivo().previous_day().unwrap_or(c.primeiro_dia()));
@@ -165,7 +165,7 @@ pub fn selecionar(
     let mut documentos = Vec::new();
     // Nome sem número e extensão → os arquivos dele, na ordem.
     let mut por_base: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
-    for o in ocorrencias.into_iter().filter(|o| do_pacote.contains(o.vinculo_id.as_str())) {
+    for o in ocorrencias.into_iter().filter(|o| da_folha.contains(o.vinculo_id.as_str())) {
         let docs: Vec<(String, String)> = ligados
             .query_map(params![o.id, CATEGORIA_ATESTADO], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect::<Result<_, _>>()?;
@@ -204,7 +204,7 @@ pub fn selecionar(
             itens.push(ItemZip { sha256, nome: format!("{base}{numero}.{}", extensao(&mime)) });
         }
     }
-    let vista = AtestadosDoPacote {
+    let vista = AtestadosDaFolha {
         competencia: c.to_string(),
         versao,
         arquivos: itens.iter().map(|i| i.nome.clone()).collect(),
@@ -234,7 +234,7 @@ pub fn preparar(
             relogio::agora(),
             usuario_id,
             ClasseSensibilidade::Saude.como_str(),
-            json!({ "visao": "atestados_onvio", "competencia": c.to_string(), "versao": s.vista.versao,
+            json!({ "visao": "atestados_folha", "competencia": c.to_string(), "versao": s.vista.versao,
                     "n": s.documentos.len(), "documentos": s.documentos })
             .to_string()
         ],

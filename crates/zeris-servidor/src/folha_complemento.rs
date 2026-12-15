@@ -1,5 +1,5 @@
-//! F3: Complemento do pacote Onvio. Depois do envio, uma retificação muda o pacote; aqui sai só o
-//! que mudou, para digitar a diferença. Compara os pacotes **congelados** de cada versão.
+//! F3: Complemento da folha do mês. Depois do envio, uma retificação muda a folha; aqui sai só o
+//! que mudou, para digitar a diferença. Compara as folhas **congeladas** de cada versão.
 //!
 //! A base de cada pessoa é a última versão que ela teve marcada como lançada no complemento; sem
 //! marca, a versão enviada. Assim uma segunda retificação não manda digitar a mesma diferença.
@@ -12,7 +12,10 @@ use serde_json::json;
 use zeris_dominio::Competencia;
 
 use crate::erro::Erro;
-use crate::onvio::{CelulaFaltas, CelulaHoras, CelulasOnvio, LinhaCalculada, congelado_na_versao};
+use crate::folha::{
+    CelulaFaltas, CelulaHoras, CelulasFolha, LinhaCalculada, colunas_de, congelado_na_versao,
+};
+use crate::folha_rubricas::ColunaFolha;
 use crate::pessoas::normalizar_busca;
 use crate::relogio;
 
@@ -27,7 +30,7 @@ pub struct DiferencaHoras {
     pub diferenca: String,
 }
 
-/// Rubrica 8792 que mudou.
+/// Dias de falta que mudaram.
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct DiferencaFaltas {
     pub antes_dias: i64,
@@ -38,14 +41,14 @@ pub struct DiferencaFaltas {
     pub datas_removidas: Vec<String>,
 }
 
-/// As seis rubricas, na ordem do Onvio; nula = não mudou.
+/// Uma célula por medida (`MedidaFolha`); nula = não mudou.
 #[derive(Debug, Clone, Default, Serialize, utoipa::ToSchema)]
 pub struct CelulasComplemento {
     pub adicional_noturno: Option<DiferencaHoras>,
-    pub horas_extras_100: Option<DiferencaHoras>,
+    pub he_feriado: Option<DiferencaHoras>,
     pub dias_faltas: Option<DiferencaFaltas>,
     pub horas_falta_parcial: Option<DiferencaHoras>,
-    pub horas_extras_60: Option<DiferencaHoras>,
+    pub he_comum: Option<DiferencaHoras>,
     pub feriado_trabalhado: Option<DiferencaHoras>,
 }
 
@@ -68,13 +71,15 @@ pub struct LinhaComplemento {
 }
 
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
-pub struct ComplementoOnvio {
+pub struct ComplementoFolha {
     pub competencia: String,
     /// Nula: ainda não foi enviada (não há complemento).
     pub versao_enviada: Option<i64>,
     /// Versão vigente.
     pub versao: Option<i64>,
     pub avisos: Vec<String>,
+    /// As rubricas da versão atual (vazio sem complemento).
+    pub colunas: Vec<ColunaFolha>,
     /// Só quem mudou, em ordem alfabética.
     pub linhas: Vec<LinhaComplemento>,
 }
@@ -118,25 +123,25 @@ fn faltas(antes: &CelulaFaltas, agora: &CelulaFaltas) -> Option<DiferencaFaltas>
 }
 
 /// Nulo quando nenhuma célula mudou.
-fn diferencas(a: &CelulasOnvio, b: &CelulasOnvio) -> Option<CelulasComplemento> {
+fn diferencas(a: &CelulasFolha, b: &CelulasFolha) -> Option<CelulasComplemento> {
     let d = CelulasComplemento {
         adicional_noturno: horas(&a.adicional_noturno, &b.adicional_noturno),
-        horas_extras_100: horas(&a.horas_extras_100, &b.horas_extras_100),
+        he_feriado: horas(&a.he_feriado, &b.he_feriado),
         dias_faltas: faltas(&a.dias_faltas, &b.dias_faltas),
         horas_falta_parcial: horas(&a.horas_falta_parcial, &b.horas_falta_parcial),
-        horas_extras_60: horas(&a.horas_extras_60, &b.horas_extras_60),
+        he_comum: horas(&a.he_comum, &b.he_comum),
         feriado_trabalhado: horas(&a.feriado_trabalhado, &b.feriado_trabalhado),
     };
     let mudou = d.adicional_noturno.is_some()
-        || d.horas_extras_100.is_some()
+        || d.he_feriado.is_some()
         || d.dias_faltas.is_some()
         || d.horas_falta_parcial.is_some()
-        || d.horas_extras_60.is_some()
+        || d.he_comum.is_some()
         || d.feriado_trabalhado.is_some();
     mudou.then_some(d)
 }
 
-/// As linhas do pacote de uma versão, por vínculo.
+/// As linhas da folha de uma versão, por vínculo.
 fn linhas_da_versao(
     conn: &Connection,
     c: Competencia,
@@ -146,7 +151,7 @@ fn linhas_da_versao(
         .map(|p| p.linhas.into_iter().map(|l| (l.vinculo_id.clone(), l)).collect()))
 }
 
-pub fn complemento(conn: &Connection, c: Competencia) -> Result<ComplementoOnvio, Erro> {
+pub fn complemento(conn: &Connection, c: Competencia) -> Result<ComplementoFolha, Erro> {
     let f: Option<(i64, Option<i64>)> = conn
         .query_row(
             "SELECT versao, enviado_versao FROM fechamento WHERE competencia = ?1",
@@ -154,11 +159,12 @@ pub fn complemento(conn: &Connection, c: Competencia) -> Result<ComplementoOnvio
             |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .optional()?;
-    let mut saida = ComplementoOnvio {
+    let mut saida = ComplementoFolha {
         competencia: c.to_string(),
         versao_enviada: f.and_then(|(_, e)| e),
         versao: f.map(|(v, _)| v),
         avisos: Vec::new(),
+        colunas: Vec::new(),
         linhas: Vec::new(),
     };
     let (Some(versao), Some(enviada)) = (saida.versao, saida.versao_enviada) else {
@@ -170,12 +176,16 @@ pub fn complemento(conn: &Connection, c: Competencia) -> Result<ComplementoOnvio
     let (Some(atual), Some(da_enviada)) =
         (linhas_da_versao(conn, c, versao)?, linhas_da_versao(conn, c, enviada)?)
     else {
-        saida.avisos.push("uma das versões não guardou o pacote: confira à mão".into());
+        saida.avisos.push("uma das versões não guardou a folha: confira à mão".into());
         return Ok(saida);
     };
 
+    if let Some(folha) = congelado_na_versao(conn, c, versao)? {
+        saida.colunas = colunas_de(conn, folha.colunas)?;
+    }
+
     let mut stmt = conn.prepare(
-        "SELECT l.vinculo_id, l.versao, l.lancado_em, u.nome FROM onvio_complemento_lancado l
+        "SELECT l.vinculo_id, l.versao, l.lancado_em, u.nome FROM folha_complemento_lancado l
            LEFT JOIN usuario u ON u.id = l.lancado_por WHERE l.competencia = ?1 ORDER BY l.versao",
     )?;
     let marcas: Vec<(String, i64, String, Option<String>)> = stmt
@@ -204,9 +214,9 @@ pub fn complemento(conn: &Connection, c: Competencia) -> Result<ComplementoOnvio
         let base = bases.get(vinculo.as_str()).copied().unwrap_or(enviada);
         let antes = pacotes.get(&base).and_then(|p| p.get(vinculo));
         let agora = atual.get(vinculo);
-        // Quem entrou ou saiu do pacote conta como zero do outro lado.
+        // Quem entrou ou saiu da folha conta como zero do outro lado.
         let Some(quem) = agora.or(antes) else { continue };
-        let vazio = CelulasOnvio::default();
+        let vazio = CelulasFolha::default();
         let Some(celulas) =
             diferencas(antes.map_or(&vazio, |l| &l.celulas), agora.map_or(&vazio, |l| &l.celulas))
         else {
@@ -231,7 +241,7 @@ pub fn marcar(
     c: Competencia,
     vinculo_id: &str,
     m: &MarcarComplemento,
-) -> Result<ComplementoOnvio, Erro> {
+) -> Result<ComplementoFolha, Erro> {
     let atual = complemento(tx, c)?;
     if atual.versao != Some(m.versao) {
         return Err(Erro::ConflitoCodigo {
@@ -242,7 +252,7 @@ pub fn marcar(
     let linha = atual.linhas.iter().find(|l| l.vinculo_id == vinculo_id).ok_or(Erro::NaoEncontrado)?;
     if m.lancado {
         tx.execute(
-            "INSERT INTO onvio_complemento_lancado (competencia, vinculo_id, versao, lancado_em, lancado_por)
+            "INSERT INTO folha_complemento_lancado (competencia, vinculo_id, versao, lancado_em, lancado_por)
              VALUES (?1, ?2, ?3, ?4, ?5)
              ON CONFLICT (competencia, vinculo_id, versao) DO UPDATE SET lancado_em = excluded.lancado_em,
                  lancado_por = excluded.lancado_por",
@@ -250,14 +260,14 @@ pub fn marcar(
         )?;
     } else {
         tx.execute(
-            "DELETE FROM onvio_complemento_lancado WHERE competencia = ?1 AND vinculo_id = ?2 AND versao = ?3",
+            "DELETE FROM folha_complemento_lancado WHERE competencia = ?1 AND vinculo_id = ?2 AND versao = ?3",
             params![c.to_string(), vinculo_id, m.versao],
         )?;
     }
     crate::ficha::auditar(
         tx,
         "mudanca",
-        "onvio_complemento",
+        "folha_complemento",
         &format!("{c}:{vinculo_id}:{}", m.versao),
         usuario_id,
         Some(json!({ "lancado": linha.lancado.is_some() })),
@@ -273,12 +283,12 @@ mod testes {
     #[test]
     fn diferenca_leva_sinal_e_celula_igual_fica_de_fora() {
         let horas = |minutos| CelulaHoras { minutos, ..CelulaHoras::default() };
-        let antes = CelulasOnvio { adicional_noturno: horas(420), ..CelulasOnvio::default() };
-        let agora = CelulasOnvio { horas_extras_60: horas(720), ..CelulasOnvio::default() };
+        let antes = CelulasFolha { adicional_noturno: horas(420), ..CelulasFolha::default() };
+        let agora = CelulasFolha { he_comum: horas(720), ..CelulasFolha::default() };
         let d = diferencas(&antes, &agora).unwrap();
         assert_eq!(d.adicional_noturno.unwrap().diferenca, "-007:00");
-        assert_eq!(d.horas_extras_60.unwrap().diferenca, "012:00");
-        assert!(d.horas_extras_100.is_none() && d.dias_faltas.is_none());
+        assert_eq!(d.he_comum.unwrap().diferenca, "012:00");
+        assert!(d.he_feriado.is_none() && d.dias_faltas.is_none());
         assert!(diferencas(&antes, &antes).is_none());
     }
 }

@@ -6483,7 +6483,7 @@
         },
         "responses": {
           "200": {
-            "description": "Marcada como enviada (digitada no Onvio)",
+            "description": "Marcada como enviada (digitada na folha)",
             "content": {
               "application/json": {
                 "schema": {
@@ -7135,6 +7135,613 @@
           },
           "422": {
             "description": "Data ou nome inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/folha-rubricas": {
+      "get": {
+        "tags": [
+          "fechamento"
+        ],
+        "operationId": "rubricas_folha",
+        "responses": {
+          "200": {
+            "description": "Rubricas da folha vigentes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RubricasFolha"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "fechamento"
+        ],
+        "operationId": "alterar_rubricas_folha",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlterarRubricas"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Versão nova das rubricas (ou a mesma, sem mudança)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RubricasFolha"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só a Direção",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`versao_mudou`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Falta medida ou rótulo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/folha/{competencia}": {
+      "get": {
+        "tags": [
+          "fechamento"
+        ],
+        "operationId": "folha_do_mes",
+        "parameters": [
+          {
+            "name": "competencia",
+            "in": "path",
+            "description": "`YYYY-MM`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Folha do mês: a da versão aprovada, ou rascunho",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolhaDoMes"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Competência inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/folha/{competencia}/atestados": {
+      "get": {
+        "tags": [
+          "fechamento"
+        ],
+        "operationId": "atestados_folha",
+        "parameters": [
+          {
+            "name": "competencia",
+            "in": "path",
+            "description": "`YYYY-MM`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "versao",
+            "in": "query",
+            "description": "Versão da folha; sem ela, a última (ou o rascunho).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "O que o ZIP terá e os atestados sem documento",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AtestadosDaFolha"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Versão inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Competência inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/folha/{competencia}/atestados.zip": {
+      "get": {
+        "tags": [
+          "fechamento"
+        ],
+        "operationId": "atestados_folha_zip",
+        "parameters": [
+          {
+            "name": "competencia",
+            "in": "path",
+            "description": "`YYYY-MM`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "versao",
+            "in": "query",
+            "description": "Versão da folha; sem ela, a última (ou o rascunho).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ZIP dos atestados (com `faltando.txt` se houver pendência)",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Versão inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`sem_atestados` ou competência inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/folha/{competencia}/complemento": {
+      "get": {
+        "tags": [
+          "fechamento"
+        ],
+        "operationId": "complemento_folha",
+        "parameters": [
+          {
+            "name": "competencia",
+            "in": "path",
+            "description": "`YYYY-MM`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "O que mudou desde a versão enviada (vazio se nada)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComplementoFolha"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Competência inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/folha/{competencia}/complemento/{vinculo_id}": {
+      "put": {
+        "tags": [
+          "fechamento"
+        ],
+        "operationId": "marcar_complemento_folha",
+        "parameters": [
+          {
+            "name": "competencia",
+            "in": "path",
+            "description": "`YYYY-MM`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vinculo_id",
+            "in": "path",
+            "description": "Vínculo da linha",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarcarComplemento"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Complemento com a marca atualizada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComplementoFolha"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vínculo fora do complemento",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Há versão mais nova (`versao_mudou`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/folha/{competencia}/linhas/{vinculo_id}": {
+      "put": {
+        "tags": [
+          "fechamento"
+        ],
+        "operationId": "marcar_lancado_folha",
+        "parameters": [
+          {
+            "name": "competencia",
+            "in": "path",
+            "description": "`YYYY-MM`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vinculo_id",
+            "in": "path",
+            "description": "Vínculo da linha",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarcarLancado"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Folha com a marca atualizada; o fechamento não muda",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolhaDoMes"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vínculo fora da folha",
             "content": {
               "application/json": {
                 "schema": {
@@ -9965,495 +10572,6 @@
           },
           "409": {
             "description": "`ocorrencia_coberta`: um extra cobre esta ausência",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CorpoErro"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "sessao": []
-          }
-        ]
-      }
-    },
-    "/api/v1/onvio/{competencia}": {
-      "get": {
-        "tags": [
-          "fechamento"
-        ],
-        "operationId": "pacote_onvio",
-        "parameters": [
-          {
-            "name": "competencia",
-            "in": "path",
-            "description": "`YYYY-MM`",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Pacote do \"Lançamento de Rubricas\": da versão aprovada, ou rascunho",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PacoteOnvio"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Sem sessão válida",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CorpoErro"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Só Direção e Administrativo",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CorpoErro"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Competência inválida",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CorpoErro"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "sessao": []
-          }
-        ]
-      }
-    },
-    "/api/v1/onvio/{competencia}/atestados": {
-      "get": {
-        "tags": [
-          "fechamento"
-        ],
-        "operationId": "atestados_onvio",
-        "parameters": [
-          {
-            "name": "competencia",
-            "in": "path",
-            "description": "`YYYY-MM`",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "versao",
-            "in": "query",
-            "description": "Versão do pacote; sem ela, a última (ou o rascunho).",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "O que o ZIP terá e os atestados sem documento",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AtestadosDoPacote"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Sem sessão válida",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CorpoErro"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Só Direção e Administrativo",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CorpoErro"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Versão inexistente",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CorpoErro"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Competência inválida",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CorpoErro"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "sessao": []
-          }
-        ]
-      }
-    },
-    "/api/v1/onvio/{competencia}/atestados.zip": {
-      "get": {
-        "tags": [
-          "fechamento"
-        ],
-        "operationId": "atestados_onvio_zip",
-        "parameters": [
-          {
-            "name": "competencia",
-            "in": "path",
-            "description": "`YYYY-MM`",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "versao",
-            "in": "query",
-            "description": "Versão do pacote; sem ela, a última (ou o rascunho).",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "ZIP dos atestados (com `faltando.txt` se houver pendência)",
-            "content": {
-              "application/zip": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "type": "integer",
-                    "format": "int32",
-                    "minimum": 0
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Sem sessão válida",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CorpoErro"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Só Direção e Administrativo",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CorpoErro"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Versão inexistente",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CorpoErro"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "`sem_atestados` ou competência inválida",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CorpoErro"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "sessao": []
-          }
-        ]
-      }
-    },
-    "/api/v1/onvio/{competencia}/complemento": {
-      "get": {
-        "tags": [
-          "fechamento"
-        ],
-        "operationId": "complemento_onvio",
-        "parameters": [
-          {
-            "name": "competencia",
-            "in": "path",
-            "description": "`YYYY-MM`",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "O que mudou desde a versão enviada (vazio se nada)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ComplementoOnvio"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Sem sessão válida",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CorpoErro"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Só Direção e Administrativo",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CorpoErro"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Competência inválida",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CorpoErro"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "sessao": []
-          }
-        ]
-      }
-    },
-    "/api/v1/onvio/{competencia}/complemento/{vinculo_id}": {
-      "put": {
-        "tags": [
-          "fechamento"
-        ],
-        "operationId": "marcar_complemento_onvio",
-        "parameters": [
-          {
-            "name": "competencia",
-            "in": "path",
-            "description": "`YYYY-MM`",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vinculo_id",
-            "in": "path",
-            "description": "Vínculo da linha",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/MarcarComplemento"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Complemento com a marca atualizada",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ComplementoOnvio"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Sem sessão válida",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CorpoErro"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Só Direção e Administrativo",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CorpoErro"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Vínculo fora do complemento",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CorpoErro"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Há versão mais nova (`versao_mudou`)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CorpoErro"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "sessao": []
-          }
-        ]
-      }
-    },
-    "/api/v1/onvio/{competencia}/linhas/{vinculo_id}": {
-      "put": {
-        "tags": [
-          "fechamento"
-        ],
-        "operationId": "marcar_lancado_onvio",
-        "parameters": [
-          {
-            "name": "competencia",
-            "in": "path",
-            "description": "`YYYY-MM`",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vinculo_id",
-            "in": "path",
-            "description": "Vínculo da linha",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/MarcarLancado"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Pacote com a marca atualizada; o fechamento não muda",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PacoteOnvio"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Sem sessão válida",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CorpoErro"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Só Direção e Administrativo",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CorpoErro"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Vínculo fora do pacote",
             "content": {
               "application/json": {
                 "schema": {
@@ -16642,6 +16760,27 @@
           }
         }
       },
+      "AlterarRubricas": {
+        "type": "object",
+        "required": [
+          "versao",
+          "colunas"
+        ],
+        "properties": {
+          "colunas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ColunaFolha"
+            },
+            "description": "As seis medidas, uma vez cada, na ordem desejada."
+          },
+          "versao": {
+            "type": "integer",
+            "format": "int64",
+            "description": "A versão que estava na tela."
+          }
+        }
+      },
       "AlvoLigacao": {
         "type": "string",
         "enum": [
@@ -16891,7 +17030,7 @@
           }
         }
       },
-      "AtestadosDoPacote": {
+      "AtestadosDaFolha": {
         "type": "object",
         "required": [
           "competencia",
@@ -16921,7 +17060,7 @@
               "null"
             ],
             "format": "int64",
-            "description": "Versão do pacote (nula em rascunho)."
+            "description": "Versão da folha (nula em rascunho)."
           }
         }
       },
@@ -17716,7 +17855,7 @@
       },
       "CelulaFaltas": {
         "type": "object",
-        "description": "Rubrica 8792: quantidade e as datas que o diálogo do Onvio pede.",
+        "description": "Dias de falta: quantidade e as datas.",
         "required": [
           "dias",
           "datas"
@@ -17747,7 +17886,7 @@
           "como_chegou": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ParcelaOnvio"
+              "$ref": "#/components/schemas/ParcelaFolha"
             }
           },
           "minutos": {
@@ -17756,13 +17895,13 @@
           },
           "texto": {
             "type": "string",
-            "description": "`hhh:mm`, como o Onvio pede; vazio quando é zero."
+            "description": "`hhh:mm`; vazio quando é zero."
           }
         }
       },
       "CelulasComplemento": {
         "type": "object",
-        "description": "As seis rubricas, na ordem do Onvio; nula = não mudou.",
+        "description": "Uma célula por medida (`MedidaFolha`); nula = não mudou.",
         "properties": {
           "adicional_noturno": {
             "oneOf": [
@@ -17794,7 +17933,7 @@
               }
             ]
           },
-          "horas_extras_100": {
+          "he_comum": {
             "oneOf": [
               {
                 "$ref": "#/components/schemas/DiferencaHoras"
@@ -17804,7 +17943,7 @@
               }
             ]
           },
-          "horas_extras_60": {
+          "he_feriado": {
             "oneOf": [
               {
                 "$ref": "#/components/schemas/DiferencaHoras"
@@ -17826,41 +17965,37 @@
           }
         }
       },
-      "CelulasOnvio": {
+      "CelulasFolha": {
         "type": "object",
-        "description": "As seis rubricas, na ordem da tela do Onvio.",
+        "description": "Uma célula por medida (`MedidaFolha`); a ordem, o rótulo e o código vêm em `colunas`.",
         "required": [
           "adicional_noturno",
-          "horas_extras_100",
+          "he_feriado",
           "dias_faltas",
           "horas_falta_parcial",
-          "horas_extras_60",
+          "he_comum",
           "feriado_trabalhado"
         ],
         "properties": {
           "adicional_noturno": {
-            "$ref": "#/components/schemas/CelulaHoras",
-            "description": "25, adicional noturno."
+            "$ref": "#/components/schemas/CelulaHoras"
           },
           "dias_faltas": {
-            "$ref": "#/components/schemas/CelulaFaltas",
-            "description": "8792, dias faltas."
+            "$ref": "#/components/schemas/CelulaFaltas"
           },
           "feriado_trabalhado": {
-            "$ref": "#/components/schemas/CelulaHoras",
-            "description": "326, feriado trabalhado."
+            "$ref": "#/components/schemas/CelulaHoras"
           },
-          "horas_extras_100": {
+          "he_comum": {
             "$ref": "#/components/schemas/CelulaHoras",
-            "description": "200, horas extras 100%: extra em feriado."
+            "description": "Extra fora de feriado."
           },
-          "horas_extras_60": {
+          "he_feriado": {
             "$ref": "#/components/schemas/CelulaHoras",
-            "description": "160, horas extras 60%: extra comum."
+            "description": "Extra em feriado."
           },
           "horas_falta_parcial": {
-            "$ref": "#/components/schemas/CelulaHoras",
-            "description": "8069, horas faltas parcial."
+            "$ref": "#/components/schemas/CelulaHoras"
           }
         }
       },
@@ -18065,6 +18200,29 @@
           }
         }
       },
+      "ColunaFolha": {
+        "type": "object",
+        "required": [
+          "medida",
+          "rotulo"
+        ],
+        "properties": {
+          "codigo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Código da rubrica no sistema de folha."
+          },
+          "medida": {
+            "$ref": "#/components/schemas/MedidaFolha",
+            "description": "Também é a chave da célula nas linhas."
+          },
+          "rotulo": {
+            "type": "string"
+          }
+        }
+      },
       "ColunaLida": {
         "type": "object",
         "required": [
@@ -18227,11 +18385,12 @@
           }
         }
       },
-      "ComplementoOnvio": {
+      "ComplementoFolha": {
         "type": "object",
         "required": [
           "competencia",
           "avisos",
+          "colunas",
           "linhas"
         ],
         "properties": {
@@ -18240,6 +18399,13 @@
             "items": {
               "type": "string"
             }
+          },
+          "colunas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ColunaFolha"
+            },
+            "description": "As rubricas da versão atual (vazio sem complemento)."
           },
           "competencia": {
             "type": "string"
@@ -19034,7 +19200,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/Turno",
-                "description": "Dia (`D`, 07h–19h) ou Noite (`N`, 19h–07h). Ausente conta como Dia. No interno no\ncontracheque, a Noite soma o noturno no pacote Onvio (D40)."
+                "description": "Dia (`D`, 07h–19h) ou Noite (`N`, 19h–07h). Ausente conta como Dia. No interno no\ncontracheque, a Noite soma o noturno no folha do mês (D40)."
               },
               {
                 "type": "null"
@@ -19436,7 +19602,7 @@
           "assinatura",
           "total_centavos",
           "itens",
-          "onvio_mudou"
+          "folha_mudou"
         ],
         "properties": {
           "assinatura": {
@@ -19449,18 +19615,18 @@
           "estado": {
             "$ref": "#/components/schemas/EstadoFechamento"
           },
+          "folha_mudou": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Quem teve o folha do mês mudado desde a versão aprovada (nomes, como na folha). Só a\nretificação atualiza a folha; vale mesmo sem diferença de valor."
+          },
           "itens": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ItemDeriva"
             }
-          },
-          "onvio_mudou": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Quem teve o pacote Onvio mudado desde a versão aprovada (nomes, como no Onvio). Só a\nretificação atualiza o pacote; vale mesmo sem diferença de valor."
           },
           "padrao": {
             "oneOf": [
@@ -19803,7 +19969,7 @@
       },
       "DiferencaFaltas": {
         "type": "object",
-        "description": "Rubrica 8792 que mudou.",
+        "description": "Dias de falta que mudaram.",
         "required": [
           "antes_dias",
           "agora_dias",
@@ -21172,7 +21338,7 @@
           "itens",
           "bloqueios",
           "pendencias",
-          "onvio_mudou",
+          "folha_mudou",
           "compensacoes_abertas",
           "versoes"
         ],
@@ -21218,7 +21384,7 @@
               "string",
               "null"
             ],
-            "description": "\"Digitei no Onvio em\": a data informada."
+            "description": "\"Digitei na folha em\": a data informada."
           },
           "enviado_em": {
             "type": [
@@ -21238,22 +21404,22 @@
               "null"
             ],
             "format": "int64",
-            "description": "Versão que foi enviada. Menor que `versao`: há Complemento do pacote Onvio."
+            "description": "Versão que foi enviada. Menor que `versao`: há Complemento do folha do mês."
           },
           "estado": {
             "$ref": "#/components/schemas/EstadoFechamento"
+          },
+          "folha_mudou": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Quem teve o folha do mês mudado desde a versão aprovada (vale mesmo com `deriva` nula)."
           },
           "itens": {
             "type": "integer",
             "format": "int64",
             "description": "Itens apurados (0: ainda não calculada)."
-          },
-          "onvio_mudou": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Quem teve o pacote Onvio mudado desde a versão aprovada (vale mesmo com `deriva` nula)."
           },
           "pendencias": {
             "type": "array",
@@ -21368,6 +21534,51 @@
           "valido",
           "sem_validade"
         ]
+      },
+      "FolhaDoMes": {
+        "type": "object",
+        "required": [
+          "competencia",
+          "situacao",
+          "avisos",
+          "colunas",
+          "linhas"
+        ],
+        "properties": {
+          "avisos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "colunas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ColunaFolha"
+            },
+            "description": "As rubricas da folha: as da versão aprovada, ou as vigentes no rascunho."
+          },
+          "competencia": {
+            "type": "string"
+          },
+          "linhas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinhaFolha"
+            },
+            "description": "Em ordem alfabética."
+          },
+          "situacao": {
+            "$ref": "#/components/schemas/SituacaoFolha"
+          },
+          "versao": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
       },
       "Formacao": {
         "type": "object",
@@ -22534,7 +22745,7 @@
           }
         }
       },
-      "LancadoOnvio": {
+      "LancadoFolha": {
         "type": "object",
         "required": [
           "em",
@@ -23249,6 +23460,52 @@
           }
         }
       },
+      "LinhaFolha": {
+        "type": "object",
+        "required": [
+          "vinculo_id",
+          "pessoa_id",
+          "nome",
+          "celulas",
+          "avisos",
+          "mudou_depois_da_aprovacao"
+        ],
+        "properties": {
+          "avisos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "celulas": {
+            "$ref": "#/components/schemas/CelulasFolha"
+          },
+          "lancado": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LancadoFolha"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mudou_depois_da_aprovacao": {
+            "type": "boolean",
+            "description": "Aprovado: a escala ou as ocorrências mudaram depois (a folha continua a da versão)."
+          },
+          "nome": {
+            "type": "string",
+            "description": "Em maiúsculas."
+          },
+          "pessoa_id": {
+            "type": "string"
+          },
+          "vinculo_id": {
+            "type": "string"
+          }
+        }
+      },
       "LinhaGrade": {
         "type": "object",
         "required": [
@@ -23558,52 +23815,6 @@
             "type": "string"
           },
           "pessoa_id": {
-            "type": "string"
-          }
-        }
-      },
-      "LinhaOnvio": {
-        "type": "object",
-        "required": [
-          "vinculo_id",
-          "pessoa_id",
-          "nome",
-          "celulas",
-          "avisos",
-          "mudou_depois_da_aprovacao"
-        ],
-        "properties": {
-          "avisos": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "celulas": {
-            "$ref": "#/components/schemas/CelulasOnvio"
-          },
-          "lancado": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/LancadoOnvio"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "mudou_depois_da_aprovacao": {
-            "type": "boolean",
-            "description": "Aprovado: a escala ou as ocorrências mudaram depois (o pacote continua o da versão)."
-          },
-          "nome": {
-            "type": "string",
-            "description": "Em maiúsculas, como no Onvio."
-          },
-          "pessoa_id": {
-            "type": "string"
-          },
-          "vinculo_id": {
             "type": "string"
           }
         }
@@ -24033,6 +24244,18 @@
             "type": "string"
           }
         }
+      },
+      "MedidaFolha": {
+        "type": "string",
+        "description": "O que a coluna mede.",
+        "enum": [
+          "adicional_noturno",
+          "he_feriado",
+          "dias_faltas",
+          "horas_falta_parcial",
+          "he_comum",
+          "feriado_trabalhado"
+        ]
       },
       "Meio": {
         "type": "string",
@@ -25303,7 +25526,7 @@
               "string",
               "null"
             ],
-            "description": "Código do empregado na contabilidade (Onvio). Era o texto `matricula` na fatia 1."
+            "description": "Código do empregado no sistema de folha. Era o texto `matricula` na fatia 1."
           },
           "departamento_id": {
             "type": [
@@ -25683,43 +25906,6 @@
           "envio"
         ]
       },
-      "PacoteOnvio": {
-        "type": "object",
-        "required": [
-          "competencia",
-          "situacao",
-          "avisos",
-          "linhas"
-        ],
-        "properties": {
-          "avisos": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "competencia": {
-            "type": "string"
-          },
-          "linhas": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/LinhaOnvio"
-            },
-            "description": "Em ordem alfabética."
-          },
-          "situacao": {
-            "$ref": "#/components/schemas/SituacaoPacote"
-          },
-          "versao": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64"
-          }
-        }
-      },
       "PadroesCargo": {
         "type": "object",
         "description": "Padrões do cargo (todos opcionais). Só registro: nada é calculado com eles.",
@@ -26077,7 +26263,7 @@
           }
         }
       },
-      "ParcelaOnvio": {
+      "ParcelaFolha": {
         "type": "object",
         "description": "Uma parcela do \"Como chegou\".",
         "required": [
@@ -26370,7 +26556,7 @@
         "properties": {
           "data": {
             "type": "string",
-            "description": "Dia em que foi digitado no Onvio (`YYYY-MM-DD`, não futuro)."
+            "description": "Dia em que foi digitado na folha (`YYYY-MM-DD`, não futuro)."
           }
         }
       },
@@ -28438,6 +28624,26 @@
           "adiantamento"
         ]
       },
+      "RubricasFolha": {
+        "type": "object",
+        "required": [
+          "versao",
+          "colunas"
+        ],
+        "properties": {
+          "colunas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ColunaFolha"
+            },
+            "description": "Na ordem da tela."
+          },
+          "versao": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "SaidaPlantao": {
         "type": "object",
         "required": [
@@ -28652,6 +28858,13 @@
           "pago_legado"
         ]
       },
+      "SituacaoFolha": {
+        "type": "string",
+        "enum": [
+          "rascunho",
+          "aprovado"
+        ]
+      },
       "SituacaoItem": {
         "type": "string",
         "enum": [
@@ -28679,13 +28892,6 @@
           "decidido",
           "sem_correspondencia",
           "ambiguo"
-        ]
-      },
-      "SituacaoPacote": {
-        "type": "string",
-        "enum": [
-          "rascunho",
-          "aprovado"
         ]
       },
       "SituacaoPagamento": {
@@ -29762,7 +29968,7 @@
               "string",
               "null"
             ],
-            "description": "Código do empregado no sistema da contabilidade (Onvio). Era `matricula` na fatia 1."
+            "description": "Código do empregado no sistema de folha. Era `matricula` na fatia 1."
           },
           "contribuicao": {
             "oneOf": [

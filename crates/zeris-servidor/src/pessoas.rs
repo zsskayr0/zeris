@@ -379,7 +379,7 @@ pub struct VinculoVista {
     pub encerramento_desconhecido: bool,
     pub ultima_informacao: Option<String>,
     pub motivo_encerramento: Option<String>,
-    /// Código do empregado no sistema da contabilidade (Onvio). Era `matricula` na fatia 1.
+    /// Código do empregado no sistema de folha. Era `matricula` na fatia 1.
     pub codigo_contabilidade: Option<String>,
     pub especialidade: Option<String>,
     /// Situação hoje (`null` = admissão futura).
@@ -1951,7 +1951,7 @@ pub struct NovoVinculo {
     /// Fora do plantão (no plantão vale o turno da equipe).
     #[serde(default)]
     pub turno: Option<Turno>,
-    /// Código do empregado na contabilidade (Onvio). Era o texto `matricula` na fatia 1.
+    /// Código do empregado no sistema de folha. Era o texto `matricula` na fatia 1.
     #[serde(default)]
     pub codigo_contabilidade: Option<String>,
     /// Matrícula `#N` do vínculo (D29). Sem ela, vale a sugerida (o próximo número nunca usado),

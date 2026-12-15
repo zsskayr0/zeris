@@ -249,7 +249,7 @@ pub struct DadosExtra {
     #[serde(default)]
     pub pago_em: Option<String>,
     /// Dia (`D`, 07h–19h) ou Noite (`N`, 19h–07h). Ausente conta como Dia. No interno no
-    /// contracheque, a Noite soma o noturno no pacote Onvio (D40).
+    /// contracheque, a Noite soma o noturno no folha do mês (D40).
     #[serde(default)]
     pub turno: Option<Turno>,
 }

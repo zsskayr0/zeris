@@ -1,4 +1,4 @@
-//! Fechamento da competência (F3, fatia 3; ADR 0008 e 0006), sem o pacote do Onvio.
+//! Fechamento da competência (F3, fatia 3; ADR 0008 e 0006), sem a folha do mês.
 //!
 //! - Rascunho → Aprovado → Enviado. Aprovar grava a v1: snapshot imutável da apuração inteira
 //!   (itens, memória de cálculo, totais), em JSON canônico com SHA-256.
@@ -140,11 +140,11 @@ pub struct Fechamento {
     pub versao: Option<i64>,
     pub aprovado_em: Option<String>,
     pub aprovado_por: Option<String>,
-    /// "Digitei no Onvio em": a data informada.
+    /// "Digitei na folha em": a data informada.
     pub enviado_data: Option<String>,
     pub enviado_em: Option<String>,
     pub enviado_por: Option<String>,
-    /// Versão que foi enviada. Menor que `versao`: há Complemento do pacote Onvio.
+    /// Versão que foi enviada. Menor que `versao`: há Complemento do folha do mês.
     pub enviado_versao: Option<i64>,
     /// Totais da apuração (do snapshot vigente, depois de aprovada).
     pub totais: TotaisApuracao,
@@ -154,8 +154,8 @@ pub struct Fechamento {
     pub pendencias: Vec<PendenciaFechamento>,
     /// "Mudou desde a aprovação" (nulo sem deriva).
     pub deriva: Option<ResumoDeriva>,
-    /// Quem teve o pacote Onvio mudado desde a versão aprovada (vale mesmo com `deriva` nula).
-    pub onvio_mudou: Vec<String>,
+    /// Quem teve o folha do mês mudado desde a versão aprovada (vale mesmo com `deriva` nula).
+    pub folha_mudou: Vec<String>,
     pub compensacoes_abertas: i64,
     /// Da mais nova para a mais antiga.
     pub versoes: Vec<VersaoFechamento>,
@@ -223,9 +223,9 @@ pub struct Deriva {
     pub assinatura: String,
     pub total_centavos: i64,
     pub itens: Vec<ItemDeriva>,
-    /// Quem teve o pacote Onvio mudado desde a versão aprovada (nomes, como no Onvio). Só a
-    /// retificação atualiza o pacote; vale mesmo sem diferença de valor.
-    pub onvio_mudou: Vec<String>,
+    /// Quem teve o folha do mês mudado desde a versão aprovada (nomes, como na folha). Só a
+    /// retificação atualiza a folha; vale mesmo sem diferença de valor.
+    pub folha_mudou: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
@@ -247,7 +247,7 @@ pub struct PedidoCiente {
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct PedidoEnviado {
-    /// Dia em que foi digitado no Onvio (`YYYY-MM-DD`, não futuro).
+    /// Dia em que foi digitado na folha (`YYYY-MM-DD`, não futuro).
     pub data: String,
 }
 
@@ -373,7 +373,7 @@ fn gravar_versao(
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
         params![relogio::novo_id(), c.to_string(), versao, motivo, conteudo, hash, relogio::agora(), usuario_id],
     )?;
-    crate::onvio::congelar(tx, c, versao)?;
+    crate::folha::congelar(tx, c, versao)?;
     lancar_no_extrato(tx, usuario_id, c, versao, &a)?;
     Ok(hash)
 }
@@ -642,7 +642,7 @@ pub fn fechamento(conn: &Connection, c: Competencia) -> Result<Fechamento, Erro>
         None => apuracao::apuracao(conn, c)?,
     };
     let (bloqueios, pendencias) = listar(conn, c, &a)?;
-    let (deriva, onvio_mudou) = match &f {
+    let (deriva, folha_mudou) = match &f {
         Some(_) => {
             let d = deriva(conn, c)?;
             let resumo = (!d.itens.is_empty()).then(|| ResumoDeriva {
@@ -650,7 +650,7 @@ pub fn fechamento(conn: &Connection, c: Competencia) -> Result<Fechamento, Erro>
                 total_centavos: d.total_centavos,
                 padrao: d.padrao.unwrap_or(Resolucao::Retificar),
             });
-            (resumo, d.onvio_mudou)
+            (resumo, d.folha_mudou)
         }
         None => (None, Vec::new()),
     };
@@ -675,7 +675,7 @@ pub fn fechamento(conn: &Connection, c: Competencia) -> Result<Fechamento, Erro>
         bloqueios,
         pendencias,
         deriva,
-        onvio_mudou,
+        folha_mudou,
         compensacoes_abertas,
         versoes: versoes(conn, c)?,
     })
@@ -838,7 +838,7 @@ pub fn deriva(conn: &Connection, c: Competencia) -> Result<Deriva, Erro> {
             assinatura: assinar(&[])?,
             total_centavos: 0,
             itens: Vec::new(),
-            onvio_mudou: Vec::new(),
+            folha_mudou: Vec::new(),
         });
     };
     let snap = snapshot(conn, c, f.versao)?.apuracao;
@@ -910,7 +910,7 @@ pub fn deriva(conn: &Connection, c: Competencia) -> Result<Deriva, Erro> {
             .cmp(&crate::pessoas::normalizar_busca(&y.nome))
             .then(x.rubrica.cmp(&y.rubrica))
     });
-    let onvio = crate::onvio::mudancas(conn, c)?;
+    let folha = crate::folha::mudancas(conn, c)?;
     Ok(Deriva {
         competencia: c.to_string(),
         estado: f.estado,
@@ -922,28 +922,28 @@ pub fn deriva(conn: &Connection, c: Competencia) -> Result<Deriva, Erro> {
         }),
         assinatura: {
             let base = assinar(&itens)?;
-            if onvio.is_empty() {
+            if folha.is_empty() {
                 base
             } else {
-                let linhas: Vec<String> = onvio.iter().map(|(n, m)| format!("{n}{m}")).collect();
+                let linhas: Vec<String> = folha.iter().map(|(n, m)| format!("{n}{m}")).collect();
                 hex::encode(Sha256::digest(format!("{base}{}", linhas.join("\n")).as_bytes()))
             }
         },
-        onvio_mudou: onvio.into_iter().map(|(n, _)| n).collect(),
+        folha_mudou: folha.into_iter().map(|(n, _)| n).collect(),
         total_centavos: itens.iter().map(|i| i.diferenca_centavos).sum(),
         itens,
     })
 }
 
-/// `aceita_onvio`: a mudança só no pacote Onvio também conta (retificar).
-fn conferir_assinatura(d: &Deriva, vista: &str, aceita_onvio: bool) -> Result<(), Erro> {
+/// `aceita_folha`: a mudança só no folha do mês também conta (retificar).
+fn conferir_assinatura(d: &Deriva, vista: &str, aceita_folha: bool) -> Result<(), Erro> {
     if d.assinatura != vista.trim() {
         return Err(Erro::ConflitoCodigo {
             codigo: "deriva_mudou",
             mensagem: "o que mudou desde a aprovação mudou de novo: confira o diff e tente de novo".into(),
         });
     }
-    if d.itens.is_empty() && !(aceita_onvio && !d.onvio_mudou.is_empty()) {
+    if d.itens.is_empty() && !(aceita_folha && !d.folha_mudou.is_empty()) {
         return Err(Erro::ConflitoCodigo {
             codigo: "sem_deriva",
             mensagem: "nada mudou desde a aprovação".into(),
@@ -1022,7 +1022,7 @@ pub fn aprovar(tx: &Transaction<'_>, usuario_id: &str, c: Competencia) -> Result
     fechamento(tx, c)
 }
 
-/// "Digitei no Onvio em dd/mm."
+/// "Digitei na folha em dd/mm."
 pub fn marcar_enviado(
     tx: &Transaction<'_>,
     usuario_id: &str,

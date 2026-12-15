@@ -1236,6 +1236,118 @@ export interface paths {
         patch: operations["alterar_feriado"];
         trace?: never;
     };
+    "/api/v1/folha-rubricas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["rubricas_folha"];
+        put: operations["alterar_rubricas_folha"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/folha/{competencia}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["folha_do_mes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/folha/{competencia}/atestados": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["atestados_folha"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/folha/{competencia}/atestados.zip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["atestados_folha_zip"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/folha/{competencia}/complemento": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["complemento_folha"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/folha/{competencia}/complemento/{vinculo_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["marcar_complemento_folha"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/folha/{competencia}/linhas/{vinculo_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["marcar_lancado_folha"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/fornecedores": {
         parameters: {
             query?: never;
@@ -1710,102 +1822,6 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["excluir"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/onvio/{competencia}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["pacote_onvio"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/onvio/{competencia}/atestados": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["atestados_onvio"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/onvio/{competencia}/atestados.zip": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["atestados_onvio_zip"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/onvio/{competencia}/complemento": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["complemento_onvio"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/onvio/{competencia}/complemento/{vinculo_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["marcar_complemento_onvio"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/onvio/{competencia}/linhas/{vinculo_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["marcar_lancado_onvio"];
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2998,6 +3014,15 @@ export interface components {
             cnpj?: string | null;
             nome?: string | null;
         };
+        AlterarRubricas: {
+            /** @description As seis medidas, uma vez cada, na ordem desejada. */
+            colunas: components["schemas"]["ColunaFolha"][];
+            /**
+             * Format: int64
+             * @description A versão que estava na tela.
+             */
+            versao: number;
+        };
         /** @enum {string} */
         AlvoLigacao: "vinculo" | "experiencia" | "ocorrencia";
         AnexoCriado: {
@@ -3065,14 +3090,14 @@ export interface components {
             pessoa_id: string;
             vinculo_id: string;
         };
-        AtestadosDoPacote: {
+        AtestadosDaFolha: {
             /** @description Nomes dos arquivos que o ZIP terá, em ordem. */
             arquivos: string[];
             competencia: string;
             faltando: components["schemas"]["AtestadoSemDocumento"][];
             /**
              * Format: int64
-             * @description Versão do pacote (nula em rascunho).
+             * @description Versão da folha (nula em rascunho).
              */
             versao?: number | null;
         };
@@ -3309,7 +3334,7 @@ export interface components {
             coluna: number;
             texto: string;
         };
-        /** @description Rubrica 8792: quantidade e as datas que o diálogo do Onvio pede. */
+        /** @description Dias de falta: quantidade e as datas. */
         CelulaFaltas: {
             /** @description `DD/MM/AAAA`. */
             datas: string[];
@@ -3318,34 +3343,30 @@ export interface components {
         };
         /** @description Célula em horas. */
         CelulaHoras: {
-            como_chegou: components["schemas"]["ParcelaOnvio"][];
+            como_chegou: components["schemas"]["ParcelaFolha"][];
             /** Format: int64 */
             minutos: number;
-            /** @description `hhh:mm`, como o Onvio pede; vazio quando é zero. */
+            /** @description `hhh:mm`; vazio quando é zero. */
             texto: string;
         };
-        /** @description As seis rubricas, na ordem do Onvio; nula = não mudou. */
+        /** @description Uma célula por medida (`MedidaFolha`); nula = não mudou. */
         CelulasComplemento: {
             adicional_noturno?: components["schemas"]["DiferencaHoras"] | null;
             dias_faltas?: components["schemas"]["DiferencaFaltas"] | null;
             feriado_trabalhado?: components["schemas"]["DiferencaHoras"] | null;
-            horas_extras_100?: components["schemas"]["DiferencaHoras"] | null;
-            horas_extras_60?: components["schemas"]["DiferencaHoras"] | null;
+            he_comum?: components["schemas"]["DiferencaHoras"] | null;
+            he_feriado?: components["schemas"]["DiferencaHoras"] | null;
             horas_falta_parcial?: components["schemas"]["DiferencaHoras"] | null;
         };
-        /** @description As seis rubricas, na ordem da tela do Onvio. */
-        CelulasOnvio: {
-            /** @description 25, adicional noturno. */
+        /** @description Uma célula por medida (`MedidaFolha`); a ordem, o rótulo e o código vêm em `colunas`. */
+        CelulasFolha: {
             adicional_noturno: components["schemas"]["CelulaHoras"];
-            /** @description 8792, dias faltas. */
             dias_faltas: components["schemas"]["CelulaFaltas"];
-            /** @description 326, feriado trabalhado. */
             feriado_trabalhado: components["schemas"]["CelulaHoras"];
-            /** @description 200, horas extras 100%: extra em feriado. */
-            horas_extras_100: components["schemas"]["CelulaHoras"];
-            /** @description 160, horas extras 60%: extra comum. */
-            horas_extras_60: components["schemas"]["CelulaHoras"];
-            /** @description 8069, horas faltas parcial. */
+            /** @description Extra fora de feriado. */
+            he_comum: components["schemas"]["CelulaHoras"];
+            /** @description Extra em feriado. */
+            he_feriado: components["schemas"]["CelulaHoras"];
             horas_falta_parcial: components["schemas"]["CelulaHoras"];
         };
         /**
@@ -3395,6 +3416,13 @@ export interface components {
             ids: string[];
             /** @description Para desfazer: `POST /lotes/{lote_id}/desfazer`. */
             lote_id: string;
+        };
+        ColunaFolha: {
+            /** @description Código da rubrica no sistema de folha. */
+            codigo?: string | null;
+            /** @description Também é a chave da célula nas linhas. */
+            medida: components["schemas"]["MedidaFolha"];
+            rotulo: string;
         };
         ColunaLida: {
             campo: components["schemas"]["Campo"];
@@ -3454,8 +3482,10 @@ export interface components {
             competencia: string;
             itens: components["schemas"]["PrevistoCreditado"][];
         };
-        ComplementoOnvio: {
+        ComplementoFolha: {
             avisos: string[];
+            /** @description As rubricas da versão atual (vazio sem complemento). */
+            colunas: components["schemas"]["ColunaFolha"][];
             competencia: string;
             /** @description Só quem mudou, em ordem alfabética. */
             linhas: components["schemas"]["LinhaComplemento"][];
@@ -3852,12 +3882,12 @@ export interface components {
             assinatura: string;
             competencia: string;
             estado: components["schemas"]["EstadoFechamento"];
-            itens: components["schemas"]["ItemDeriva"][];
             /**
-             * @description Quem teve o pacote Onvio mudado desde a versão aprovada (nomes, como no Onvio). Só a
-             *     retificação atualiza o pacote; vale mesmo sem diferença de valor.
+             * @description Quem teve o folha do mês mudado desde a versão aprovada (nomes, como na folha). Só a
+             *     retificação atualiza a folha; vale mesmo sem diferença de valor.
              */
-            onvio_mudou: string[];
+            folha_mudou: string[];
+            itens: components["schemas"]["ItemDeriva"][];
             padrao?: components["schemas"]["Resolucao"] | null;
             /** Format: int64 */
             total_centavos: number;
@@ -3940,7 +3970,7 @@ export interface components {
             hora_inicio?: string | null;
             tipo: components["schemas"]["TipoDiaTrabalho"];
         };
-        /** @description Rubrica 8792 que mudou. */
+        /** @description Dias de falta que mudaram. */
         DiferencaFaltas: {
             /** Format: int64 */
             agora_dias: number;
@@ -4321,23 +4351,23 @@ export interface components {
             compensacoes_abertas: number;
             competencia: string;
             deriva?: components["schemas"]["ResumoDeriva"] | null;
-            /** @description "Digitei no Onvio em": a data informada. */
+            /** @description "Digitei na folha em": a data informada. */
             enviado_data?: string | null;
             enviado_em?: string | null;
             enviado_por?: string | null;
             /**
              * Format: int64
-             * @description Versão que foi enviada. Menor que `versao`: há Complemento do pacote Onvio.
+             * @description Versão que foi enviada. Menor que `versao`: há Complemento do folha do mês.
              */
             enviado_versao?: number | null;
             estado: components["schemas"]["EstadoFechamento"];
+            /** @description Quem teve o folha do mês mudado desde a versão aprovada (vale mesmo com `deriva` nula). */
+            folha_mudou: string[];
             /**
              * Format: int64
              * @description Itens apurados (0: ainda não calculada).
              */
             itens: number;
-            /** @description Quem teve o pacote Onvio mudado desde a versão aprovada (vale mesmo com `deriva` nula). */
-            onvio_mudou: string[];
             pendencias: components["schemas"]["PendenciaFechamento"][];
             /** @description Totais da apuração (do snapshot vigente, depois de aprovada). */
             totais: components["schemas"]["TotaisApuracao"];
@@ -4375,6 +4405,17 @@ export interface components {
         };
         /** @enum {string} */
         FiltroValidade: "vencido" | "a_vencer" | "valido" | "sem_validade";
+        FolhaDoMes: {
+            avisos: string[];
+            /** @description As rubricas da folha: as da versão aprovada, ou as vigentes no rascunho. */
+            colunas: components["schemas"]["ColunaFolha"][];
+            competencia: string;
+            /** @description Em ordem alfabética. */
+            linhas: components["schemas"]["LinhaFolha"][];
+            situacao: components["schemas"]["SituacaoFolha"];
+            /** Format: int64 */
+            versao?: number | null;
+        };
         Formacao: {
             escolaridade?: components["schemas"]["Escolaridade"] | null;
             formacao_areas: string[];
@@ -4724,7 +4765,7 @@ export interface components {
              */
             versao: number;
         };
-        LancadoOnvio: {
+        LancadoFolha: {
             em: string;
             /** @description Alguma célula mudou depois de marcada como lançada. */
             mudou: boolean;
@@ -4913,6 +4954,17 @@ export interface components {
             inicio: string;
             valor: components["schemas"]["Escala"];
         };
+        LinhaFolha: {
+            avisos: string[];
+            celulas: components["schemas"]["CelulasFolha"];
+            lancado?: components["schemas"]["LancadoFolha"] | null;
+            /** @description Aprovado: a escala ou as ocorrências mudaram depois (a folha continua a da versão). */
+            mudou_depois_da_aprovacao: boolean;
+            /** @description Em maiúsculas. */
+            nome: string;
+            pessoa_id: string;
+            vinculo_id: string;
+        };
         LinhaGrade: {
             /**
              * Format: int64
@@ -4985,17 +5037,6 @@ export interface components {
             inicio: string;
             nome: string;
             pessoa_id: string;
-        };
-        LinhaOnvio: {
-            avisos: string[];
-            celulas: components["schemas"]["CelulasOnvio"];
-            lancado?: components["schemas"]["LancadoOnvio"] | null;
-            /** @description Aprovado: a escala ou as ocorrências mudaram depois (o pacote continua o da versão). */
-            mudou_depois_da_aprovacao: boolean;
-            /** @description Em maiúsculas, como no Onvio. */
-            nome: string;
-            pessoa_id: string;
-            vinculo_id: string;
         };
         LinhaParalelo: {
             beneficio: components["schemas"]["Beneficio"];
@@ -5114,6 +5155,11 @@ export interface components {
             tipo: components["schemas"]["TipoVinculo"];
             vinculo_id: string;
         };
+        /**
+         * @description O que a coluna mede.
+         * @enum {string}
+         */
+        MedidaFolha: "adicional_noturno" | "he_feriado" | "dias_faltas" | "horas_falta_parcial" | "he_comum" | "feriado_trabalhado";
         /**
          * @description Meio do lançamento.
          * @enum {string}
@@ -5453,7 +5499,7 @@ export interface components {
             cargo_confianca?: boolean;
             /** @description Obrigatório em CLT e Informal; opcional no Contrato; não se aplica ao externo. */
             cargo_id?: string | null;
-            /** @description Código do empregado na contabilidade (Onvio). Era o texto `matricula` na fatia 1. */
+            /** @description Código do empregado no sistema de folha. Era o texto `matricula` na fatia 1. */
             codigo_contabilidade?: string | null;
             /** @description Departamento desde a admissão (opcional). */
             departamento_id?: string | null;
@@ -5571,15 +5617,6 @@ export interface components {
         OrigemSalario: "individual" | "cargo";
         /** @enum {string} */
         OrigemSugestaoData: "exif" | "arquivo" | "envio";
-        PacoteOnvio: {
-            avisos: string[];
-            competencia: string;
-            /** @description Em ordem alfabética. */
-            linhas: components["schemas"]["LinhaOnvio"][];
-            situacao: components["schemas"]["SituacaoPacote"];
-            /** Format: int64 */
-            versao?: number | null;
-        };
         /** @description Padrões do cargo (todos opcionais). Só registro: nada é calculado com eles. */
         PadroesCargo: {
             carga_horaria?: components["schemas"]["CargaHoraria"] | null;
@@ -5685,7 +5722,7 @@ export interface components {
             vigente?: components["schemas"]["LinhaParametro"] | null;
         };
         /** @description Uma parcela do "Como chegou". */
-        ParcelaOnvio: {
+        ParcelaFolha: {
             /** @description `YYYY-MM-DD`. */
             data: string;
             /** Format: int64 */
@@ -5791,7 +5828,7 @@ export interface components {
             senha: string;
         };
         PedidoEnviado: {
-            /** @description Dia em que foi digitado no Onvio (`YYYY-MM-DD`, não futuro). */
+            /** @description Dia em que foi digitado na folha (`YYYY-MM-DD`, não futuro). */
             data: string;
         };
         PedidoEstorno: {
@@ -6400,6 +6437,12 @@ export interface components {
          * @enum {string}
          */
         Rubrica: "va" | "vt" | "adiantamento";
+        RubricasFolha: {
+            /** @description Na ordem da tela. */
+            colunas: components["schemas"]["ColunaFolha"][];
+            /** Format: int64 */
+            versao: number;
+        };
         SaidaPlantao: {
             /** @description Último dia da ausência (inclusive); nulo no afastamento sem volta e na troca. */
             ate?: string | null;
@@ -6475,13 +6518,13 @@ export interface components {
          */
         SituacaoExtra: "a_pagar" | "a_pagar_holerite" | "pago" | "pago_legado";
         /** @enum {string} */
+        SituacaoFolha: "rascunho" | "aprovado";
+        /** @enum {string} */
         SituacaoItem: "gravado" | "sem_mudanca" | "conflito" | "invalido";
         /** @enum {string} */
         SituacaoLinha: "nova" | "igual" | "ignorada" | "pendente" | "erro" | "importada";
         /** @enum {string} */
         SituacaoNome: "reconhecido" | "decidido" | "sem_correspondencia" | "ambiguo";
-        /** @enum {string} */
-        SituacaoPacote: "rascunho" | "aprovado";
         /**
          * @description Situação do pagamento do extra (D31: sempre PIX). O lançamento financeiro é da F3.
          * @enum {string}
@@ -6811,7 +6854,7 @@ export interface components {
             beneficios: components["schemas"]["BeneficioVista"][];
             /** @description Todas as linhas, inclusive as agendadas (início depois de hoje). */
             cargo: components["schemas"]["LinhaCargo"][];
-            /** @description Código do empregado no sistema da contabilidade (Onvio). Era `matricula` na fatia 1. */
+            /** @description Código do empregado no sistema de folha. Era `matricula` na fatia 1. */
             codigo_contabilidade?: string | null;
             contribuicao?: components["schemas"]["Contribuicao"] | null;
             departamento: components["schemas"]["LinhaDepartamento"][];
@@ -11657,7 +11700,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Marcada como enviada (digitada no Onvio) */
+            /** @description Marcada como enviada (digitada na folha) */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -12140,6 +12183,449 @@ export interface operations {
             };
             /** @description Data ou nome inválidos */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    rubricas_folha: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Rubricas da folha vigentes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RubricasFolha"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    alterar_rubricas_folha: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlterarRubricas"];
+            };
+        };
+        responses: {
+            /** @description Versão nova das rubricas (ou a mesma, sem mudança) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RubricasFolha"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só a Direção */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `versao_mudou` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Falta medida ou rótulo */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    folha_do_mes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `YYYY-MM` */
+                competencia: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Folha do mês: a da versão aprovada, ou rascunho */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FolhaDoMes"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Competência inválida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    atestados_folha: {
+        parameters: {
+            query?: {
+                /** @description Versão da folha; sem ela, a última (ou o rascunho). */
+                versao?: number;
+            };
+            header?: never;
+            path: {
+                /** @description `YYYY-MM` */
+                competencia: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description O que o ZIP terá e os atestados sem documento */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AtestadosDaFolha"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Versão inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Competência inválida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    atestados_folha_zip: {
+        parameters: {
+            query?: {
+                /** @description Versão da folha; sem ela, a última (ou o rascunho). */
+                versao?: number;
+            };
+            header?: never;
+            path: {
+                /** @description `YYYY-MM` */
+                competencia: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ZIP dos atestados (com `faltando.txt` se houver pendência) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": number[];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Versão inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description `sem_atestados` ou competência inválida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    complemento_folha: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `YYYY-MM` */
+                competencia: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description O que mudou desde a versão enviada (vazio se nada) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComplementoFolha"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Competência inválida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    marcar_complemento_folha: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `YYYY-MM` */
+                competencia: string;
+                /** @description Vínculo da linha */
+                vinculo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarcarComplemento"];
+            };
+        };
+        responses: {
+            /** @description Complemento com a marca atualizada */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComplementoFolha"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Vínculo fora do complemento */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Há versão mais nova (`versao_mudou`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    marcar_lancado_folha: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `YYYY-MM` */
+                competencia: string;
+                /** @description Vínculo da linha */
+                vinculo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarcarLancado"];
+            };
+        };
+        responses: {
+            /** @description Folha com a marca atualizada; o fechamento não muda */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FolhaDoMes"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Vínculo fora da folha */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -14229,351 +14715,6 @@ export interface operations {
             };
             /** @description `ocorrencia_coberta`: um extra cobre esta ausência */
             409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CorpoErro"];
-                };
-            };
-        };
-    };
-    pacote_onvio: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description `YYYY-MM` */
-                competencia: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Pacote do "Lançamento de Rubricas": da versão aprovada, ou rascunho */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PacoteOnvio"];
-                };
-            };
-            /** @description Sem sessão válida */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CorpoErro"];
-                };
-            };
-            /** @description Só Direção e Administrativo */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CorpoErro"];
-                };
-            };
-            /** @description Competência inválida */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CorpoErro"];
-                };
-            };
-        };
-    };
-    atestados_onvio: {
-        parameters: {
-            query?: {
-                /** @description Versão do pacote; sem ela, a última (ou o rascunho). */
-                versao?: number;
-            };
-            header?: never;
-            path: {
-                /** @description `YYYY-MM` */
-                competencia: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description O que o ZIP terá e os atestados sem documento */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AtestadosDoPacote"];
-                };
-            };
-            /** @description Sem sessão válida */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CorpoErro"];
-                };
-            };
-            /** @description Só Direção e Administrativo */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CorpoErro"];
-                };
-            };
-            /** @description Versão inexistente */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CorpoErro"];
-                };
-            };
-            /** @description Competência inválida */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CorpoErro"];
-                };
-            };
-        };
-    };
-    atestados_onvio_zip: {
-        parameters: {
-            query?: {
-                /** @description Versão do pacote; sem ela, a última (ou o rascunho). */
-                versao?: number;
-            };
-            header?: never;
-            path: {
-                /** @description `YYYY-MM` */
-                competencia: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description ZIP dos atestados (com `faltando.txt` se houver pendência) */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/zip": number[];
-                };
-            };
-            /** @description Sem sessão válida */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CorpoErro"];
-                };
-            };
-            /** @description Só Direção e Administrativo */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CorpoErro"];
-                };
-            };
-            /** @description Versão inexistente */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CorpoErro"];
-                };
-            };
-            /** @description `sem_atestados` ou competência inválida */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CorpoErro"];
-                };
-            };
-        };
-    };
-    complemento_onvio: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description `YYYY-MM` */
-                competencia: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description O que mudou desde a versão enviada (vazio se nada) */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ComplementoOnvio"];
-                };
-            };
-            /** @description Sem sessão válida */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CorpoErro"];
-                };
-            };
-            /** @description Só Direção e Administrativo */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CorpoErro"];
-                };
-            };
-            /** @description Competência inválida */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CorpoErro"];
-                };
-            };
-        };
-    };
-    marcar_complemento_onvio: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description `YYYY-MM` */
-                competencia: string;
-                /** @description Vínculo da linha */
-                vinculo_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MarcarComplemento"];
-            };
-        };
-        responses: {
-            /** @description Complemento com a marca atualizada */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ComplementoOnvio"];
-                };
-            };
-            /** @description Sem sessão válida */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CorpoErro"];
-                };
-            };
-            /** @description Só Direção e Administrativo */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CorpoErro"];
-                };
-            };
-            /** @description Vínculo fora do complemento */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CorpoErro"];
-                };
-            };
-            /** @description Há versão mais nova (`versao_mudou`) */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CorpoErro"];
-                };
-            };
-        };
-    };
-    marcar_lancado_onvio: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description `YYYY-MM` */
-                competencia: string;
-                /** @description Vínculo da linha */
-                vinculo_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MarcarLancado"];
-            };
-        };
-        responses: {
-            /** @description Pacote com a marca atualizada; o fechamento não muda */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PacoteOnvio"];
-                };
-            };
-            /** @description Sem sessão válida */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CorpoErro"];
-                };
-            };
-            /** @description Só Direção e Administrativo */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CorpoErro"];
-                };
-            };
-            /** @description Vínculo fora do pacote */
-            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -168,13 +168,15 @@ const MATRIZ: &[(&str, &str, Acesso, u16)] = &[
     ("post", "/api/v1/documentos/lotes/{id}/desfazer", Acesso::Edicao, 200),
     ("get", "/api/v1/documentos/importacoes", Acesso::Edicao, 200),
     ("get", "/api/v1/documentos/cruzamento", Acesso::Edicao, 200),
-    ("get", "/api/v1/onvio/{competencia}", Acesso::Edicao, 200),
-    ("put", "/api/v1/onvio/{competencia}/linhas/{vinculo_id}", Acesso::Edicao, 200),
-    ("get", "/api/v1/onvio/{competencia}/complemento", Acesso::Edicao, 200),
+    ("get", "/api/v1/folha-rubricas", Acesso::Edicao, 200),
+    ("put", "/api/v1/folha-rubricas", Acesso::Direcao, 409),
+    ("get", "/api/v1/folha/{competencia}", Acesso::Edicao, 200),
+    ("put", "/api/v1/folha/{competencia}/linhas/{vinculo_id}", Acesso::Edicao, 200),
+    ("get", "/api/v1/folha/{competencia}/complemento", Acesso::Edicao, 200),
     // Sem fechamento na competência: a versão informada não é a vigente.
-    ("put", "/api/v1/onvio/{competencia}/complemento/{vinculo_id}", Acesso::Edicao, 409),
-    ("get", "/api/v1/onvio/{competencia}/atestados", Acesso::Edicao, 200),
-    ("get", "/api/v1/onvio/{competencia}/atestados.zip", Acesso::Edicao, 422),
+    ("put", "/api/v1/folha/{competencia}/complemento/{vinculo_id}", Acesso::Edicao, 409),
+    ("get", "/api/v1/folha/{competencia}/atestados", Acesso::Edicao, 200),
+    ("get", "/api/v1/folha/{competencia}/atestados.zip", Acesso::Edicao, 422),
     ("get", "/api/v1/paralelo/{competencia}", Acesso::Direcao, 200),
     ("post", "/api/v1/paralelo/{competencia}/arquivo", Acesso::Direcao, 422),
     ("put", "/api/v1/paralelo/{competencia}/colunas", Acesso::Direcao, 404),
@@ -1272,8 +1274,9 @@ fn preparar(a: &Ambiente, metodo: &str, caminho: &str, sessao_id: &str, n: usize
             });
             (format!("/api/v1/documentos/lotes/{}/desfazer", lote[0].lote_id.clone().unwrap()), None)
         }
-        ("get", "/api/v1/onvio/{competencia}") => ("/api/v1/onvio/2026-12".into(), None),
-        ("put", "/api/v1/onvio/{competencia}/linhas/{vinculo_id}") => {
+        ("put", "/api/v1/folha-rubricas") => (caminho.into(), Some(json!({ "versao": 0, "colunas": [] }))),
+        ("get", "/api/v1/folha/{competencia}") => ("/api/v1/folha/2026-12".into(), None),
+        ("put", "/api/v1/folha/{competencia}/linhas/{vinculo_id}") => {
             let (_, vinculo) = vinculo_novo(a, n);
             a.estado
                 .banco
@@ -1281,18 +1284,18 @@ fn preparar(a: &Ambiente, metodo: &str, caminho: &str, sessao_id: &str, n: usize
                     Ok(tx.execute("UPDATE vinculo SET tipo = 'clt' WHERE id = ?1", [&vinculo])?)
                 })
                 .unwrap();
-            (format!("/api/v1/onvio/2026-12/linhas/{vinculo}"), Some(json!({ "lancado": true })))
+            (format!("/api/v1/folha/2026-12/linhas/{vinculo}"), Some(json!({ "lancado": true })))
         }
-        ("get", "/api/v1/onvio/{competencia}/complemento") => {
-            ("/api/v1/onvio/2026-12/complemento".into(), None)
+        ("get", "/api/v1/folha/{competencia}/complemento") => {
+            ("/api/v1/folha/2026-12/complemento".into(), None)
         }
-        ("put", "/api/v1/onvio/{competencia}/complemento/{vinculo_id}") => (
-            format!("/api/v1/onvio/2030-01/complemento/{}", a.pessoa_id),
+        ("put", "/api/v1/folha/{competencia}/complemento/{vinculo_id}") => (
+            format!("/api/v1/folha/2030-01/complemento/{}", a.pessoa_id),
             Some(json!({ "lancado": true, "versao": 1 })),
         ),
-        ("get", "/api/v1/onvio/{competencia}/atestados") => ("/api/v1/onvio/2030-01/atestados".into(), None),
-        ("get", "/api/v1/onvio/{competencia}/atestados.zip") => {
-            ("/api/v1/onvio/2030-01/atestados.zip".into(), None)
+        ("get", "/api/v1/folha/{competencia}/atestados") => ("/api/v1/folha/2030-01/atestados".into(), None),
+        ("get", "/api/v1/folha/{competencia}/atestados.zip") => {
+            ("/api/v1/folha/2030-01/atestados.zip".into(), None)
         }
         ("get", "/api/v1/paralelo/{competencia}") => ("/api/v1/paralelo/2030-01".into(), None),
         ("post", "/api/v1/paralelo/{competencia}/arquivo") => {

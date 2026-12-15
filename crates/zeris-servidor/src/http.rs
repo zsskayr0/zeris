@@ -30,7 +30,7 @@ use crate::rotas_documentos as docs;
 use crate::rotas_documentos_massa as massa;
 use crate::rotas_escala as escala;
 use crate::rotas_ficha as ficha;
-use crate::rotas_onvio;
+use crate::rotas_folha;
 use crate::rotas_pessoas as pessoas;
 use crate::sistema::{self, EstadoSistema, Protecao};
 
@@ -256,14 +256,18 @@ pub fn rotas(estado: Estado) -> Router {
         .route("/api/v1/documentos/lotes/{id}/desfazer", post(massa::desfazer_lote_documentos))
         .route("/api/v1/documentos/importacoes", get(massa::listar_importacoes_documentos))
         .route("/api/v1/documentos/cruzamento", get(massa::cruzamento_de_atestados))
-        .route("/api/v1/onvio/{competencia}", get(rotas_onvio::pacote_onvio))
-        .route("/api/v1/onvio/{competencia}/atestados", get(rotas_onvio::atestados_onvio))
-        .route("/api/v1/onvio/{competencia}/atestados.zip", get(rotas_onvio::atestados_onvio_zip))
-        .route("/api/v1/onvio/{competencia}/linhas/{vinculo_id}", put(rotas_onvio::marcar_lancado_onvio))
-        .route("/api/v1/onvio/{competencia}/complemento", get(rotas_onvio::complemento_onvio))
         .route(
-            "/api/v1/onvio/{competencia}/complemento/{vinculo_id}",
-            put(rotas_onvio::marcar_complemento_onvio),
+            "/api/v1/folha-rubricas",
+            get(rotas_folha::rubricas_folha).put(rotas_folha::alterar_rubricas_folha),
+        )
+        .route("/api/v1/folha/{competencia}", get(rotas_folha::folha_do_mes))
+        .route("/api/v1/folha/{competencia}/atestados", get(rotas_folha::atestados_folha))
+        .route("/api/v1/folha/{competencia}/atestados.zip", get(rotas_folha::atestados_folha_zip))
+        .route("/api/v1/folha/{competencia}/linhas/{vinculo_id}", put(rotas_folha::marcar_lancado_folha))
+        .route("/api/v1/folha/{competencia}/complemento", get(rotas_folha::complemento_folha))
+        .route(
+            "/api/v1/folha/{competencia}/complemento/{vinculo_id}",
+            put(rotas_folha::marcar_complemento_folha),
         )
         .route("/api/v1/documentos/{id}/sugestoes", get(docs::sugestoes))
         .route("/api/v1/documentos/{id}/classificar", post(docs::classificar))

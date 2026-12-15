@@ -82,6 +82,7 @@ pub const MIGRACOES: &[Migracao] = &[
         nome: "extrato_fechamento_paralelo",
         sql: include_str!("../migracoes/0028_extrato_fechamento_paralelo.sql"),
     },
+    Migracao { versao: 29, nome: "folha", sql: include_str!("../migracoes/0029_folha.sql") },
 ];
 
 /// Migrações que recriam tabela com filhas: rodam com as chaves estrangeiras desligadas

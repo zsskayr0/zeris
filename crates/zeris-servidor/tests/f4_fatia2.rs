@@ -266,7 +266,7 @@ async fn zip_dos_atestados_do_pacote() {
     let equipe = a.equipe().await;
     let joao = a.pessoa("João Atestado Exemplo", 12, &equipe).await;
     let lia = a.pessoa("Lia Sem Papel", 13, &equipe).await;
-    let zip = "/api/v1/onvio/2026-12/atestados.zip";
+    let zip = "/api/v1/folha/2026-12/atestados.zip";
     let (s, v) = a.pedir("direcao", "GET", zip, None).await;
     assert_eq!((s, v["erro"].clone()), (StatusCode::UNPROCESSABLE_ENTITY, json!("sem_atestados")));
 
@@ -293,7 +293,7 @@ async fn zip_dos_atestados_do_pacote() {
     )
     .await;
 
-    let lista = a.ok("GET", "/api/v1/onvio/2026-12/atestados", None).await;
+    let lista = a.ok("GET", "/api/v1/folha/2026-12/atestados", None).await;
     assert_eq!(
         lista["arquivos"],
         json!(["12_Joao Atestado Exemplo_2026-12-08.pdf", "12_Joao Atestado Exemplo_2026-12-20.pdf"]),
@@ -328,7 +328,7 @@ async fn zip_dos_atestados_do_pacote() {
         })
         .unwrap();
     assert_eq!(geracoes, 1);
-    let (s, _) = a.pedir("direcao", "GET", "/api/v1/onvio/2026-12/atestados?versao=3", None).await;
+    let (s, _) = a.pedir("direcao", "GET", "/api/v1/folha/2026-12/atestados?versao=3", None).await;
     assert_eq!(s, StatusCode::NOT_FOUND);
     let (s, _) = a.pedir("consulta", "GET", zip, None).await;
     assert_eq!(s, StatusCode::FORBIDDEN);

@@ -1,4 +1,4 @@
-//! Pacote Onvio (F3, fatia 4; D40): noturno das 22h às 5h, extras 100% e 60%, faltas com datas,
+//! Folha do mês (F3, fatia 4; D40): noturno das 22h às 5h, extras 100% e 60%, faltas com datas,
 //! falta parcial, feriado trabalhado, congelamento na aprovação e marca de "lançado".
 //! Só pessoas fictícias.
 
@@ -145,8 +145,8 @@ impl Ambiente {
         self.ok("administrativo", "POST", "/api/v1/ocorrencias", Some(corpo)).await;
     }
 
-    async fn onvio(&self, competencia: &str) -> Value {
-        self.ok("administrativo", "GET", &format!("/api/v1/onvio/{competencia}"), None).await
+    async fn folha(&self, competencia: &str) -> Value {
+        self.ok("administrativo", "GET", &format!("/api/v1/folha/{competencia}"), None).await
     }
 }
 
@@ -164,7 +164,7 @@ fn celula(l: &Value, nome: &str) -> String {
 }
 
 #[tokio::test]
-async fn pacote_onvio_do_rascunho_a_retificacao() {
+async fn folha_do_mes_do_rascunho_a_retificacao() {
     let a = ambiente();
     a.ok(
         "direcao",
@@ -180,7 +180,7 @@ async fn pacote_onvio_do_rascunho_a_retificacao() {
     let diana = a.pessoa("Diana Diurno Exemplo", "clt", &dia).await;
     a.pessoa("Ivo Informal Exemplo", "informal", &dia).await;
 
-    let p = a.onvio("2026-12").await;
+    let p = a.folha("2026-12").await;
     assert_eq!(p["situacao"], "rascunho");
     assert_eq!(p["linhas"].as_array().unwrap().len(), 2, "só CLT: {p}");
     assert_eq!(p["linhas"][0]["nome"], "DIANA DIURNO EXEMPLO");
@@ -212,25 +212,22 @@ async fn pacote_onvio_do_rascunho_a_retificacao() {
     a.ocorrencia(json!({ "pessoa_id": diana, "tipo_id": extra, "inicio": "2026-12-28", "extra": holerite }))
         .await;
 
-    let p = a.onvio("2026-12").await;
+    let p = a.folha("2026-12").await;
     let n = linha(&p, "NOEL NOTURNO EXEMPLO");
     // 105h da escala, menos a falta, mais o extra de Noite.
     assert_eq!(celula(n, "adicional_noturno"), "105:00", "{n}");
     assert_eq!(n["celulas"]["dias_faltas"], json!({ "dias": 1, "datas": ["10/12/2026"] }));
     assert_eq!(celula(n, "horas_falta_parcial"), "002:00");
-    // Extra no feriado: rubrica 200, sem contar também na 326.
+    // Extra no feriado: conta como HE em feriado, sem contar também como feriado trabalhado.
     assert_eq!(
-        (celula(n, "horas_extras_100"), celula(n, "horas_extras_60"), celula(n, "feriado_trabalhado")),
+        (celula(n, "he_feriado"), celula(n, "he_comum"), celula(n, "feriado_trabalhado")),
         ("012:00".into(), String::new(), "007:00".into())
     );
     let d = linha(&p, "DIANA DIURNO EXEMPLO");
-    assert_eq!(
-        (celula(d, "horas_extras_100"), celula(d, "horas_extras_60")),
-        (String::new(), "012:00".into())
-    );
+    assert_eq!((celula(d, "he_feriado"), celula(d, "he_comum")), (String::new(), "012:00".into()));
     assert_eq!(celula(d, "adicional_noturno"), "", "extra sem turno é Dia: {d}");
 
-    // Aprovar congela o pacote.
+    // Aprovar congela a folha.
     // O fechamento precisa de ao menos um item apurado: VA para uma das duas.
     a.ok(
         "direcao",
@@ -247,35 +244,42 @@ async fn pacote_onvio_do_rascunho_a_retificacao() {
     a.ok("direcao", "POST", &url, Some(corpo)).await;
     a.ok("direcao", "POST", "/api/v1/apuracoes/2026-12/calcular", None).await;
     a.ok("direcao", "POST", "/api/v1/fechamentos/2026-12/aprovar", None).await;
-    let p = a.onvio("2026-12").await;
+    let p = a.folha("2026-12").await;
     assert_eq!((p["situacao"].clone(), p["versao"].clone()), (json!("aprovado"), json!(1)), "{p}");
     let vinculo = linha(&p, "NOEL NOTURNO EXEMPLO")["vinculo_id"].as_str().unwrap().to_string();
-    let complemento = "/api/v1/onvio/2026-12/complemento";
+    let complemento = "/api/v1/folha/2026-12/complemento";
     let k = a.ok("direcao", "GET", complemento, None).await;
     assert_eq!((k["versao_enviada"].clone(), k["linhas"].clone()), (Value::Null, json!([])), "{k}");
     let f = a
         .ok("direcao", "POST", "/api/v1/fechamentos/2026-12/enviado", Some(json!({ "data": "2026-12-01" })))
         .await;
     assert_eq!(f["enviado_versao"], 1);
-    let marca = format!("/api/v1/onvio/2026-12/linhas/{vinculo}");
+    let marca = format!("/api/v1/folha/2026-12/linhas/{vinculo}");
     let p = a.ok("administrativo", "PUT", &marca, Some(json!({ "lancado": true }))).await;
     assert_eq!(linha(&p, "NOEL NOTURNO EXEMPLO")["lancado"]["mudou"], false, "{p}");
     assert_eq!(a.ok("direcao", "GET", "/api/v1/fechamentos/2026-12", None).await["versao"], 1);
 
     a.ocorrencia(json!({ "pessoa_id": noel, "tipo_id": FALTA, "inicio": "2026-12-16" })).await;
-    let p = a.onvio("2026-12").await;
+    let p = a.folha("2026-12").await;
     let n = linha(&p, "NOEL NOTURNO EXEMPLO");
     assert_eq!(celula(n, "adicional_noturno"), "105:00", "continua o da versão aprovada");
     let f = a.ok("direcao", "GET", "/api/v1/fechamentos/2026-12", None).await;
     assert_eq!(
-        (f["deriva"].clone(), f["onvio_mudou"].clone()),
+        (f["deriva"].clone(), f["folha_mudou"].clone()),
         (Value::Null, json!(["NOEL NOTURNO EXEMPLO"]))
     );
     assert_eq!(n["mudou_depois_da_aprovacao"], true);
+    // Mudar as rubricas não mexe na folha aprovada: ela guarda as da época.
+    let rubricas = a.ok("direcao", "GET", "/api/v1/folha-rubricas", None).await;
+    let mut colunas = rubricas["colunas"].clone();
+    colunas[0]["codigo"] = json!("999");
+    let nova = json!({ "versao": rubricas["versao"], "colunas": colunas });
+    a.ok("direcao", "PUT", "/api/v1/folha-rubricas", Some(nova)).await;
+    assert_eq!(a.folha("2026-12").await["colunas"][0]["codigo"], "25");
     let deriva = a.ok("direcao", "GET", "/api/v1/fechamentos/2026-12/deriva", None).await;
-    // Sem diferença de VA: só o pacote mudou, e a retificação é permitida.
+    // Sem diferença de VA: só a folha mudou, e a retificação é permitida.
     assert_eq!(
-        (deriva["itens"].clone(), deriva["onvio_mudou"].clone()),
+        (deriva["itens"].clone(), deriva["folha_mudou"].clone()),
         (json!([]), json!(["NOEL NOTURNO EXEMPLO"]))
     );
     a.ok(
@@ -285,7 +289,7 @@ async fn pacote_onvio_do_rascunho_a_retificacao() {
         Some(json!({ "motivo": "falta lançada depois", "assinatura": deriva["assinatura"] })),
     )
     .await;
-    let p = a.onvio("2026-12").await;
+    let p = a.folha("2026-12").await;
     let n = linha(&p, "NOEL NOTURNO EXEMPLO");
     assert_eq!((p["versao"].clone(), celula(n, "adicional_noturno")), (json!(2), "098:00".into()));
     assert_eq!(
@@ -299,6 +303,7 @@ async fn pacote_onvio_do_rascunho_a_retificacao() {
     let k = a.ok("administrativo", "GET", complemento, None).await;
     assert_eq!((k["versao_enviada"].clone(), k["versao"].clone()), (json!(1), json!(2)));
     assert_eq!(k["linhas"].as_array().unwrap().len(), 1, "{k}");
+    assert_eq!(k["colunas"][0]["codigo"], "999", "a retificação congelou as novas");
     let l = linha(&k, "NOEL NOTURNO EXEMPLO");
     let n = &l["celulas"]["adicional_noturno"];
     assert_eq!(
@@ -306,7 +311,7 @@ async fn pacote_onvio_do_rascunho_a_retificacao() {
         (json!("105:00"), json!("098:00"), json!("-007:00"))
     );
     assert_eq!(l["celulas"]["dias_faltas"]["datas_novas"], json!(["16/12/2026"]));
-    assert_eq!(l["celulas"]["horas_extras_100"], Value::Null, "célula igual fica de fora");
+    assert_eq!(l["celulas"]["he_feriado"], Value::Null, "célula igual fica de fora");
 
     let marca_k = format!("{complemento}/{vinculo}");
     let (s, _) = a.pedir("direcao", "PUT", &marca_k, Some(json!({ "lancado": true, "versao": 1 }))).await;
@@ -332,7 +337,7 @@ async fn pacote_onvio_do_rascunho_a_retificacao() {
 
     // Hora noturna reduzida (52min30s): 16 plantões de 7:00 em janeiro viram 128:00.
     assert_eq!(
-        celula(linha(&a.onvio("2027-01").await, "NOEL NOTURNO EXEMPLO"), "adicional_noturno"),
+        celula(linha(&a.folha("2027-01").await, "NOEL NOTURNO EXEMPLO"), "adicional_noturno"),
         "112:00"
     );
     a.ok(
@@ -343,10 +348,46 @@ async fn pacote_onvio_do_rascunho_a_retificacao() {
     )
     .await;
     assert_eq!(
-        celula(linha(&a.onvio("2027-01").await, "NOEL NOTURNO EXEMPLO"), "adicional_noturno"),
+        celula(linha(&a.folha("2027-01").await, "NOEL NOTURNO EXEMPLO"), "adicional_noturno"),
         "128:00"
     );
 
-    let (s, _) = a.pedir("consulta", "GET", "/api/v1/onvio/2026-12", None).await;
+    let (s, _) = a.pedir("consulta", "GET", "/api/v1/folha/2026-12", None).await;
     assert_eq!(s, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn rubricas_sao_configuraveis_e_a_folha_aprovada_guarda_as_da_epoca() {
+    let a = ambiente();
+    let url = "/api/v1/folha-rubricas";
+    let r = a.ok("administrativo", "GET", url, None).await;
+    assert_eq!(r["versao"], 1);
+    let codigos: Vec<&str> =
+        r["colunas"].as_array().unwrap().iter().map(|c| c["codigo"].as_str().unwrap()).collect();
+    assert_eq!(codigos, ["25", "200", "8792", "8069", "160", "326"]);
+    assert_eq!(a.folha("2026-12").await["colunas"], r["colunas"]);
+
+    let mut colunas = r["colunas"].clone();
+    colunas.as_array_mut().unwrap().reverse();
+    colunas[0] = json!({ "medida": "feriado_trabalhado", "rotulo": " Feriado ", "codigo": "" });
+    let corpo = json!({ "versao": 1, "colunas": colunas });
+    let (s, _) = a.pedir("administrativo", "PUT", url, Some(corpo.clone())).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+    let r = a.ok("direcao", "PUT", url, Some(corpo.clone())).await;
+    assert_eq!(r["versao"], 2);
+    assert_eq!(
+        r["colunas"][0],
+        json!({ "medida": "feriado_trabalhado", "rotulo": "Feriado", "codigo": null })
+    );
+    let (s, v) = a.pedir("direcao", "PUT", url, Some(corpo)).await;
+    assert_eq!((s, v["erro"].clone()), (StatusCode::CONFLICT, json!("versao_mudou")));
+
+    let mut repetida = r["colunas"].clone();
+    repetida[1] = repetida[0].clone();
+    for colunas in [repetida, json!([])] {
+        let (s, v) = a.pedir("direcao", "PUT", url, Some(json!({ "versao": 2, "colunas": colunas }))).await;
+        assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY, "{v}");
+    }
+
+    assert_eq!(a.folha("2026-12").await["colunas"], r["colunas"], "o rascunho usa as vigentes");
 }

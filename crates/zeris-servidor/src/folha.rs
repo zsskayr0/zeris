@@ -1,8 +1,8 @@
-//! F3, fatia 4 (D40): o pacote do "Lançamento de Rubricas" do Onvio. O ZERIS manda **horas** e
-//! datas; o valor do holerite é da contabilidade.
+//! Folha do mês (F3, fatia 4; D40, D44): o que se digita no sistema de folha. O ZERIS manda
+//! **horas** e datas; o valor do holerite é da contabilidade.
 //!
 //! As células saem da escala ("quem trabalha") e das ocorrências. Cada versão aprovada do
-//! fechamento guarda o seu pacote; sem aprovação, o cálculo é ao vivo, como rascunho.
+//! fechamento guarda a sua folha; sem aprovação, o cálculo é ao vivo, como rascunho.
 
 use std::collections::BTreeMap;
 
@@ -15,6 +15,7 @@ use zeris_dominio::{Competencia, Papel, formatar_data};
 
 use crate::erro::Erro;
 use crate::escala::{MotivoEntrada, Quadro, listar_feriados};
+use crate::folha_rubricas::{self, ColunaFolha};
 use crate::parametros::{self, Chave};
 use crate::pessoas::{Visibilidade, data_opcional, normalizar_busca};
 use crate::relogio;
@@ -25,7 +26,7 @@ use crate::relogio;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
-pub enum SituacaoPacote {
+pub enum SituacaoFolha {
     /// Sem fechamento aprovado: calculado agora.
     Rascunho,
     /// Congelado na versão aprovada.
@@ -34,7 +35,7 @@ pub enum SituacaoPacote {
 
 /// Uma parcela do "Como chegou".
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct ParcelaOnvio {
+pub struct ParcelaFolha {
     /// `YYYY-MM-DD`.
     pub data: String,
     pub texto: String,
@@ -45,12 +46,12 @@ pub struct ParcelaOnvio {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct CelulaHoras {
     pub minutos: i64,
-    /// `hhh:mm`, como o Onvio pede; vazio quando é zero.
+    /// `hhh:mm`; vazio quando é zero.
     pub texto: String,
-    pub como_chegou: Vec<ParcelaOnvio>,
+    pub como_chegou: Vec<ParcelaFolha>,
 }
 
-/// Rubrica 8792: quantidade e as datas que o diálogo do Onvio pede.
+/// Dias de falta: quantidade e as datas.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct CelulaFaltas {
     pub dias: i64,
@@ -58,20 +59,18 @@ pub struct CelulaFaltas {
     pub datas: Vec<String>,
 }
 
-/// As seis rubricas, na ordem da tela do Onvio.
+/// Uma célula por medida (`MedidaFolha`); a ordem, o rótulo e o código vêm em `colunas`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct CelulasOnvio {
-    /// 25, adicional noturno.
+pub struct CelulasFolha {
     pub adicional_noturno: CelulaHoras,
-    /// 200, horas extras 100%: extra em feriado.
-    pub horas_extras_100: CelulaHoras,
-    /// 8792, dias faltas.
+    /// Extra em feriado.
+    #[serde(alias = "horas_extras_100")]
+    pub he_feriado: CelulaHoras,
     pub dias_faltas: CelulaFaltas,
-    /// 8069, horas faltas parcial.
     pub horas_falta_parcial: CelulaHoras,
-    /// 160, horas extras 60%: extra comum.
-    pub horas_extras_60: CelulaHoras,
-    /// 326, feriado trabalhado.
+    /// Extra fora de feriado.
+    #[serde(alias = "horas_extras_60")]
+    pub he_comum: CelulaHoras,
     pub feriado_trabalhado: CelulaHoras,
 }
 
@@ -81,19 +80,22 @@ pub struct LinhaCalculada {
     pub vinculo_id: String,
     pub pessoa_id: String,
     pub nome: String,
-    pub celulas: CelulasOnvio,
+    pub celulas: CelulasFolha,
     /// O que o cálculo não conseguiu contar.
     pub avisos: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Calculo {
+    /// Vazio nas folhas congeladas antes de as colunas serem guardadas.
+    #[serde(default)]
+    pub colunas: Vec<ColunaFolha>,
     pub linhas: Vec<LinhaCalculada>,
     pub avisos: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
-pub struct LancadoOnvio {
+pub struct LancadoFolha {
     pub em: String,
     pub por: Option<String>,
     /// Alguma célula mudou depois de marcada como lançada.
@@ -101,26 +103,28 @@ pub struct LancadoOnvio {
 }
 
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
-pub struct LinhaOnvio {
+pub struct LinhaFolha {
     pub vinculo_id: String,
     pub pessoa_id: String,
-    /// Em maiúsculas, como no Onvio.
+    /// Em maiúsculas.
     pub nome: String,
-    pub celulas: CelulasOnvio,
+    pub celulas: CelulasFolha,
     pub avisos: Vec<String>,
-    pub lancado: Option<LancadoOnvio>,
-    /// Aprovado: a escala ou as ocorrências mudaram depois (o pacote continua o da versão).
+    pub lancado: Option<LancadoFolha>,
+    /// Aprovado: a escala ou as ocorrências mudaram depois (a folha continua a da versão).
     pub mudou_depois_da_aprovacao: bool,
 }
 
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
-pub struct PacoteOnvio {
+pub struct FolhaDoMes {
     pub competencia: String,
-    pub situacao: SituacaoPacote,
+    pub situacao: SituacaoFolha,
     pub versao: Option<i64>,
     pub avisos: Vec<String>,
+    /// As rubricas da folha: as da versão aprovada, ou as vigentes no rascunho.
+    pub colunas: Vec<ColunaFolha>,
     /// Em ordem alfabética.
-    pub linhas: Vec<LinhaOnvio>,
+    pub linhas: Vec<LinhaFolha>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, utoipa::ToSchema)]
@@ -193,10 +197,10 @@ struct Acumulado {
     noturno: BTreeMap<Date, Vec<Intervalo>>,
     /// Intervalos que contam no feriado trabalhado, pelo dia do feriado.
     feriado: BTreeMap<Date, Vec<Intervalo>>,
-    extras_100: Vec<ParcelaOnvio>,
-    extras_60: Vec<ParcelaOnvio>,
+    extras_feriado: Vec<ParcelaFolha>,
+    extras_comuns: Vec<ParcelaFolha>,
     faltas: Vec<Date>,
-    parciais: Vec<ParcelaOnvio>,
+    parciais: Vec<ParcelaFolha>,
     avisos: Vec<String>,
 }
 
@@ -223,7 +227,7 @@ fn vinculos_clt(conn: &Connection, ini: Date, fim: Date) -> Result<Vec<Vinculo>,
     Ok(v)
 }
 
-/// O pacote como está agora (escala + ocorrências).
+/// A folha como está agora (escala + ocorrências).
 pub fn calcular(conn: &Connection, c: Competencia) -> Result<Calculo, Erro> {
     let ini = c.primeiro_dia();
     let fim = c.fim_exclusivo().previous_day().unwrap_or(ini);
@@ -260,7 +264,7 @@ pub fn calcular(conn: &Connection, c: Competencia) -> Result<Calculo, Erro> {
                 let Some(x) = por_pessoa.get(m.pessoa_id.as_str()).and_then(|v| acc.get_mut(*v)) else {
                     continue;
                 };
-                // O extra entra pelo lançamento (turno e rubrica 200), não pelo plantão.
+                // O extra entra pelo lançamento (turno e coluna de extra), não pelo plantão.
                 if e_extra {
                     continue;
                 }
@@ -294,7 +298,7 @@ pub fn calcular(conn: &Connection, c: Competencia) -> Result<Calculo, Erro> {
     }
     avisos.sort();
     avisos.dedup();
-    Ok(Calculo { linhas, avisos })
+    Ok(Calculo { colunas: folha_rubricas::vigentes(conn)?.colunas, linhas, avisos })
 }
 
 /// Extras no holerite, faltas, faltas parciais e feriados registrados à mão.
@@ -349,11 +353,11 @@ fn ocorrencias(
                     Some(n) => format!("extra em {} ({n})", dia_mes(d)),
                     None => format!("extra em {}", dia_mes(d)),
                 };
-                let parcela = ParcelaOnvio { data: formatar_data(d), texto, minutos };
+                let parcela = ParcelaFolha { data: formatar_data(d), texto, minutos };
                 if feriado.is_some() {
-                    x.extras_100.push(parcela);
+                    x.extras_feriado.push(parcela);
                 } else {
-                    x.extras_60.push(parcela);
+                    x.extras_comuns.push(parcela);
                 }
             }
             _ => match horario {
@@ -379,7 +383,7 @@ fn ocorrencias(
         let Some(x) = acc.get_mut(&vinculo) else { continue };
         let d = data(&d)?;
         match minutos {
-            Some(m) => x.parciais.push(ParcelaOnvio {
+            Some(m) => x.parciais.push(ParcelaFolha {
                 data: formatar_data(d),
                 texto: format!("falta parcial em {}", dia_mes(d)),
                 minutos: m,
@@ -390,7 +394,7 @@ fn ocorrencias(
     Ok(())
 }
 
-fn horas(como_chegou: Vec<ParcelaOnvio>) -> CelulaHoras {
+fn horas(como_chegou: Vec<ParcelaFolha>) -> CelulaHoras {
     let minutos = como_chegou.iter().map(|p| p.minutos).sum();
     CelulaHoras { minutos, texto: hhh_mm(minutos), como_chegou }
 }
@@ -422,7 +426,7 @@ fn linha(
         } else {
             reais += minutos;
         }
-        noturno.push(ParcelaOnvio {
+        noturno.push(ParcelaFolha {
             data: formatar_data(dia),
             texto: format!("22h às 5h em {}", dia_mes(dia)),
             minutos,
@@ -430,7 +434,7 @@ fn linha(
     }
     let total = reais + (a_reduzir * 8 + 3) / 7;
     if a_reduzir > 0 {
-        noturno.push(ParcelaOnvio {
+        noturno.push(ParcelaFolha {
             data: noturno.last().map_or_else(String::new, |p| p.data.clone()),
             texto: "hora noturna reduzida (52min30s)".into(),
             minutos: total - reais - a_reduzir,
@@ -440,7 +444,7 @@ fn linha(
     let feriado = x
         .feriado
         .into_iter()
-        .map(|(dia, intervalos)| ParcelaOnvio {
+        .map(|(dia, intervalos)| ParcelaFolha {
             data: formatar_data(dia),
             texto: format!("{} em {}", feriados.get(&dia).map_or("feriado", String::as_str), dia_mes(dia)),
             minutos: unir(intervalos).into_iter().map(|(a, b)| (b - a).whole_minutes()).sum(),
@@ -453,15 +457,15 @@ fn linha(
         vinculo_id: v.id.clone(),
         pessoa_id: v.pessoa_id.clone(),
         nome: v.nome.to_uppercase(),
-        celulas: CelulasOnvio {
+        celulas: CelulasFolha {
             adicional_noturno: horas(noturno),
-            horas_extras_100: horas(x.extras_100),
+            he_feriado: horas(x.extras_feriado),
             dias_faltas: CelulaFaltas {
                 dias: i64::try_from(x.faltas.len()).unwrap_or(0),
                 datas: x.faltas.into_iter().map(br).collect(),
             },
             horas_falta_parcial: horas(x.parciais),
-            horas_extras_60: horas(x.extras_60),
+            he_comum: horas(x.extras_comuns),
             feriado_trabalhado: horas(feriado),
         },
         avisos: x.avisos,
@@ -469,7 +473,7 @@ fn linha(
 }
 
 // =============================================================================================
-// Pacote, congelamento e marca de "lançado"
+// Folha, congelamento e marca de "lançado"
 // =============================================================================================
 
 /// Quem teve alguma célula mudada desde a última versão aprovada: `(nome, números de agora)`.
@@ -491,12 +495,12 @@ pub(crate) fn mudancas(conn: &Connection, c: Competencia) -> Result<Vec<(String,
     Ok(saida)
 }
 
-/// Guarda o pacote junto da versão do fechamento (aprovar e retificar).
+/// Guarda a folha junto da versão do fechamento (aprovar e retificar).
 pub(crate) fn congelar(tx: &Transaction<'_>, c: Competencia, versao: i64) -> Result<(), Erro> {
     let calculo = calcular(tx, c)?;
     let conteudo = serde_json::to_string(&calculo).map_err(|e| Erro::interno(e.to_string()))?;
     tx.execute(
-        "INSERT INTO fechamento_onvio (competencia, versao, conteudo, criado_em) VALUES (?1, ?2, ?3, ?4)",
+        "INSERT INTO fechamento_folha (competencia, versao, conteudo, criado_em) VALUES (?1, ?2, ?3, ?4)",
         params![c.to_string(), versao, conteudo, relogio::agora()],
     )?;
     Ok(())
@@ -505,7 +509,7 @@ pub(crate) fn congelar(tx: &Transaction<'_>, c: Competencia, versao: i64) -> Res
 fn congelado(conn: &Connection, c: Competencia) -> Result<Option<(i64, Calculo)>, Erro> {
     let linha: Option<(i64, String)> = conn
         .query_row(
-            "SELECT versao, conteudo FROM fechamento_onvio WHERE competencia = ?1 ORDER BY versao DESC LIMIT 1",
+            "SELECT versao, conteudo FROM fechamento_folha WHERE competencia = ?1 ORDER BY versao DESC LIMIT 1",
             [c.to_string()],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )
@@ -513,13 +517,13 @@ fn congelado(conn: &Connection, c: Competencia) -> Result<Option<(i64, Calculo)>
     linha
         .map(|(v, t)| {
             let calculo =
-                serde_json::from_str(&t).map_err(|e| Erro::interno(format!("pacote guardado: {e}")))?;
+                serde_json::from_str(&t).map_err(|e| Erro::interno(format!("folha guardada: {e}")))?;
             Ok((v, calculo))
         })
         .transpose()
 }
 
-/// Versão pedida (ou a última) do pacote congelado.
+/// Versão pedida (ou a última) da folha congelada.
 pub(crate) fn versao_congelada(
     conn: &Connection,
     c: Competencia,
@@ -538,49 +542,55 @@ pub(crate) fn congelado_na_versao(
 ) -> Result<Option<Calculo>, Erro> {
     let texto: Option<String> = conn
         .query_row(
-            "SELECT conteudo FROM fechamento_onvio WHERE competencia = ?1 AND versao = ?2",
+            "SELECT conteudo FROM fechamento_folha WHERE competencia = ?1 AND versao = ?2",
             params![c.to_string(), versao],
             |r| r.get(0),
         )
         .optional()?;
     texto
-        .map(|t| serde_json::from_str(&t).map_err(|e| Erro::interno(format!("pacote guardado: {e}"))))
+        .map(|t| serde_json::from_str(&t).map_err(|e| Erro::interno(format!("folha guardada: {e}"))))
         .transpose()
 }
 
+/// As colunas guardadas; as folhas antigas, sem elas, usam a configuração inicial.
+pub(crate) fn colunas_de(conn: &Connection, guardadas: Vec<ColunaFolha>) -> Result<Vec<ColunaFolha>, Erro> {
+    if guardadas.is_empty() { folha_rubricas::iniciais(conn) } else { Ok(guardadas) }
+}
+
 /// Os números de uma linha (sem os textos), para saber se mudou.
-fn marca(c: &CelulasOnvio) -> String {
+fn marca(c: &CelulasFolha) -> String {
     json!([
         c.adicional_noturno.minutos,
-        c.horas_extras_100.minutos,
+        c.he_feriado.minutos,
         c.dias_faltas.datas,
         c.horas_falta_parcial.minutos,
-        c.horas_extras_60.minutos,
+        c.he_comum.minutos,
         c.feriado_trabalhado.minutos
     ])
     .to_string()
 }
 
-pub fn pacote(conn: &Connection, c: Competencia) -> Result<PacoteOnvio, Erro> {
+pub fn do_mes(conn: &Connection, c: Competencia) -> Result<FolhaDoMes, Erro> {
     let vivo = calcular(conn, c)?;
     let (situacao, versao, calculo) = match congelado(conn, c)? {
-        Some((v, guardado)) => (SituacaoPacote::Aprovado, Some(v), guardado),
-        None => (SituacaoPacote::Rascunho, None, vivo.clone()),
+        Some((v, guardado)) => (SituacaoFolha::Aprovado, Some(v), guardado),
+        None => (SituacaoFolha::Rascunho, None, vivo.clone()),
     };
+    let calculo_colunas = calculo.colunas.clone();
     let mut avisos = calculo.avisos.clone();
-    if situacao == SituacaoPacote::Rascunho {
+    if situacao == SituacaoFolha::Rascunho {
         avisos.insert(0, "rascunho: o fechamento da competência ainda não foi aprovado".into());
     }
     let agora: BTreeMap<&str, String> =
         vivo.linhas.iter().map(|l| (l.vinculo_id.as_str(), marca(&l.celulas))).collect();
-    if situacao == SituacaoPacote::Aprovado
+    if situacao == SituacaoFolha::Aprovado
         && vivo.linhas.iter().any(|l| !calculo.linhas.iter().any(|g| g.vinculo_id == l.vinculo_id))
     {
         avisos.push("há vínculo CLT que não estava na versão aprovada".into());
     }
 
     let mut stmt = conn.prepare(
-        "SELECT l.vinculo_id, l.conteudo, l.lancado_em, u.nome FROM onvio_lancado l
+        "SELECT l.vinculo_id, l.conteudo, l.lancado_em, u.nome FROM folha_lancado l
            LEFT JOIN usuario u ON u.id = l.lancado_por WHERE l.competencia = ?1",
     )?;
     let marcas: BTreeMap<String, (String, String, Option<String>)> = stmt
@@ -592,13 +602,13 @@ pub fn pacote(conn: &Connection, c: Competencia) -> Result<PacoteOnvio, Erro> {
         .into_iter()
         .map(|l| {
             let guardada = marca(&l.celulas);
-            let lancado = marcas.get(&l.vinculo_id).map(|(conteudo, em, por)| LancadoOnvio {
+            let lancado = marcas.get(&l.vinculo_id).map(|(conteudo, em, por)| LancadoFolha {
                 em: em.clone(),
                 por: por.clone(),
                 mudou: *conteudo != guardada,
             });
-            LinhaOnvio {
-                mudou_depois_da_aprovacao: situacao == SituacaoPacote::Aprovado
+            LinhaFolha {
+                mudou_depois_da_aprovacao: situacao == SituacaoFolha::Aprovado
                     && agora.get(l.vinculo_id.as_str()) != Some(&guardada),
                 vinculo_id: l.vinculo_id,
                 pessoa_id: l.pessoa_id,
@@ -609,7 +619,8 @@ pub fn pacote(conn: &Connection, c: Competencia) -> Result<PacoteOnvio, Erro> {
             }
         })
         .collect();
-    Ok(PacoteOnvio { competencia: c.to_string(), situacao, versao, avisos, linhas })
+    let colunas = colunas_de(conn, calculo_colunas)?;
+    Ok(FolhaDoMes { competencia: c.to_string(), situacao, versao, avisos, colunas, linhas })
 }
 
 pub fn marcar_lancado(
@@ -618,12 +629,12 @@ pub fn marcar_lancado(
     c: Competencia,
     vinculo_id: &str,
     m: &MarcarLancado,
-) -> Result<PacoteOnvio, Erro> {
+) -> Result<FolhaDoMes, Erro> {
     let linha =
-        pacote(tx, c)?.linhas.into_iter().find(|l| l.vinculo_id == vinculo_id).ok_or(Erro::NaoEncontrado)?;
+        do_mes(tx, c)?.linhas.into_iter().find(|l| l.vinculo_id == vinculo_id).ok_or(Erro::NaoEncontrado)?;
     if m.lancado {
         tx.execute(
-            "INSERT INTO onvio_lancado (competencia, vinculo_id, conteudo, lancado_em, lancado_por)
+            "INSERT INTO folha_lancado (competencia, vinculo_id, conteudo, lancado_em, lancado_por)
              VALUES (?1, ?2, ?3, ?4, ?5)
              ON CONFLICT (competencia, vinculo_id) DO UPDATE SET conteudo = excluded.conteudo,
                  lancado_em = excluded.lancado_em, lancado_por = excluded.lancado_por",
@@ -631,20 +642,20 @@ pub fn marcar_lancado(
         )?;
     } else {
         tx.execute(
-            "DELETE FROM onvio_lancado WHERE competencia = ?1 AND vinculo_id = ?2",
+            "DELETE FROM folha_lancado WHERE competencia = ?1 AND vinculo_id = ?2",
             params![c.to_string(), vinculo_id],
         )?;
     }
     crate::ficha::auditar(
         tx,
         "mudanca",
-        "onvio_lancado",
+        "folha_lancado",
         &format!("{c}:{vinculo_id}"),
         usuario_id,
         Some(json!({ "lancado": linha.lancado.is_some() })),
         Some(json!({ "lancado": m.lancado })),
     )?;
-    pacote(tx, c)
+    do_mes(tx, c)
 }
 
 #[cfg(test)]
@@ -657,7 +668,18 @@ mod testes {
     }
 
     #[test]
-    fn noturno_conta_das_22_as_5_e_formata_como_o_onvio() {
+    fn folha_congelada_antes_da_d44_ainda_le() {
+        let mut celulas = serde_json::to_value(CelulasFolha::default()).unwrap();
+        let mapa = celulas.as_object_mut().unwrap();
+        let mut antiga = mapa.remove("he_feriado").unwrap();
+        antiga["minutos"] = json!(720);
+        mapa.insert("horas_extras_100".into(), antiga);
+        let c: CelulasFolha = serde_json::from_value(celulas).unwrap();
+        assert_eq!(c.he_feriado.minutos, 720);
+    }
+
+    #[test]
+    fn noturno_conta_das_22_as_5_e_formata_em_hhh_mm() {
         assert_eq!(minutos_noturnos(intervalo(10, "19:00", "07:00")), 420);
         assert_eq!(minutos_noturnos(intervalo(10, "07:00", "19:00")), 0);
         assert_eq!(minutos_noturnos(intervalo(10, "00:00", "08:00")), 300);

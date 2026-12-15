@@ -37,7 +37,7 @@ pub enum Chave {
     ExtraHoleriteDivisor,
     /// Extra no holerite (D36): horas de um extra.
     ExtraHoleriteHoras,
-    /// Hora noturna de 52min30s no pacote Onvio (D40): 0 = não, 1 = sim.
+    /// Hora noturna de 52min30s no folha do mês (D40): 0 = não, 1 = sim.
     NoturnoHoraReduzida,
 }
 
