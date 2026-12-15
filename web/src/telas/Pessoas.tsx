@@ -80,14 +80,14 @@ const COLUNAS: Coluna[] = [
     padrao: true,
     ordenar: (l) => l.cargo?.nome ?? "",
     celula: (l) => (
-      <span className="flex min-w-0 flex-col items-start gap-1">
-        <span className="truncate">{l.cargo?.nome ?? "—"}</span>
+      <span className="flex max-w-40 min-w-0 flex-col items-start gap-1 2xl:max-w-64">
+        <span className="max-w-full truncate">{l.cargo?.nome ?? "—"}</span>
         {l.agendadas.map((a) => (
           <ChipAgendada key={`${a.campo}-${a.a_partir_de}`} a={a} />
         ))}
       </span>
     ),
-    className: "min-w-44",
+    className: "min-w-24",
   },
   {
     id: "situacao",
@@ -537,7 +537,7 @@ function Tabela({
         key={id}
         scope="col"
         aria-sort={ativa ? (ordem.direcao === "asc" ? "ascending" : "descending") : undefined}
-        className="sticky top-16 z-10 px-3 py-2.5 text-left text-xs font-semibold tracking-wide text-texto-fraco uppercase first:pl-4"
+        className="sticky top-16 z-10 border-b border-texto/6 bg-superficie px-2 py-2.5 text-left text-xs font-semibold tracking-wide text-texto-fraco uppercase first:pl-4"
       >
         {ordenavel ? (
           <button type="button" onClick={() => aoOrdenar(id)} className="group inline-flex items-center gap-1 uppercase hover:text-texto">
@@ -560,12 +560,12 @@ function Tabela({
   };
 
   return (
-    <div className="rounded-3xl bg-superficie p-2 shadow-suave max-md:hidden">
+    <div className="min-w-0 rounded-3xl bg-superficie p-2 shadow-suave max-md:hidden max-xl:overflow-x-auto">
       <table className="w-full border-separate border-spacing-0" aria-label="Pessoas" aria-busy={carregando || undefined}>
         <thead>
           <tr>
             {selecao && (
-              <th scope="col" className="sticky top-16 z-10 w-10 py-1 pl-1">
+              <th scope="col" className="sticky top-16 z-10 border-b border-texto/6 bg-superficie w-10 py-1 pl-1">
                 <CaixaSelecao
                   marcada={selecao.estadoCabecalho}
                   rotulo={`Selecionar todas as ${linhas.length} pessoas filtradas`}
@@ -575,7 +575,7 @@ function Tabela({
             )}
             {cabecalho("nome", "Nome", true)}
             {colunas.map((c) => cabecalho(c.id, c.titulo, !!c.ordenar))}
-            <th aria-hidden className="w-8" />
+            <th aria-hidden className="sticky top-16 z-10 border-b border-texto/6 bg-superficie w-8" />
           </tr>
         </thead>
         <tbody ref={corpo} onKeyDown={teclas}>
@@ -603,7 +603,7 @@ function Tabela({
                       <CaixaSelecao marcada={selecao.marcada(l.id)} rotulo={`Selecionar ${l.nome}`} aoMudar={(m, e) => selecao.alternar(l.id, m, e.shiftKey)} />
                     </td>
                   )}
-                  <td className={cn("py-2 pr-3 pl-2 transition-colors group-hover:bg-texto/4", !selecao && "rounded-l-2xl", selecao?.marcada(l.id) && "bg-primaria-fundo group-hover:bg-primaria-fundo")}>
+                  <td className={cn("w-full max-w-0 py-2 pr-3 pl-2 transition-colors group-hover:bg-texto/4", !selecao && "rounded-l-2xl", selecao?.marcada(l.id) && "bg-primaria-fundo group-hover:bg-primaria-fundo")}>
                     <Link
                       to="/pessoas/$id"
                       params={{ id: l.id }}
@@ -621,7 +621,7 @@ function Tabela({
                   {colunas.map((c) => (
                     <td
                       key={c.id}
-                      className={cn("px-3 py-2 align-middle transition-colors group-hover:bg-texto/4", selecao?.marcada(l.id) && "bg-primaria-fundo group-hover:bg-primaria-fundo", c.className)}
+                      className={cn("px-2 py-2 align-middle transition-colors group-hover:bg-texto/4", selecao?.marcada(l.id) && "bg-primaria-fundo group-hover:bg-primaria-fundo", c.className)}
                     >
                       {c.celula(l, { cpf })}
                     </td>
