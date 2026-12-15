@@ -5,7 +5,7 @@
 //! Direção e Administrativo. Escrita de cargos e equipes: só Direção.
 
 use axum::Json;
-use axum::extract::{Path, RawQuery, State};
+use axum::extract::{Path, Query, RawQuery, State};
 use axum::http::{HeaderMap, StatusCode};
 use serde::{Deserialize, Serialize};
 
@@ -1050,4 +1050,21 @@ pub async fn alterar_lider(
             })
             .await?,
     ))
+}
+
+#[utoipa::path(get, path = "/api/v1/linha-do-tempo", tag = "pessoas", operation_id = "linha_do_tempo",
+    security(("sessao" = [])),
+    params(crate::linha_do_tempo::FiltroLinhaDoTempo),
+    responses(
+        (status = 200, description = "Trajetória de todos (vigências, admissões, desligamentos, férias e afastamentos), do mais recente para o mais antigo. Salário só para quem vê remuneração; o tipo de afastamento só para quem vê a classe dele", body = crate::linha_do_tempo::PaginaLinhaDoTempo),
+        (status = 401, description = "Sem sessão válida", body = CorpoErro),
+        (status = 422, description = "Data ou tipo inválido", body = CorpoErro),
+    ))]
+pub async fn linha_do_tempo(
+    State(estado): State<Estado>,
+    Autenticado(usuario): Autenticado,
+    Query(f): Query<crate::linha_do_tempo::FiltroLinhaDoTempo>,
+) -> Result<Json<crate::linha_do_tempo::PaginaLinhaDoTempo>, Erro> {
+    let vis = crate::pessoas::Visibilidade::de(usuario.papel);
+    Ok(Json(estado.banco.ler(move |c| crate::linha_do_tempo::listar(c, vis, &f)).await?))
 }

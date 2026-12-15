@@ -33,6 +33,7 @@ pub mod idempotencia;
 pub mod importacao_cargos;
 pub mod importacao_documentos;
 pub mod importacao_pessoas;
+pub mod linha_do_tempo;
 pub mod livro;
 pub mod lote;
 pub mod mesclagem;

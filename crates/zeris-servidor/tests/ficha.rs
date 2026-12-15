@@ -1278,3 +1278,101 @@ async fn periodo_retroativo_pinta_o_intervalo_corta_e_funde() {
     );
     let _ = p;
 }
+
+#[tokio::test]
+async fn linha_do_tempo_traz_os_fatos_com_a_data_e_respeita_o_que_cada_papel_ve() {
+    let a = ambiente();
+    let (ana, v) = a.pessoa("Ana Trajetória").await;
+    let (_bia, _) = a.pessoa("Bia Outra").await;
+    let outro = a.ok("direcao", "POST", "/api/v1/cargos", Some(json!({ "nome": "Cargo Trajetória" }))).await;
+    let outro = outro["id"].as_str().unwrap().to_string();
+    a.ok(
+        "administrativo",
+        "POST",
+        &format!("/api/v1/vinculos/{v}/cargo/periodo"),
+        Some(json!({ "valor": outro, "inicio": "2026-02-01", "fim": "2026-03-31" })),
+    )
+    .await;
+    a.ok(
+        "administrativo",
+        "POST",
+        &format!("/api/v1/vinculos/{v}/salario/periodo"),
+        Some(json!({ "valor": 300_000, "inicio": "2026-02-01", "fim": "2026-02-28", "motivo": "histórico" })),
+    )
+    .await;
+    a.ok(
+        "administrativo",
+        "POST",
+        &format!("/api/v1/vinculos/{v}/ocorrencias"),
+        Some(json!({ "tipo_id": TIPO_DOENCA, "inicio": "2026-05-04", "fim": "2026-05-10" })),
+    )
+    .await;
+
+    let url = format!("/api/v1/linha-do-tempo?pessoa={ana}");
+    let resumo = |p: &Value| -> Vec<(String, String)> {
+        p["itens"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| (e["data"].as_str().unwrap().to_string(), e["tipo"].as_str().unwrap().to_string()))
+            .collect()
+    };
+    let par = |d: &str, t: &str| (d.to_string(), t.to_string());
+
+    // Direção vê tudo, do mais recente para o mais antigo. A admissão e o cargo inicial não são
+    // "mudança": só a admissão aparece.
+    let dir = a.ok("direcao", "GET", &url, None).await;
+    assert_eq!(
+        resumo(&dir),
+        [
+            par("2026-05-10", "afastamento_fim"),
+            par("2026-05-04", "afastamento_inicio"),
+            par("2026-04-01", "cargo"),
+            par("2026-03-01", "salario"),
+            par("2026-02-01", "cargo"),
+            par("2026-02-01", "salario"),
+            par("2026-01-05", "admissao"),
+        ],
+        "{dir}"
+    );
+    assert_eq!(dir["total"], 7);
+    let inicio_afast = &dir["itens"][1];
+    assert_eq!(inicio_afast["texto"], "Início do afastamento: Afastamento por doença");
+    assert_eq!(inicio_afast["pessoa"]["nome"], "Ana Trajetória");
+    assert!(inicio_afast["pessoa"]["matricula"].is_i64());
+    let cargo_fev = &dir["itens"][4];
+    assert_eq!(cargo_fev["depois"], "Cargo Trajetória");
+    assert!(cargo_fev["antes"].is_string());
+    let sal =
+        dir["itens"].as_array().unwrap().iter().find(|e| e["data"] == "2026-02-01" && e["tipo"] == "salario");
+    assert_eq!(sal.unwrap()["depois"], "R$ 3000,00");
+
+    // Consulta: sem salário e sem o tipo do afastamento (classe saúde).
+    let cons = a.ok("consulta", "GET", &url, None).await;
+    assert!(resumo(&cons).iter().all(|(_, t)| t != "salario"), "{cons}");
+    assert_eq!(cons["itens"][1]["texto"], "Início do afastamento");
+    assert!(!cons.to_string().contains("doença") && !cons.to_string().contains("3000"), "{cons}");
+
+    // Filtros: tipo, período e pessoa; a outra pessoa só tem a admissão.
+    let so_cargo = a.ok("direcao", "GET", &format!("{url}&tipos=cargo"), None).await;
+    assert_eq!(so_cargo["total"], 2);
+    let grupo = a.ok("direcao", "GET", &format!("{url}&tipos=afastamento"), None).await;
+    assert_eq!(grupo["total"], 2);
+    let periodo = a.ok("direcao", "GET", &format!("{url}&de=2026-02-01&ate=2026-03-31"), None).await;
+    assert_eq!(periodo["total"], 3);
+    let todos = a.ok("direcao", "GET", "/api/v1/linha-do-tempo?tipos=admissao", None).await;
+    assert_eq!(todos["total"], 2);
+
+    // Página: do mais recente para o mais antigo.
+    let p2 = a.ok("direcao", "GET", &format!("{url}&por_pagina=3&pagina=2"), None).await;
+    assert_eq!(p2["itens"].as_array().unwrap().len(), 3);
+    assert_eq!(
+        (p2["total"].clone(), p2["pagina"].clone(), p2["por_pagina"].clone()),
+        (json!(7), json!(2), json!(3))
+    );
+    assert_eq!(p2["itens"][0]["data"], "2026-03-01");
+
+    // Tipo desconhecido: 422.
+    let (s, _) = a.pedir("direcao", "GET", &format!("{url}&tipos=inventado"), None).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+}

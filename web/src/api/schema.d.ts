@@ -1572,6 +1572,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/linha-do-tempo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["linha_do_tempo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/listas": {
         parameters: {
             query?: never;
@@ -4423,6 +4439,26 @@ export interface components {
             registrado_em: string;
             usuario?: string | null;
         };
+        EventoLinhaDoTempo: {
+            /**
+             * @description Valor anterior (mudança de cargo, escala, departamento ou salário). Nulo na primeira
+             *     definição.
+             */
+            antes?: string | null;
+            /** @description `AAAA-MM-DD`: o dia em que o fato aconteceu. */
+            data: string;
+            /** @description Valor novo. Nulo quando o valor deixa de existir (ex.: fim do salário individual). */
+            depois?: string | null;
+            /** @description Data depois de hoje: mudança agendada ou fim de férias futuro. */
+            futuro: boolean;
+            /** @description Estável entre chamadas; serve de chave na tela. */
+            id: string;
+            pessoa: components["schemas"]["PessoaDoEvento"];
+            /** @description Texto curto, pronto para mostrar. */
+            texto: string;
+            tipo: components["schemas"]["TipoEvento"];
+            vinculo_id: string;
+        };
         Excluida: {
             id: string;
         };
@@ -5896,6 +5932,15 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
+        PaginaLinhaDoTempo: {
+            itens: components["schemas"]["EventoLinhaDoTempo"][];
+            /** Format: int32 */
+            pagina: number;
+            /** Format: int32 */
+            por_pagina: number;
+            /** Format: int64 */
+            total: number;
+        };
         PalavraChave: {
             categoria_ativa: boolean;
             categoria_id: string;
@@ -6258,6 +6303,12 @@ export interface components {
             inicio?: string | null;
             substituto: components["schemas"]["RefPessoaEscala"];
             tipo: components["schemas"]["TipoDiaTrabalho"];
+        };
+        PessoaDoEvento: {
+            id: string;
+            /** Format: int64 */
+            matricula?: number | null;
+            nome: string;
         };
         /** @description Pessoa vinculada a um usuário. */
         PessoaDoUsuario: {
@@ -6943,6 +6994,11 @@ export interface components {
          * @enum {string}
          */
         TipoEscala: "expediente_5x2" | "plantao_12x36" | "jornada_programada";
+        /**
+         * @description O que aconteceu.
+         * @enum {string}
+         */
+        TipoEvento: "admissao" | "readmissao" | "desligamento" | "cargo" | "escala" | "departamento" | "salario" | "ferias_inicio" | "ferias_fim" | "afastamento_inicio" | "afastamento_fim";
         /** @enum {string} */
         TipoPendencia: "pendencia" | "aviso" | "negativo" | "revisar_ajuste";
         /**
@@ -13939,6 +13995,61 @@ export interface operations {
                 };
             };
             /** @description `estorno_de_estorno` ou sem motivo */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    linha_do_tempo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Primeiro dia (inclusive), `AAAA-MM-DD`. */
+                de: string | null;
+                /** @description Último dia (inclusive), `AAAA-MM-DD`. */
+                ate: string | null;
+                /**
+                 * @description Tipos separados por vírgula: `admissao`, `readmissao`, `desligamento`, `cargo`, `escala`,
+                 *     `departamento`, `salario`, `ferias_inicio`, `ferias_fim`, `afastamento_inicio`,
+                 *     `afastamento_fim`, ou os grupos `ferias` e `afastamento`.
+                 */
+                tipos: string | null;
+                /** @description Id do departamento: o vínculo estava nele na data, ou o evento é a entrada ou a saída dele. */
+                departamento: string | null;
+                /** @description Id da pessoa. */
+                pessoa: string | null;
+                pagina: number | null;
+                por_pagina: number | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Trajetória de todos (vigências, admissões, desligamentos, férias e afastamentos), do mais recente para o mais antigo. Salário só para quem vê remuneração; o tipo de afastamento só para quem vê a classe dele */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginaLinhaDoTempo"];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Data ou tipo inválido */
             422: {
                 headers: {
                     [name: string]: unknown;

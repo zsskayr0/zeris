@@ -9135,6 +9135,139 @@
         ]
       }
     },
+    "/api/v1/linha-do-tempo": {
+      "get": {
+        "tags": [
+          "pessoas"
+        ],
+        "operationId": "linha_do_tempo",
+        "parameters": [
+          {
+            "name": "de",
+            "in": "path",
+            "description": "Primeiro dia (inclusive), `AAAA-MM-DD`.",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "ate",
+            "in": "path",
+            "description": "Último dia (inclusive), `AAAA-MM-DD`.",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "tipos",
+            "in": "path",
+            "description": "Tipos separados por vírgula: `admissao`, `readmissao`, `desligamento`, `cargo`, `escala`,\n`departamento`, `salario`, `ferias_inicio`, `ferias_fim`, `afastamento_inicio`,\n`afastamento_fim`, ou os grupos `ferias` e `afastamento`.",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "departamento",
+            "in": "path",
+            "description": "Id do departamento: o vínculo estava nele na data, ou o evento é a entrada ou a saída dele.",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "pessoa",
+            "in": "path",
+            "description": "Id da pessoa.",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "pagina",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "por_pagina",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Trajetória de todos (vigências, admissões, desligamentos, férias e afastamentos), do mais recente para o mais antigo. Salário só para quem vê remuneração; o tipo de afastamento só para quem vê a classe dele",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginaLinhaDoTempo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Data ou tipo inválido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
     "/api/v1/listas": {
       "get": {
         "tags": [
@@ -21903,6 +22036,59 @@
           }
         }
       },
+      "EventoLinhaDoTempo": {
+        "type": "object",
+        "required": [
+          "id",
+          "data",
+          "tipo",
+          "pessoa",
+          "vinculo_id",
+          "texto",
+          "futuro"
+        ],
+        "properties": {
+          "antes": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Valor anterior (mudança de cargo, escala, departamento ou salário). Nulo na primeira\ndefinição."
+          },
+          "data": {
+            "type": "string",
+            "description": "`AAAA-MM-DD`: o dia em que o fato aconteceu."
+          },
+          "depois": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Valor novo. Nulo quando o valor deixa de existir (ex.: fim do salário individual)."
+          },
+          "futuro": {
+            "type": "boolean",
+            "description": "Data depois de hoje: mudança agendada ou fim de férias futuro."
+          },
+          "id": {
+            "type": "string",
+            "description": "Estável entre chamadas; serve de chave na tela."
+          },
+          "pessoa": {
+            "$ref": "#/components/schemas/PessoaDoEvento"
+          },
+          "texto": {
+            "type": "string",
+            "description": "Texto curto, pronto para mostrar."
+          },
+          "tipo": {
+            "$ref": "#/components/schemas/TipoEvento"
+          },
+          "vinculo_id": {
+            "type": "string"
+          }
+        }
+      },
       "Excluida": {
         "type": "object",
         "required": [
@@ -27127,6 +27313,37 @@
           }
         }
       },
+      "PaginaLinhaDoTempo": {
+        "type": "object",
+        "required": [
+          "itens",
+          "total",
+          "pagina",
+          "por_pagina"
+        ],
+        "properties": {
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EventoLinhaDoTempo"
+            }
+          },
+          "pagina": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "por_pagina": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "PalavraChave": {
         "type": "object",
         "required": [
@@ -28326,6 +28543,28 @@
           },
           "tipo": {
             "$ref": "#/components/schemas/TipoDiaTrabalho"
+          }
+        }
+      },
+      "PessoaDoEvento": {
+        "type": "object",
+        "required": [
+          "id",
+          "nome"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "matricula": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "nome": {
+            "type": "string"
           }
         }
       },
@@ -30550,6 +30789,23 @@
           "expediente_5x2",
           "plantao_12x36",
           "jornada_programada"
+        ]
+      },
+      "TipoEvento": {
+        "type": "string",
+        "description": "O que aconteceu.",
+        "enum": [
+          "admissao",
+          "readmissao",
+          "desligamento",
+          "cargo",
+          "escala",
+          "departamento",
+          "salario",
+          "ferias_inicio",
+          "ferias_fim",
+          "afastamento_inicio",
+          "afastamento_fim"
         ]
       },
       "TipoPendencia": {
