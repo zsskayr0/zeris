@@ -15,6 +15,8 @@ export type Preferencias = {
   tamanho_texto: TamanhoTexto;
   densidade: Densidade;
   menu_recolhido: boolean;
+  /** Clique simples num arquivo abre o painel lateral. */
+  documentos_painel: boolean;
   transparencia: Transparencia;
   movimento: Movimento;
   avatar_matiz: number | null;
@@ -28,6 +30,7 @@ export const PADRAO: Preferencias = {
   tamanho_texto: "normal",
   densidade: "confortavel",
   menu_recolhido: false,
+  documentos_painel: true,
   transparencia: "completa",
   movimento: "sistema",
   avatar_matiz: null,
@@ -68,6 +71,7 @@ export function normalizar(bruto: Partial<Record<keyof Preferencias, unknown>> |
     tamanho_texto: um(TAMANHOS, b.tamanho_texto, PADRAO.tamanho_texto),
     densidade: um(DENSIDADES, b.densidade, PADRAO.densidade),
     menu_recolhido: typeof b.menu_recolhido === "boolean" ? b.menu_recolhido : PADRAO.menu_recolhido,
+    documentos_painel: typeof b.documentos_painel === "boolean" ? b.documentos_painel : PADRAO.documentos_painel,
     transparencia: um(TRANSPARENCIAS, b.transparencia, PADRAO.transparencia),
     movimento: um(MOVIMENTOS, b.movimento, PADRAO.movimento),
     avatar_matiz: b.avatar_matiz === null || b.avatar_matiz === undefined ? null : matiz(b.avatar_matiz, 0),
@@ -119,6 +123,7 @@ export function paraCookie(p: Preferencias): string {
     `r=${p.transparencia}`,
     `v=${p.movimento}`,
     `c=${p.menu_recolhido ? 1 : 0}`,
+    `p=${p.documentos_painel ? 1 : 0}`,
   ].join(".");
 }
 
@@ -133,6 +138,7 @@ export function doCookie(valor: string | undefined): Preferencias {
     transparencia: campos.r,
     movimento: campos.v,
     menu_recolhido: campos.c === undefined ? undefined : campos.c === "1",
+    documentos_painel: campos.p === undefined ? undefined : campos.p === "1",
   });
 }
 

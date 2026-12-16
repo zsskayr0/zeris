@@ -26,6 +26,7 @@ import { ItemMenu, MenuNoPonto, SeparadorMenu } from "@/componentes/ui/menu";
 import { formatarDataCurta } from "@/lib/datas";
 import { mensagemDeErro } from "@/lib/erros";
 import { useTravaRolagem } from "@/lib/trava-rolagem";
+import { usePreferencias } from "@/lib/usePreferencias";
 import { cn } from "@/lib/utils";
 import { TIPOS_CAPTURA } from "@/telas/Capturar";
 import { type Caminho, documentosEm, type Pasta, subpastas, trilha } from "@/telas/documentos/arvore";
@@ -63,6 +64,7 @@ export function TelaExplorador() {
   const [enviando, setEnviando] = useState(0);
   const [erroEnvio, setErroEnvio] = useState<string | null>(null);
   const grupos = useGruposDeFiltro();
+  const { preferencias } = usePreferencias();
 
   // A busca vai ao servidor depois de uma pausa na digitação.
   useEffect(() => {
@@ -148,7 +150,7 @@ export function TelaExplorador() {
     setSelecionado(item.id);
     // No toque não há duplo clique: um toque já abre.
     if (toqueGrosso()) return abrir(item);
-    setPainel(item.doc ? item.id : null);
+    setPainel(item.doc && preferencias.documentos_painel ? item.id : null);
   }
 
   function menuDe(e: MouseEvent, item: Item) {

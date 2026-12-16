@@ -37,6 +37,15 @@ test("enviar um arquivo solto, abrir a janela e navegar pelas pastas", async ({ 
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: "solto " + s })).toBeHidden();
 
+  // Desligado nas preferências, o clique só seleciona (o usuário é compartilhado: volta ao padrão em seguida).
+  const preferir = (documentos_painel: boolean) => page.request.patch("/api/v1/eu/preferencias", { data: { documentos_painel }, headers: { Origin: baseURL! } });
+  expect((await preferir(false)).ok()).toBe(true);
+  await page.reload();
+  await solto.click();
+  await expect(solto.locator("xpath=ancestor::tr")).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("complementary", { name: "Painel do documento" })).toBeHidden();
+  expect((await preferir(true)).ok()).toBe(true);
+
   await page.getByRole("button", { name: "Filtros" }).click();
   await page.waitForTimeout(600);
   await page.screenshot({ path: "C:/Users/roque/AppData/Local/Temp/claude/s/113433869460/scratchpad/oc/explorador-filtros.png" });

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { ALargeSmall, Check, CircleUserRound, Droplet, Layers, PanelLeft, RotateCcw, Rows3, Shapes, Sparkles, Type, Wind } from "lucide-react";
+import { ALargeSmall, Check, CircleUserRound, Droplet, Layers, PanelLeft, PanelRight, RotateCcw, Rows3, Shapes, Sparkles, Type, Wind } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 import { consultaEu } from "@/api/consultas";
 import { Avatar } from "@/componentes/Avatar";
@@ -105,6 +105,9 @@ export function TelaAparencia() {
         </Linha>
         <Linha Icone={PanelLeft} titulo="Menu lateral recolhido" descricao="Só os ícones, no computador.">
           <Interruptor rotulo="Menu lateral recolhido" ligado={p.menu_recolhido} aoMudar={(menu_recolhido) => mudar({ menu_recolhido })} />
+        </Linha>
+        <Linha Icone={PanelRight} titulo="Painel ao clicar num arquivo" descricao="Em Documentos, um clique abre o painel lateral.">
+          <Interruptor rotulo="Painel ao clicar num arquivo" ligado={p.documentos_painel} aoMudar={(documentos_painel) => mudar({ documentos_painel })} />
         </Linha>
       </Secao>
 

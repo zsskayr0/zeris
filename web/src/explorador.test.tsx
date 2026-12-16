@@ -34,10 +34,10 @@ const ALICE = { id: "p-1", nome: "Alice Fictícia" };
 const BRUNO = { id: "p-2", nome: "Bruno Exemplo" };
 const pessoa = (p: typeof ALICE, departamento: { id: string; nome: string } | null, equipe: { id: string; codigo: string } | null) => ({ ...p, departamento, equipe, agendadas: [], a_confirmar: [] });
 
-function abrir() {
+function abrir(preferencias: Record<string, unknown> = {}) {
   servidorFalso({
     "GET /health/ready": pronto,
-    "GET /api/v1/eu": () => ({ status: 200, corpo: { ...usuario("administrativo"), foto: null } }),
+    "GET /api/v1/eu": () => ({ status: 200, corpo: { ...usuario("administrativo"), foto: null, preferencias } }),
     "GET /api/v1/sistema/protecao": ok({ situacao: "em_dia", protegido_ate: null }),
     "GET /api/v1/categorias": ok([{ id: "c-1", nome: "Contrato", classe_sensibilidade: "geral", ativa: true, ordem: 1 }]),
     "GET /api/v1/pessoas": ok([pessoa(ALICE, { id: "d-1", nome: "Cuidado" }, { id: "e-1", codigo: "A" }), pessoa(BRUNO, null, null)]),
@@ -72,6 +72,16 @@ describe("explorador de documentos", () => {
     await user.click(within(caminho).getByRole("button", { name: "Home" }));
     await user.dblClick(await item("Sem departamento"));
     await item("Sem equipe");
+  });
+
+  it("com o painel desligado nas preferências, o clique só seleciona", async () => {
+    const user = userEvent.setup();
+    abrir({ documentos_painel: false });
+    // Espera a preferência chegar do servidor.
+    await waitFor(() => expect(document.cookie).toContain("p=0"));
+    await user.click(await item("Foto solta"));
+    expect((await item("Foto solta")).closest("tr")).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("complementary", { name: "Painel do documento" })).not.toBeInTheDocument();
   });
 
   it("a busca acha nas subpastas", async () => {
