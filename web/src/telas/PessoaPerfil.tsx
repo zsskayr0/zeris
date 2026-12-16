@@ -32,7 +32,7 @@ import {
   opcaoDeEscala,
 } from "@/componentes/pessoas/edicao";
 import { EtiquetaVinculo, Matricula, SeloSituacao } from "@/componentes/pessoas/etiquetas";
-import { emAberto, futuras, linhaEscala, textoEscala, vigenteEm, vinculoAtual } from "@/componentes/pessoas/vinculo";
+import { emAberto, futuras, limiteDaAdmissao, linhaEscala, textoEscala, textoPeriodo, vigenteEm, vinculoAtual } from "@/componentes/pessoas/vinculo";
 import { Aviso } from "@/componentes/ui/aviso";
 import { useAvisar } from "@/componentes/ui/avisos";
 import { Botao } from "@/componentes/ui/botao";
@@ -45,7 +45,7 @@ import { rotuloDoCampo } from "@/lib/campos";
 import { AdicionarPeriodo } from "@/telas/perfil/Periodo";
 import { Interruptor } from "@/componentes/ui/interruptor";
 import { ItemMenu, Menu } from "@/componentes/ui/menu";
-import { formatarData, formatarDataCurta, hoje, tempoEntre } from "@/lib/datas";
+import { formatarData, hoje, tempoEntre } from "@/lib/datas";
 import { mensagemDeErro } from "@/lib/erros";
 import { urlFoto } from "@/lib/foto";
 import { formatarDataHora } from "@/lib/formato";
@@ -475,6 +475,7 @@ function CorrigirAdmissao({ p, v, inicial, aoFechar }: { p: PessoaPerfil; v: Vin
   const [erro, setErro] = useState<{ data?: string; geral?: string }>({});
   const [salvando, setSalvando] = useState(false);
   const previa = data ? previaAdmissao(v, data) : null;
+  const limite = limiteDaAdmissao(v);
 
   async function confirmar() {
     if (!data) return setErro({ data: "Informe a data." });
@@ -514,6 +515,7 @@ function CorrigirAdmissao({ p, v, inicial, aoFechar }: { p: PessoaPerfil; v: Vin
         }}
         erro={erro.data ?? null}
       />
+      {limite && <p className="text-sm text-texto-suave">Precisa ser até {formatarData(limite)}.</p>}
       {previa && <p className="text-sm text-texto-suave">{previa}</p>}
       <Campo rotulo="Motivo (opcional)" autoComplete="off" value={motivo} onChange={(e) => setMotivo(e.target.value)} />
       {erro.geral && <Aviso tom="perigo">{erro.geral}</Aviso>}
@@ -857,7 +859,8 @@ function Vinculos({ p, podeEditar, podeCorrigirMatricula }: { p: PerfilCompleto;
                 {v.matricula != null && <Matricula n={v.matricula} className="rounded-md bg-texto/6 px-1.5 py-0.5 text-sm font-semibold text-texto-suave" />}
                 <EtiquetaVinculo tipo={v.tipo} />
                 <span className="text-sm text-texto-suave tabular-nums">
-                  {v.inicio ? formatarData(v.inicio) : v.tipo === "externo_extra" ? "sem data de início" : "a confirmar"} –{" "}
+                  {v.inicio ? formatarData(v.inicio) : v.tipo === "externo_extra" ? "sem data de início" : "desde a admissão"}
+                  {v.inicio || v.tipo === "externo_extra" ? " – " : v.encerramento ? " até " : " · "}
                   {v.encerramento ? formatarData(v.encerramento) : v.encerramento_desconhecido ? "encerramento desconhecido" : "em aberto"}
                 </span>
                 <ChevronDown
@@ -866,6 +869,15 @@ function Vinculos({ p, podeEditar, podeCorrigirMatricula }: { p: PerfilCompleto;
                 />
               </button>
             </h2>
+            {/* Fechado, o atalho leva direto à pendência; aberto, ela fica só na linha Admissão. */}
+            {!aberto && !v.inicio && v.tipo !== "externo_extra" && abrirAdmissao && (
+              <div className="px-3 pb-3">
+                <Botao variante="fantasma" tamanho="pequeno" className="text-aviso" onClick={() => abrirAdmissao(v.id, "")}>
+                  <TriangleAlert aria-hidden className="size-4" />
+                  Admissão a confirmar → Corrigir
+                </Botao>
+              </div>
+            )}
             {aberto && (
               <div id={idCorpo} className="anima-painel grid gap-x-8 px-5 pb-5 lg:grid-cols-2">
                 <dl className="flex flex-col">
@@ -878,7 +890,13 @@ function Vinculos({ p, podeEditar, podeCorrigirMatricula }: { p: PerfilCompleto;
                   <Linha rotulo="Tipo">{ROTULO_VINCULO[v.tipo]}</Linha>
                   <Linha rotulo="Admissão">
                     <span className="flex flex-wrap items-center gap-2">
-                      <span className="tabular-nums">{!v.inicio && v.tipo !== "externo_extra" ? "a confirmar" : formatarData(v.inicio)}</span>
+                      {!v.inicio && v.tipo !== "externo_extra" ? (
+                        <span className="flex items-center gap-1.5 font-medium text-aviso">
+                          <TriangleAlert aria-hidden className="size-4 shrink-0" />a confirmar
+                        </span>
+                      ) : (
+                        <span className="tabular-nums">{formatarData(v.inicio)}</span>
+                      )}
                       {abrirAdmissao && v.tipo !== "externo_extra" && (
                         <Botao
                           variante="fantasma"
@@ -1007,7 +1025,7 @@ function Trilha({
               />
               <span className={vigente ? "font-medium" : "text-texto-suave"}>{x.texto}</span>
               <span className="text-xs text-texto-fraco tabular-nums">
-                {x.inicio ? formatarDataCurta(x.inicio) : "a confirmar"} – {x.fim ? formatarDataCurta(diaAnterior(x.fim)) : fimVinculo ? formatarDataCurta(fimVinculo) : "hoje"}
+                {textoPeriodo(x.inicio, x.fim ? diaAnterior(x.fim) : fimVinculo)}
                 {agendada && " · agendada"}
               </span>
             </li>

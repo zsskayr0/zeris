@@ -25,7 +25,8 @@ import { CampoData } from "@/componentes/ui/data";
 import { Dialogo } from "@/componentes/ui/dialogo";
 import { Segmentos } from "@/componentes/ui/segmentos";
 import { Seletor } from "@/componentes/ui/seletor";
-import { formatarDataCurta, hoje, somarDias } from "@/lib/datas";
+import { textoPeriodo } from "@/componentes/pessoas/vinculo";
+import { hoje, somarDias } from "@/lib/datas";
 import { mensagemDeErro } from "@/lib/erros";
 import { aplicarPeriodo, type LinhaPeriodo } from "@/lib/periodo";
 import { cn } from "@/lib/utils";
@@ -170,7 +171,7 @@ function FormPeriodo({ p, v, serie, aoFechar }: { p: PerfilCompleto; v: Vinculo;
               <span aria-hidden className={cn("absolute top-2 -left-5.25 size-2 rounded-full", l.novo ? "bg-primaria" : "bg-texto/25")} />
               <span className={l.novo ? "font-medium" : "text-texto-suave"}>{l.texto}</span>
               <span className="text-xs text-texto-fraco tabular-nums">
-                {l.inicio ? formatarDataCurta(l.inicio) : "a confirmar"} – {l.fim ? formatarDataCurta(somarDias(l.fim, -1)) : "hoje"}
+                {textoPeriodo(l.inicio, l.fim ? somarDias(l.fim, -1) : null)}
               </span>
             </li>
           ))}

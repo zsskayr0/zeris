@@ -29,6 +29,7 @@ import { type Filtro, ItemLista, Lista } from "@/componentes/ui/lista";
 import { Segmentos } from "@/componentes/ui/segmentos";
 import { type OpcaoSeletor, Seletor } from "@/componentes/ui/seletor";
 import { ancoraDe } from "@/lib/busca-config";
+import { textoPeriodo } from "@/componentes/pessoas/vinculo";
 import { formatarData, formatarDataCurta, hoje, primeiroDoMes, primeiroDoProximoMes, somarDias } from "@/lib/datas";
 import { mensagemDeErro } from "@/lib/erros";
 import { cn } from "@/lib/utils";
@@ -87,7 +88,7 @@ export function Trilha({ itens }: { itens: Array<{ id: string; inicio?: string |
             <span className="text-xs text-texto-fraco tabular-nums">
               {agendada
                 ? `a partir de ${formatarDataCurta(x.inicio)}${x.fim ? ` até ${formatarDataCurta(somarDias(x.fim, -1))}` : ""} · agendada`
-                : `${x.inicio ? formatarDataCurta(x.inicio) : "a confirmar"} – ${x.fim ? formatarDataCurta(somarDias(x.fim, -1)) : "hoje"}`}
+                : textoPeriodo(x.inicio, x.fim ? somarDias(x.fim, -1) : null)}
             </span>
           </li>
         );

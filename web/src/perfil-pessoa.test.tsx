@@ -279,6 +279,24 @@ describe("classe B", () => {
     expect(await screen.findByRole("dialog", { name: "Corrigir admissão" })).toBeInTheDocument();
   });
 
+  it("sem admissão (D47): os períodos dizem desde a admissão e a pendência fica na linha Admissão", async () => {
+    const user = userEvent.setup();
+    abrir("/pessoas/p-02?aba=vinculo", "direcao", (b) => {
+      const v = pessoa(b, "p-02").vinculos[0]!;
+      const antiga = v.inicio;
+      v.inicio = null;
+      for (const x of [...v.cargo, ...v.escala]) if (x.inicio === antiga) (x as { inicio: string | null }).inicio = null;
+    });
+    const cartao = await screen.findByRole("button", { name: /^1º vínculo/ });
+    expect(cartao).toHaveTextContent("desde a admissão · em aberto");
+    expect(screen.getAllByText("desde a admissão").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("a confirmar")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /Admissão a confirmar/ })).not.toBeInTheDocument();
+    await user.click(cartao);
+    await user.click(screen.getByRole("button", { name: /Admissão a confirmar → Corrigir/ }));
+    expect(await screen.findByRole("dialog", { name: "Corrigir admissão" })).toBeInTheDocument();
+  });
+
   it("o Administrativo vê o erro de antes da admissão, sem o Corrigir", async () => {
     const user = userEvent.setup();
     abrir("/pessoas/p-02?aba=vinculo", "administrativo");

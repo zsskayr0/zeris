@@ -381,7 +381,7 @@ export function CampoVigencia({
   podeEditar: boolean;
   atual: { valor: string; rotulo: ReactNode; texto?: string } | null;
   desde: string | null;
-  /** A vigência existe mas a data da admissão ainda não foi informada (D47). */
+  /** A vigência começa na admissão, que ainda não foi informada (D47). A pendência fica só na linha Admissão. */
   desdeAConfirmar?: boolean;
   agendadas?: Agendamento[];
   /** Escolha entre opções (cargo, equipe); sem opções, o valor é em reais (salário individual). */
@@ -396,7 +396,7 @@ export function CampoVigencia({
       <div ref={ancora} className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <span className={atual ? "font-medium" : "text-texto-fraco"}>{atual?.rotulo ?? "—"}</span>
         {desde && <span className="text-sm text-texto-fraco tabular-nums">desde {formatarDataCurta(desde)}</span>}
-        {desdeAConfirmar && <span className="text-sm text-texto-fraco">desde: a confirmar</span>}
+        {desdeAConfirmar && <span className="text-sm text-texto-fraco">desde a admissão</span>}
         {agendadas.map((a) => (
           <span key={a.a_partir_de} className="inline-flex items-center gap-1 rounded-full bg-info-fundo px-2 py-0.5 text-xs font-medium text-info">
             <CalendarClock aria-hidden className="size-3" />

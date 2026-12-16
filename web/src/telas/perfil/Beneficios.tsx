@@ -63,7 +63,7 @@ export function BeneficiosDoVinculo({ pessoaId, v, podeEditar }: { pessoaId: str
           <Linha rotulo="Adiantamento">{sim(atual?.adiantamento)}</Linha>
           {(linhaAtual || futuras.length > 0) && (
             <p className="pt-1 text-sm text-texto-fraco tabular-nums">
-              {[linhaAtual && `desde${linhaAtual.inicio ? ` ${formatarDataCurta(linhaAtual.inicio)}` : ": a confirmar"}`, ...(linhas.length > 1 ? [] : futuras.map((f) => `${resumoAtribuicao(f.valor)} a partir de ${formatarDataCurta(f.inicio)}`))]
+              {[linhaAtual && (linhaAtual.inicio ? `desde ${formatarDataCurta(linhaAtual.inicio)}` : "desde a admissão"), ...(linhas.length > 1 ? [] : futuras.map((f) => `${resumoAtribuicao(f.valor)} a partir de ${formatarDataCurta(f.inicio)}`))]
                 .filter(Boolean)
                 .join(" · ")}
             </p>

@@ -1,5 +1,6 @@
 // Leitura do vínculo, comum à ficha e ao painel da lista.
 import { type Cargo, type Equipe, type Escala, type PessoaPerfil, ROTULO_ESCALA, ROTULO_TURNO, type Vinculo } from "@/api/pessoas";
+import { formatarDataCurta, somarDias } from "@/lib/datas";
 
 /** `inicio` nulo: desde a admissão, ainda não informada (D47). */
 type LinhaVigencia = { inicio?: string | null; fim?: string | null };
@@ -36,4 +37,25 @@ export function linhaEscala(e: Escala, equipes: Equipe[] | undefined, cargo: Car
     return partes ? `Expediente · ${partes}` : "Expediente";
   }
   return textoEscala(e);
+}
+
+/**
+ * O último dia que a admissão pode ter sem atravessar uma linha que já tem data de fim (ou o encerramento), ou `null`
+ * se nada a limita. As primeiras linhas de cada série são as que começam na admissão atual.
+ */
+export function limiteDaAdmissao(v: Vinculo): string | null {
+  const primeiras = [v.cargo, v.escala, v.departamento, v.salario_excecao, v.elegibilidade, v.adicionais]
+    .flatMap((serie): LinhaVigencia[] => serie)
+    .filter((x) => (x.inicio ?? null) === (v.inicio ?? null) && x.fim != null)
+    .map((x) => somarDias(x.fim!, -1));
+  return [...primeiras, ...(v.encerramento ? [v.encerramento] : [])].sort()[0] ?? null;
+}
+
+/**
+ * O período por extenso curto. Sem início, ele começa na admissão que ainda falta informar (D47): não é uma pendência
+ * à parte. `ultimo` é o último dia (inclusive).
+ */
+export function textoPeriodo(inicio: string | null | undefined, ultimo: string | null | undefined): string {
+  if (!inicio) return ultimo ? `desde a admissão até ${formatarDataCurta(ultimo)}` : "desde a admissão";
+  return `${formatarDataCurta(inicio)} – ${ultimo ? formatarDataCurta(ultimo) : "hoje"}`;
 }

@@ -20,7 +20,7 @@ test("pessoa sem data de admissão: a confirmar na lista, na ficha e em Benefíc
 
   await page.goto(`/pessoas/${pessoa.id}`);
   await expect(page.getByRole("region", { name: "Pendências" })).toContainText(/admiss/i);
-  await expect(page.getByText("desde: a confirmar").first()).toBeVisible();
+  await expect(page.getByText("desde a admissão").first()).toBeVisible();
   await page.getByRole("tab", { name: "Vínculo e contrato" }).click();
   await expect(page.getByText("a confirmar").first()).toBeVisible();
   await page.getByRole("tab", { name: "Benefícios" }).click();
