@@ -1,9 +1,9 @@
-// Pessoas › painel ao lado da lista: o resumo da ficha, sem sair da tabela. Usa só o que a ficha já busca, então o
-// recorte de sensibilidade é o do servidor. Em tela larga fica ao lado; abaixo disso, vira gaveta sobre um véu.
+// Pessoas › janela da pessoa sobre a lista (véu escuro e desfocado, como as janelas flutuantes do Ecos): o resumo da
+// ficha, sem sair da tabela. Usa só o que a ficha já busca, então o recorte de sensibilidade é o do servidor.
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRight, X } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useSyncExternalStore } from "react";
+import { ArrowUpRight, UserRound, X } from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { PerfilCompleto } from "@/api/ficha";
 import { consultaGrade } from "@/api/ocorrencias";
 import { consultaCargos, consultaEquipes, consultaPessoa } from "@/api/pessoas";
@@ -17,114 +17,89 @@ import { mensagemDeErro } from "@/lib/erros";
 import { urlFoto } from "@/lib/foto";
 import { useTravaRolagem } from "@/lib/trava-rolagem";
 
-/** Abaixo disto não cabem a tabela e o painel lado a lado (inclui 1920 com zoom de 150%). */
-const CONSULTA_ESTREITA = "(max-width: 95.99rem)";
-const assinar = (aviso: () => void) => {
-  const m = globalThis.matchMedia?.(CONSULTA_ESTREITA);
-  m?.addEventListener("change", aviso);
-  return () => m?.removeEventListener("change", aviso);
-};
-const useEstreita = () => useSyncExternalStore(assinar, () => globalThis.matchMedia?.(CONSULTA_ESTREITA).matches === true);
+/** Tempo da animação de saída (`.dialogo.janela[data-saindo]`). */
+const SAIDA_MS = 180;
 
 type Props = { id: string; em: string | undefined; aoFechar: () => void };
 
-export function PainelPessoa(props: Props) {
-  const estreita = useEstreita();
-  const fechar = useRef(props.aoFechar);
-  fechar.current = props.aoFechar;
-
-  // Ao fechar, o foco volta para a linha de onde se veio.
-  useEffect(() => {
-    const antes = document.activeElement as HTMLElement | null;
-    return () => {
-      if (!document.activeElement || document.activeElement === document.body) antes?.focus();
-    };
-  }, []);
-
-  // Ao lado da lista não há modal: o Esc é ouvido na janela, sem passar por cima de um balão ou diálogo aberto.
-  useEffect(() => {
-    if (estreita) return;
-    const tecla = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector('dialog[open], [role="dialog"]')) fechar.current();
-    };
-    window.addEventListener("keydown", tecla);
-    return () => window.removeEventListener("keydown", tecla);
-  }, [estreita]);
-
-  if (estreita) return <Gaveta {...props} />;
-  return (
-    <aside aria-label="Resumo da pessoa" style={{ height: "calc(100dvh - 5rem)" }} className="anima-painel sticky top-14 flex w-88 shrink-0 flex-col overflow-hidden rounded-3xl bg-superficie shadow-suave">
-      <Conteudo key={props.id} {...props} />
-    </aside>
-  );
-}
-
-function Gaveta(props: Props) {
+export function PainelPessoa({ id, em, aoFechar }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
+  const [saindo, setSaindo] = useState(false);
+  const espera = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const pessoa = useQuery(consultaPessoa(id));
+  const p = pessoa.data;
   useTravaRolagem(true);
+
   useEffect(() => {
+    // Ao fechar, o foco volta para a linha de onde se veio.
+    const antes = document.activeElement as HTMLElement | null;
     if (!ref.current?.open) ref.current?.showModal();
+    // O foco vai para a janela em si (Esc funciona e nenhum botão nasce com o anel de foco).
+    ref.current?.focus();
+    return () => {
+      clearTimeout(espera.current);
+      if (!document.activeElement || document.activeElement === document.body || ref.current?.contains(document.activeElement)) antes?.focus();
+    };
   }, []);
+
+  function fechar() {
+    if (saindo) return;
+    setSaindo(true);
+    espera.current = setTimeout(aoFechar, SAIDA_MS);
+  }
+
   return (
     <dialog
       ref={ref}
+      tabIndex={-1}
       aria-label="Resumo da pessoa"
-      onClose={props.aoFechar}
+      data-saindo={saindo || undefined}
+      onClose={aoFechar}
       onKeyDown={(e) => {
         if (e.key !== "Escape") return;
         e.preventDefault();
-        props.aoFechar();
+        fechar();
       }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) props.aoFechar();
+        if (e.target === e.currentTarget) fechar();
       }}
-      className="dialogo gaveta vidro-elevado mt-0 mr-0 mb-0 ml-auto h-dvh max-h-dvh w-96 max-w-full overflow-hidden p-0 text-texto shadow-elevada sm:rounded-l-3xl"
+      className="dialogo janela m-auto w-full max-w-3xl overflow-hidden rounded-2xl border border-texto/10 bg-superficie p-0 text-texto shadow-elevada outline-none max-sm:max-w-full"
     >
-      <div className="flex h-full flex-col">
-        <Conteudo key={props.id} {...props} />
+      <div style={{ maxHeight: "calc(100dvh - 3rem)" }} className="flex flex-col">
+        <div className="flex h-10 shrink-0 items-center gap-2 border-b border-texto/10 bg-superficie-elevada pr-1.5 pl-3.5">
+          <UserRound aria-hidden className="size-3.5 shrink-0 text-texto-fraco" />
+          <span className="min-w-0 flex-1 truncate text-xs font-medium text-texto-suave">{p?.nome ?? "Pessoa"}</span>
+          <button type="button" aria-label="Fechar" onClick={fechar} className="grid size-7 shrink-0 place-items-center rounded-md text-texto-fraco transition-colors hover:bg-texto/8 hover:text-texto">
+            <X aria-hidden className="size-4" />
+          </button>
+        </div>
+        <div className="sem-barra flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain p-6" aria-busy={pessoa.isPending}>
+          {pessoa.isError && <Aviso tom="perigo">{mensagemDeErro(pessoa.error)}</Aviso>}
+          {pessoa.isPending && <span className="esqueleto h-48 shrink-0 rounded-xl" />}
+          {p && (
+            <>
+              <div className="flex items-center gap-4">
+                <Cabecalho p={p} />
+              </div>
+              <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
+                <Resumo p={p} />
+              </div>
+            </>
+          )}
+        </div>
+        <div className="flex shrink-0 justify-end border-t border-texto/8 px-6 py-3">
+          <Link
+            to="/pessoas/$id"
+            params={{ id }}
+            search={em ? { em } : {}}
+            className="flex h-10 items-center justify-center gap-2 rounded-xl bg-primaria px-5 font-semibold text-sobre-primaria transition-transform duration-200 ease-mola active:scale-98 max-sm:w-full"
+          >
+            Abrir ficha
+            <ArrowUpRight aria-hidden className="size-4" />
+          </Link>
+        </div>
       </div>
     </dialog>
-  );
-}
-
-function Conteudo({ id, em, aoFechar }: Props) {
-  const pessoa = useQuery(consultaPessoa(id));
-  const p = pessoa.data;
-  return (
-    <>
-      <div className="flex shrink-0 items-start gap-3 px-5 pt-4 pb-3">
-        {p ? (
-          <Cabecalho p={p} />
-        ) : (
-          <span className="flex flex-1 flex-col gap-2" aria-busy={pessoa.isPending}>
-            {pessoa.isPending && <span className="esqueleto h-10 rounded-xl" />}
-          </span>
-        )}
-        <button
-          type="button"
-          aria-label="Fechar"
-          onClick={aoFechar}
-          className="grid size-8 shrink-0 place-items-center rounded-full bg-texto/8 text-texto-suave transition-colors hover:bg-texto/14 hover:text-texto"
-        >
-          <X aria-hidden className="size-4" />
-        </button>
-      </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 pb-4">
-        {pessoa.isError && <Aviso tom="perigo">{mensagemDeErro(pessoa.error)}</Aviso>}
-        {p && <Resumo p={p} />}
-      </div>
-      <div className="shrink-0 border-t border-texto/8 px-5 py-3">
-        <Link
-          to="/pessoas/$id"
-          params={{ id }}
-          search={em ? { em } : {}}
-          className="flex h-10 items-center justify-center gap-2 rounded-xl bg-primaria font-semibold text-sobre-primaria transition-transform duration-200 ease-mola active:scale-98"
-        >
-          Abrir ficha
-          <ArrowUpRight aria-hidden className="size-4" />
-        </Link>
-      </div>
-    </>
   );
 }
 
@@ -132,9 +107,9 @@ function Cabecalho({ p }: { p: PerfilCompleto }) {
   const v = vinculoAtual(p);
   return (
     <>
-      <Avatar nome={p.nome} login={p.id} matiz={null} simbolo={null} foto={p.usuario ? urlFoto(p.usuario.id, p.usuario.foto) : null} className="size-12 shrink-0 text-base" />
+      <Avatar nome={p.nome} login={p.id} matiz={null} simbolo={null} foto={p.usuario ? urlFoto(p.usuario.id, p.usuario.foto) : null} className="size-16 shrink-0 text-lg" />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <h2 className="text-lg leading-tight font-bold">{p.nome}</h2>
+        <h2 className="text-2xl leading-tight font-bold">{p.nome}</h2>
         {p.apelido && <p className="text-sm text-texto-suave">{p.apelido}</p>}
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
           <Matricula n={p.matricula} className="font-semibold text-texto-suave" />

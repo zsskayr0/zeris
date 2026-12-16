@@ -1,4 +1,4 @@
-// Pessoas › painel ao lado: abre na linha, troca, fecha (botão e Esc) e fica na URL. Só dados fictícios.
+// Pessoas › janela flutuante da pessoa: abre na linha, fecha (botão, Esc e véu) e fica na URL. Só dados fictícios.
 import { createMemoryHistory } from "@tanstack/react-router";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -10,8 +10,7 @@ import { pronto, servidorFalso, usuario } from "@/teste/servidor";
 
 const HOJE = "2026-12-07";
 
-function abrir(caminho = "/pessoas", { estreita = false } = {}) {
-  vi.stubGlobal("matchMedia", (q: string) => ({ matches: estreita && q.includes("95.99rem"), media: q, addEventListener: () => {}, removeEventListener: () => {} }));
+function abrir(caminho = "/pessoas") {
   const banco = criarBanco(HOJE);
   const bo = criarBancoOcorrencias(banco);
   servidorFalso({
@@ -27,7 +26,7 @@ function abrir(caminho = "/pessoas", { estreita = false } = {}) {
 }
 
 const linha = async (nome: string) => within(await screen.findByRole("table", { name: "Pessoas" })).findByRole("link", { name: new RegExp(`^${nome}`) });
-const painel = () => screen.findByLabelText("Resumo da pessoa");
+const painel = () => screen.findByRole("dialog", { name: "Resumo da pessoa" });
 const p = (app: ReturnType<typeof abrir>["app"]) => (app.router.state.location.search as { p?: string }).p;
 
 beforeEach(() => {
@@ -36,11 +35,10 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
-  vi.unstubAllGlobals();
 });
 
-describe("painel da pessoa", () => {
-  it("clicar na linha abre o resumo sem sair da lista; outra linha troca; Fechar tira da URL", async () => {
+describe("janela da pessoa", () => {
+  it("clicar na linha abre o resumo sem sair da lista; Fechar tira da URL e outra linha abre", async () => {
     const user = userEvent.setup();
     const { app } = abrir();
     await user.click(await linha("Alice Fictícia"));
@@ -52,14 +50,14 @@ describe("painel da pessoa", () => {
     for (const secao of ["Trabalho", "Contato", "Benefícios", "Últimas ocorrências"]) expect(within(a).getByRole("region", { name: secao })).toBeInTheDocument();
     expect((await linha("Alice Fictícia")).closest("tr")).toHaveAttribute("aria-current", "true");
 
+    await user.click(within(a).getByRole("button", { name: "Fechar" }));
+    await waitFor(() => expect(screen.queryByLabelText("Resumo da pessoa")).not.toBeInTheDocument());
+    expect(p(app)).toBeUndefined();
+
     await user.click(await linha("Carla Modelo"));
     expect(await within(await painel()).findByRole("heading", { name: "Carla Modelo" })).toBeInTheDocument();
     expect(p(app)).not.toBe(primeiro);
     expect((await linha("Alice Fictícia")).closest("tr")).not.toHaveAttribute("aria-current");
-
-    await user.click(within(await painel()).getByRole("button", { name: "Fechar" }));
-    await waitFor(() => expect(screen.queryByLabelText("Resumo da pessoa")).not.toBeInTheDocument());
-    expect(p(app)).toBeUndefined();
   });
 
   it("Enter na linha abre, Esc fecha, e o foco volta para a linha", async () => {
@@ -89,15 +87,12 @@ describe("painel da pessoa", () => {
     await waitFor(() => expect(app.router.state.location.pathname).toBe(`/pessoas/${id}`));
   });
 
-  it("em tela estreita vira gaveta modal, que o Esc também fecha", async () => {
+  it("clicar no véu fecha a janela", async () => {
     const user = userEvent.setup();
-    const { app } = abrir("/pessoas", { estreita: true });
+    const { app } = abrir();
     await user.click(await linha("Alice Fictícia"));
-    const g = await screen.findByRole("dialog", { name: "Resumo da pessoa" });
-    expect(await within(g).findByRole("heading", { name: "Alice Fictícia" })).toBeInTheDocument();
-    within(g).getByRole("button", { name: "Fechar" }).focus();
-    await user.keyboard("{Escape}");
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Resumo da pessoa" })).not.toBeInTheDocument());
+    await user.click(await painel());
+    await waitFor(() => expect(screen.queryByLabelText("Resumo da pessoa")).not.toBeInTheDocument());
     expect(p(app)).toBeUndefined();
   });
 
