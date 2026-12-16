@@ -20719,9 +20719,53 @@
               }
             ]
           },
+          "modalidade": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ModalidadeExtra",
+                "description": "Modalidade do extra desta linha; `null` volta ao automático. Cada item substitui as duas\nescolhas da linha."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "n": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "DecisaoExtrasPagos": {
+        "type": "object",
+        "required": [
+          "marcado"
+        ],
+        "properties": {
+          "ate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`AAAA-MM`; `null` = o padrão."
+          },
+          "marcado": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DecisaoFornecedor": {
+        "type": "object",
+        "required": [
+          "chave",
+          "fornecedor_id"
+        ],
+        "properties": {
+          "chave": {
+            "type": "string"
+          },
+          "fornecedor_id": {
+            "type": "string"
           }
         }
       },
@@ -22705,6 +22749,39 @@
           }
         }
       },
+      "ExtrasImportados": {
+        "type": "object",
+        "description": "A opção de lote \"Extras até a competência X já foram pagos\". Só há quando o arquivo tem extra.",
+        "required": [
+          "marcado",
+          "pagos_ate",
+          "padrao",
+          "pagos",
+          "a_pagar"
+        ],
+        "properties": {
+          "a_pagar": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "marcado": {
+            "type": "boolean"
+          },
+          "padrao": {
+            "type": "string",
+            "description": "`AAAA-MM` sugerido: a competência anterior à primeira com fechamento (sem fechamento, o mês\nanterior ao atual)."
+          },
+          "pagos": {
+            "type": "integer",
+            "description": "Extras novos (ou importados) que entram como pagos e como a pagar.",
+            "minimum": 0
+          },
+          "pagos_ate": {
+            "type": "string",
+            "description": "`AAAA-MM` em vigor."
+          }
+        }
+      },
       "Extrato": {
         "type": "object",
         "required": [
@@ -23104,6 +23181,42 @@
           "csv",
           "xlsx"
         ]
+      },
+      "FornecedorImportado": {
+        "type": "object",
+        "required": [
+          "texto",
+          "chave",
+          "linhas",
+          "decidido"
+        ],
+        "properties": {
+          "chave": {
+            "type": "string"
+          },
+          "decidido": {
+            "type": "boolean"
+          },
+          "fornecedor_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fornecedor_nome": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "linhas": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "texto": {
+            "type": "string"
+          }
+        }
       },
       "FornecedorVista": {
         "type": "object",
@@ -23558,6 +23671,7 @@
           "pessoas",
           "tipos",
           "linhas",
+          "fornecedores",
           "pode_aplicar"
         ],
         "properties": {
@@ -23594,6 +23708,22 @@
           },
           "estado": {
             "$ref": "#/components/schemas/EstadoImportacao"
+          },
+          "extras": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ExtrasImportados"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fornecedores": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FornecedorImportado"
+            }
           },
           "id": {
             "type": "string"
@@ -25185,6 +25315,24 @@
               "null"
             ]
           },
+          "fornecedor_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fornecedor_nome": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fornecedor_texto": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "inicio": {
             "type": [
               "string",
@@ -25202,6 +25350,17 @@
               "null"
             ],
             "format": "int64"
+          },
+          "modalidade": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ModalidadeExtra",
+                "description": "Só em extra: da coluna, da decisão ou deduzida do vínculo."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "motivo": {
             "type": [
@@ -25221,6 +25380,19 @@
             ]
           },
           "ocorrencia_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pago": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Só em extra: entra como pago (sem valor; sem o dia, se não veio a data)."
+          },
+          "pago_em": {
             "type": [
               "string",
               "null"
@@ -28127,6 +28299,28 @@
           "versao"
         ],
         "properties": {
+          "extras_pagos": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DecisaoExtrasPagos"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fornecedores": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DecisaoFornecedor"
+            }
+          },
+          "fornecedores_desfeitos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "linhas": {
             "type": "array",
             "items": {
@@ -28686,6 +28880,8 @@
           "sem_pessoa",
           "pessoa_ambigua",
           "sem_tipo",
+          "sem_fornecedor",
+          "sem_modalidade",
           "sem_vinculo"
         ]
       },
@@ -28698,14 +28894,30 @@
           "sem_pessoa",
           "pessoa_ambigua",
           "sem_tipo",
-          "sem_vinculo"
+          "sem_vinculo",
+          "sem_modalidade",
+          "fornecedores",
+          "sem_fornecedor"
         ],
         "properties": {
+          "fornecedores": {
+            "type": "integer",
+            "description": "Textos da coluna Fornecedor sem decisão, e as linhas paradas por isso.",
+            "minimum": 0
+          },
           "pessoa_ambigua": {
             "type": "integer",
             "minimum": 0
           },
           "pessoas": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sem_fornecedor": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sem_modalidade": {
             "type": "integer",
             "minimum": 0
           },

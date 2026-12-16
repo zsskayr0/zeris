@@ -574,9 +574,24 @@ pub(crate) fn vinculo_da_pessoa(conn: &Connection, pessoa_id: &str, dia: Date) -
     })
 }
 
+/// O extra que vem da importação: sem valor e, quando pago, possivelmente sem o dia.
+#[derive(Debug, Clone)]
+pub(crate) struct ExtraImportado {
+    pub modalidade: ModalidadeExtra,
+    pub pago: bool,
+    pub pago_em: Option<String>,
+    /// Só no terceirizado.
+    pub fornecedor_id: Option<String>,
+}
+
 /// Passa `d` pelas regras do lançamento, sem gravar (prévia da importação).
-pub(crate) fn conferir_dados(conn: &Connection, vis: Visibilidade, d: &DadosOcorrencia) -> Result<(), Erro> {
-    validar(conn, None, d, vis, None).map(|_| ())
+pub(crate) fn conferir_dados(
+    conn: &Connection,
+    vis: Visibilidade,
+    d: &DadosOcorrencia,
+    extra: Option<&ExtraImportado>,
+) -> Result<(), Erro> {
+    validar(conn, None, d, vis, None, extra).map(|_| ())
 }
 
 fn validar(
@@ -585,6 +600,7 @@ fn validar(
     d: &DadosOcorrencia,
     vis: Visibilidade,
     atual: Option<&OcorrenciaValida>,
+    importado: Option<&ExtraImportado>,
 ) -> Result<OcorrenciaValida, Erro> {
     let tipo = tipo(conn, &d.tipo_id).map_err(erro_tipo)?;
     if !vis.ve(tipo.classe_sensibilidade) {
@@ -681,6 +697,29 @@ fn validar(
 
     // Extra (D31).
     let (extra, fornecedor_id) = match (&d.extra, efeito.e_extra()) {
+        (None, true) if importado.is_some() => {
+            let i = importado.ok_or_else(|| Erro::interno("extra importado"))?;
+            conferir_modalidade(i.modalidade, efeito, tipo_vinculo.as_deref())?;
+            let fornecedor_id = conferir_fornecedor(conn, i.modalidade, i.fornecedor_id.as_deref(), atual)?;
+            let holerite = i.modalidade == ModalidadeExtra::InternoHolerite;
+            let pagamento = match (i.pago, holerite) {
+                (true, _) => Some(SituacaoPagamento::Pago),
+                (false, false) => Some(SituacaoPagamento::APagar),
+                (false, true) => None,
+            };
+            let e = ExtraValido {
+                modalidade: i.modalidade,
+                valor_centavos: None,
+                percentual: None,
+                parametro_id: None,
+                padrao: None,
+                valor_motivo: None,
+                pagamento,
+                pago_em: i.pago_em.clone().filter(|_| i.pago),
+                turno: None,
+            };
+            (Some(e), fornecedor_id)
+        }
         (None, true) => return Err(Erro::Invalido("informe o tipo de extra (modalidade)".into())),
         (Some(_), false) => return Err(Erro::Invalido("dados de extra só em ocorrência de extra".into())),
         (None, false) => (None, None),
@@ -759,17 +798,13 @@ fn validar(
     })
 }
 
-fn validar_extra(
-    conn: &Connection,
-    x: &DadosExtra,
+/// A modalidade combina com o tipo e com o vínculo de quem fez?
+pub(crate) fn conferir_modalidade(
+    m: ModalidadeExtra,
     efeito: EfeitoOcorrencia,
-    inicio: Date,
     tipo_vinculo: Option<&str>,
-    vis: Visibilidade,
-    atual: Option<&OcorrenciaValida>,
-) -> Result<(ExtraValido, Option<String>), Erro> {
+) -> Result<(), Erro> {
     use ModalidadeExtra as M;
-    let m = x.modalidade;
     if efeito == EfeitoOcorrencia::ExtraExterno && m.interno() {
         return Err(Erro::Invalido("este tipo é de extra externo".into()));
     }
@@ -787,7 +822,18 @@ fn validar_extra(
         }
         _ => {}
     }
-    let fornecedor_id = match (m, x.fornecedor_id.as_deref().map(str::trim).filter(|s| !s.is_empty())) {
+    Ok(())
+}
+
+/// Terceirizado pede a empresa (ativa, salvo a que já estava); os outros não a têm.
+fn conferir_fornecedor(
+    conn: &Connection,
+    m: ModalidadeExtra,
+    fornecedor_id: Option<&str>,
+    atual: Option<&OcorrenciaValida>,
+) -> Result<Option<String>, Erro> {
+    use ModalidadeExtra as M;
+    let id = match (m, fornecedor_id.map(str::trim).filter(|s| !s.is_empty())) {
         (M::Terceirizado, None) => return Err(Erro::Invalido("informe a empresa do terceirizado".into())),
         (M::Terceirizado, Some(f)) => {
             let ativo: Option<bool> =
@@ -803,7 +849,36 @@ fn validar_extra(
         (_, Some(_)) => return Err(Erro::Invalido("fornecedor só no extra terceirizado".into())),
         (_, None) => None,
     };
+    Ok(id)
+}
+
+fn validar_extra(
+    conn: &Connection,
+    x: &DadosExtra,
+    efeito: EfeitoOcorrencia,
+    inicio: Date,
+    tipo_vinculo: Option<&str>,
+    vis: Visibilidade,
+    atual: Option<&OcorrenciaValida>,
+) -> Result<(ExtraValido, Option<String>), Erro> {
+    use ModalidadeExtra as M;
+    let m = x.modalidade;
+    conferir_modalidade(m, efeito, tipo_vinculo)?;
+    let fornecedor_id = conferir_fornecedor(conn, m, x.fornecedor_id.as_deref(), atual)?;
     let holerite = m == M::InternoHolerite;
+    // Extra importado, editado sem mexer no dinheiro: continua sem valor (e sem o dia, se pago).
+    if let Some(e) = atual.and_then(|a| a.extra.as_ref())
+        && e.modalidade == m
+        && e.valor_centavos.is_none()
+        && e.percentual.is_none()
+        && x.valor_centavos.is_none()
+        && x.percentual.is_none()
+        && (x.pagamento.is_none() || x.pagamento == e.pagamento)
+        && x.pago_em.is_none()
+        && (e.pago_em.is_none() && (e.pagamento == Some(SituacaoPagamento::Pago) || !holerite))
+    {
+        return Ok((ExtraValido { turno: x.turno, ..e.clone() }, fornecedor_id));
+    }
     if holerite && x.valor_centavos.is_some() {
         return Err(Erro::Invalido(
             "o interno no contracheque guarda só o percentual; o valor depende da base do dia comum (pendente)".into(),
@@ -1140,7 +1215,7 @@ pub fn previa(
         (Some(a), None) => a.vinculo_id.clone(),
         _ => None,
     };
-    let o = validar(conn, vinculo_rota.as_deref(), d, vis, atual_o.as_ref())?;
+    let o = validar(conn, vinculo_rota.as_deref(), d, vis, atual_o.as_ref(), None)?;
     let (dias, sem_escala) = calcular_dias(conn, &o)?;
     let imp = impacto(dias, sem_escala);
     let dup = duplicatas(conn, &o, exceto)?;
@@ -1243,7 +1318,23 @@ pub fn criar_ocorrencia(
     vinculo_rota: Option<&str>,
     d: &DadosOcorrencia,
 ) -> Result<OcorrenciaGravada, Erro> {
-    let o = validar(tx, vinculo_rota, d, vis, None)?;
+    let o = validar(tx, vinculo_rota, d, vis, None, None)?;
+    inserir(tx, usuario_id, o)
+}
+
+/// Como `criar_ocorrencia`, para uma linha importada (ver [`ExtraImportado`]).
+pub(crate) fn criar_importada(
+    tx: &Transaction<'_>,
+    usuario_id: &str,
+    vis: Visibilidade,
+    d: &DadosOcorrencia,
+    extra: Option<&ExtraImportado>,
+) -> Result<OcorrenciaGravada, Erro> {
+    let o = validar(tx, None, d, vis, None, extra)?;
+    inserir(tx, usuario_id, o)
+}
+
+fn inserir(tx: &Transaction<'_>, usuario_id: &str, o: OcorrenciaValida) -> Result<OcorrenciaGravada, Erro> {
     let id = relogio::novo_id();
     tx.execute(
         "INSERT INTO ocorrencia (id, vinculo_id, fornecedor_id, tipo_id, inicio, fim, minutos, cobre_ocorrencia_id,
@@ -1468,7 +1559,7 @@ pub(crate) fn alterar_em(
     let d = resolver_conflito(&antes.dados(), versao, d)?;
     // Sem pessoa no pedido (ficha), o vínculo fica o mesmo.
     let vinculo_rota = if d.pessoa_id.is_none() { antes.vinculo_id.clone() } else { None };
-    let o = validar(tx, vinculo_rota.as_deref(), &d, vis, Some(&antes))?;
+    let o = validar(tx, vinculo_rota.as_deref(), &d, vis, Some(&antes), None)?;
     tx.execute(
         "UPDATE ocorrencia SET vinculo_id = ?2, fornecedor_id = ?3, tipo_id = ?4, inicio = ?5, fim = ?6, minutos = ?7,
                 cobre_ocorrencia_id = ?8, observacao = ?9, versao = versao + 1

@@ -22,13 +22,13 @@ use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use time::{Date, Duration, Month};
-use zeris_dominio::ficha::EfeitoOcorrencia;
+use zeris_dominio::ficha::{EfeitoOcorrencia, ModalidadeExtra};
 use zeris_dominio::{Papel, formatar_data, ler_data};
 
 use crate::auditoria::{self, ComOrigem, EmLote, Registro};
 use crate::erro::Erro;
 use crate::ficha::conferir_versao;
-use crate::ocorrencias::{self, DadosOcorrencia};
+use crate::ocorrencias::{self, DadosOcorrencia, ExtraImportado};
 use crate::pessoas::{Visibilidade, normalizar_busca};
 use crate::relogio;
 
@@ -37,7 +37,8 @@ pub const MIME_CSV: &str = "text/csv";
 const MAX_LINHAS: usize = 5000;
 const MAX_SUGESTOES: usize = 5;
 const ABA_MODELO: &str = "Ocorrências";
-const CABECALHO: [&str; 6] = ["Pessoa", "Tipo", "Início", "Fim", "Horas", "Observação"];
+const CABECALHO: [&str; 9] =
+    ["Pessoa", "Tipo", "Início", "Fim", "Horas", "Observação", "Modalidade", "Pago", "Fornecedor"];
 
 // =============================================================================================
 // Leitura
@@ -55,6 +56,12 @@ pub struct LinhaLida {
     pub fim: Option<String>,
     pub minutos: Option<i64>,
     pub observacao: Option<String>,
+    /// Coluna Modalidade, como veio (só vale em extra).
+    pub modalidade: Option<String>,
+    /// Coluna Pago: `sim`, `nao` ou a data.
+    pub pago: Option<String>,
+    /// Coluna Fornecedor, como veio.
+    pub fornecedor: Option<String>,
     pub erro: Option<String>,
 }
 
@@ -154,6 +161,9 @@ enum Coluna {
     Fim,
     Horas,
     Observacao,
+    Modalidade,
+    Pago,
+    Fornecedor,
 }
 
 fn coluna(titulo: &str) -> Option<Coluna> {
@@ -164,8 +174,37 @@ fn coluna(titulo: &str) -> Option<Coluna> {
         "fim" => Some(Coluna::Fim),
         "horas" => Some(Coluna::Horas),
         "observacao" => Some(Coluna::Observacao),
+        "modalidade" => Some(Coluna::Modalidade),
+        "pago" => Some(Coluna::Pago),
+        "fornecedor" => Some(Coluna::Fornecedor),
         _ => None,
     }
+}
+
+/// `sim`, `nao` ou a data em que foi pago.
+fn pago_da_celula(c: &Data) -> Result<Option<String>, ()> {
+    let Some(t) = texto(c) else { return Ok(None) };
+    match normalizar_busca(&t).as_str() {
+        "sim" | "true" => Ok(Some("sim".into())),
+        "nao" | "false" => Ok(Some("nao".into())),
+        _ => data_da_celula(c).map(|d| Some(formatar_data(d))).ok_or(()),
+    }
+}
+
+/// Os mesmos nomes da tela.
+fn modalidade_do_texto(t: &str) -> Option<ModalidadeExtra> {
+    use ModalidadeExtra as M;
+    let t = normalizar_busca(t);
+    let curto = |m: M| match m {
+        M::InternoHolerite => "no contracheque",
+        M::InternoPorFora => "por fora",
+        M::ExternoConhecido => "externo conhecido",
+        M::ExternoEmergencia => "emergencia",
+        M::Terceirizado => "terceirizado",
+    };
+    [M::InternoHolerite, M::InternoPorFora, M::ExternoConhecido, M::ExternoEmergencia, M::Terceirizado]
+        .into_iter()
+        .find(|m| [m.codigo(), &normalizar_busca(m.rotulo()), curto(*m)].contains(&t.as_str()))
 }
 
 /// Posição das colunas; `None` se não há Pessoa, Tipo e Início (não é o cabeçalho).
@@ -228,7 +267,10 @@ fn montar(linhas: &[(u32, Vec<Data>)]) -> Result<(Vec<LinhaLida>, Vec<String>), 
         let fim = celula_fim.and_then(data_da_celula).map(formatar_data);
         let minutos = cel(Coluna::Horas).map_or(Ok(None), minutos_da_celula);
         let observacao = cel(Coluna::Observacao).and_then(texto);
-        let erro = if pessoa.is_none() {
+        let modalidade = cel(Coluna::Modalidade).and_then(texto);
+        let pago = cel(Coluna::Pago).map_or(Ok(None), pago_da_celula);
+        let fornecedor = cel(Coluna::Fornecedor).and_then(texto);
+        let erro = if pessoa.is_none() && fornecedor.is_none() {
             Some("pessoa vazia".to_string())
         } else if tipo.is_none() {
             Some("tipo vazio".to_string())
@@ -238,6 +280,8 @@ fn montar(linhas: &[(u32, Vec<Data>)]) -> Result<(Vec<LinhaLida>, Vec<String>), 
             Some("fim inválido".to_string())
         } else if minutos.is_err() {
             Some("horas inválidas (use hh:mm ou minutos)".to_string())
+        } else if pago.is_err() {
+            Some("pago inválido (use sim, não ou a data)".to_string())
         } else {
             None
         };
@@ -252,6 +296,9 @@ fn montar(linhas: &[(u32, Vec<Data>)]) -> Result<(Vec<LinhaLida>, Vec<String>), 
             fim,
             minutos: minutos.ok().flatten(),
             observacao,
+            modalidade,
+            pago: pago.ok().flatten(),
+            fornecedor,
             erro,
         });
         if saida.len() > MAX_LINHAS {
@@ -374,7 +421,7 @@ pub fn ler_arquivo(bytes: &[u8]) -> Result<Arquivo, Erro> {
 // =============================================================================================
 
 fn importavel(e: EfeitoOcorrencia) -> bool {
-    !e.e_extra() && e != EfeitoOcorrencia::Troca
+    e != EfeitoOcorrencia::Troca
 }
 
 /// CSV (`;`, com BOM para o Excel) só com o cabeçalho.
@@ -401,6 +448,9 @@ pub fn modelo_xlsx(conn: &Connection) -> Result<Vec<u8>, Erro> {
         (3, 12.0, &data_fmt),
         (4, 8.0, &texto_fmt),
         (5, 40.0, &texto_fmt),
+        (6, 24.0, &texto_fmt),
+        (7, 12.0, &texto_fmt),
+        (8, 24.0, &texto_fmt),
     ] {
         ws.set_column_width(c, largura).map_err(erro)?;
         ws.set_column_format(c, f).map_err(erro)?;
@@ -478,8 +528,9 @@ pub fn enviar(
     )?;
     let mut stmt = tx.prepare(
         "INSERT INTO importacao_linha (lote_id, n, linha, bruto, pessoa, pessoa_chave, tipo_texto, inicio, fim,
-                                       minutos, observacao, erro)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                                       minutos, observacao, erro, modalidade, pago,
+                                       fornecedor)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
     )?;
     for (n, l) in arquivo.linhas.iter().enumerate() {
         stmt.execute(params![
@@ -494,7 +545,10 @@ pub fn enviar(
             l.fim,
             l.minutos,
             l.observacao,
-            l.erro
+            l.erro,
+            l.modalidade,
+            l.pago,
+            l.fornecedor
         ])?;
     }
     auditoria::registrar(
@@ -607,6 +661,10 @@ pub enum PendenciaLinha {
     SemPessoa,
     PessoaAmbigua,
     SemTipo,
+    /// Fornecedor não cadastrado: mapeie em `decisoes.fornecedores`.
+    SemFornecedor,
+    /// Extra cuja modalidade não dá para deduzir: escolha em `decisoes.linhas`.
+    SemModalidade,
     /// A pessoa não tem vínculo na data (ex.: antes da admissão). Não bloqueia: a linha fica
     /// ignorada, com aviso; corrigido o cadastro, volta como nova.
     SemVinculo,
@@ -642,6 +700,44 @@ pub struct LinhaImportada {
     pub repetida: bool,
     pub decisao: Option<DecisaoLinha>,
     pub ocorrencia_id: Option<String>,
+    /// Só em extra: da coluna, da decisão ou deduzida do vínculo.
+    pub modalidade: Option<ModalidadeExtra>,
+    /// Só em extra: entra como pago (sem valor; sem o dia, se não veio a data).
+    pub pago: Option<bool>,
+    pub pago_em: Option<String>,
+    pub fornecedor_texto: Option<String>,
+    pub fornecedor_id: Option<String>,
+    pub fornecedor_nome: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct FornecedorImportado {
+    pub texto: String,
+    pub chave: String,
+    pub linhas: usize,
+    pub fornecedor_id: Option<String>,
+    pub fornecedor_nome: Option<String>,
+    pub decidido: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct DecisaoFornecedor {
+    pub chave: String,
+    pub fornecedor_id: String,
+}
+
+/// A opção de lote "Extras até a competência X já foram pagos". Só há quando o arquivo tem extra.
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct ExtrasImportados {
+    pub marcado: bool,
+    /// `AAAA-MM` em vigor.
+    pub pagos_ate: String,
+    /// `AAAA-MM` sugerido: a competência anterior à primeira com fechamento (sem fechamento, o mês
+    /// anterior ao atual).
+    pub padrao: String,
+    /// Extras novos (ou importados) que entram como pagos e como a pagar.
+    pub pagos: usize,
+    pub a_pagar: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
@@ -673,6 +769,10 @@ pub struct Pendencias {
     pub pessoa_ambigua: usize,
     pub sem_tipo: usize,
     pub sem_vinculo: usize,
+    pub sem_modalidade: usize,
+    /// Textos da coluna Fornecedor sem decisão, e as linhas paradas por isso.
+    pub fornecedores: usize,
+    pub sem_fornecedor: usize,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, utoipa::ToSchema)]
@@ -709,6 +809,8 @@ pub struct ImportacaoVista {
     pub pessoas: Vec<PessoaImportada>,
     pub tipos: Vec<TipoImportado>,
     pub linhas: Vec<LinhaImportada>,
+    pub extras: Option<ExtrasImportados>,
+    pub fornecedores: Vec<FornecedorImportado>,
     /// Sem pendências e ainda não aplicado.
     pub pode_aplicar: bool,
 }
@@ -767,12 +869,14 @@ struct Lote {
     aplicado_em: Option<String>,
     criado_por: Option<String>,
     aplicado_por: Option<String>,
+    extras_pagos: bool,
+    extras_pagos_ate: Option<String>,
 }
 
 fn lote(conn: &Connection, id: &str) -> Result<Lote, Erro> {
     conn.query_row(
         "SELECT l.nome_arquivo, l.arquivo_sha256, l.estado, l.versao, l.criado_em, l.aplicado_em, l.avisos,
-                c.nome, a.nome
+                c.nome, a.nome, l.extras_pagos, l.extras_pagos_ate
          FROM importacao_lote l LEFT JOIN usuario c ON c.id = l.criado_por LEFT JOIN usuario a ON a.id = l.aplicado_por
          WHERE l.id = ?1 AND l.fonte = 'ocorrencias'",
         [id],
@@ -788,6 +892,8 @@ fn lote(conn: &Connection, id: &str) -> Result<Lote, Erro> {
                 avisos: avisos.and_then(|a| serde_json::from_str(&a).ok()).unwrap_or_default(),
                 criado_por: r.get(7)?,
                 aplicado_por: r.get(8)?,
+                extras_pagos: r.get(9)?,
+                extras_pagos_ate: r.get(10)?,
             })
         },
     )
@@ -808,12 +914,16 @@ struct LinhaBanco {
     erro: Option<String>,
     decisao: Option<String>,
     ocorrencia_id: Option<String>,
+    modalidade: Option<String>,
+    pago: Option<String>,
+    decisao_modalidade: Option<String>,
+    fornecedor: Option<String>,
 }
 
 fn linhas_do_lote(conn: &Connection, id: &str) -> Result<Vec<LinhaBanco>, Erro> {
     let mut stmt = conn.prepare(
         "SELECT n, linha, pessoa, pessoa_chave, tipo_texto, inicio, fim, minutos, observacao, erro, decisao,
-                ocorrencia_id
+                ocorrencia_id, modalidade, pago, decisao_modalidade, fornecedor
          FROM importacao_linha WHERE lote_id = ?1 ORDER BY n",
     )?;
     let v = stmt
@@ -831,6 +941,10 @@ fn linhas_do_lote(conn: &Connection, id: &str) -> Result<Vec<LinhaBanco>, Erro> 
                 erro: r.get(9)?,
                 decisao: r.get(10)?,
                 ocorrencia_id: r.get(11)?,
+                modalidade: r.get(12)?,
+                pago: r.get(13)?,
+                decisao_modalidade: r.get(14)?,
+                fornecedor: r.get(15)?,
             })
         })?
         .collect::<Result<_, _>>()?;
@@ -935,6 +1049,60 @@ fn decisoes_tipo(conn: &Connection, id: &str) -> Result<HashMap<String, String>,
     Ok(v)
 }
 
+/// Fornecedores do arquivo: pelo nome, senão a decisão.
+fn fornecedores_do_arquivo(
+    conn: &Connection,
+    id: &str,
+    linhas: &[LinhaBanco],
+) -> Result<BTreeMap<String, FornecedorImportado>, Erro> {
+    let pares = |sql: &str, p: &[&str]| -> Result<Vec<(String, String)>, Erro> {
+        let mut stmt = conn.prepare(sql)?;
+        let v = stmt
+            .query_map(rusqlite::params_from_iter(p), |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<Result<_, _>>()?;
+        Ok(v)
+    };
+    let cadastrados = pares("SELECT id, nome FROM fornecedor ORDER BY ativo DESC, criado_em", &[])?;
+    let decididos: HashMap<String, String> =
+        pares("SELECT chave, fornecedor_id FROM importacao_fornecedor WHERE lote_id = ?1", &[id])?
+            .into_iter()
+            .collect();
+    let mut saida = BTreeMap::new();
+    for t in linhas.iter().filter_map(|x| x.fornecedor.as_deref()) {
+        let chave = normalizar_busca(t);
+        saida
+            .entry(chave.clone())
+            .or_insert_with(|| {
+                let decidido = decididos.get(&chave);
+                let achado = match decidido {
+                    Some(d) => cadastrados.iter().find(|(id, _)| id == d),
+                    None => cadastrados.iter().find(|(_, nome)| normalizar_busca(nome) == chave),
+                };
+                FornecedorImportado {
+                    texto: t.to_string(),
+                    chave: chave.clone(),
+                    linhas: 0,
+                    fornecedor_id: achado.map(|a| a.0.clone()),
+                    fornecedor_nome: achado.map(|a| a.1.clone()),
+                    decidido: decidido.is_some(),
+                }
+            })
+            .linhas += 1;
+    }
+    Ok(saida)
+}
+
+/// Extras do fornecedor (sem pessoa) já gravados neste tipo e dia.
+fn do_fornecedor(conn: &Connection, fornecedor_id: &str, tipo_id: &str, inicio: &str) -> Result<usize, Erro> {
+    let n: i64 = conn.query_row(
+        "SELECT count(*) FROM ocorrencia
+         WHERE vinculo_id IS NULL AND fornecedor_id = ?1 AND tipo_id = ?2 AND inicio = ?3 AND excluida_em IS NULL",
+        [fornecedor_id, tipo_id, inicio],
+        |r| r.get(0),
+    )?;
+    Ok(usize::try_from(n).unwrap_or(0))
+}
+
 /// Como cada pessoa do arquivo resolve.
 enum Identidade {
     Pessoa(PessoaRef),
@@ -952,9 +1120,9 @@ fn ja_existe(conn: &Connection, pessoa_id: &str, tipo_id: &str, inicio: &str) ->
     )?)
 }
 
-fn dados(pessoa_id: &str, tipo_id: &str, x: &LinhaBanco) -> DadosOcorrencia {
+fn dados(pessoa_id: Option<&str>, tipo_id: &str, x: &LinhaBanco) -> DadosOcorrencia {
     DadosOcorrencia {
-        pessoa_id: Some(pessoa_id.to_string()),
+        pessoa_id: pessoa_id.map(str::to_string),
         tipo_id: tipo_id.to_string(),
         inicio: x.inicio.clone().unwrap_or_default(),
         fim: x.fim.clone(),
@@ -973,6 +1141,14 @@ pub fn vista(conn: &Connection, id: &str) -> Result<ImportacaoVista, Erro> {
     let tipos_decididos = decisoes_tipo(conn, id)?;
     let tipos_banco = ocorrencias::listar_tipos(conn)?;
     let vis = Visibilidade::de(Papel::Direcao);
+    let padrao = competencia_paga_padrao(conn)?;
+    let pagos_ate = l.extras_pagos_ate.clone().unwrap_or_else(|| padrao.clone());
+    let marcado = l.extras_pagos;
+    let mut extras = ExtrasImportados { marcado, pagos_ate, padrao, pagos: 0, a_pagar: 0 };
+    let mut tem_extra = false;
+    let fornecedores = fornecedores_do_arquivo(conn, id, &linhas)?;
+    // Extras só de fornecedor não têm quem trabalhou: várias linhas iguais são vários extras.
+    let mut ordem_fornecedor: HashMap<(String, String, String), usize> = HashMap::new();
 
     // Pessoas do arquivo.
     let mut por_chave: BTreeMap<&str, (&str, usize, Option<&str>)> = BTreeMap::new();
@@ -1081,6 +1257,41 @@ pub fn vista(conn: &Connection, id: &str) -> Result<ImportacaoVista, Erro> {
             _ => None,
         };
         let repetida = chave_repeticao.as_ref().is_some_and(|k| !vistas.insert(k.clone()));
+        let efeito =
+            tipo_id.as_deref().and_then(|t| tipos_banco.iter().find(|y| y.id == t)).map(|y| y.efeito);
+        let fornecedor = x.fornecedor.as_deref().and_then(|t| fornecedores.get(&normalizar_busca(t)));
+        let fornecedor_id = fornecedor.and_then(|f| f.fornecedor_id.clone());
+        let sem_pessoa_no_arquivo = x.pessoa.is_none();
+        let e_extra = efeito.is_some_and(EfeitoOcorrencia::e_extra);
+        let ja_do_fornecedor = match (&fornecedor_id, &tipo_id, &x.inicio) {
+            (Some(f), Some(t), Some(i)) if sem_pessoa_no_arquivo && x.erro.is_none() => {
+                let n = ordem_fornecedor.entry((f.clone(), t.clone(), i.clone())).or_insert(0);
+                *n += 1;
+                do_fornecedor(conn, f, t, i)? >= *n
+            }
+            _ => false,
+        };
+        let (modalidade, pago) = if e_extra {
+            tem_extra = true;
+            let modalidade = match (&x.decisao_modalidade, &x.modalidade) {
+                (Some(d), _) => ModalidadeExtra::de_codigo(d),
+                (None, Some(t)) => modalidade_do_texto(t),
+                (None, None) if x.fornecedor.is_some() => Some(ModalidadeExtra::Terceirizado),
+                (None, None) => pessoa.map(|p| deduzir(conn, &p.id, x)).transpose()?.flatten(),
+            };
+            let pago = match x.pago.as_deref() {
+                Some("sim") => (true, None),
+                Some("nao") => (false, None),
+                Some(dia) => (true, Some(dia.to_string())),
+                None => {
+                    let ate = extras.pagos_ate.as_str();
+                    (extras.marcado && x.inicio.as_deref().is_some_and(|i| &i[..7] <= ate), None)
+                }
+            };
+            (modalidade, Some(pago))
+        } else {
+            (None, None)
+        };
         let (situacao, pendencia, motivo) = if aplicado {
             match &x.ocorrencia_id {
                 Some(_) => (SituacaoLinha::Importada, None, None),
@@ -1096,10 +1307,29 @@ pub fn vista(conn: &Connection, id: &str) -> Result<ImportacaoVista, Erro> {
             && ja_existe(conn, &p.id, t, i)?
         {
             (SituacaoLinha::Igual, None, Some("já existe (pessoa, tipo e início)".to_string()))
+        } else if ja_do_fornecedor {
+            (SituacaoLinha::Igual, None, Some("já existe (fornecedor, tipo e início)".to_string()))
         } else if repetida && decisao != Some(DecisaoLinha::Importar) {
             (SituacaoLinha::Ignorada, None, Some("repetida de outra linha do arquivo".to_string()))
         } else {
+            let sem_fornecedor = x.fornecedor.is_some() && fornecedor_id.is_none();
+            let extra =
+                || pago.clone().map(|(pago, pago_em)| (modalidade, pago, pago_em, fornecedor_id.clone()));
             match (ident, &tipo_id) {
+                _ if tipo_id.is_some() && x.fornecedor.is_some() && !e_extra => {
+                    (SituacaoLinha::Erro, None, Some("fornecedor só em extra".to_string()))
+                }
+                (_, Some(_)) if sem_fornecedor => (
+                    SituacaoLinha::Pendente,
+                    Some(PendenciaLinha::SemFornecedor),
+                    Some("fornecedor não cadastrado".to_string()),
+                ),
+                (None, Some(t)) if sem_pessoa_no_arquivo => conferir(conn, vis, None, t, x, efeito, extra())?,
+                (None, None) if sem_pessoa_no_arquivo => (
+                    SituacaoLinha::Pendente,
+                    Some(PendenciaLinha::SemTipo),
+                    Some("tipo desconhecido".to_string()),
+                ),
                 (Some(Identidade::Ambigua), _) => (
                     SituacaoLinha::Pendente,
                     Some(PendenciaLinha::PessoaAmbigua),
@@ -1110,7 +1340,9 @@ pub fn vista(conn: &Connection, id: &str) -> Result<ImportacaoVista, Erro> {
                     Some(PendenciaLinha::SemTipo),
                     Some("tipo desconhecido".to_string()),
                 ),
-                (Some(Identidade::Pessoa(p)), Some(t)) => conferir(conn, vis, p, t, x, &tipos_banco)?,
+                (Some(Identidade::Pessoa(p)), Some(t)) => {
+                    conferir(conn, vis, Some(p), t, x, efeito, extra())?
+                }
                 _ => (
                     SituacaoLinha::Pendente,
                     Some(PendenciaLinha::SemPessoa),
@@ -1135,6 +1367,8 @@ pub fn vista(conn: &Connection, id: &str) -> Result<ImportacaoVista, Erro> {
             Some(PendenciaLinha::PessoaAmbigua) => pendencias.pessoa_ambigua += 1,
             Some(PendenciaLinha::SemTipo) => pendencias.sem_tipo += 1,
             Some(PendenciaLinha::SemVinculo) => pendencias.sem_vinculo += 1,
+            Some(PendenciaLinha::SemModalidade) => pendencias.sem_modalidade += 1,
+            Some(PendenciaLinha::SemFornecedor) => pendencias.sem_fornecedor += 1,
             None => {}
         }
         match situacao {
@@ -1152,6 +1386,11 @@ pub fn vista(conn: &Connection, id: &str) -> Result<ImportacaoVista, Erro> {
             } else {
                 e.0 += 1;
             }
+        }
+        if let Some((ja_pago, _)) = &pago
+            && matches!(situacao, SituacaoLinha::Nova | SituacaoLinha::Importada)
+        {
+            *if *ja_pago { &mut extras.pagos } else { &mut extras.a_pagar } += 1;
         }
         saida.push(LinhaImportada {
             n: x.n,
@@ -1171,6 +1410,12 @@ pub fn vista(conn: &Connection, id: &str) -> Result<ImportacaoVista, Erro> {
             repetida,
             decisao,
             ocorrencia_id: x.ocorrencia_id.clone(),
+            modalidade,
+            pago: pago.as_ref().map(|p| p.0),
+            pago_em: pago.and_then(|p| p.1),
+            fornecedor_texto: x.fornecedor.clone(),
+            fornecedor_id,
+            fornecedor_nome: fornecedor.and_then(|f| f.fornecedor_nome.clone()),
         });
     }
     pendencias.pessoas = pessoas
@@ -1179,6 +1424,15 @@ pub fn vista(conn: &Connection, id: &str) -> Result<ImportacaoVista, Erro> {
             saida.iter().any(|x| {
                 x.pessoa_chave.as_deref() == Some(p.chave.as_str())
                     && matches!(x.pendencia, Some(PendenciaLinha::SemPessoa | PendenciaLinha::PessoaAmbigua))
+            })
+        })
+        .count();
+    pendencias.fornecedores = fornecedores
+        .values()
+        .filter(|f| {
+            saida.iter().any(|x| {
+                x.pendencia == Some(PendenciaLinha::SemFornecedor)
+                    && x.fornecedor_texto.as_deref().is_some_and(|y| normalizar_busca(y) == f.chave)
             })
         })
         .count();
@@ -1226,27 +1480,54 @@ pub fn vista(conn: &Connection, id: &str) -> Result<ImportacaoVista, Erro> {
         pessoas,
         tipos: tipos.into_values().collect(),
         linhas: saida,
+        extras: tem_extra.then_some(extras),
+        fornecedores: fornecedores.into_values().collect(),
     })
 }
 
+/// (modalidade, pago, dia do pagamento, fornecedor).
+type ExtraLido = (Option<ModalidadeExtra>, bool, Option<String>, Option<String>);
+
 type Resultado = (SituacaoLinha, Option<PendenciaLinha>, Option<String>);
 
-/// As regras do lançamento manual, sem gravar.
+/// Competência até a qual os extras são dados como pagos, se ninguém disser outra.
+fn competencia_paga_padrao(conn: &Connection) -> Result<String, Erro> {
+    let primeira: Option<String> =
+        conn.query_row("SELECT min(competencia) FROM fechamento", [], |r| r.get(0))?;
+    let primeira = primeira.unwrap_or_else(|| relogio::agora()[..7].to_string());
+    let dia = ler_data(&format!("{primeira}-01")).map_err(|e| Erro::interno(e.to_string()))?;
+    Ok(formatar_data(dia - Duration::days(1))[..7].to_string())
+}
+
+/// A mesma sugestão da tela: pessoa externa é "externo conhecido"; da casa, "interno por fora".
+fn deduzir(conn: &Connection, pessoa_id: &str, x: &LinhaBanco) -> Result<Option<ModalidadeExtra>, Erro> {
+    let Some(dia) = x.inicio.as_deref().and_then(|d| ler_data(d).ok()) else { return Ok(None) };
+    let Ok(v) = ocorrencias::vinculo_da_pessoa(conn, pessoa_id, dia) else { return Ok(None) };
+    let tipo: String = conn.query_row("SELECT tipo FROM vinculo WHERE id = ?1", [v], |r| r.get(0))?;
+    Ok(Some(if tipo == "externo_extra" {
+        ModalidadeExtra::ExternoConhecido
+    } else {
+        ModalidadeExtra::InternoPorFora
+    }))
+}
+
+/// As regras do lançamento manual, sem gravar. `extra`: (modalidade, pago, dia do pagamento).
 fn conferir(
     conn: &Connection,
     vis: Visibilidade,
-    pessoa: &PessoaRef,
+    pessoa: Option<&PessoaRef>,
     tipo_id: &str,
     x: &LinhaBanco,
-    tipos: &[ocorrencias::OcorrenciaTipoVista],
+    efeito: Option<EfeitoOcorrencia>,
+    extra: Option<ExtraLido>,
 ) -> Result<Resultado, Erro> {
-    let efeito = tipos.iter().find(|t| t.id == tipo_id).map(|t| t.efeito);
     if efeito.is_some_and(|e| !importavel(e)) {
-        let motivo = "este tipo pede dados que o modelo não tem (extra ou troca): lance pela tela";
+        let motivo = "a troca de plantão pede a outra perna: lance pela tela";
         return Ok((SituacaoLinha::Erro, None, Some(motivo.to_string())));
     }
     let dia = x.inicio.as_deref().and_then(|d| ler_data(d).ok()).ok_or_else(|| Erro::interno("início"))?;
-    if ocorrencias::vinculo_da_pessoa(conn, &pessoa.id, dia).is_err() {
+    let vinculo = pessoa.map(|p| ocorrencias::vinculo_da_pessoa(conn, &p.id, dia)).transpose();
+    let Ok(vinculo) = vinculo else {
         // Não trava o arquivo: a linha fica de fora, com aviso. Corrigido o cadastro, a prévia
         // (recalculada a cada leitura) passa a mostrá-la como nova.
         return Ok((
@@ -1254,11 +1535,42 @@ fn conferir(
             Some(PendenciaLinha::SemVinculo),
             Some(format!(
                 "{} sem vínculo nesta data (antes da admissão ou depois do desligamento): não entra",
-                pessoa.nome
+                pessoa.map_or("", |p| p.nome.as_str())
             )),
         ));
-    }
-    match ocorrencias::conferir_dados(conn, vis, &dados(&pessoa.id, tipo_id, x)) {
+    };
+    let extra = match extra {
+        None => None,
+        Some((modalidade, pago, pago_em, fornecedor_id)) => {
+            let pedir = |motivo: String| {
+                Ok((SituacaoLinha::Pendente, Some(PendenciaLinha::SemModalidade), Some(motivo)))
+            };
+            let Some(modalidade) = modalidade else {
+                return pedir("modalidade do extra não reconhecida: escolha".to_string());
+            };
+            let tipo: Option<String> = vinculo
+                .map(|v| conn.query_row("SELECT tipo FROM vinculo WHERE id = ?1", [v], |r| r.get(0)))
+                .transpose()?;
+            if modalidade == ModalidadeExtra::Terceirizado && fornecedor_id.is_none() {
+                return pedir(
+                    "o terceirizado pede o fornecedor: escolha outra ou ignore a linha".to_string(),
+                );
+            }
+            if let Some(e) = efeito
+                && let Err(Erro::Invalido(m)) =
+                    ocorrencias::conferir_modalidade(modalidade, e, tipo.as_deref())
+            {
+                return pedir(m);
+            }
+            Some(ExtraImportado { modalidade, pago, pago_em, fornecedor_id })
+        }
+    };
+    match ocorrencias::conferir_dados(
+        conn,
+        vis,
+        &dados(pessoa.map(|p| p.id.as_str()), tipo_id, x),
+        extra.as_ref(),
+    ) {
         Ok(()) => Ok((SituacaoLinha::Nova, None, None)),
         Err(Erro::Invalido(m) | Erro::InvalidoCodigo { mensagem: m, .. }) => {
             Ok((SituacaoLinha::Erro, None, Some(m)))
@@ -1287,6 +1599,9 @@ pub fn relatorio(conn: &Connection, id: &str) -> Result<crate::exportacao::Tabel
         "Fim",
         "Minutos",
         "Observação",
+        "Modalidade",
+        "Pago",
+        "Fornecedor",
         "Resultado",
         "Motivo",
     ];
@@ -1305,6 +1620,14 @@ pub fn relatorio(conn: &Connection, id: &str) -> Result<crate::exportacao::Tabel
                     x.fim.clone().unwrap_or_default(),
                     x.minutos.map(|m| m.to_string()).unwrap_or_default(),
                     x.observacao.clone().unwrap_or_default(),
+                    x.modalidade.map(|m| m.rotulo().to_string()).unwrap_or_default(),
+                    match (&x.pago_em, x.pago) {
+                        (Some(d), _) => d.clone(),
+                        (None, Some(true)) => "sim".into(),
+                        (None, Some(false)) => "não".into(),
+                        (None, None) => String::new(),
+                    },
+                    x.fornecedor_nome.clone().or_else(|| x.fornecedor_texto.clone()).unwrap_or_default(),
                     situacao(x.situacao).into(),
                     x.motivo.clone().unwrap_or_default(),
                 ]
@@ -1323,6 +1646,18 @@ pub struct DecisaoDeLinha {
     /// `importar` (repetida) ou `ignorar`; `null` volta ao automático.
     #[serde(default)]
     pub acao: Option<DecisaoLinha>,
+    /// Modalidade do extra desta linha; `null` volta ao automático. Cada item substitui as duas
+    /// escolhas da linha.
+    #[serde(default)]
+    pub modalidade: Option<ModalidadeExtra>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct DecisaoExtrasPagos {
+    pub marcado: bool,
+    /// `AAAA-MM`; `null` = o padrão.
+    #[serde(default)]
+    pub ate: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
@@ -1340,6 +1675,12 @@ pub struct PedidoDecisoes {
     pub tipos_desfeitos: Vec<String>,
     #[serde(default)]
     pub linhas: Vec<DecisaoDeLinha>,
+    #[serde(default)]
+    pub extras_pagos: Option<DecisaoExtrasPagos>,
+    #[serde(default)]
+    pub fornecedores: Vec<DecisaoFornecedor>,
+    #[serde(default)]
+    pub fornecedores_desfeitos: Vec<String>,
 }
 
 fn exigir_analisado(l: &Lote) -> Result<(), Erro> {
@@ -1412,12 +1753,44 @@ pub fn decidir(tx: &Transaction<'_>, id: &str, p: &PedidoDecisoes) -> Result<Imp
             DecisaoLinha::Ignorar => "ignorar",
         });
         let n = tx.execute(
-            "UPDATE importacao_linha SET decisao = ?3 WHERE lote_id = ?1 AND n = ?2",
-            params![id, d.n, acao],
+            "UPDATE importacao_linha SET decisao = ?3, decisao_modalidade = ?4 WHERE lote_id = ?1 AND n = ?2",
+            params![id, d.n, acao, d.modalidade.map(ModalidadeExtra::codigo)],
         )?;
         if n == 0 {
             return Err(Erro::Invalido(format!("linha {} não está nesta importação", d.n)));
         }
+    }
+    for d in &p.fornecedores {
+        if !atual.fornecedores.iter().any(|x| x.chave == d.chave) {
+            return Err(Erro::Invalido("fornecedor que não está nesta importação".into()));
+        }
+        let existe: bool = tx.query_row(
+            "SELECT EXISTS (SELECT 1 FROM fornecedor WHERE id = ?1)",
+            [&d.fornecedor_id],
+            |r| r.get(0),
+        )?;
+        if !existe {
+            return Err(Erro::Invalido("fornecedor inexistente".into()));
+        }
+        tx.execute(
+            "INSERT INTO importacao_fornecedor (lote_id, chave, fornecedor_id) VALUES (?1, ?2, ?3)
+             ON CONFLICT (lote_id, chave) DO UPDATE SET fornecedor_id = excluded.fornecedor_id",
+            params![id, d.chave, d.fornecedor_id],
+        )?;
+    }
+    for chave in &p.fornecedores_desfeitos {
+        tx.execute("DELETE FROM importacao_fornecedor WHERE lote_id = ?1 AND chave = ?2", [id, chave])?;
+    }
+    if let Some(e) = &p.extras_pagos {
+        if let Some(a) = &e.ate
+            && (a.len() != 7 || ler_data(&format!("{a}-01")).is_err())
+        {
+            return Err(Erro::Invalido("competência inválida (use AAAA-MM)".into()));
+        }
+        tx.execute(
+            "UPDATE importacao_lote SET extras_pagos = ?2, extras_pagos_ate = ?3 WHERE id = ?1",
+            params![id, e.marcado, e.ate],
+        )?;
     }
     tx.execute("UPDATE importacao_lote SET versao = versao + 1 WHERE id = ?1", [id])?;
     vista(tx, id)
@@ -1482,15 +1855,20 @@ pub fn aplicar(
         let _lote = EmLote::iniciar(id);
         let _origem = ComOrigem::iniciar("importacao");
         for x in v.linhas.iter().filter(|x| x.situacao == SituacaoLinha::Nova) {
-            let pessoa = x
-                .pessoa_chave
-                .as_deref()
-                .and_then(|k| pessoa_de.get(k))
-                .ok_or_else(|| Erro::interno("pessoa da linha"))?;
+            let pessoa = x.pessoa_chave.as_deref().and_then(|k| pessoa_de.get(k)).copied();
+            if pessoa.is_none() && x.pessoa_texto.is_some() {
+                return Err(Erro::interno("pessoa da linha"));
+            }
             let tipo = x.tipo_id.as_deref().ok_or_else(|| Erro::interno("tipo"))?;
             let bruta = brutas.get(&x.n).ok_or_else(|| Erro::interno("linha"))?;
-            let oid =
-                ocorrencias::criar_ocorrencia(tx, usuario_id, vis, None, &dados(pessoa, tipo, bruta))?.id;
+            let extra = x.modalidade.zip(x.pago).map(|(modalidade, pago)| ExtraImportado {
+                modalidade,
+                pago,
+                pago_em: x.pago_em.clone(),
+                fornecedor_id: x.fornecedor_id.clone(),
+            });
+            let d = dados(pessoa, tipo, bruta);
+            let oid = ocorrencias::criar_importada(tx, usuario_id, vis, &d, extra.as_ref())?.id;
             tx.execute(
                 "UPDATE ocorrencia SET origem = 'importacao', ref_externa = ?2 WHERE id = ?1",
                 params![oid, format!("{id}:{}", x.n)],
@@ -1550,13 +1928,14 @@ pub fn aplicar(
 
 /// Linhas inventadas no modelo, para os `nomes` dados: falta, atestado e anotação de cada um,
 /// uma repetida, um tipo desconhecido e uma pessoa desconhecida. Datas a partir de `inicio`.
-pub fn linhas_sinteticas(nomes: &[&str], inicio: Date) -> Vec<[String; 6]> {
+pub fn linhas_sinteticas(nomes: &[&str], inicio: Date) -> Vec<[String; 9]> {
     let dia = |n: i64| {
         let d = inicio + Duration::days(n);
         format!("{:02}/{:02}/{}", d.day(), u8::from(d.month()), d.year())
     };
     let linha = |p: &str, t: &str, n: i64| {
-        [p.to_string(), t.to_string(), dia(n), String::new(), String::new(), String::new()]
+        let v = String::new;
+        [p.to_string(), t.to_string(), dia(n), v(), v(), v(), v(), v(), v()]
     };
     let mut saida = Vec::new();
     for (i, nome) in nomes.iter().enumerate() {

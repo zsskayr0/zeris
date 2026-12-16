@@ -209,7 +209,7 @@ async fn matricula_cpf_nome_decisoes_aplicar_repetir_e_desfazer() {
         ["Caio Repetido", "Falta", "05/10/2025", "", "", "ambígua"],
         ["Pessoa Desconhecida Exemplo", "Falta", "05/10/2025", "", "", ""],
         ["Bia Exemplo", "Tipo Inventado", "06/10/2025", "", "", ""],
-        ["Bia Exemplo", "Extra", "07/10/2025", "", "", "extra não entra"],
+        ["Bia Exemplo", "Troca de plantão", "07/10/2025", "", "", "troca não entra"],
         ["Bia Exemplo", "Falta", "08/10/2025", "", "90", "minutos em tipo sem horas"],
         ["Bia Exemplo", "Falta", "01/01/2024", "", "", "antes da admissão"],
     ];
@@ -220,7 +220,7 @@ async fn matricula_cpf_nome_decisoes_aplicar_repetir_e_desfazer() {
     let motivo = |n: usize| v["linhas"][n]["motivo"].as_str().unwrap_or_default().to_string();
     assert_eq!((r["total"].as_u64(), r["novas"].as_u64()), (Some(11), Some(4)), "{}", v["linhas"]);
     assert_eq!(r["ignoradas"], 2, "a repetida e a anterior à admissão");
-    assert_eq!(r["erros"], 2, "extra e minutos: {}", v["linhas"]);
+    assert_eq!(r["erros"], 2, "troca e minutos: {}", v["linhas"]);
     assert_eq!(r["pendentes"], 3, "ambígua, desconhecida e tipo: {}", v["linhas"]);
     assert_eq!(v["pendencias"]["sem_vinculo"], 1);
     assert!(motivo(10).contains("antes da admissão"), "{}", motivo(10));
@@ -367,7 +367,10 @@ async fn modelo_para_baixar_e_quem_pode() {
     let a = ambiente();
     a.pessoa("Ana Exemplo", "2025-01-01").await;
     let (s, texto) = a.pedir_texto("/api/v1/importacoes/ocorrencias/modelo.csv").await;
-    assert_eq!((s, texto.as_str()), (StatusCode::OK, "\u{feff}Pessoa;Tipo;Início;Fim;Horas;Observação\r\n"));
+    assert_eq!(
+        (s, texto.as_str()),
+        (StatusCode::OK, "\u{feff}Pessoa;Tipo;Início;Fim;Horas;Observação;Modalidade;Pago;Fornecedor\r\n")
+    );
     let modelo = a.estado.banco.ler_sync(importacao::modelo_xlsx).unwrap();
     let mut wb: calamine::Xlsx<_> = calamine::open_workbook_from_rs(Cursor::new(modelo)).unwrap();
     use calamine::Reader;
@@ -386,4 +389,141 @@ async fn modelo_para_baixar_e_quem_pode() {
     let (s, e) = a.enviar(b"%PDF-1.4 sintetico".to_vec()).await;
     assert_eq!((s, e["erro"].as_str()), (StatusCode::UNPROCESSABLE_ENTITY, Some("planilha_invalida")), "{e}");
     assert_eq!(a.contar("SELECT count(*) FROM importacao_lote"), 0);
+}
+
+/// O formato real que entra primeiro: 6 colunas, BOM, `;`, CRLF e `#matrícula`.
+#[tokio::test]
+async fn extras_modalidade_deduzida_pagos_por_competencia_e_livro() {
+    let a = ambiente();
+    let (ana, _) = elenco(&a).await;
+    let mes_atual = a
+        .estado
+        .banco
+        .ler_sync(|c| Ok(c.query_row("SELECT strftime('%d/%m/%Y', 'now')", [], |r| r.get::<_, String>(0))?))
+        .unwrap();
+    let cabecalho = "\u{feff}Pessoa;Tipo;Início;Fim;Horas;Observação;Modalidade;Pago\r\n";
+    let arquivo = format!(
+        "{cabecalho}#88;Extra;01/10/2025;01/10/2025;;histórico\r\n\
+         #88;Extra;02/10/2025;02/10/2025;;;;não\r\n\
+         #88;Extra;03/10/2025;;;;;05/11/2025\r\n\
+         #88;Extra;04/10/2025;;;;No contracheque\r\n\
+         #88;Extra;05/10/2025;;;;Externo conhecido\r\n\
+         #88;Extra;{mes_atual}\r\n\
+         #88;Extra;01/01/2024;;;antes da admissão\r\n"
+    );
+    let (s, v) = a.enviar(arquivo.into_bytes()).await;
+    assert_eq!(s, StatusCode::CREATED, "{v}");
+    assert_eq!(v["resumo"]["novas"], 5, "{}", v["linhas"]);
+    assert_eq!(v["resumo"]["pendentes"], 1);
+    assert_eq!(v["resumo"]["ignoradas"], 1);
+    assert_eq!(v["pendencias"]["sem_modalidade"], 1);
+    let l = |n: usize| v["linhas"][n].clone();
+    assert_eq!((l(0)["modalidade"].as_str(), l(0)["pago"].as_bool()), (Some("interno_por_fora"), Some(true)));
+    assert_eq!(l(1)["pago"], false, "na linha, Pago = não vale");
+    assert_eq!(l(2)["pago_em"], "2025-11-05");
+    assert_eq!(l(4)["pendencia"], "sem_modalidade");
+    assert_eq!(l(5)["pago"], false, "competência atual: a pagar");
+    assert_eq!((v["extras"]["pagos"].as_u64(), v["extras"]["a_pagar"].as_u64()), (Some(3), Some(2)));
+    let id = v["id"].as_str().unwrap().to_string();
+    let caminho = format!("/api/v1/importacoes/{id}");
+
+    // Desmarcada a opção, só o que a linha diz entra como pago.
+    let decisoes = format!("{caminho}/decisoes");
+    let v = a.ok("PUT", &decisoes, Some(json!({ "versao": 1, "extras_pagos": { "marcado": false } }))).await;
+    assert_eq!(v["extras"]["pagos"], 1);
+    let v = a
+        .ok(
+            "PUT",
+            &decisoes,
+            Some(json!({
+                "versao": 2,
+                "extras_pagos": { "marcado": true },
+                "linhas": [{ "n": 5, "modalidade": "interno_por_fora" }],
+            })),
+        )
+        .await;
+    assert_eq!(v["resumo"]["novas"], 6, "{}", v["linhas"]);
+    a.ok("POST", &format!("{caminho}/aplicar"), Some(json!({ "versao": 3 }))).await;
+    assert_eq!(a.contar("SELECT count(*) FROM ocorrencia_extra WHERE valor_centavos IS NULL"), 6);
+    assert_eq!(
+        a.contar("SELECT count(*) FROM ocorrencia_extra WHERE pagamento = 'pago' AND pago_em IS NULL"),
+        3,
+        "as três sem data até a competência paga"
+    );
+
+    let pagos = a.ok("GET", "/api/v1/extras?aba=pagos", None).await;
+    let abertos = a.ok("GET", "/api/v1/extras?aba=a_pagar", None).await;
+    let texto = format!("{pagos}{abertos}");
+    assert!(texto.contains(&ana) && texto.contains("pago_legado"), "{texto}");
+
+    // Editar a observação de um importado não inventa valor nem dia de pagamento.
+    let g = a.ok("GET", "/api/v1/ocorrencias?competencia=2025-10&por_pagina=100", None).await;
+    let item = g["itens"].as_array().unwrap().iter().find(|i| i["inicio"] == "2025-10-01").unwrap().clone();
+    let mut dados = item["dados"].clone();
+    dados["observacao"] = json!("conferido");
+    dados["versao"] = item["versao"].clone();
+    dados["anterior"] = item["dados"].clone();
+    let oid = item["id"].as_str().unwrap();
+    let (s, e) = a.pedir("direcao", "PUT", &format!("/api/v1/ocorrencias/{oid}"), Some(dados)).await;
+    assert_eq!(s, StatusCode::OK, "{e}");
+    assert_eq!(
+        a.contar("SELECT count(*) FROM ocorrencia_extra WHERE pagamento = 'pago' AND pago_em IS NULL"),
+        3
+    );
+    assert_eq!(a.contar("SELECT count(*) FROM ocorrencia_extra WHERE valor_centavos IS NOT NULL"), 0);
+}
+
+#[tokio::test]
+async fn extra_de_fornecedor_sem_nome_de_quem_trabalhou() {
+    let a = ambiente();
+    a.pessoa("Ana Exemplo", "2025-01-01").await;
+    let f = a.ok("POST", "/api/v1/fornecedores", Some(json!({ "nome": "Cuidadores Exemplo" }))).await;
+    let fornecedor = f["id"].as_str().unwrap().to_string();
+    let linhas = "Pessoa;Tipo;Início;Modalidade;Fornecedor\n\
+                  ;Extra;01/10/2025;;cuidadores exemplo\n\
+                  ;Extra;01/10/2025;;Cuidadores Exemplo\n\
+                  ;Extra;02/10/2025;;Empresa Desconhecida\n\
+                  ;Falta;03/10/2025;;Cuidadores Exemplo\n\
+                  Ana Exemplo;Extra;04/10/2025;;Cuidadores Exemplo\n\
+                  Ana Exemplo;Extra;05/10/2025;Interno por fora;Cuidadores Exemplo\n";
+    let (s, v) = a.enviar(linhas.as_bytes().to_vec()).await;
+    assert_eq!(s, StatusCode::CREATED, "{v}");
+    // Duas linhas iguais do fornecedor são dois extras.
+    assert_eq!(v["resumo"]["novas"], 3, "{}", v["linhas"]);
+    assert_eq!(v["resumo"]["pendentes"], 1);
+    assert_eq!(v["pendencias"]["fornecedores"], 1);
+    assert_eq!(v["linhas"][0]["modalidade"], "terceirizado");
+    assert_eq!(v["linhas"][3]["situacao"], "erro", "fornecedor em falta");
+    assert_eq!(v["linhas"][4]["modalidade"], "terceirizado", "pessoa e fornecedor: a tela aceita");
+    assert_eq!(v["linhas"][5]["situacao"], "erro", "fornecedor só no terceirizado, como na tela");
+
+    let caminho = format!("/api/v1/importacoes/{}", v["id"].as_str().unwrap());
+    let chave = v["fornecedores"].as_array().unwrap().iter().find(|f| f["fornecedor_id"].is_null()).unwrap()
+        ["chave"]
+        .clone();
+    let v = a
+        .ok(
+            "PUT",
+            &format!("{caminho}/decisoes"),
+            Some(json!({ "versao": 1, "fornecedores": [{ "chave": chave, "fornecedor_id": fornecedor }] })),
+        )
+        .await;
+    assert_eq!(v["resumo"]["novas"], 4, "{}", v["linhas"]);
+    a.ok("POST", &format!("{caminho}/aplicar"), Some(json!({ "versao": 2 }))).await;
+    assert_eq!(
+        a.contar(&format!(
+            "SELECT count(*) FROM ocorrencia o JOIN ocorrencia_extra x ON x.ocorrencia_id = o.id
+             WHERE o.fornecedor_id = '{fornecedor}' AND x.modalidade = 'terceirizado' AND x.valor_centavos IS NULL"
+        )),
+        4
+    );
+    assert_eq!(a.contar("SELECT count(*) FROM ocorrencia WHERE vinculo_id IS NULL"), 3);
+    let livro = a.ok("GET", "/api/v1/extras?aba=pagos", None).await.to_string();
+    assert!(livro.contains("Cuidadores Exemplo"), "{livro}");
+
+    // Outro arquivo com os mesmos dois e um terceiro no mesmo dia: só o terceiro é novo.
+    let linhas = "Pessoa;Tipo;Início;Fornecedor\n;Extra;01/10/2025;Cuidadores Exemplo\n\
+                  ;Extra;01/10/2025;Cuidadores Exemplo\n;Extra;01/10/2025;Cuidadores Exemplo\n";
+    let (_, v) = a.enviar(linhas.as_bytes().to_vec()).await;
+    assert_eq!((v["resumo"]["iguais"].as_u64(), v["resumo"]["novas"].as_u64()), (Some(2), Some(1)), "{v}");
 }

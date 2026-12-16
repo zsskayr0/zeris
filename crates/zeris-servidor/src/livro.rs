@@ -730,10 +730,10 @@ fn extras(
         };
         let situacao = if pagamento_livro.is_some() {
             SituacaoExtra::Pago
-        } else if modalidade == Some(ModalidadeExtra::InternoHolerite) {
-            SituacaoExtra::APagarHolerite
         } else if pagamento.as_deref() == Some("pago") {
             SituacaoExtra::PagoLegado
+        } else if modalidade == Some(ModalidadeExtra::InternoHolerite) {
+            SituacaoExtra::APagarHolerite
         } else {
             SituacaoExtra::APagar
         };

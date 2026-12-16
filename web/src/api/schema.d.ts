@@ -4077,8 +4077,18 @@ export interface components {
         };
         DecisaoDeLinha: {
             acao?: components["schemas"]["DecisaoLinha"] | null;
+            modalidade?: components["schemas"]["ModalidadeExtra"] | null;
             /** Format: int64 */
             n: number;
+        };
+        DecisaoExtrasPagos: {
+            /** @description `AAAA-MM`; `null` = o padrão. */
+            ate?: string | null;
+            marcado: boolean;
+        };
+        DecisaoFornecedor: {
+            chave: string;
+            fornecedor_id: string;
         };
         /** @enum {string} */
         DecisaoLinha: "importar" | "ignorar";
@@ -4632,6 +4642,20 @@ export interface components {
             valor_centavos?: number | null;
             valor_motivo?: string | null;
         };
+        /** @description A opção de lote "Extras até a competência X já foram pagos". Só há quando o arquivo tem extra. */
+        ExtrasImportados: {
+            a_pagar: number;
+            marcado: boolean;
+            /**
+             * @description `AAAA-MM` sugerido: a competência anterior à primeira com fechamento (sem fechamento, o mês
+             *     anterior ao atual).
+             */
+            padrao: string;
+            /** @description Extras novos (ou importados) que entram como pagos e como a pagar. */
+            pagos: number;
+            /** @description `AAAA-MM` em vigor. */
+            pagos_ate: string;
+        };
         Extrato: {
             /** @description Da competência mais nova para a mais antiga. */
             competencias: components["schemas"]["CompetenciaExtrato"][];
@@ -4752,6 +4776,14 @@ export interface components {
         };
         /** @enum {string} */
         Formato: "csv" | "xlsx";
+        FornecedorImportado: {
+            chave: string;
+            decidido: boolean;
+            fornecedor_id?: string | null;
+            fornecedor_nome?: string | null;
+            linhas: number;
+            texto: string;
+        };
         FornecedorVista: {
             ativo: boolean;
             /** @description Telefone, e-mail ou nome de quem atende. */
@@ -4896,6 +4928,8 @@ export interface components {
             criado_em: string;
             criado_por?: string | null;
             estado: components["schemas"]["EstadoImportacao"];
+            extras?: components["schemas"]["ExtrasImportados"] | null;
+            fornecedores: components["schemas"]["FornecedorImportado"][];
             id: string;
             linhas: components["schemas"]["LinhaImportada"][];
             nome_arquivo?: string | null;
@@ -5340,6 +5374,9 @@ export interface components {
         LinhaImportada: {
             decisao?: components["schemas"]["DecisaoLinha"] | null;
             fim?: string | null;
+            fornecedor_id?: string | null;
+            fornecedor_nome?: string | null;
+            fornecedor_texto?: string | null;
             inicio?: string | null;
             /**
              * Format: int64
@@ -5348,12 +5385,16 @@ export interface components {
             linha: number;
             /** Format: int64 */
             minutos?: number | null;
+            modalidade?: components["schemas"]["ModalidadeExtra"] | null;
             /** @description Texto curto do porquê. */
             motivo?: string | null;
             /** Format: int64 */
             n: number;
             observacao?: string | null;
             ocorrencia_id?: string | null;
+            /** @description Só em extra: entra como pago (sem valor; sem o dia, se não veio a data). */
+            pago?: boolean | null;
+            pago_em?: string | null;
             pendencia?: components["schemas"]["PendenciaLinha"] | null;
             pessoa_chave?: string | null;
             pessoa_texto?: string | null;
@@ -6183,6 +6224,9 @@ export interface components {
             papel: components["schemas"]["Papel"];
         };
         PedidoDecisoes: {
+            extras_pagos?: components["schemas"]["DecisaoExtrasPagos"] | null;
+            fornecedores?: components["schemas"]["DecisaoFornecedor"][];
+            fornecedores_desfeitos?: string[];
             linhas?: components["schemas"]["DecisaoDeLinha"][];
             pessoas?: components["schemas"]["DecisaoPessoa"][];
             /** @description Pessoas cuja decisão volta ao automático. */
@@ -6345,11 +6389,15 @@ export interface components {
             vinculo_id: string;
         };
         /** @enum {string} */
-        PendenciaLinha: "sem_pessoa" | "pessoa_ambigua" | "sem_tipo" | "sem_vinculo";
+        PendenciaLinha: "sem_pessoa" | "pessoa_ambigua" | "sem_tipo" | "sem_fornecedor" | "sem_modalidade" | "sem_vinculo";
         /** @description Linhas pendentes por motivo; `pessoas` e `tipos` contam textos (não linhas) sem decisão. */
         Pendencias: {
+            /** @description Textos da coluna Fornecedor sem decisão, e as linhas paradas por isso. */
+            fornecedores: number;
             pessoa_ambigua: number;
             pessoas: number;
+            sem_fornecedor: number;
+            sem_modalidade: number;
             sem_pessoa: number;
             sem_tipo: number;
             sem_vinculo: number;

@@ -42,6 +42,34 @@ CREATE INDEX ocorrencia_por_cobre ON ocorrencia (cobre_ocorrencia_id) WHERE cobr
 CREATE UNIQUE INDEX ocorrencia_por_ref_externa ON ocorrencia (origem, ref_externa)
     WHERE ref_externa IS NOT NULL AND excluida_em IS NULL;
 
+-- ---------- extra: o importado não tem valor nem, se pago, o dia ----------
+-- O lançamento pela tela continua exigindo os dois (validação da aplicação).
+CREATE TABLE ocorrencia_extra_nova (
+    ocorrencia_id  TEXT PRIMARY KEY REFERENCES ocorrencia (id),
+    modalidade     TEXT NOT NULL CHECK (modalidade IN (
+                       'interno_holerite', 'interno_por_fora', 'externo_conhecido', 'externo_emergencia',
+                       'terceirizado')),
+    valor_centavos INTEGER CHECK (valor_centavos IS NULL OR valor_centavos >= 0),
+    percentual     INTEGER CHECK (percentual IS NULL OR percentual >= 0),
+    parametro_id   TEXT REFERENCES parametro (id),
+    padrao         INTEGER,
+    valor_motivo   TEXT,
+    pagamento      TEXT CHECK (pagamento IS NULL OR pagamento IN ('a_pagar', 'pago')),
+    pago_em        TEXT CHECK (pago_em IS NULL OR date(pago_em) = pago_em),
+    turno          TEXT CHECK (turno IS NULL OR turno IN ('D', 'N')),
+    CHECK (modalidade <> 'interno_holerite' OR valor_centavos IS NULL),
+    CHECK (modalidade = 'interno_holerite' OR percentual IS NULL),
+    CHECK (modalidade = 'interno_holerite' OR pagamento IS NOT NULL),
+    CHECK (pago_em IS NULL OR pagamento = 'pago')
+) STRICT;
+INSERT INTO ocorrencia_extra_nova (ocorrencia_id, modalidade, valor_centavos, percentual, parametro_id, padrao,
+                                   valor_motivo, pagamento, pago_em, turno)
+    SELECT ocorrencia_id, modalidade, valor_centavos, percentual, parametro_id, padrao, valor_motivo, pagamento,
+           pago_em, turno
+    FROM ocorrencia_extra;
+DROP TABLE ocorrencia_extra;
+ALTER TABLE ocorrencia_extra_nova RENAME TO ocorrencia_extra;
+
 -- ---------- lote de importação: fonte `ocorrencias` ----------
 CREATE TABLE importacao_lote_novo (
     id             TEXT PRIMARY KEY,
@@ -53,6 +81,9 @@ CREATE TABLE importacao_lote_novo (
     relatorio      TEXT,
     -- Avisos da leitura do arquivo (JSON: lista de textos).
     avisos         TEXT,
+    -- "Extras até a competência X já foram pagos": marcado ou não, e X (NULL = o padrão calculado).
+    extras_pagos        INTEGER NOT NULL DEFAULT 1 CHECK (extras_pagos IN (0, 1)),
+    extras_pagos_ate    TEXT,
     criado_em      TEXT NOT NULL,
     criado_por     TEXT NOT NULL REFERENCES usuario (id),
     aplicado_em    TEXT,
@@ -100,6 +131,12 @@ CREATE TABLE importacao_linha (
     fim           TEXT CHECK (fim IS NULL OR date(fim) = fim),
     minutos       INTEGER,
     observacao    TEXT,
+    -- Colunas Modalidade (texto) e Pago (`sim`, `nao` ou a data) como vieram: só valem em extra.
+    modalidade    TEXT,
+    pago          TEXT,
+    decisao_modalidade TEXT,
+    -- Coluna Fornecedor, como veio (extra de terceirizado; a pessoa pode ficar vazia).
+    fornecedor    TEXT,
     -- Problema de leitura; a linha não entra.
     erro          TEXT,
     decisao       TEXT CHECK (decisao IN ('importar', 'ignorar')),
@@ -115,6 +152,14 @@ CREATE TABLE importacao_pessoa (
     acao      TEXT NOT NULL CHECK (acao IN ('pessoa', 'ignorar')),
     pessoa_id TEXT REFERENCES pessoa (id),
     CHECK ((acao = 'pessoa') = (pessoa_id IS NOT NULL)),
+    PRIMARY KEY (lote_id, chave)
+) STRICT;
+
+-- Decisão por texto da coluna Fornecedor que não casa com um fornecedor cadastrado.
+CREATE TABLE importacao_fornecedor (
+    lote_id       TEXT NOT NULL REFERENCES importacao_lote (id),
+    chave         TEXT NOT NULL,
+    fornecedor_id TEXT NOT NULL REFERENCES fornecedor (id),
     PRIMARY KEY (lote_id, chave)
 ) STRICT;
 

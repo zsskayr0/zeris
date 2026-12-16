@@ -491,7 +491,7 @@ export function rotuloExtra(l: LinhaGrade): string | null {
   if (!x) return null;
   const m = MODALIDADES.find((o) => o.valor === x.modalidade)!;
   const valor = x.modalidade === "interno_holerite" ? (x.percentual != null ? formatarPercentual(x.percentual) : null) : x.valor_centavos != null ? formatarReais(x.valor_centavos) : null;
-  const pagamento = x.modalidade === "interno_holerite" ? null : x.pagamento === "pago" ? `pago em ${x.pago_em ? ddmm(x.pago_em) : "?"}` : "a pagar";
+  const pagamento = x.modalidade === "interno_holerite" ? null : x.pagamento === "pago" ? (x.pago_em ? `pago em ${ddmm(x.pago_em)}` : "pago") : "a pagar";
   return [m.curto, valor, pagamento].filter(Boolean).join(" · ");
 }
 
