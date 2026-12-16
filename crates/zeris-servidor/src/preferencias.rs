@@ -81,6 +81,8 @@ pub struct Preferencias {
     pub avatar_matiz: Option<u16>,
     /// Id do símbolo no lugar das iniciais (`[a-z0-9-]{1,40}`); `null` = iniciais.
     pub avatar_simbolo: Option<String>,
+    /// Tela de Documentos: um clique simples num arquivo abre o painel lateral.
+    pub documentos_painel: bool,
 }
 
 impl Default for Preferencias {
@@ -96,6 +98,7 @@ impl Default for Preferencias {
             movimento: Movimento::default(),
             avatar_matiz: None,
             avatar_simbolo: None,
+            documentos_painel: true,
         }
     }
 }
@@ -126,6 +129,8 @@ pub struct PreferenciasParciais {
     /// `null` volta às iniciais.
     #[schema(nullable)]
     pub avatar_simbolo: Option<String>,
+    #[schema(nullable = false)]
+    pub documentos_painel: Option<bool>,
 }
 
 fn invalido(campo: &str, regra: &str) -> Erro {
@@ -177,6 +182,9 @@ pub fn aplicar(p: &Preferencias, parcial: &Value) -> Result<Preferencias, Erro> 
             "avatar_matiz" => novo.avatar_matiz = if v.is_null() { None } else { Some(matiz(c, v)?) },
             "avatar_simbolo" => {
                 novo.avatar_simbolo = if v.is_null() { None } else { Some(identificador(c, v)?) };
+            }
+            "documentos_painel" => {
+                novo.documentos_painel = v.as_bool().ok_or_else(|| invalido(c, "use true ou false"))?;
             }
             _ => return Err(Erro::Invalido(format!("preferência desconhecida: {campo:?}"))),
         }
@@ -231,7 +239,8 @@ mod testes {
             json!({
                 "tema": "escuro", "destaque_matiz": 184, "fonte": "padrao", "tamanho_texto": "normal",
                 "densidade": "confortavel", "menu_recolhido": false, "transparencia": "completa",
-                "movimento": "sistema", "avatar_matiz": null, "avatar_simbolo": null
+                "movimento": "sistema", "avatar_matiz": null, "avatar_simbolo": null,
+                "documentos_painel": true
             })
         );
     }
@@ -246,6 +255,17 @@ mod testes {
         assert_eq!(p.avatar_matiz, None);
         assert_eq!(p.avatar_simbolo.as_deref(), Some("folha"));
         assert_eq!(p.destaque_matiz, MATIZ_PADRAO);
+    }
+
+    #[test]
+    fn documentos_painel_liga_e_desliga() {
+        let p = aplicar(&Preferencias::default(), &json!({ "documentos_painel": false })).unwrap();
+        assert!(!p.documentos_painel);
+        assert!(aplicar(&p, &json!({ "tema": "claro" })).map(|q| !q.documentos_painel).unwrap());
+        assert!(aplicar(&p, &json!({ "documentos_painel": true })).unwrap().documentos_painel);
+        for ruim in [json!({ "documentos_painel": "nao" }), json!({ "documentos_painel": null })] {
+            assert!(aplicar(&p, &ruim).is_err(), "{ruim}");
+        }
     }
 
     #[test]

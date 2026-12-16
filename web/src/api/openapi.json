@@ -29644,6 +29644,11 @@
             "maximum": 359,
             "minimum": 0
           },
+          "documentos_painel": {
+            "type": "boolean",
+            "description": "Tela de Documentos: um clique simples num arquivo abre o painel lateral.",
+            "default": true
+          },
           "fonte": {
             "type": "string",
             "description": "Id da fonte (`[a-z0-9-]{1,40}`). O servidor não conhece o portfólio: a interface volta ao\npadrão se o id não existir.",
@@ -29700,6 +29705,9 @@
             "format": "int32",
             "maximum": 359,
             "minimum": 0
+          },
+          "documentos_painel": {
+            "type": "boolean"
           },
           "fonte": {
             "type": "string"

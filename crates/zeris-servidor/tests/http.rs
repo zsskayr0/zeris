@@ -1015,7 +1015,7 @@ fn padroes() -> Value {
     json!({
         "tema": "escuro", "destaque_matiz": 184, "fonte": "padrao", "tamanho_texto": "normal",
         "densidade": "confortavel", "menu_recolhido": false, "transparencia": "completa",
-        "movimento": "sistema", "avatar_matiz": null, "avatar_simbolo": null
+        "movimento": "sistema", "avatar_matiz": null, "avatar_simbolo": null, "documentos_painel": true
     })
 }
 
@@ -1035,7 +1035,7 @@ async fn preferencias_tem_padroes_e_patch_parcial() {
         &a.estado,
         patch_preferencias(
             &direcao,
-            json!({ "tema": "claro", "menu_recolhido": true, "avatar_simbolo": "folha" }),
+            json!({ "tema": "claro", "menu_recolhido": true, "avatar_simbolo": "folha", "documentos_painel": false }),
         ),
     )
     .await;
@@ -1043,6 +1043,7 @@ async fn preferencias_tem_padroes_e_patch_parcial() {
     let mut esperado = padroes();
     esperado["tema"] = json!("claro");
     esperado["menu_recolhido"] = json!(true);
+    esperado["documentos_painel"] = json!(false);
     esperado["avatar_simbolo"] = json!("folha");
     assert_eq!(corpo, esperado, "devolve o objeto completo");
 

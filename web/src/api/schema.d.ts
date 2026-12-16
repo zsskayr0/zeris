@@ -6611,6 +6611,11 @@ export interface components {
              */
             destaque_matiz: number;
             /**
+             * @description Tela de Documentos: um clique simples num arquivo abre o painel lateral.
+             * @default true
+             */
+            documentos_painel: boolean;
+            /**
              * @description Id da fonte (`[a-z0-9-]{1,40}`). O servidor não conhece o portfólio: a interface volta ao
              *     padrão se o id não existir.
              * @default padrao
@@ -6642,6 +6647,7 @@ export interface components {
             densidade?: components["schemas"]["Densidade"];
             /** Format: int32 */
             destaque_matiz?: number;
+            documentos_painel?: boolean;
             fonte?: string;
             menu_recolhido?: boolean;
             movimento?: components["schemas"]["Movimento"];
