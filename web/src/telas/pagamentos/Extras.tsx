@@ -61,7 +61,9 @@ export function TelaExtras() {
   );
 }
 
-const pagavel = (e: ExtraLinha) => (e.situacao === "a_pagar" || e.situacao === "a_pagar_holerite") && e.valor_sugerido_centavos != null;
+const emAberto = (e: ExtraLinha) => e.situacao === "a_pagar" || e.situacao === "a_pagar_holerite";
+/** `impedimento` (D52): externo sem telefone ou chave PIX não é pago até completar o cadastro. */
+const pagavel = (e: ExtraLinha) => emAberto(e) && !e.impedimento && e.valor_sugerido_centavos != null;
 /** Holerite e PIX não se quitam juntos (o servidor recusa `meios_diferentes`). */
 type MeioExtra = "holerite" | "pix";
 const meioDo = (e: ExtraLinha): MeioExtra => (e.situacao === "a_pagar_holerite" ? "holerite" : "pix");
@@ -213,6 +215,7 @@ function LinhaExtra({ e, children }: { e: ExtraLinha; children?: ReactNode }) {
         <span className="truncate text-sm">{rotuloModalidade(e)}</span>
         {detalhe && <span className="truncate text-xs text-texto-fraco">{detalhe}</span>}
         {e.situacao === "a_pagar_holerite" && e.holerite_a_definir && <span className="text-xs text-aviso">{e.holerite_a_definir}</span>}
+        {emAberto(e) && e.impedimento && <span className="text-xs text-aviso">{e.impedimento}</span>}
       </span>
       {e.calculo_holerite && (
         <Botao variante="fantasma" tamanho="pequeno" aria-expanded={comoChegou} onClick={() => setComoChegou((c) => !c)}>

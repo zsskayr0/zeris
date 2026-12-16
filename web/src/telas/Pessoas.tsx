@@ -125,7 +125,12 @@ const COLUNAS: Coluna[] = [
     id: "telefone",
     titulo: "Telefone",
     padrao: true,
-    celula: (l) => <span className="whitespace-nowrap tabular-nums">{l.telefone ?? "—"}</span>,
+    celula: (l) =>
+      l.a_confirmar.includes("contato") ? (
+        <span className="text-sm whitespace-nowrap text-aviso">Contato a completar</span>
+      ) : (
+        <span className="whitespace-nowrap tabular-nums">{l.telefone ?? "—"}</span>
+      ),
   },
   {
     id: "nascimento",

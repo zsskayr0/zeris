@@ -13,9 +13,18 @@ import { pronto, servidorFalso, usuario } from "@/teste/servidor";
 const HOJE = "2026-12-07";
 type Papel = "direcao" | "administrativo" | "consulta";
 
-function abrir(caminho: string, papel: Papel = "direcao") {
+function abrir(caminho: string, papel: Papel = "direcao", impedimento?: string) {
   const banco = criarBanco(HOJE);
   const rotas = rotasPessoas(banco, { papel });
+  if (impedimento) {
+    const extras = rotas["GET /api/v1/extras"]!;
+    rotas["GET /api/v1/extras"] = async (req, p) => {
+      const r = await extras(req, p);
+      const lista = r.corpo as { grupos: Array<{ beneficiario: { externo?: boolean | null }; extras: Array<{ impedimento?: string }> }> };
+      for (const g of lista.grupos) if (g.beneficiario.externo) for (const e of g.extras) e.impedimento = impedimento;
+      return r;
+    };
+  }
   const corpos: Array<{ rota: string; corpo: unknown }> = [];
   for (const rota of ["POST /api/v1/extras/quitacoes", "POST /api/v1/lancamentos", "POST /api/v1/lancamentos/:id/estorno", "POST /api/v1/vinculos/:id/elegibilidade"]) {
     const m = rotas[rota]!;
@@ -89,6 +98,13 @@ describe("Extras e avulsos", () => {
     expect(within(holerite).getByText(reais(17_528))).toBeInTheDocument();
     await user.click(within(holerite).getByRole("button", { name: "Como chegou" }));
     expect(within(holerite).getByText(/Cargo Fictício: .* ÷ 220 × 12 h × \(1 \+ 60,67%\) =/)).toBeInTheDocument();
+  });
+
+  it("externo com contato a completar: mostra o motivo e não deixa escolher nem pagar", async () => {
+    abrir("/extras", "direcao", "Falta telefone ou chave PIX.");
+    const rita = await grupo("Rita Externa Fictícia");
+    expect(within(rita).getAllByText("Falta telefone ou chave PIX.").length).toBeGreaterThan(0);
+    expect(within(rita).queryByRole("checkbox")).not.toBeInTheDocument();
   });
 
   it("contracheque e PIX não se pagam juntos; o do contracheque vai sem PIX", async () => {

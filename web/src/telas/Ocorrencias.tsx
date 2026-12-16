@@ -94,7 +94,7 @@ export function TelaOcorrencias() {
           <div className="ml-auto flex gap-2 max-md:hidden">
             <Botao variante="fantasma" tamanho="pequeno" onClick={() => void navigate({ to: "/ocorrencias/importar" } as never)}>
               <FileSpreadsheet aria-hidden className="size-4" />
-              Importar do Sentinela
+              Importar ocorrências
             </Botao>
             <Botao variante="secundaria" tamanho="pequeno" onClick={() => setColando(true)}>
               <ClipboardPaste aria-hidden className="size-4" />

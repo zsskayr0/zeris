@@ -1,4 +1,4 @@
-// Pessoas › janela da pessoa sobre a lista (véu escuro e desfocado, como as janelas flutuantes do Ecos): o resumo da
+// Pessoas › janela da pessoa sobre a lista (véu escuro e desfocado): o resumo da
 // ficha, sem sair da tabela. Usa só o que a ficha já busca, então o recorte de sensibilidade é o do servidor.
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";

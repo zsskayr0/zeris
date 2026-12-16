@@ -20,7 +20,7 @@ const TelaImportacoesDocumentos = lazyRouteComponent(() => import("@/telas/docum
 const TelaConvite = lazyRouteComponent(() => import("@/telas/Convite"), "TelaConvite");
 const TelaInstalacao = lazyRouteComponent(() => import("@/telas/Instalacao"), "TelaInstalacao");
 const TelaPessoa = lazyRouteComponent(() => import("@/telas/PessoaPerfil"), "TelaPessoa");
-const TelaImportarSentinela = lazyRouteComponent(() => import("@/telas/importacao/Sentinela"), "TelaImportarSentinela");
+const TelaImportarOcorrencias = lazyRouteComponent(() => import("@/telas/importacao/Ocorrencias"), "TelaImportarOcorrencias");
 const TelaLinhaDoTempo = lazyRouteComponent(() => import("@/telas/LinhaDoTempo"), "TelaLinhaDoTempo");
 const TelaOcorrencias = lazyRouteComponent(() => import("@/telas/Ocorrencias"), "TelaOcorrencias");
 const TelaBeneficios = lazyRouteComponent(() => import("@/telas/beneficios/TelaBeneficios"), "TelaBeneficios");
@@ -295,7 +295,7 @@ const rotaParalelo = createRoute({
   component: TelaParalelo,
 });
 
-/** Importação do Sentinela (F2, fatia 1b): o lote fica na URL, para parar e voltar. */
+/** Importar ocorrências (D51): o lote fica na URL, para parar e voltar. */
 const rotaImportar = createRoute({
   getParentRoute: () => rotaApp,
   path: "/ocorrencias/importar",
@@ -303,7 +303,7 @@ const rotaImportar = createRoute({
     lote: z.string().optional().catch(undefined),
     etapa: z.enum(["decisoes", "previa"]).optional().catch(undefined),
   }),
-  component: TelaImportarSentinela,
+  component: TelaImportarOcorrencias,
 });
 
 /** Mesclar duplicados (só a Direção; a tela avisa os outros papéis). `a` fica, `b` vira lápide. */
