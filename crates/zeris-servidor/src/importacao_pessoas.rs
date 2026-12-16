@@ -28,6 +28,7 @@ const DO_VINCULO: &[&str] = &[
     "admissao",
     "situacao",
     "desligamento",
+    "ultima_informacao",
     "motivo_desligamento",
     "cargo",
     "cargo_confianca",
@@ -255,6 +256,8 @@ struct Vinculo {
     elegibilidade: Option<Elegibilidade>,
     /// Desligado: a data e o motivo, quando se sabe.
     desligamento: Option<(Option<String>, Option<String>)>,
+    /// Desligado sem data: o último dia em que se sabe que estava ativo.
+    ultima_informacao: Option<String>,
 }
 
 fn vinculo(tx: &Transaction<'_>, r: &Registro) -> Result<Vinculo, Erro> {
@@ -295,6 +298,13 @@ fn vinculo(tx: &Transaction<'_>, r: &Registro) -> Result<Vinculo, Erro> {
     if !desligado && motivo.is_some() {
         return Err(invalido("motivo de desligamento numa pessoa ativa"));
     }
+    let ultima_informacao = dia("ultima_informacao")?;
+    if ultima_informacao.is_some()
+        && (data_desligamento.is_some()
+            || r.get("situacao").map(normalizar_busca).as_deref() == Some("ativo"))
+    {
+        return Err(invalido("ultima_informacao: só vale para desligado sem data de desligamento"));
+    }
     let desligamento = desligado.then_some((data_desligamento, motivo));
     let salario = r
         .get("salario_individual")
@@ -322,7 +332,7 @@ fn vinculo(tx: &Transaction<'_>, r: &Registro) -> Result<Vinculo, Erro> {
         salario_individual_centavos: salario,
         historico: desligamento.is_some(),
     };
-    Ok(Vinculo { novo, elegibilidade, desligamento })
+    Ok(Vinculo { novo, elegibilidade, desligamento, ultima_informacao })
 }
 
 /// Mesmo CPF; ou, entre as demais, mesmo nome e mesma data de nascimento.
@@ -493,8 +503,9 @@ type Usados = HashMap<String, bool>;
 fn linha(tx: &Transaction<'_>, autor: &str, r: &Registro, usados: &mut Usados) -> Result<Situacao, Erro> {
     let v = vinculo(tx, r)?;
     let pessoa = achar_pessoa(tx, r)?;
+    let saiu = v.desligamento.is_some() || v.ultima_informacao.is_some();
     let existente = match &pessoa {
-        Some(p) => achar_vinculo(tx, p, &v.novo, v.desligamento.is_some(), usados)?,
+        Some(p) => achar_vinculo(tx, p, &v.novo, saiu, usados)?,
         None => None,
     };
     // Vínculo novo, de pessoa nova ou já cadastrada: é uma criação.
@@ -521,7 +532,7 @@ fn linha(tx: &Transaction<'_>, autor: &str, r: &Registro, usados: &mut Usados) -
     }
 
     // Antes do desligamento, que fecha as séries.
-    usados.insert(vinculo_id.clone(), v.desligamento.is_some());
+    usados.insert(vinculo_id.clone(), saiu);
     let (admissao, tipo): (Option<String>, String) =
         tx.query_row("SELECT inicio, tipo FROM vinculo WHERE id = ?1", [&vinculo_id], |x| {
             Ok((x.get(0)?, x.get(1)?))
@@ -551,6 +562,11 @@ fn linha(tx: &Transaction<'_>, autor: &str, r: &Registro, usados: &mut Usados) -
             }
         };
         efeitos.push(("desligamento".into(), efeito));
+    }
+    if let Some(dia) = &v.ultima_informacao {
+        let dia = ler_data(dia).map_err(|_| invalido("ultima_informacao: data inválida"))?;
+        let efeito = pessoas::registrar_ultima_informacao(tx, autor, &vinculo_id, dia, "cli")?;
+        efeitos.push(("ultima_informacao".into(), efeito));
     }
 
     let divergentes: Vec<String> =

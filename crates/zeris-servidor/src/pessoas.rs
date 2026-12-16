@@ -2677,6 +2677,81 @@ pub(crate) fn desligar_como(
     Ok(v.pessoa_id)
 }
 
+/// Registra ou avança a última data em que se sabe que um desligado sem data estava ativo
+/// (`zeris pessoas importar`). Uma data mais antiga que a gravada diverge e não muda nada.
+pub(crate) fn registrar_ultima_informacao(
+    tx: &Transaction<'_>,
+    usuario_id: &str,
+    vinculo_id: &str,
+    data: Date,
+    origem: &str,
+) -> Result<Efeito, Erro> {
+    let v = carregar_vinculo(tx, vinculo_id)?;
+    if !v.datas.encerramento_desconhecido {
+        return Err(Erro::Invalido(
+            "ultima_informacao: só vale para desligado sem data de desligamento".into(),
+        ));
+    }
+    if v.datas.inicio.is_some_and(|i| data < i) {
+        return Err(Erro::Invalido("ultima_informacao: não pode ser antes da admissão".into()));
+    }
+    let antes = v.datas.ultima_informacao;
+    match antes {
+        Some(a) if a == data => return Ok(Efeito::Igual),
+        Some(a) if a > data => return Ok(Efeito::Diverge),
+        _ => {}
+    }
+    if data > relogio::hoje() {
+        return Err(Erro::Invalido("ultima_informacao: a data não pode ser no futuro".into()));
+    }
+    let outro_depois: bool = tx.query_row(
+        "SELECT EXISTS (SELECT 1 FROM vinculo a JOIN vinculo b
+                          ON b.pessoa_id = a.pessoa_id AND b.tipo = a.tipo AND b.id <> a.id
+                         WHERE a.id = ?1 AND b.inicio > coalesce(a.inicio, '') AND b.inicio <= ?2)",
+        params![vinculo_id, formatar_data(data)],
+        |r| r.get(0),
+    )?;
+    if outro_depois {
+        return Err(Erro::Invalido(
+            "ultima_informacao: a pessoa tem outro vínculo deste regime começando antes desta data".into(),
+        ));
+    }
+    let Some(fim) = data.next_day() else {
+        return Err(Erro::Invalido("data fora do calendário".into()));
+    };
+    let fechadas_em = antes.and_then(Date::next_day);
+    for serie in [
+        Serie::VinculoCargo,
+        Serie::VinculoEscala,
+        Serie::VinculoSalarioExcecao,
+        Serie::VinculoDepartamento,
+        Serie::VinculoElegibilidade,
+    ] {
+        if let Some(de) = fechadas_em {
+            vigencias::estender_fim(tx, serie, vinculo_id, de, fim)?;
+        }
+        vigencias::fechar_tudo(tx, serie, vinculo_id, fim)?;
+    }
+    tx.execute(
+        "UPDATE vinculo SET ultima_informacao = ?2, versao = versao + 1, atualizado_em = ?3 WHERE id = ?1",
+        params![vinculo_id, formatar_data(data), relogio::agora()],
+    )?;
+    auditoria::registrar(
+        tx,
+        Registro {
+            acao: "mudanca",
+            entidade: "vinculo",
+            entidade_id: vinculo_id,
+            usuario_id: Some(usuario_id),
+            antes: Some(json!({ "ultima_informacao": antes.map(formatar_data) })),
+            depois: Some(json!({ "ultima_informacao": formatar_data(data) })),
+            origem,
+            ..Default::default()
+        },
+    )?;
+    Ok(Efeito::Completado)
+}
+
 /// Correção da data de admissão (ex.: cadastro rápido com a data de hoje, ajustada depois).
 #[derive(Debug, Clone, Deserialize, Serialize, utoipa::ToSchema)]
 pub struct CorrecaoAdmissao {

@@ -196,3 +196,37 @@ fn o_modelo_tem_o_essencial_e_o_exemplo_e_aceito_como_cabecalho() {
     let r = ambiente().rodar(&m, true);
     assert_eq!(r.erros(), 1, "{r:?}");
 }
+
+/// Desligado sem data: a última informação preenche, avança e não recua.
+#[test]
+fn ultima_informacao_de_desligado_sem_data() {
+    let a = ambiente();
+    let cab = "matricula;nome;nascimento;regime;admissao;situacao;desligamento;motivo_desligamento;ultima_informacao";
+    let linha = |situacao: &str, desligamento: &str, ultima: &str| {
+        let motivo = if desligamento.is_empty() { "" } else { "saiu" };
+        format!(
+            "{cab}\n41;Pessoa Sem Data;01/02/1990;clt;06/01/2025;{situacao};{desligamento};{motivo};{ultima}\n"
+        )
+    };
+    let situacao = |csv: &str| a.rodar(csv, false).linhas[0].situacao.clone();
+    let ultima = "SELECT count(*) FROM vinculo WHERE encerramento_desconhecido = 1 AND ultima_informacao = ";
+
+    assert_eq!(situacao(&linha("desligado", "", "")), Situacao::Criada);
+    assert_eq!(situacao(&linha("", "", "30/06/2025")), Situacao::Completada);
+    assert_eq!(a.contar(format!("{ultima}'2025-06-30'").leak()), 1);
+    assert_eq!(situacao(&linha("desligado", "", "30/06/2025")), Situacao::JaExiste);
+    assert_eq!(situacao(&linha("", "", "31/08/2025")), Situacao::Completada);
+    assert_eq!(a.contar(format!("{ultima}'2025-08-31'").leak()), 1);
+    assert_eq!(situacao(&linha("", "", "31/07/2025")), Situacao::Diverge(vec!["ultima_informacao".into()]));
+    assert_eq!(a.contar(format!("{ultima}'2025-08-31'").leak()), 1);
+
+    for ruim in [
+        linha("ativo", "", "31/08/2025"),
+        linha("desligado", "31/08/2025", "31/08/2025"),
+        linha("", "", "01/01/2025"),
+    ] {
+        assert!(matches!(situacao(&ruim), Situacao::Erro(_)), "{ruim}");
+    }
+    let ativa = format!("{cab}\n42;Pessoa Ativa;01/02/1990;clt;06/01/2025;;;;30/06/2025\n");
+    assert!(matches!(situacao(&ativa), Situacao::Erro(_)));
+}

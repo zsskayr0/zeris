@@ -341,7 +341,7 @@ fn ler_xlsx(bytes: &[u8]) -> Result<LinhasBrutas, Erro> {
 
 /// CSV com aspas (e quebra de linha dentro delas). O separador é o que mais aparece, fora de
 /// aspas, na primeira linha: `;` ou `,`.
-fn ler_csv(bytes: &[u8]) -> Result<LinhasBrutas, Erro> {
+fn ler_csv(bytes: &[u8]) -> Result<(LinhasBrutas, char), Erro> {
     let t = std::str::from_utf8(bytes)
         .map_err(|_| invalido("o CSV precisa estar em UTF-8 (no Excel: \"CSV UTF-8\")"))?;
     let t = t.trim_start_matches('\u{feff}');
@@ -398,11 +398,52 @@ fn ler_csv(bytes: &[u8]) -> Result<LinhasBrutas, Erro> {
         fecha_campo(&mut campo, &mut atual);
         linhas.push((comeco, atual));
     }
-    Ok(linhas)
+    Ok((linhas, sep))
+}
+
+/// Um separador na Observação sem aspas empurra as colunas seguintes para a direita. Quando a
+/// linha tem mais campos que o cabeçalho e isso aparece (há conteúdo além da última coluna, ou o
+/// que caiu em Modalidade não é uma modalidade), o excesso volta para a Observação. Devolve as
+/// linhas ajustadas.
+fn juntar_observacao(linhas: &mut LinhasBrutas, sep: char) -> Vec<u32> {
+    let Some((i_cab, largura, col)) = linhas
+        .iter()
+        .take(10)
+        .enumerate()
+        .find_map(|(i, (_, l))| colunas(l).map(|(col, _)| (i, l.len(), col)))
+    else {
+        return Vec::new();
+    };
+    let Some(&obs) = col.get(&Coluna::Observacao) else { return Vec::new() };
+    let mut ajustadas = Vec::new();
+    for (numero, l) in linhas.iter_mut().skip(i_cab + 1) {
+        let excesso = l.len().saturating_sub(largura);
+        if excesso == 0 {
+            continue;
+        }
+        let sobra = l[largura..].iter().any(|c| texto(c).is_some());
+        let fora_de_lugar = col.get(&Coluna::Modalidade) == Some(&(obs + 1))
+            && l.get(obs + 1).and_then(texto).is_some_and(|t| modalidade_do_texto(&t).is_none());
+        if !sobra && !fora_de_lugar {
+            continue;
+        }
+        let junto = l[obs..=obs + excesso].iter().map(texto_cru).collect::<Vec<_>>().join(&sep.to_string());
+        l.splice(obs..=obs + excesso, [Data::String(junto)]);
+        ajustadas.push(*numero);
+    }
+    ajustadas
+}
+
+fn texto_cru(c: &Data) -> String {
+    match c {
+        Data::String(s) => s.clone(),
+        _ => String::new(),
+    }
 }
 
 /// Lê um XLSX (detectado pela assinatura de ZIP) ou um CSV.
 pub fn ler_arquivo(bytes: &[u8]) -> Result<Arquivo, Erro> {
+    let mut juntadas = Vec::new();
     let (brutas, mime) = if bytes.starts_with(b"PK\x03\x04") {
         (ler_xlsx(bytes)?, MIME_XLSX)
     } else if bytes.starts_with(&[0xD0, 0xCF, 0x11, 0xE0]) {
@@ -410,9 +451,20 @@ pub fn ler_arquivo(bytes: &[u8]) -> Result<Arquivo, Erro> {
     } else if bytes.starts_with(b"%PDF") || bytes.contains(&0) {
         return Err(invalido("o arquivo não é um XLSX nem um CSV"));
     } else {
-        (ler_csv(bytes)?, MIME_CSV)
+        let (mut linhas, sep) = ler_csv(bytes)?;
+        juntadas = juntar_observacao(&mut linhas, sep);
+        (linhas, MIME_CSV)
     };
-    let (linhas, avisos) = montar(&brutas)?;
+    let (linhas, mut avisos) = montar(&brutas)?;
+    if !juntadas.is_empty() {
+        let quais: Vec<String> = juntadas.iter().take(20).map(u32::to_string).collect();
+        avisos.push(format!(
+            "{} linha(s) com separador na Observação sem aspas: o texto foi juntado na Observação (linhas {}{})",
+            juntadas.len(),
+            quais.join(", "),
+            if juntadas.len() > quais.len() { ", …" } else { "" }
+        ));
+    }
     Ok(Arquivo { linhas, avisos, mime })
 }
 
@@ -2001,6 +2053,38 @@ mod testes {
             assert_eq!((a.linhas[1].linha, a.linhas[1].minutos), (4, Some(45)));
             assert_eq!(a.avisos, ["colunas desconhecidas, ignoradas: Outra"]);
         }
+    }
+
+    #[test]
+    fn separador_na_observacao_sem_aspas() {
+        let cab = "Pessoa;Tipo;Início;Fim;Horas;Observação;Modalidade;Pago;Fornecedor";
+        let a = ler_arquivo(
+            format!(
+                "{cab}\n;Extra;01/03/2026;01/03/2026;;Extra Externo – Cuidador; cobertura X;;;Nonis\n\
+                 ;Extra;01/03/2026;;;\"Com aspas; cobertura X\";;;Nonis\n\
+                 88;Falta;02/03/2026;;;um; dois;;;\n\
+                 88;Extra;03/03/2026;;;sem deslocamento;por fora;sim;;;\n"
+            )
+            .as_bytes(),
+        )
+        .unwrap();
+        let ver: Vec<_> = a
+            .linhas
+            .iter()
+            .map(|l| {
+                (l.observacao.as_deref(), l.modalidade.as_deref(), l.fornecedor.as_deref(), l.erro.as_deref())
+            })
+            .collect();
+        assert_eq!(
+            ver,
+            [
+                (Some("Extra Externo – Cuidador; cobertura X"), None, Some("Nonis"), None),
+                (Some("Com aspas; cobertura X"), None, Some("Nonis"), None),
+                (Some("um; dois"), None, None, None),
+                (Some("sem deslocamento"), Some("por fora"), None, None),
+            ]
+        );
+        assert!(a.avisos.iter().any(|v| v.contains("linhas 2, 4")), "{:?}", a.avisos);
     }
 
     #[test]
