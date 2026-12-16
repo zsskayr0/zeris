@@ -185,16 +185,13 @@ describe("nova pessoa", () => {
     expect(envios.filter((e) => e.chave === "POST /api/v1/pessoas")).toEqual([]);
   });
 
-  it("externo: sem cargo nem escala; pede telefone e chave PIX", async () => {
+  it("externo: sem cargo nem escala; telefone e chave PIX são opcionais no cadastro", async () => {
     const user = userEvent.setup();
     const { app, envios } = abrir();
     const dlg = await janela();
     await user.type(within(dlg).getByRole("textbox", { name: "Nome" }), "Plantonista Inventado");
     await user.click(within(dlg).getByRole("radio", { name: "Externo" }));
     expect(within(dlg).queryByRole("button", { name: /^Cargo:/ })).not.toBeInTheDocument();
-    await user.click(within(dlg).getByRole("button", { name: "Cadastrar" }));
-    expect(within(dlg).getByText("Informe o telefone do externo.")).toBeInTheDocument();
-    expect(within(dlg).getByText("Informe a chave PIX.")).toBeInTheDocument();
     await user.type(within(dlg).getByRole("textbox", { name: "Telefone" }), "contato-ficticio");
     await user.type(within(dlg).getByRole("textbox", { name: "Chave PIX" }), "pix-ficticio@exemplo.invalid");
     await user.click(within(dlg).getByRole("button", { name: "Cadastrar" }));

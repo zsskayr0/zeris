@@ -22612,6 +22612,13 @@
             ],
             "description": "Holerite sem valor: por quê (cargo não marcado, sem salário ou sem parâmetro na data)."
           },
+          "impedimento": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Por que não dá para pagar (externo sem telefone ou chave PIX, D52). Nulo: nada impede."
+          },
           "modalidade": {
             "oneOf": [
               {
@@ -27054,22 +27061,26 @@
       },
       "NovoExterno": {
         "type": "object",
-        "description": "Pessoa externa nova, criada junto com o extra (D31: nome, telefone e PIX).",
+        "description": "Pessoa externa nova, criada junto com o extra (D31). Telefone e PIX podem ficar para depois,\nmas sem eles o extra não se paga (D52).",
         "required": [
-          "nome",
-          "telefone",
-          "pix_chave"
+          "nome"
         ],
         "properties": {
           "nome": {
             "type": "string"
           },
           "pix_chave": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "Chave PIX (o externo recebe por PIX)."
           },
           "telefone": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -29318,7 +29329,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Datas que faltam em algum vínculo (D47): `admissao`, `desligamento`."
+            "description": "O que falta completar: `admissao`, `desligamento` (D47), `cargo`, `escala` e `contato`\n(externo sem telefone ou chave PIX)."
           },
           "afastamento": {
             "oneOf": [

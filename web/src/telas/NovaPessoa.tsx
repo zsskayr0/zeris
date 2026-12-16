@@ -140,9 +140,6 @@ function Formulario({ aoFechar, rapido }: { aoFechar: () => void; rapido: boolea
     if (matricula && !/^(0|[1-9]\d{0,6})$/.test(matricula)) e.matricula = "Use um número de 0 a 9999999.";
     if ((vinculo.tipo === "clt" || vinculo.tipo === "informal") && !vinculo.cargo) e.cargo = "Escolha o cargo.";
     if (vinculo.tipo === "contrato" && !vinculo.especialidade.trim()) e.especialidade = "Informe a especialidade.";
-    // O externo é pago por PIX e chamado por telefone (o servidor exige os dois).
-    if (externo && !readmitindo && !telefone.trim()) e.telefone = "Informe o telefone do externo.";
-    if (externo && !readmitindo && !pix.trim()) e.pix = "Informe a chave PIX.";
     setErros(e);
     return Object.keys(e).length === 0;
   }

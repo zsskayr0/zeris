@@ -398,13 +398,16 @@ pub fn linha(conn: &Connection, vis: Visibilidade, id: &str) -> Result<LinhaGrad
 // Criar, editar, excluir, desfazer
 // =============================================================================================
 
-/// Pessoa externa nova, criada junto com o extra (D31: nome, telefone e PIX).
+/// Pessoa externa nova, criada junto com o extra (D31). Telefone e PIX podem ficar para depois,
+/// mas sem eles o extra não se paga (D52).
 #[derive(Debug, Clone, Deserialize, Serialize, utoipa::ToSchema)]
 pub struct NovoExterno {
     pub nome: String,
-    pub telefone: String,
+    #[serde(default)]
+    pub telefone: Option<String>,
     /// Chave PIX (o externo recebe por PIX).
-    pub pix_chave: String,
+    #[serde(default)]
+    pub pix_chave: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, utoipa::ToSchema)]

@@ -721,3 +721,67 @@ async fn extra_no_holerite_com_valor_memoria_e_comprovante() {
         "UPDATE documento SET categoria_id = '01a25104-d18e-700e-800e-00000000000e' WHERE pessoa_id IS NULL"
     ));
 }
+
+/// D52: externo sem telefone e PIX tem o extra lançado, mas não pago.
+#[tokio::test]
+async fn externo_sem_contato_nao_se_paga() {
+    let a = ambiente();
+    let c = a
+        .ok(
+            "administrativo",
+            "POST",
+            "/api/v1/pessoas",
+            Some(json!({ "nome": "Externa Sem Contato", "tipo": "externo_extra" })),
+        )
+        .await;
+    let pessoa = c["id"].as_str().unwrap();
+    let vinculo = c["vinculo_id"].as_str().unwrap();
+    let extra = |pagamento: &str, pago_em: Value| json!({ "modalidade": "externo_conhecido", "valor_centavos": null, "pagamento": pagamento, "pago_em": pago_em });
+    // O valor padrão precisa existir na data; com ele informado igual ao padrão não pede motivo.
+    let (s, e) = a
+        .pedir(
+            "direcao",
+            "POST",
+            "/api/v1/ocorrencias",
+            Some(json!({ "pessoa_id": pessoa, "tipo_id": EXTRA, "inicio": "2026-12-10",
+                         "extra": extra("pago", json!("2026-12-11")) })),
+        )
+        .await;
+    assert_eq!(
+        (s, e["erro"].as_str()),
+        (StatusCode::UNPROCESSABLE_ENTITY, Some("contato_incompleto")),
+        "{e}"
+    );
+    let oid = a.extra(pessoa, "2026-12-10", extra("a_pagar", Value::Null)).await;
+
+    let l = a.ok("direcao", "GET", "/api/v1/extras?aba=a_pagar", None).await;
+    let item = &l["grupos"][0]["extras"][0];
+    assert!(item["impedimento"].as_str().unwrap().contains("sem telefone e chave PIX"), "{l}");
+    let (s, e) = a
+        .pedir(
+            "direcao",
+            "POST",
+            "/api/v1/extras/quitacoes",
+            Some(json!({ "itens": [{ "ocorrencia_id": oid }], "data": "2026-12-15" })),
+        )
+        .await;
+    assert_eq!(
+        (s, e["erro"].as_str()),
+        (StatusCode::UNPROCESSABLE_ENTITY, Some("contato_incompleto")),
+        "{e}"
+    );
+    let (s, e) = a
+        .pedir(
+            "direcao",
+            "POST",
+            "/api/v1/lancamentos",
+            Some(json!({ "vinculo_id": vinculo, "natureza": "extra_por_fora", "meio": "pix",
+                         "competencia": "2026-12", "data": "2026-12-15", "valor_centavos": 100 })),
+        )
+        .await;
+    assert_eq!(
+        (s, e["erro"].as_str()),
+        (StatusCode::UNPROCESSABLE_ENTITY, Some("contato_incompleto")),
+        "{e}"
+    );
+}

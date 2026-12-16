@@ -14,6 +14,7 @@ use zeris_servidor::db::Banco;
 use zeris_servidor::http::{Estado, rotas};
 use zeris_servidor::{
     auth, backup, contas, escalas_lote, feriados_lote, migracoes, sintetico, snapshot, verificacao,
+    vinculos_lote,
 };
 
 #[derive(Parser)]
@@ -73,6 +74,11 @@ enum Comando {
     Escalas {
         #[command(subcommand)]
         acao: AcaoEscalas,
+    },
+    /// Correções de um vínculo (auditadas com origem `cli`).
+    Vinculos {
+        #[command(subcommand)]
+        acao: AcaoVinculos,
     },
     /// Pessoas e vínculos em massa, a partir de um CSV (auditado com origem `cli`).
     Pessoas {
@@ -254,6 +260,22 @@ enum AcaoCargos {
         #[arg(long)]
         usuario: String,
         /// Só mostra o que faria, sem gravar.
+        #[arg(long)]
+        simular: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum AcaoVinculos {
+    /// Troca para externo um vínculo CLT, informal ou contrato que ainda não tem uso: tira a
+    /// matrícula, o cargo, a escala e o departamento.
+    TornarExterno {
+        #[arg(long)]
+        matricula: i64,
+        /// Login do usuário Direção em nome de quem a correção fica na auditoria.
+        #[arg(long)]
+        usuario: String,
+        /// Só confere se pode, sem gravar.
         #[arg(long)]
         simular: bool,
     },
@@ -566,6 +588,20 @@ fn executar(cli: Cli) -> anyhow::Result<ExitCode> {
                 escalas_lote::estender_inicio(c, modo, &equipe, &usuario, simular)
             })?;
             imprimir_escalas(&r)?;
+        }
+        Comando::Vinculos { acao: AcaoVinculos::TornarExterno { matricula, usuario, simular } } => {
+            let (banco, _) = abrir(&config)?;
+            let r = banco
+                .com_conexao_escrita(|c| vinculos_lote::tornar_externo(c, matricula, &usuario, simular))?;
+            println!(
+                "Vínculo {}: {}.",
+                r.matricula,
+                if r.aplicado {
+                    "agora é externo, sem matrícula"
+                } else {
+                    "pode virar externo (simulação)"
+                }
+            );
         }
         Comando::Feriados { acao: AcaoFeriados::Gerar { ano, usuario, simular } } => {
             let (banco, _) = abrir(&config)?;

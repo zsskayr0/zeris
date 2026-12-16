@@ -4602,6 +4602,8 @@ export interface components {
             fornecedor_id?: string | null;
             /** @description Holerite sem valor: por quê (cargo não marcado, sem salário ou sem parâmetro na data). */
             holerite_a_definir?: string | null;
+            /** @description Por que não dá para pagar (externo sem telefone ou chave PIX, D52). Nulo: nada impede. */
+            impedimento?: string | null;
             modalidade?: components["schemas"]["ModalidadeExtra"] | null;
             observacao?: string | null;
             ocorrencia_id: string;
@@ -5846,12 +5848,15 @@ export interface components {
             /** @description Obrigatória quando a categoria exige validade. */
             valido_ate?: string | null;
         };
-        /** @description Pessoa externa nova, criada junto com o extra (D31: nome, telefone e PIX). */
+        /**
+         * @description Pessoa externa nova, criada junto com o extra (D31). Telefone e PIX podem ficar para depois,
+         *     mas sem eles o extra não se paga (D52).
+         */
         NovoExterno: {
             nome: string;
             /** @description Chave PIX (o externo recebe por PIX). */
-            pix_chave: string;
-            telefone: string;
+            pix_chave?: string | null;
+            telefone?: string | null;
         };
         NovoFeriado: {
             abrangencia: components["schemas"]["AbrangenciaFeriado"];
@@ -6505,7 +6510,10 @@ export interface components {
         };
         /** @description Uma linha da lista de Pessoas (uma por pessoa). */
         PessoaLinha: {
-            /** @description Datas que faltam em algum vínculo (D47): `admissao`, `desligamento`. */
+            /**
+             * @description O que falta completar: `admissao`, `desligamento` (D47), `cargo`, `escala` e `contato`
+             *     (externo sem telefone ou chave PIX).
+             */
             a_confirmar: string[];
             afastamento?: components["schemas"]["AfastamentoResumo"] | null;
             agendadas: components["schemas"]["Agendada"][];

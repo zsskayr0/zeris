@@ -237,7 +237,8 @@ pub struct PessoaLinha {
     /// `•••.•••.•••-NN`; `null` se não há CPF ou para quem não vê a classe `pessoal`.
     pub cpf_mascarado: Option<String>,
     pub agendadas: Vec<Agendada>,
-    /// Datas que faltam em algum vínculo (D47): `admissao`, `desligamento`.
+    /// O que falta completar: `admissao`, `desligamento` (D47), `cargo`, `escala` e `contato`
+    /// (externo sem telefone ou chave PIX).
     pub a_confirmar: Vec<String>,
     /// Só quando `situacao = afastado`: o afastamento aberto na data.
     pub afastamento: Option<AfastamentoResumo>,
@@ -1409,6 +1410,15 @@ pub fn listar(conn: &Connection, papel: Papel, f: &FiltroLista) -> Result<Vec<Pe
                 ),
                 ("desligamento", vinculos.iter().any(|v| v.datas.encerramento_desconhecido)),
                 (
+                    "contato",
+                    (p.telefone.is_none() || p.texto(CampoPessoa::PixChave).is_none())
+                        && vinculos.iter().any(|v| {
+                            v.tipo == TipoVinculo::ExternoExtra
+                                && v.datas.encerramento.is_none()
+                                && !v.datas.encerramento_desconhecido
+                        }),
+                ),
+                (
                     "cargo",
                     vinculos.iter().any(|v| na_casa(v, em) && v.tipo.exige_cargo() && v.cargo.is_empty()),
                 ),
@@ -1880,6 +1890,26 @@ fn historico(
     Ok(eventos)
 }
 
+/// Vínculo externo sem telefone ou chave PIX: o que falta. `None` nos demais e quando há os dois.
+/// Sem eles o extra do externo não se paga (D52).
+pub(crate) fn contato_faltando(conn: &Connection, vinculo_id: &str) -> Result<Option<&'static str>, Erro> {
+    let achado: Option<(bool, bool)> = conn
+        .query_row(
+            "SELECT trim(coalesce(p.telefone, '')) = '', trim(coalesce(p.pix_chave, '')) = ''
+             FROM vinculo v JOIN pessoa p ON p.id = v.pessoa_id
+             WHERE v.id = ?1 AND v.tipo = 'externo_extra'",
+            [vinculo_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?;
+    Ok(match achado {
+        Some((true, true)) => Some("sem telefone e chave PIX"),
+        Some((true, false)) => Some("sem telefone"),
+        Some((false, true)) => Some("sem chave PIX"),
+        _ => None,
+    })
+}
+
 /// [HIPÓTESE] Com quantos dias de antecedência o término da experiência vira pendência.
 pub const DIAS_AVISO_EXPERIENCIA: i64 = 15;
 
@@ -1914,6 +1944,10 @@ fn pendencias(
         }
         if v.encerramento_desconhecido {
             falta("desligamento_a_confirmar", "Desligamento a confirmar");
+        }
+        let fora = matches!(v.situacao, Some(Situacao::Desligado | Situacao::Desconhecida));
+        if !fora && contato_faltando(conn, &v.id)?.is_some() {
+            falta("contato_a_completar", "Contato a completar");
         }
     }
     for v in vistas.iter().filter(|v| matches!(v.situacao, Some(Situacao::Ativo | Situacao::Afastado))) {
@@ -2321,15 +2355,6 @@ fn criar_vinculo(
     };
     // Com o plantão a definir, nem o regime do cargo entra no lugar do que o arquivo disse.
     let tipo_escala = n.tipo_escala.or(regime_cargo).filter(|_| !n.plantao_a_definir);
-    if tipo == TipoVinculo::ExternoExtra {
-        let (telefone, pix): (Option<String>, Option<String>) =
-            tx.query_row("SELECT telefone, pix_chave FROM pessoa WHERE id = ?1", [pessoa_id], |r| {
-                Ok((r.get(0)?, r.get(1)?))
-            })?;
-        if telefone.is_none() || pix.is_none() {
-            return Err(Erro::Invalido("o externo precisa de telefone e chave de pagamento (PIX)".into()));
-        }
-    }
     // Um vínculo aberto por tipo; o novo começa depois do fim do anterior do mesmo tipo.
     type Anterior = (Option<String>, Option<String>, bool, Option<String>);
     let anteriores: Vec<Anterior> = tx

@@ -142,8 +142,8 @@ export function montar(r: Rascunho, ctx: Contexto): { dados: DadosOcorrencia | n
   if (ate === null) erros.ate = "Data final não reconhecida (ou antes do início).";
   let externo: NovoExterno | null = null;
   if (r.pessoa?.tipo === "novo") {
-    // O servidor exige telefone e chave PIX do externo (é por onde o extra é pago).
-    if (!r.pessoa.nome.trim() || !r.pessoa.telefone.trim() || !r.pessoa.pix.trim()) erros.externo = "Informe nome, telefone e chave PIX da pessoa externa.";
+    // Telefone e chave PIX podem ficar para depois (sem eles o extra não se paga).
+    if (!r.pessoa.nome.trim()) erros.externo = "Informe o nome da pessoa externa.";
     externo = { nome: r.pessoa.nome.trim(), telefone: r.pessoa.telefone.trim(), pix_chave: r.pessoa.pix.trim() };
   }
   let dadosExtra: DadosOcorrencia["extra"] = null;

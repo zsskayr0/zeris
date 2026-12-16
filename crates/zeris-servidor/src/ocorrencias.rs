@@ -731,6 +731,19 @@ fn validar(
     if vinculo_id.is_none() && fornecedor_id.is_none() {
         return Err(Erro::Invalido("informe a pessoa".into()));
     }
+    // Marcar como pago agora exige o contato do externo (D52). O importado é histórico.
+    let paga_agora = importado.is_none()
+        && extra.as_ref().is_some_and(|e| {
+            e.pagamento == Some(SituacaoPagamento::Pago)
+                && e.modalidade != ModalidadeExtra::Terceirizado
+                && atual.and_then(|a| a.extra.as_ref()).and_then(|a| a.pagamento) != e.pagamento
+        });
+    if paga_agora
+        && let Some(v) = &vinculo_id
+        && let Some(falta) = pessoas::contato_faltando(conn, v)?
+    {
+        return Err(erro_contato(falta));
+    }
 
     // Cobre: só no extra; a ausência coberta precisa existir.
     let cobre = match d.cobre_ocorrencia_id.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
@@ -796,6 +809,13 @@ fn validar(
         cobre_ocorrencia_id: cobre,
         extra,
     })
+}
+
+pub(crate) fn erro_contato(falta: &str) -> Erro {
+    Erro::InvalidoCodigo {
+        codigo: "contato_incompleto",
+        mensagem: format!("pessoa externa {falta}: complete o cadastro antes de pagar"),
+    }
 }
 
 /// A modalidade combina com o tipo e com o vínculo de quem fez?

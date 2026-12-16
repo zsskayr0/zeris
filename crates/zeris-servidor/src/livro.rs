@@ -441,6 +441,12 @@ pub fn lancar(tx: &Transaction<'_>, usuario_id: &str, n: &NovoLancamento) -> Res
         (Natureza::DescontoMarmita, v) => -v,
         (_, v) => v,
     };
+    if matches!(n.natureza, Natureza::ExtraPorFora | Natureza::ExtraHolerite)
+        && let Some(v) = vinculo_id
+        && let Some(falta) = crate::pessoas::contato_faltando(tx, v)?
+    {
+        return Err(crate::ocorrencias::erro_contato(falta));
+    }
     let pessoa = pessoa_do_vinculo(tx, vinculo_id)?;
     let documento_id = comprovante(
         tx,
@@ -615,6 +621,8 @@ pub struct ExtraLinha {
     pub holerite_a_definir: Option<String>,
     /// Quem faltou (a ausência que o extra cobre), se informado.
     pub cobre_nome: Option<String>,
+    /// Por que não dá para pagar (externo sem telefone ou chave PIX, D52). Nulo: nada impede.
+    pub impedimento: Option<String>,
     /// Só no interno no contracheque (base 1/10000).
     pub percentual: Option<i64>,
     /// Com lançamento ativo.
@@ -759,6 +767,14 @@ fn extras(
             },
             _ => continue,
         };
+        let a_pagar = matches!(situacao, SituacaoExtra::APagar | SituacaoExtra::APagarHolerite);
+        let impedimento = match &vinculo_id {
+            Some(v) if a_pagar && beneficiario.tipo == TipoBeneficiario::Pessoa => {
+                crate::pessoas::contato_faltando(conn, v)?
+                    .map(|f| format!("pessoa externa {f}: complete o cadastro antes de pagar"))
+            }
+            _ => None,
+        };
         let holerite = modalidade == Some(ModalidadeExtra::InternoHolerite);
         let (calculo_holerite, holerite_a_definir) = match (holerite, &vinculo_id) {
             (true, Some(v)) => match calcular_holerite(conn, v, &data)? {
@@ -783,6 +799,7 @@ fn extras(
                 },
                 calculo_holerite,
                 holerite_a_definir,
+                impedimento,
                 cobre_nome,
                 percentual,
                 pagamento: pagamento_livro,
@@ -1001,6 +1018,12 @@ pub fn quitar(tx: &Transaction<'_>, usuario_id: &str, p: &PedidoQuitacao) -> Res
                     mensagem: format!("o extra de {} já está pago", data_br(&l.data)),
                 });
             }
+        }
+        if let Some(falta) = &l.impedimento {
+            return Err(Erro::InvalidoCodigo {
+                codigo: "contato_incompleto",
+                mensagem: format!("o extra de {}: {falta}", data_br(&l.data)),
+            });
         }
         let informado =
             p.itens.iter().find(|i| i.ocorrencia_id.trim() == l.ocorrencia_id).and_then(|i| i.valor_centavos);

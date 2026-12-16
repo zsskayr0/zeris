@@ -73,3 +73,4 @@ pub mod triagem;
 pub mod trocas;
 pub mod verificacao;
 pub mod vigencias;
+pub mod vinculos_lote;

@@ -381,7 +381,7 @@ async fn cpf_validado_e_unico_e_obrigatorios_por_tipo() {
     let (s, e) = a.criar_pessoa(base(&c.to_string()), "chave-cpf-repetido").await;
     assert_eq!((s, e["erro"].as_str()), (StatusCode::CONFLICT, Some("cpf_em_uso")));
 
-    // CLT sem escala entra, com pendência (D48); contrato exige especialidade; externo exige telefone e PIX.
+    // CLT sem escala entra, com pendência (D48); contrato exige especialidade; externo sem telefone e PIX entra, com pendência (D52).
     let (s, e) = a
         .criar_pessoa(
             json!({ "nome": "Felipe Exemplo", "tipo": "clt", "inicio": "2025-01-02", "cargo_id": cargo }),
@@ -396,20 +396,17 @@ async fn cpf_validado_e_unico_e_obrigatorios_por_tipo() {
         )
         .await;
     assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
-    let (s, _) = a
+    let (s, e) = a
         .criar_pessoa(json!({ "nome": "Heitor Exemplo", "tipo": "externo_extra" }), "chave-externo-sem-pix")
         .await;
-    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
-    let (s, e) = a
-        .criar_pessoa(
-            json!({ "nome": "Heitor Exemplo", "tipo": "externo_extra", "telefone": "ramal de teste 3", "pix_chave": "chave-pix-de-teste" }),
-            "chave-externo-com-pix",
-        )
-        .await;
     assert_eq!(s, StatusCode::CREATED, "{e}");
+    let id = e["id"].as_str().unwrap().to_string();
+    let (_, perfil) = a.pedir("consulta", "GET", &format!("/api/v1/pessoas/{id}"), None).await;
+    assert!(perfil["pendencias"].to_string().contains("contato_a_completar"), "{perfil}");
     let (_, externos) = a.pedir("consulta", "GET", "/api/v1/pessoas?visao=externos", None).await;
     assert_eq!(externos[0]["nome"], "Heitor Exemplo");
     assert_eq!(externos[0]["vinculo"]["tipo"], "externo_extra");
+    assert_eq!(externos[0]["a_confirmar"], json!(["contato"]));
     // Plantão sem equipe é recusado.
     let (s, _) = a
         .criar_pessoa(
