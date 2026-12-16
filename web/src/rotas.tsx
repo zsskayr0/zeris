@@ -14,7 +14,7 @@ import { TelaPessoas } from "@/telas/Pessoas";
 const TelaEscala = lazyRouteComponent(() => import("@/telas/escala/Calendario"), "TelaEscala");
 const TelaCapturar = lazyRouteComponent(() => import("@/telas/Capturar"), "TelaCapturar");
 const TelaAClassificar = lazyRouteComponent(() => import("@/telas/documentos/AClassificar"), "TelaAClassificar");
-const TelaAcervo = lazyRouteComponent(() => import("@/telas/documentos/Acervo"), "TelaAcervo");
+const TelaExplorador = lazyRouteComponent(() => import("@/telas/documentos/Explorador"), "TelaExplorador");
 const TelaCruzamento = lazyRouteComponent(() => import("@/telas/documentos/Cruzamento"), "TelaCruzamento");
 const TelaImportacoesDocumentos = lazyRouteComponent(() => import("@/telas/documentos/Importacoes"), "TelaImportacoesDocumentos");
 const TelaConvite = lazyRouteComponent(() => import("@/telas/Convite"), "TelaConvite");
@@ -169,7 +169,16 @@ const rotaCapturar = createRoute({
 const soQuemClassifica = ({ context }: { context: { eu: { capacidades: { editar_dados: boolean } } } }) => {
   if (!context.eu.capacidades.editar_dados) throw redirect({ to: "/capturar", replace: true });
 };
-const rotaAcervo = createRoute({ getParentRoute: () => rotaApp, path: "/documentos", beforeLoad: soQuemClassifica, component: TelaAcervo });
+const rotaAcervo = createRoute({ getParentRoute: () => rotaApp, path: "/documentos",
+  validateSearch: z.object({
+    dep: z.string().max(40).optional().catch(undefined),
+    eq: z.string().max(40).optional().catch(undefined),
+    pessoa: z.string().max(40).optional().catch(undefined),
+    doc: z.string().max(40).optional().catch(undefined),
+  }),
+  beforeLoad: soQuemClassifica,
+  component: TelaExplorador,
+});
 const rotaAClassificar = createRoute({
   getParentRoute: () => rotaApp,
   path: "/documentos/a-classificar",

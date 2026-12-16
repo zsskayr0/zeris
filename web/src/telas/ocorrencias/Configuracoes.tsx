@@ -40,7 +40,7 @@ import { type Filtro, ItemLista, Lista } from "@/componentes/ui/lista";
 import { Seletor } from "@/componentes/ui/seletor";
 import { type DataIso, formatarData, hoje } from "@/lib/datas";
 import { mensagemDeErro } from "@/lib/erros";
-import { ROTULO_CLASSE } from "@/telas/documentos/Acervo";
+import { ROTULO_CLASSE } from "@/telas/documentos/Detalhe";
 import { ErroLista, Grupo, Situacao } from "@/telas/Cadastros";
 import { formatarPercentual, lerPercentual } from "@/telas/ocorrencias/entrada";
 

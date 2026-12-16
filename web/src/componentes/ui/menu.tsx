@@ -121,6 +121,66 @@ export function Menu({
   );
 }
 
+/**
+ * O mesmo menu aberto num ponto da tela (botão direito). Fecha com Esc, Tab, clique fora ou rolagem, e devolve o foco a
+ * quem o tinha.
+ */
+export function MenuNoPonto({ x, y, rotulo, aoFechar, children }: { x: number; y: number; rotulo: string; aoFechar: () => void; children: ReactNode }) {
+  const painel = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState({ left: x, top: y });
+  const fechar = useRef(aoFechar);
+  fechar.current = aoFechar;
+
+  useEffect(() => {
+    const antes = document.activeElement as HTMLElement | null;
+    const el = painel.current!;
+    const caixa = el.getBoundingClientRect();
+    setPos({ left: Math.max(8, Math.min(x, window.innerWidth - caixa.width - 8)), top: Math.max(8, Math.min(y, window.innerHeight - caixa.height - 8)) });
+    el.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    const fora = (e: Event) => {
+      if (!el.contains(e.target as Node)) fechar.current();
+    };
+    document.addEventListener("pointerdown", fora);
+    window.addEventListener("scroll", fora, true);
+    window.addEventListener("resize", fora);
+    return () => {
+      document.removeEventListener("pointerdown", fora);
+      window.removeEventListener("scroll", fora, true);
+      window.removeEventListener("resize", fora);
+      if (!document.activeElement || document.activeElement === document.body) antes?.focus();
+    };
+  }, [x, y]);
+
+  function teclas(e: KeyboardEvent) {
+    const lista = [...(painel.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
+    const atual = lista.indexOf(document.activeElement as HTMLElement);
+    const ir = (i: number) => lista[(i + lista.length) % lista.length]?.focus();
+    if (e.key === "ArrowDown") ir(atual + 1);
+    else if (e.key === "ArrowUp") ir(atual - 1);
+    else if (e.key === "Home") ir(0);
+    else if (e.key === "End") ir(lista.length - 1);
+    else if (e.key === "Escape" || e.key === "Tab") aoFechar();
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
+  return createPortal(
+    <div
+      ref={painel}
+      role="menu"
+      aria-label={rotulo}
+      onKeyDown={teclas}
+      onContextMenu={(e) => e.preventDefault()}
+      className="anima-menu fixed z-50 flex w-64 flex-col rounded-xl border border-borda bg-superficie p-1.5 text-texto shadow-nav"
+      style={pos}
+    >
+      <Fechar.Provider value={aoFechar}>{children}</Fechar.Provider>
+    </div>,
+    document.body,
+  );
+}
+
 /** Item do menu: executa a ação e fecha. */
 export function ItemMenu({
   icone,
