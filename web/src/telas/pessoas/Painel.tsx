@@ -63,7 +63,9 @@ export function PainelPessoa({ id, em, aoFechar }: Props) {
       onClick={(e) => {
         if (e.target === e.currentTarget) fechar();
       }}
-      className="dialogo janela m-auto w-full max-w-6xl overflow-hidden rounded-2xl border border-texto/10 bg-superficie p-0 text-texto shadow-elevada outline-none max-sm:max-w-full"
+      // 30% mais larga que os 72rem anteriores, com folga nas bordas em tela menor.
+      style={{ width: "min(94rem, calc(100vw - 3rem))", maxWidth: "none" }}
+      className="dialogo janela m-auto overflow-hidden rounded-2xl border border-texto/10 bg-superficie p-0 text-texto shadow-elevada outline-none"
     >
       {/* A altura toda da tela, com folga em cima e embaixo (menor em tela baixa). */}
       <div style={{ height: "calc(100dvh - clamp(2rem, 10dvh, 8rem))" }} className="flex flex-col">
@@ -74,7 +76,7 @@ export function PainelPessoa({ id, em, aoFechar }: Props) {
             <X aria-hidden className="size-4" />
           </button>
         </div>
-        <div className="sem-barra flex min-h-0 flex-1 flex-col gap-8 overflow-y-auto overscroll-contain p-6 md:p-12" aria-busy={pessoa.isPending}>
+        <div className="sem-barra flex min-h-0 flex-1 flex-col gap-10 overflow-y-auto overscroll-contain p-6 md:p-16" aria-busy={pessoa.isPending}>
           {pessoa.isError && <Aviso tom="perigo">{mensagemDeErro(pessoa.error)}</Aviso>}
           {pessoa.isPending && <span className="esqueleto h-48 shrink-0 rounded-xl" />}
           {p && (
@@ -88,7 +90,7 @@ export function PainelPessoa({ id, em, aoFechar }: Props) {
             </>
           )}
         </div>
-        <div className="flex shrink-0 justify-end border-t border-texto/8 px-6 py-4 md:px-12">
+        <div className="flex shrink-0 justify-end border-t border-texto/8 px-6 py-5 md:px-16">
           <Link
             to="/pessoas/$id"
             params={{ id }}
