@@ -63,9 +63,10 @@ export function PainelPessoa({ id, em, aoFechar }: Props) {
       onClick={(e) => {
         if (e.target === e.currentTarget) fechar();
       }}
-      className="dialogo janela m-auto w-full max-w-3xl overflow-hidden rounded-2xl border border-texto/10 bg-superficie p-0 text-texto shadow-elevada outline-none max-sm:max-w-full"
+      className="dialogo janela m-auto w-full max-w-6xl overflow-hidden rounded-2xl border border-texto/10 bg-superficie p-0 text-texto shadow-elevada outline-none max-sm:max-w-full"
     >
-      <div style={{ maxHeight: "calc(100dvh - 3rem)" }} className="flex flex-col">
+      {/* A altura toda da tela, com folga em cima e embaixo (menor em tela baixa). */}
+      <div style={{ height: "calc(100dvh - clamp(2rem, 10dvh, 8rem))" }} className="flex flex-col">
         <div className="flex h-10 shrink-0 items-center gap-2 border-b border-texto/10 bg-superficie-elevada pr-1.5 pl-3.5">
           <UserRound aria-hidden className="size-3.5 shrink-0 text-texto-fraco" />
           <span className="min-w-0 flex-1 truncate text-xs font-medium text-texto-suave">{p?.nome ?? "Pessoa"}</span>
@@ -73,7 +74,7 @@ export function PainelPessoa({ id, em, aoFechar }: Props) {
             <X aria-hidden className="size-4" />
           </button>
         </div>
-        <div className="sem-barra flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain p-6" aria-busy={pessoa.isPending}>
+        <div className="sem-barra flex min-h-0 flex-1 flex-col gap-8 overflow-y-auto overscroll-contain p-6 md:p-12" aria-busy={pessoa.isPending}>
           {pessoa.isError && <Aviso tom="perigo">{mensagemDeErro(pessoa.error)}</Aviso>}
           {pessoa.isPending && <span className="esqueleto h-48 shrink-0 rounded-xl" />}
           {p && (
@@ -81,13 +82,13 @@ export function PainelPessoa({ id, em, aoFechar }: Props) {
               <div className="flex items-center gap-4">
                 <Cabecalho p={p} />
               </div>
-              <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
+              <div className="grid gap-x-16 gap-y-10 sm:grid-cols-2">
                 <Resumo p={p} />
               </div>
             </>
           )}
         </div>
-        <div className="flex shrink-0 justify-end border-t border-texto/8 px-6 py-3">
+        <div className="flex shrink-0 justify-end border-t border-texto/8 px-6 py-4 md:px-12">
           <Link
             to="/pessoas/$id"
             params={{ id }}
@@ -107,9 +108,9 @@ function Cabecalho({ p }: { p: PerfilCompleto }) {
   const v = vinculoAtual(p);
   return (
     <>
-      <Avatar nome={p.nome} login={p.id} matiz={null} simbolo={null} foto={p.usuario ? urlFoto(p.usuario.id, p.usuario.foto) : null} className="size-16 shrink-0 text-lg" />
+      <Avatar nome={p.nome} login={p.id} matiz={null} simbolo={null} foto={p.usuario ? urlFoto(p.usuario.id, p.usuario.foto) : null} className="size-20 shrink-0 text-2xl" />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <h2 className="text-2xl leading-tight font-bold">{p.nome}</h2>
+        <h2 className="text-3xl leading-tight font-bold">{p.nome}</h2>
         {p.apelido && <p className="text-sm text-texto-suave">{p.apelido}</p>}
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
           <Matricula n={p.matricula} className="font-semibold text-texto-suave" />
