@@ -215,6 +215,8 @@ use crate::rotas_pessoas as pessoas;
         crate::rotas_fechamento::dispensar_compensacao,
         crate::rotas_ocorrencias::alterar_parametro,
         crate::rotas_importacao::enviar,
+        crate::rotas_importacao::modelo_xlsx,
+        crate::rotas_importacao::modelo_csv,
         crate::rotas_importacao::listar,
         crate::rotas_importacao::uma,
         crate::rotas_importacao::decidir,

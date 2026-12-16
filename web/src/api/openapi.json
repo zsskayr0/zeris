@@ -8297,12 +8297,12 @@
         ]
       }
     },
-    "/api/v1/importacoes/sentinela": {
+    "/api/v1/importacoes/ocorrencias": {
       "post": {
         "tags": [
           "importacao"
         ],
-        "operationId": "enviar_importacao_sentinela",
+        "operationId": "enviar_importacao_ocorrencias",
         "parameters": [
           {
             "name": "nome",
@@ -8315,7 +8315,7 @@
           }
         ],
         "requestBody": {
-          "description": "O XLSX do Relatório Sentinela",
+          "description": "XLSX ou CSV (UTF-8, `;` ou `,`) no modelo do ZERIS",
           "content": {
             "application/octet-stream": {
               "schema": {
@@ -8382,7 +8382,107 @@
             }
           },
           "422": {
-            "description": "`planilha_invalida`: não é XLSX, ou sem as abas de eventos",
+            "description": "`planilha_invalida`: não é XLSX nem CSV, ou sem o cabeçalho Pessoa, Tipo e Início",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/importacoes/ocorrencias/modelo.csv": {
+      "get": {
+        "tags": [
+          "importacao"
+        ],
+        "operationId": "modelo_importacao_ocorrencias_csv",
+        "responses": {
+          "200": {
+            "description": "Modelo: só o cabeçalho (`;`, UTF-8 com BOM)",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só a Direção",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
+    "/api/v1/importacoes/ocorrencias/modelo.xlsx": {
+      "get": {
+        "tags": [
+          "importacao"
+        ],
+        "operationId": "modelo_importacao_ocorrencias_xlsx",
+        "responses": {
+          "200": {
+            "description": "Modelo: cabeçalho e aba Tipos, sem dados de pessoas",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só a Direção",
             "content": {
               "application/json": {
                 "schema": {
@@ -8418,7 +8518,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Prévia recalculada agora: nomes, linhas, contagens por tipo, pendências e hipóteses; depois de aplicada, o relatório",
+            "description": "Prévia recalculada agora: pessoas, tipos, linhas, contagens e pendências; depois de aplicada, o relatório",
             "content": {
               "application/json": {
                 "schema": {
@@ -8544,16 +8644,6 @@
           },
           "409": {
             "description": "`importacao_pendente`, `importacao_encerrada` ou `registro_alterado`",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CorpoErro"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "`confirmar_pago`: diga se os extras com Pago = 1 entram como pagos sem data",
             "content": {
               "application/json": {
                 "schema": {
@@ -8725,7 +8815,7 @@
             }
           },
           "422": {
-            "description": "Pessoa, nome, linha ou tipo inexistente; externo sem telefone e PIX",
+            "description": "Pessoa, linha ou tipo inexistente",
             "content": {
               "application/json": {
                 "schema": {
@@ -8761,7 +8851,7 @@
         ],
         "responses": {
           "200": {
-            "description": "CSV (`;`, UTF-8) com o resultado de cada linha da planilha, fórmulas neutralizadas",
+            "description": "CSV (`;`, UTF-8) com o resultado de cada linha do arquivo, fórmulas neutralizadas",
             "content": {
               "text/csv": {
                 "schema": {
@@ -10055,7 +10145,7 @@
           {
             "name": "origem",
             "in": "query",
-            "description": "`manual`, `legado_planilha` ou `marqponto`.",
+            "description": "`manual`, `importacao` ou `marqponto`.",
             "required": false,
             "schema": {
               "type": "string"
@@ -16621,11 +16711,10 @@
           "exclusao"
         ]
       },
-      "AcaoNome": {
+      "AcaoPessoa": {
         "type": "string",
         "enum": [
           "pessoa",
-          "externo",
           "ignorar"
         ]
       },
@@ -19833,22 +19922,6 @@
           }
         }
       },
-      "ContagemAba": {
-        "type": "object",
-        "required": [
-          "nome",
-          "linhas"
-        ],
-        "properties": {
-          "linhas": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "nome": {
-            "type": "string"
-          }
-        }
-      },
       "ContagemCompetencia": {
         "type": "object",
         "required": [
@@ -19880,12 +19953,6 @@
           "novas": {
             "type": "integer",
             "minimum": 0
-          },
-          "tipo_legado": {
-            "type": [
-              "string",
-              "null"
-            ]
           },
           "tipo_nome": {
             "type": [
@@ -20645,7 +20712,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/DecisaoLinha",
-                "description": "`importar` (duplicata), `ignorar`; `null` volta ao automático."
+                "description": "`importar` (repetida) ou `ignorar`; `null` volta ao automático."
               },
               {
                 "type": "null"
@@ -20655,13 +20722,6 @@
           "n": {
             "type": "integer",
             "format": "int64"
-          },
-          "tipo_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Tipo escolhido para linha sem tipo (ou para trocar o mapeado)."
           }
         }
       },
@@ -20672,37 +20732,41 @@
           "ignorar"
         ]
       },
-      "DecisaoNome": {
+      "DecisaoPessoa": {
         "type": "object",
         "required": [
-          "nome_busca",
+          "chave",
           "acao"
         ],
         "properties": {
           "acao": {
-            "$ref": "#/components/schemas/AcaoNome"
+            "$ref": "#/components/schemas/AcaoPessoa"
           },
-          "nome_busca": {
+          "chave": {
             "type": "string",
-            "description": "`nome_busca` do nome, como a prévia devolve."
+            "description": "`chave` que a prévia devolve."
           },
           "pessoa_id": {
             "type": [
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "DecisaoTipo": {
+        "type": "object",
+        "required": [
+          "chave",
+          "tipo_id"
+        ],
+        "properties": {
+          "chave": {
+            "type": "string",
+            "description": "`chave` que a prévia devolve em `tipos`."
           },
-          "pix_chave": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "telefone": {
-            "type": [
-              "string",
-              "null"
-            ]
+          "tipo_id": {
+            "type": "string"
           }
         }
       },
@@ -23419,6 +23483,23 @@
           }
         }
       },
+      "ImportacaoRef": {
+        "type": "object",
+        "required": [
+          "importacao_id",
+          "linha"
+        ],
+        "properties": {
+          "importacao_id": {
+            "type": "string"
+          },
+          "linha": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Linha no arquivo (1 = primeira)."
+          }
+        }
+      },
       "ImportacaoResumida": {
         "type": "object",
         "required": [
@@ -23469,24 +23550,17 @@
           "estado",
           "versao",
           "criado_em",
-          "abas",
+          "avisos",
           "resumo",
           "pendencias",
           "por_tipo",
           "por_competencia",
-          "nomes",
+          "pessoas",
+          "tipos",
           "linhas",
-          "pode_aplicar",
-          "hipoteses"
+          "pode_aplicar"
         ],
         "properties": {
-          "abas": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ContagemAba"
-            },
-            "description": "Linhas lidas por aba."
-          },
           "aplicado_em": {
             "type": [
               "string",
@@ -23502,6 +23576,13 @@
           "arquivo_sha256": {
             "type": "string"
           },
+          "avisos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Avisos da leitura (ex.: colunas desconhecidas)."
+          },
           "criado_em": {
             "type": "string"
           },
@@ -23509,18 +23590,10 @@
             "type": [
               "string",
               "null"
-            ],
-            "description": "Nome de quem enviou."
+            ]
           },
           "estado": {
             "$ref": "#/components/schemas/EstadoImportacao"
-          },
-          "hipoteses": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Hipóteses que a Direção confirma ao aplicar."
           },
           "id": {
             "type": "string"
@@ -23537,32 +23610,25 @@
               "null"
             ]
           },
-          "nomes": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/NomeImportado"
-            }
-          },
-          "pago_sem_data": {
-            "type": [
-              "boolean",
-              "null"
-            ]
-          },
           "pendencias": {
-            "$ref": "#/components/schemas/Pendencias",
-            "description": "Quantas decisões faltam, por motivo."
+            "$ref": "#/components/schemas/Pendencias"
           },
           "periodo": {
             "oneOf": [
               {
                 "$ref": "#/components/schemas/Periodo",
-                "description": "Primeira e última data lidas."
+                "description": "Primeiro e último início lidos."
               },
               {
                 "type": "null"
               }
             ]
+          },
+          "pessoas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PessoaImportada"
+            }
           },
           "pode_aplicar": {
             "type": "boolean",
@@ -23573,7 +23639,7 @@
             "items": {
               "$ref": "#/components/schemas/ContagemCompetencia"
             },
-            "description": "Novas (ou importadas, depois de aplicar) por competência da data do evento."
+            "description": "Novas (ou importadas) por competência do início."
           },
           "por_tipo": {
             "type": "array",
@@ -23583,6 +23649,12 @@
           },
           "resumo": {
             "$ref": "#/components/schemas/ResumoImportacao"
+          },
+          "tipos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TipoImportado"
+            }
           },
           "versao": {
             "type": "integer",
@@ -24373,47 +24445,6 @@
           }
         }
       },
-      "LegadoVista": {
-        "type": "object",
-        "required": [
-          "importacao_id",
-          "aba",
-          "linha"
-        ],
-        "properties": {
-          "aba": {
-            "type": "string"
-          },
-          "equipe": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Equipe de plantão (aba Externo)."
-          },
-          "importacao_id": {
-            "type": "string"
-          },
-          "linha": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "pago": {
-            "type": [
-              "boolean",
-              "null"
-            ],
-            "description": "\"Pago\" da planilha: `true` = pago, sem data (D34, HIPÓTESE confirmada na importação);\n`false` = não pago; nulo = sem a informação."
-          },
-          "tipo_legado": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Texto do tipo na planilha (\"Atestado Plantão\", \"Extra Externo – Cuidador\"…)."
-          }
-        }
-      },
       "LigacaoClassificacao": {
         "oneOf": [
           {
@@ -25042,19 +25073,19 @@
           "impacto": {
             "$ref": "#/components/schemas/Impacto"
           },
-          "inicio": {
-            "type": "string"
-          },
-          "legado": {
+          "importacao": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/LegadoVista",
-                "description": "Importada do Sentinela (`origem = legado_planilha`): o que a planilha dizia. Legado, sem anexo."
+                "$ref": "#/components/schemas/ImportacaoRef",
+                "description": "Importada (`origem = importacao`): de qual importação e linha do arquivo."
               },
               {
                 "type": "null"
               }
             ]
+          },
+          "inicio": {
+            "type": "string"
           },
           "matricula": {
             "type": [
@@ -25133,21 +25164,11 @@
         "type": "object",
         "required": [
           "n",
-          "aba",
           "linha",
           "situacao",
-          "duplicata"
+          "repetida"
         ],
         "properties": {
-          "aba": {
-            "type": "string"
-          },
-          "data": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "decisao": {
             "oneOf": [
               {
@@ -25158,11 +25179,13 @@
               }
             ]
           },
-          "duplicata": {
-            "type": "boolean",
-            "description": "Duplicata exata de outra linha do arquivo (por padrão, ignorada)."
+          "fim": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
-          "equipe": {
+          "inicio": {
             "type": [
               "string",
               "null"
@@ -25171,26 +25194,27 @@
           "linha": {
             "type": "integer",
             "format": "int64",
-            "description": "Linha na planilha (1 = primeira)."
+            "description": "Linha no arquivo (1 = primeira)."
+          },
+          "minutos": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
           },
           "motivo": {
             "type": [
               "string",
               "null"
             ],
-            "description": "Texto curto do porquê (erro de leitura, sem vínculo, duplicata…)."
+            "description": "Texto curto do porquê."
           },
           "n": {
             "type": "integer",
             "format": "int64"
           },
-          "nome": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "nome_busca": {
+          "observacao": {
             "type": [
               "string",
               "null"
@@ -25199,12 +25223,6 @@
           "ocorrencia_id": {
             "type": [
               "string",
-              "null"
-            ]
-          },
-          "pago": {
-            "type": [
-              "boolean",
               "null"
             ]
           },
@@ -25218,6 +25236,22 @@
               }
             ]
           },
+          "pessoa_chave": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pessoa_texto": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "repetida": {
+            "type": "boolean",
+            "description": "Repete outra linha do arquivo (mesma pessoa, tipo e início); por padrão, ignorada."
+          },
           "situacao": {
             "$ref": "#/components/schemas/SituacaoLinha"
           },
@@ -25227,13 +25261,13 @@
               "null"
             ]
           },
-          "tipo_legado": {
+          "tipo_nome": {
             "type": [
               "string",
               "null"
             ]
           },
-          "tipo_nome": {
+          "tipo_texto": {
             "type": [
               "string",
               "null"
@@ -26197,64 +26231,6 @@
           "pagamento_contratado",
           "compensacao"
         ]
-      },
-      "NomeImportado": {
-        "type": "object",
-        "required": [
-          "nome",
-          "nome_busca",
-          "linhas",
-          "situacao",
-          "sugestoes"
-        ],
-        "properties": {
-          "decisao": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/DecisaoNome"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "linhas": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "nome": {
-            "type": "string"
-          },
-          "nome_busca": {
-            "type": "string"
-          },
-          "pessoa": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/PessoaRef"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "primeira_data": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "situacao": {
-            "$ref": "#/components/schemas/SituacaoNome"
-          },
-          "sugestoes": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PessoaRef"
-            },
-            "description": "Pessoas parecidas (nome com partes em comum), para escolher."
-          }
-        }
       },
       "NovaCategoria": {
         "type": "object",
@@ -28073,13 +28049,6 @@
           "versao"
         ],
         "properties": {
-          "pago_sem_data": {
-            "type": [
-              "boolean",
-              "null"
-            ],
-            "description": "Obrigatório quando há extras com \"Pago\" = 1: `true` grava \"pago, sem data\"; `false` importa\no extra sem a informação de pagamento (D34, HIPÓTESE)."
-          },
           "versao": {
             "type": "integer",
             "format": "int64"
@@ -28164,18 +28133,30 @@
               "$ref": "#/components/schemas/DecisaoDeLinha"
             }
           },
-          "nomes": {
+          "pessoas": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/DecisaoNome"
+              "$ref": "#/components/schemas/DecisaoPessoa"
             }
           },
-          "nomes_desfeitos": {
+          "pessoas_desfeitas": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "Nomes cuja decisão volta ao automático."
+            "description": "Pessoas cuja decisão volta ao automático."
+          },
+          "tipos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DecisaoTipo"
+            }
+          },
+          "tipos_desfeitos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "versao": {
             "type": "integer",
@@ -28710,20 +28691,21 @@
       },
       "Pendencias": {
         "type": "object",
-        "description": "Linhas pendentes por motivo; `nomes` conta nomes (não linhas) ainda sem decisão.",
+        "description": "Linhas pendentes por motivo; `pessoas` e `tipos` contam textos (não linhas) sem decisão.",
         "required": [
-          "nomes",
+          "pessoas",
+          "tipos",
           "sem_pessoa",
           "pessoa_ambigua",
           "sem_tipo",
           "sem_vinculo"
         ],
         "properties": {
-          "nomes": {
+          "pessoa_ambigua": {
             "type": "integer",
             "minimum": 0
           },
-          "pessoa_ambigua": {
+          "pessoas": {
             "type": "integer",
             "minimum": 0
           },
@@ -28736,6 +28718,10 @@
             "minimum": 0
           },
           "sem_vinculo": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "tipos": {
             "type": "integer",
             "minimum": 0
           }
@@ -29044,6 +29030,64 @@
           },
           "pessoa": {
             "$ref": "#/components/schemas/PessoaDoEvento"
+          }
+        }
+      },
+      "PessoaImportada": {
+        "type": "object",
+        "required": [
+          "texto",
+          "chave",
+          "linhas",
+          "situacao",
+          "sugestoes"
+        ],
+        "properties": {
+          "chave": {
+            "type": "string"
+          },
+          "decisao": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DecisaoPessoa"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "linhas": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pessoa": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PessoaRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "primeira_data": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "situacao": {
+            "$ref": "#/components/schemas/SituacaoPessoa"
+          },
+          "sugestoes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PessoaRef"
+            }
+          },
+          "texto": {
+            "type": "string",
+            "description": "Como veio no arquivo (matrícula, CPF ou nome)."
           }
         }
       },
@@ -30454,18 +30498,11 @@
           "ignoradas",
           "pendentes",
           "erros",
-          "importadas",
-          "pago_sem_data",
-          "externos_a_criar"
+          "importadas"
         ],
         "properties": {
           "erros": {
             "type": "integer",
-            "minimum": 0
-          },
-          "externos_a_criar": {
-            "type": "integer",
-            "description": "Pessoas externas que a aplicação vai criar.",
             "minimum": 0
           },
           "ignoradas": {
@@ -30482,11 +30519,6 @@
           },
           "novas": {
             "type": "integer",
-            "minimum": 0
-          },
-          "pago_sem_data": {
-            "type": "integer",
-            "description": "Extras com \"Pago\" = 1 entre as novas: a hipótese (pago, sem data) precisa de confirmação.",
             "minimum": 0
           },
           "pendentes": {
@@ -30853,21 +30885,21 @@
           "importada"
         ]
       },
-      "SituacaoNome": {
-        "type": "string",
-        "enum": [
-          "reconhecido",
-          "decidido",
-          "sem_correspondencia",
-          "ambiguo"
-        ]
-      },
       "SituacaoPagamento": {
         "type": "string",
         "description": "Situação do pagamento do extra (D31: sempre PIX). O lançamento financeiro é da F3.",
         "enum": [
           "a_pagar",
           "pago"
+        ]
+      },
+      "SituacaoPessoa": {
+        "type": "string",
+        "enum": [
+          "reconhecida",
+          "decidida",
+          "sem_correspondencia",
+          "ambigua"
         ]
       },
       "SituacaoPessoaFiltro": {
@@ -31324,6 +31356,44 @@
           "feriado",
           "facultativo"
         ]
+      },
+      "TipoImportado": {
+        "type": "object",
+        "description": "Um texto da coluna Tipo e o tipo do ZERIS para ele.",
+        "required": [
+          "texto",
+          "chave",
+          "linhas",
+          "decidido"
+        ],
+        "properties": {
+          "chave": {
+            "type": "string"
+          },
+          "decidido": {
+            "type": "boolean",
+            "description": "Escolhido nesta importação (senão, reconhecido pelo nome ou atalho)."
+          },
+          "linhas": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "texto": {
+            "type": "string"
+          },
+          "tipo_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tipo_nome": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
       },
       "TipoPendencia": {
         "type": "string",

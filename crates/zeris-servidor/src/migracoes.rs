@@ -100,11 +100,16 @@ pub const MIGRACOES: &[Migracao] = &[
         sql: include_str!("../migracoes/0033_feriado_tipo_e_lugar.sql"),
     },
     Migracao { versao: 34, nome: "instalado_em", sql: include_str!("../migracoes/0034_instalado_em.sql") },
+    Migracao {
+        versao: 35,
+        nome: "importacao_de_ocorrencias",
+        sql: include_str!("../migracoes/0035_importacao_de_ocorrencias.sql"),
+    },
 ];
 
 /// Migrações que recriam tabela com filhas: rodam com as chaves estrangeiras desligadas
 /// (procedimento do SQLite) e só gravam se `foreign_key_check` vier vazio.
-const SEM_CHAVES_ESTRANGEIRAS: &[i64] = &[18, 23, 24, 30];
+const SEM_CHAVES_ESTRANGEIRAS: &[i64] = &[18, 23, 24, 30, 35];
 
 pub fn versao_suportada() -> i64 {
     MIGRACOES.last().map_or(0, |m| m.versao)
@@ -605,6 +610,47 @@ mod testes {
         )
         .unwrap();
     }
+    /// A 0035 recria `ocorrencia` e o lote de importação: nada se perde, a origem antiga vira
+    /// `importacao` e a procedência passa para `ocorrencia_importada`.
+    #[test]
+    fn migra_da_0034_trocando_a_origem_da_importacao() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut conn = abrir_conexao(&dir.path().join("z.db"), false).unwrap();
+        garantir_tabela_controle(&conn).unwrap();
+        for m in &MIGRACOES[..34] {
+            aplicar(&mut conn, m, SEM_CHAVES_ESTRANGEIRAS.contains(&m.versao)).unwrap();
+        }
+        conn.execute_batch(&format!(
+            "INSERT INTO pessoa (id, nome, nome_busca, criado_em, atualizado_em) VALUES
+                ('p1', 'Ana Exemplo', 'ana exemplo', 't', 't');
+             INSERT INTO vinculo (id, pessoa_id, tipo, inicio, matricula, criado_em, atualizado_em) VALUES
+                ('v1', 'p1', 'clt', '2020-01-02', 7, 't', 't');
+             INSERT INTO ocorrencia (id, vinculo_id, tipo_id, inicio, fim, observacao, origem, ref_externa,
+                                     minutos, dias_manuais, dias_derivados_em, registrado_em, versao) VALUES
+                ('o1', 'v1', '{f}', '2026-10-01', '2026-10-02', 'obs', 'manual', NULL, NULL, 1, 't', 't', 3),
+                ('o2', 'v1', '{f}', '2026-10-03', NULL, NULL, 'legado_planilha', 'ref', NULL, 0, 't', 't', 1);",
+            f = "01a25104-d198-7018-8018-000000000018",
+        ))
+        .unwrap();
+        let linhas = |c: &rusqlite::Connection| -> Vec<Vec<rusqlite::types::Value>> {
+            let mut stmt = c.prepare("SELECT * FROM ocorrencia ORDER BY id").unwrap();
+            let n = stmt.column_count();
+            stmt.query_map([], |r| (0..n).map(|i| r.get(i)).collect())
+                .unwrap()
+                .collect::<Result<_, _>>()
+                .unwrap()
+        };
+        let mut antes = linhas(&conn);
+        migrar(&mut conn, &dir.path().join("snap")).unwrap();
+        let origem = rusqlite::types::Value::Text("importacao".into());
+        let i = antes[1].iter().position(|v| *v == rusqlite::types::Value::Text("legado_planilha".into()));
+        antes[1][i.unwrap()] = origem;
+        assert_eq!(linhas(&conn), antes);
+        assert!(
+            conn.execute("UPDATE ocorrencia SET origem = 'legado_planilha' WHERE id = 'o2'", []).is_err()
+        );
+    }
+
     /// A 0032 reabre só o afastamento que o colar gravou como um dia (fim = início): criação com
     /// `lote_id`, sem mexida depois, a partir de 15/12/2026. O resto fica como estava.
     #[test]

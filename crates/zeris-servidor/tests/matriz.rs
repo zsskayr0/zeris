@@ -25,7 +25,7 @@ const TIPO_EXTRA_MATRIZ: &str = "01a25104-d19a-701a-801a-00000000001a";
 
 use zeris_servidor::{
     apuracao, auth, cadastros, contas, documentos, escala, fechamento, ficha, fornecedores, foto, grade,
-    livro, lote, migracoes, ocorrencias, pessoas, sentinela, triagem,
+    importacao_ocorrencias, livro, lote, migracoes, ocorrencias, pessoas, triagem,
 };
 
 const ORIGEM: &str = "http://127.0.0.1:8480";
@@ -262,8 +262,10 @@ const MATRIZ: &[(&str, &str, Acesso, u16)] = &[
     ("post", "/api/v1/compensacoes/{id}/dispensar", Acesso::Direcao, 200),
     // F2: usuário vinculado a uma pessoa.
     ("put", "/api/v1/usuarios/{id}/pessoa", Acesso::Direcao, 200),
-    // F2, fatia 1b: importação do Sentinela.
-    ("post", "/api/v1/importacoes/sentinela", Acesso::Direcao, 201),
+    // D51: importação de ocorrências pelo modelo do ZERIS.
+    ("post", "/api/v1/importacoes/ocorrencias", Acesso::Direcao, 201),
+    ("get", "/api/v1/importacoes/ocorrencias/modelo.xlsx", Acesso::Direcao, 200),
+    ("get", "/api/v1/importacoes/ocorrencias/modelo.csv", Acesso::Direcao, 200),
     ("get", "/api/v1/importacoes", Acesso::Direcao, 200),
     ("get", "/api/v1/importacoes/{id}", Acesso::Direcao, 200),
     ("put", "/api/v1/importacoes/{id}/decisoes", Acesso::Direcao, 200),
@@ -556,25 +558,17 @@ fn troca_nova(a: &Ambiente, n: usize) -> Value {
 /// XLSX sintético diferente a cada chamada.
 fn planilha_matriz(n: usize) -> Vec<u8> {
     let inicio = time::Date::from_calendar_date(2026, time::Month::March, 1).unwrap();
-    sentinela::planilha_sintetica(&[&format!("Pessoa Planilha {n}")], &[], inicio).unwrap()
+    importacao_ocorrencias::arquivo_sintetico(&[&format!("Pessoa Planilha {n}")], inicio, false).unwrap()
 }
 
-/// Importação do Sentinela já analisada, com uma falta da pessoa da matriz (sem pendências).
+/// Importação já analisada, com uma falta da pessoa da matriz (sem pendências).
 fn importacao_nova(a: &Ambiente, n: usize) -> String {
-    let linha = sentinela::LinhaLida {
-        aba: "Eventos - Interno".into(),
-        linha: 2,
-        bruto: json!(["10/03/2026", "Pessoa Matriz", "Falta"]),
-        data: Some(format!("2026-03-{:02}", 1 + n % 28)),
-        nome: Some("Pessoa Matriz".into()),
-        tipo_legado: Some("Falta".into()),
-        equipe: None,
-        pago: None,
-        erro: None,
-        chave: format!("sentinela:matriz:{n}"),
-    };
+    let csv = format!("Pessoa;Tipo;Início\nPessoa Matriz;Falta;{:02}/03/2026\n", 1 + n % 28);
+    let arquivo = importacao_ocorrencias::ler_arquivo(csv.as_bytes()).unwrap();
     let sha = format!("{n:064x}");
-    como_direcao(a, |tx, d| Ok(sentinela::enviar(tx, d, &sha, 1, Some("matriz.xlsx"), &[linha])?.0))
+    como_direcao(a, |tx, d| {
+        Ok(importacao_ocorrencias::enviar(tx, d, &sha, 1, Some("matriz.csv"), &arquivo)?.0)
+    })
 }
 
 /// PDF mínimo gerado na hora (só o cabeçalho conta para o tipo); `n` muda o conteúdo.
@@ -1684,7 +1678,7 @@ async fn cada_papel_recebe_o_status_esperado_em_cada_rota() {
             // As rotas com corpo que não é JSON.
             let imagem = (metodo, caminho) == ("put", "/api/v1/eu/foto");
             let arquivo = (metodo, caminho) == ("post", "/api/v1/arquivos");
-            let planilha = (metodo, caminho) == ("post", "/api/v1/importacoes/sentinela");
+            let planilha = (metodo, caminho) == ("post", "/api/v1/importacoes/ocorrencias");
             let req = match corpo {
                 None if imagem => req.body(Body::from(png_sintetico())),
                 None if arquivo => req.body(Body::from(pdf_sintetico(n))),

@@ -574,6 +574,11 @@ pub(crate) fn vinculo_da_pessoa(conn: &Connection, pessoa_id: &str, dia: Date) -
     })
 }
 
+/// Passa `d` pelas regras do lançamento, sem gravar (prévia da importação).
+pub(crate) fn conferir_dados(conn: &Connection, vis: Visibilidade, d: &DadosOcorrencia) -> Result<(), Erro> {
+    validar(conn, None, d, vis, None).map(|_| ())
+}
+
 fn validar(
     conn: &Connection,
     vinculo_rota: Option<&str>,

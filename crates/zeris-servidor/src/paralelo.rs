@@ -21,10 +21,10 @@ use crate::apuracao::{self, EfeitoNaConta, ItemApuracao, PapelLancamento};
 use crate::erro::Erro;
 use crate::exportacao::{Tabela, neutralizar};
 use crate::ficha::auditar;
+use crate::importacao_ocorrencias::{MIME_XLSX, PessoaRef};
 use crate::livro::reais;
 use crate::pessoas::{normalizar_busca, opcional};
 use crate::relogio;
-use crate::sentinela::{MIME_XLSX, PessoaRef};
 
 const MAX_LINHAS: usize = 2000;
 const MAX_COLUNAS: usize = 60;

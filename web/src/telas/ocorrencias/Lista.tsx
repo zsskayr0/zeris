@@ -156,7 +156,7 @@ function Item({ l, competencia, editavel, aoAbrir }: { l: LinhaGrade; competenci
               <span className="tabular-nums">{l.anexos}</span>
               <span className="sr-only">{l.anexos === 1 ? "anexo" : "anexos"}</span>
             </span>
-          ) : l.legado ? (
+          ) : l.importacao ? (
             <SeloLegado l={l} />
           ) : l.sem_anexo ? (
             <span className="whitespace-nowrap text-aviso">sem anexo</span>

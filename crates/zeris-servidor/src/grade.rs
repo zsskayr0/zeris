@@ -60,7 +60,7 @@ pub struct FiltroGrade {
     /// Ids de equipe, separados por vírgula (a equipe do vínculo no início da ocorrência).
     #[serde(default)]
     pub equipe: Option<String>,
-    /// `manual`, `legado_planilha` ou `marqponto`.
+    /// `manual`, `importacao` ou `marqponto`.
     #[serde(default)]
     pub origem: Option<String>,
     /// Id da pessoa (Perfil › Ocorrências).
@@ -113,8 +113,8 @@ pub struct LinhaGrade {
     pub origem: String,
     pub cobre: Option<RefOcorrencia>,
     pub extra: Option<ExtraVista>,
-    /// Importada do Sentinela (`origem = legado_planilha`): o que a planilha dizia. Legado, sem anexo.
-    pub legado: Option<LegadoVista>,
+    /// Importada (`origem = importacao`): de qual importação e linha do arquivo.
+    pub importacao: Option<ImportacaoRef>,
     /// Troca de plantão: quem assumiu o dia e a outra perna, se houver.
     pub troca: Option<TrocaVista>,
     /// Documentos ligados (📎).
@@ -137,17 +137,10 @@ pub struct TrocaVista {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct LegadoVista {
+pub struct ImportacaoRef {
     pub importacao_id: String,
-    pub aba: String,
+    /// Linha no arquivo (1 = primeira).
     pub linha: i64,
-    /// Texto do tipo na planilha ("Atestado Plantão", "Extra Externo – Cuidador"…).
-    pub tipo_legado: Option<String>,
-    /// Equipe de plantão (aba Externo).
-    pub equipe: Option<String>,
-    /// "Pago" da planilha: `true` = pago, sem data (D34, HIPÓTESE confirmada na importação);
-    /// `false` = não pago; nulo = sem a informação.
-    pub pago: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
@@ -336,20 +329,11 @@ pub fn linha(conn: &Connection, vis: Visibilidade, id: &str) -> Result<LinhaGrad
             pago_em: e.pago_em.clone(),
         }
     });
-    let legado = if completa {
+    let importacao = if completa {
         conn.query_row(
-            "SELECT lote_id, aba, linha, tipo_legado, equipe, pago FROM ocorrencia_legado WHERE ocorrencia_id = ?1",
+            "SELECT lote_id, linha FROM ocorrencia_importada WHERE ocorrencia_id = ?1",
             [id],
-            |r| {
-                Ok(LegadoVista {
-                    importacao_id: r.get(0)?,
-                    aba: r.get(1)?,
-                    linha: r.get(2)?,
-                    tipo_legado: r.get(3)?,
-                    equipe: r.get(4)?,
-                    pago: r.get(5)?,
-                })
-            },
+            |r| Ok(ImportacaoRef { importacao_id: r.get(0)?, linha: r.get(1)? }),
         )
         .optional()?
     } else {
@@ -389,7 +373,7 @@ pub fn linha(conn: &Connection, vis: Visibilidade, id: &str) -> Result<LinhaGrad
         origem,
         cobre,
         extra,
-        legado,
+        importacao,
         troca,
         anexos: if completa { anexos } else { 0 },
         sem_anexo: completa && efeito == EfeitoOcorrencia::Atestado && anexos == 0,

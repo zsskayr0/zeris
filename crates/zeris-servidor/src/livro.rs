@@ -536,8 +536,7 @@ pub enum SituacaoExtra {
     APagarHolerite,
     /// Com lançamento ativo.
     Pago,
-    /// Pago fora do livro: importado do Sentinela com "Pago" = 1, ou marcado como pago na
-    /// ocorrência antes do livro existir.
+    /// Pago fora do livro: marcado como pago na ocorrência, sem lançamento.
     PagoLegado,
 }
 
@@ -672,7 +671,7 @@ fn extras(
 ) -> Result<Vec<ExtraBd>, Erro> {
     let mut stmt = conn.prepare_cached(
         "SELECT o.id, o.inicio, o.vinculo_id, o.fornecedor_id, x.modalidade, x.valor_centavos, x.percentual,
-                x.pagamento, x.pago_em, lg.pago,
+                x.pagamento, x.pago_em,
                 lo.lancamento_id, l.data, lo.valor_centavos,
                 p.id, p.nome, p.apelido, p.pix_chave, f.nome, o.observacao,
                 v.tipo, v.matricula,
@@ -682,7 +681,6 @@ fn extras(
          FROM ocorrencia o
          JOIN ocorrencia_tipo t ON t.id = o.tipo_id AND t.efeito = 'extra'
          LEFT JOIN ocorrencia_extra x ON x.ocorrencia_id = o.id
-         LEFT JOIN ocorrencia_legado lg ON lg.ocorrencia_id = o.id
          LEFT JOIN lancamento_ocorrencia lo ON lo.ocorrencia_id = o.id AND lo.ativo = 1
          LEFT JOIN lancamento l ON l.id = lo.lancamento_id
          LEFT JOIN vinculo v ON v.id = o.vinculo_id
@@ -693,7 +691,7 @@ fn extras(
     )?;
     type Bruto = (
         (String, String, Option<String>, Option<String>, Option<String>, Option<i64>, Option<i64>),
-        (Option<String>, Option<String>, Option<i64>),
+        (Option<String>, Option<String>),
         (Option<String>, Option<String>, Option<i64>),
         (Option<String>, Option<String>, Option<String>, Option<String>, Option<String>, Option<String>),
         (Option<String>, Option<i64>, Option<String>),
@@ -702,17 +700,17 @@ fn extras(
         .query_map(params![de, ate], |r| {
             Ok((
                 (r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?),
-                (r.get(7)?, r.get(8)?, r.get(9)?),
-                (r.get(10)?, r.get(11)?, r.get(12)?),
-                (r.get(13)?, r.get(14)?, r.get(15)?, r.get(16)?, r.get(17)?, r.get(18)?),
-                (r.get(19)?, r.get(20)?, r.get(21)?),
+                (r.get(7)?, r.get(8)?),
+                (r.get(9)?, r.get(10)?, r.get(11)?),
+                (r.get(12)?, r.get(13)?, r.get(14)?, r.get(15)?, r.get(16)?, r.get(17)?),
+                (r.get(18)?, r.get(19)?, r.get(20)?),
             ))
         })?
         .collect::<Result<_, _>>()?;
     let mut saida = Vec::new();
     for (
         (id, data, vinculo_id, fornecedor_id, modalidade, valor, percentual),
-        (pagamento, pago_em, legado_pago),
+        (pagamento, pago_em),
         (lanc_id, lanc_data, lanc_valor),
         (pessoa_id, nome, apelido, pix, fornecedor_nome, observacao),
         (vinculo_tipo, matricula, cobre_nome),
@@ -734,7 +732,7 @@ fn extras(
             SituacaoExtra::Pago
         } else if modalidade == Some(ModalidadeExtra::InternoHolerite) {
             SituacaoExtra::APagarHolerite
-        } else if legado_pago == Some(1) || pagamento.as_deref() == Some("pago") {
+        } else if pagamento.as_deref() == Some("pago") {
             SituacaoExtra::PagoLegado
         } else {
             SituacaoExtra::APagar

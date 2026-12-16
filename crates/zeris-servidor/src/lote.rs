@@ -719,7 +719,7 @@ fn reverter(tx: &Transaction<'_>, usuario_id: &str, papel: Papel, l: &Linha) -> 
         }
         // Troca de plantão (F2, fatia 2): a perna é a ocorrência, excluída pelo braço acima.
         "ocorrencia_troca" if l.acao == "criacao" => {}
-        // Importação do Sentinela (F2, fatia 1b): desfeita, volta a cancelada (o arquivo fica livre
+        // Importação de ocorrências (D51): desfeita, volta a cancelada (o arquivo fica livre
         // para ser enviado de novo). As ocorrências do mesmo lote são excluídas pelo braço acima.
         "importacao_lote" if l.depois["estado"] == "aplicado" => {
             tx.execute(

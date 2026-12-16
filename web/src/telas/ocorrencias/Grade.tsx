@@ -472,17 +472,15 @@ function Celula({ coluna, children, className }: { coluna: number; children?: Re
   );
 }
 
-/** Ocorrência trazida do Sentinela (F2, fatia 1b): de onde veio e o que a planilha dizia, num balão. */
+/** Ocorrência que veio de uma importação: a linha do arquivo, num balão. */
 export function SeloLegado({ l }: { l: LinhaGrade }) {
-  const g = l.legado;
-  if (!g) return null;
-  const pago = g.pago === true ? "; Pago = 1 (pago, sem data)" : g.pago === false ? "; Pago = 0" : "";
-  const texto = `Importado do Sentinela: ${g.aba}, linha ${g.linha}${g.tipo_legado ? `, “${g.tipo_legado}”` : ""}${g.equipe ? `, equipe ${g.equipe}` : ""}${pago}.`;
+  if (!l.importacao) return null;
+  const texto = `Importado, linha ${l.importacao.linha}`;
   return (
     <Dica texto={texto} lado="acima">
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: o balão também abre pelo teclado */}
       <span tabIndex={0} className={cn("rounded text-xs whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-foco", l.sem_anexo ? "text-aviso" : "text-texto-suave")}>
-        {l.sem_anexo ? "legado, sem anexo" : "legado"}
+        {l.sem_anexo ? "importado, sem anexo" : "importado"}
       </span>
     </Dica>
   );
@@ -619,7 +617,7 @@ function LinhaLida({
               <span className="tabular-nums">{l.anexos}</span>
               <span className="sr-only">{l.anexos === 1 ? "anexo" : "anexos"}</span>
             </span>
-          ) : l.legado ? (
+          ) : l.importacao ? (
             <SeloLegado l={l} />
           ) : l.sem_anexo ? (
             <span className="text-xs whitespace-nowrap text-aviso">sem anexo</span>

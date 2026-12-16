@@ -219,7 +219,7 @@ async fn importar_sem_duplicar_simular_classificar_em_massa_e_desfazer() {
     );
     assert_eq!(l[0]["por_pessoa"][0], json!({ "pessoa": null, "quantidade": 1 }), "{l}");
     assert_eq!(l[0]["por_pessoa"][1], json!({ "pessoa": "Ana Documento Exemplo", "quantidade": 2 }));
-    // O Sentinela não enxerga o lote da pasta.
+    // A importação de ocorrências não enxerga o lote da pasta.
     assert_eq!(a.ok("direcao", "GET", "/api/v1/importacoes", None).await, json!([]));
 
     // Prévia de uma pasta: nada muda.

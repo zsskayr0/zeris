@@ -303,18 +303,18 @@ describe("lista de ocorrências", () => {
     await waitFor(() => expect(bo.ocorrencias.some((o) => o.anexos === 1)).toBe(true));
   });
 
-  it("ocorrência importada do Sentinela: selo “legado” com o que a planilha dizia", async () => {
+  it("ocorrência importada: selo com a linha do arquivo", async () => {
     const user = userEvent.setup();
     const { bo } = abrir();
     const atestado = bo.ocorrencias.find((o) => !o.excluida && o.anexos === 0 && o.dados.tipo_id === "to-atestado") ?? bo.ocorrencias[0]!;
-    atestado.legado = { importacao_id: "imp-1", aba: "Eventos - Interno", linha: 7, tipo_legado: "Atestado Plantão", equipe: null, pago: null };
+    atestado.importacao = { importacao_id: "imp-1", linha: 7 };
     await lista();
     // O atestado pode estar em "Em andamento": abre o grupo se houver.
     const grupo = screen.queryByRole("button", { name: /\d+ em andamento/ });
     if (grupo) await user.click(grupo);
-    const selo = await screen.findByText("legado, sem anexo");
+    const selo = await screen.findByText("importado, sem anexo");
     await user.hover(selo);
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("Importado do Sentinela: Eventos - Interno, linha 7, “Atestado Plantão”.");
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Importado, linha 7");
   });
 
   it("a Consulta vê a lista sem \"Nova ocorrência\" e sem Atestados do mês", async () => {

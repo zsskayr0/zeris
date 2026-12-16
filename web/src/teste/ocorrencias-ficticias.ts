@@ -31,8 +31,8 @@ type OcorrenciaInterna = {
   anexos: number;
   versao: number;
   excluida: boolean;
-  /** O que a planilha do Sentinela dizia (só nas importadas). */
-  legado?: LinhaGrade["legado"];
+  /** De qual importação e linha veio (só nas importadas). */
+  importacao?: LinhaGrade["importacao"];
 };
 type ExternoNovo = { id: string; nome: string; telefone: string; vinculo_id: string };
 
@@ -245,7 +245,7 @@ export function rotasOcorrencias(b: Banco, bo: BancoOcorrencias, papel: Papel): 
       minutos: o.dados.minutos ?? null,
       observacao: o.dados.observacao ?? null,
       origem: o.origem,
-      legado: o.legado ?? null,
+      importacao: o.importacao ?? null,
       cobre: coberta ? ref(coberta) : null,
       extra: x
         ? {

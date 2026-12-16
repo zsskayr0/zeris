@@ -125,13 +125,13 @@ enum Comando {
         #[arg(long, env = "ZERIS_ORIGENS", value_delimiter = ',')]
         origens: Vec<String>,
     },
-    /// Desenvolvimento: grava um XLSX sintético com as abas do Relatório Sentinela, usando os
-    /// nomes das pessoas do banco de desenvolvimento (até 6), para testar a importação sem a
-    /// planilha real (ADR 0016). Não grava nada no banco.
-    GerarSentinelaSintetico {
+    /// Desenvolvimento: grava um arquivo sintético no modelo de importação de ocorrências
+    /// (`.xlsx` ou `.csv`, pela extensão), com nomes de pessoas do banco de desenvolvimento
+    /// (até 6). Não grava nada no banco.
+    GerarOcorrenciasSinteticas {
         #[arg(long)]
         saida: PathBuf,
-        /// Primeira data dos eventos (aaaa-mm-dd).
+        /// Primeira data das ocorrências (aaaa-mm-dd).
         #[arg(long, default_value = "2026-01-05")]
         inicio: String,
     },
@@ -642,7 +642,7 @@ fn executar(cli: Cli) -> anyhow::Result<ExitCode> {
                 return Ok(ExitCode::FAILURE);
             }
         }
-        Comando::GerarSentinelaSintetico { saida, inicio } => {
+        Comando::GerarOcorrenciasSinteticas { saida, inicio } => {
             let inicio = zeris_dominio::ler_data(&inicio).map_err(|e| anyhow::anyhow!("--inicio: {e}"))?;
             let nomes: Vec<String> = if config.caminho_banco().exists() {
                 let (banco, _) = abrir(&config)?;
@@ -663,13 +663,10 @@ fn executar(cli: Cli) -> anyhow::Result<ExitCode> {
             } else {
                 nomes.iter().map(String::as_str).collect()
             };
-            let xlsx = zeris_servidor::sentinela::planilha_sintetica(
-                &nomes,
-                &["Externa Exemplo", "Externo de Teste"],
-                inicio,
-            )?;
-            std::fs::write(&saida, xlsx).with_context(|| format!("gravando {}", saida.display()))?;
-            println!("Planilha sintética gravada em {} ({} nomes internos).", saida.display(), nomes.len());
+            let csv = saida.extension().is_some_and(|e| e.eq_ignore_ascii_case("csv"));
+            let bytes = zeris_servidor::importacao_ocorrencias::arquivo_sintetico(&nomes, inicio, csv)?;
+            std::fs::write(&saida, bytes).with_context(|| format!("gravando {}", saida.display()))?;
+            println!("Arquivo sintético gravado em {} ({} nomes).", saida.display(), nomes.len());
         }
         Comando::GerarSinteticos { semente, usuarios, pessoas, origens } => {
             if !origens.is_empty() {

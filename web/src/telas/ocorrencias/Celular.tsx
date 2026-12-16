@@ -94,7 +94,7 @@ export function ListaCelular({ filtro, podeEditar, pessoaFixa = null }: { filtro
                     {l.anexos}
                     <span className="sr-only">{l.anexos === 1 ? "anexo" : "anexos"}</span>
                   </span>
-                ) : l.legado ? (
+                ) : l.importacao ? (
                   <SeloLegado l={l} />
                 ) : l.sem_anexo ? (
                   <span className="text-xs text-aviso">sem anexo</span>

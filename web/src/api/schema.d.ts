@@ -1428,7 +1428,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/importacoes/sentinela": {
+    "/api/v1/importacoes/ocorrencias": {
         parameters: {
             query?: never;
             header?: never;
@@ -1437,7 +1437,39 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["enviar_importacao_sentinela"];
+        post: operations["enviar_importacao_ocorrencias"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/importacoes/ocorrencias/modelo.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["modelo_importacao_ocorrencias_csv"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/importacoes/ocorrencias/modelo.xlsx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["modelo_importacao_ocorrencias_xlsx"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2867,7 +2899,7 @@ export interface components {
         /** @enum {string} */
         AcaoHistorico: "criacao" | "mudanca" | "correcao" | "agendada" | "desligamento" | "readmissao" | "exclusao";
         /** @enum {string} */
-        AcaoNome: "pessoa" | "externo" | "ignorar";
+        AcaoPessoa: "pessoa" | "ignorar";
         AceitarSugestoes: {
             /** @description Só os documentos que apareceram na prévia, com a versão vista. */
             itens: components["schemas"]["DocumentoVersionado"][];
@@ -3790,10 +3822,6 @@ export interface components {
             /** Format: int64 */
             vinculos: number;
         };
-        ContagemAba: {
-            linhas: number;
-            nome: string;
-        };
         ContagemCompetencia: {
             /** @description `AAAA-MM`. */
             competencia: string;
@@ -3802,7 +3830,6 @@ export interface components {
         ContagemTipo: {
             iguais: number;
             novas: number;
-            tipo_legado?: string | null;
             tipo_nome?: string | null;
         };
         ContatoEmergencia: {
@@ -4052,18 +4079,19 @@ export interface components {
             acao?: components["schemas"]["DecisaoLinha"] | null;
             /** Format: int64 */
             n: number;
-            /** @description Tipo escolhido para linha sem tipo (ou para trocar o mapeado). */
-            tipo_id?: string | null;
         };
         /** @enum {string} */
         DecisaoLinha: "importar" | "ignorar";
-        DecisaoNome: {
-            acao: components["schemas"]["AcaoNome"];
-            /** @description `nome_busca` do nome, como a prévia devolve. */
-            nome_busca: string;
+        DecisaoPessoa: {
+            acao: components["schemas"]["AcaoPessoa"];
+            /** @description `chave` que a prévia devolve. */
+            chave: string;
             pessoa_id?: string | null;
-            pix_chave?: string | null;
-            telefone?: string | null;
+        };
+        DecisaoTipo: {
+            /** @description `chave` que a prévia devolve em `tipos`. */
+            chave: string;
+            tipo_id: string;
         };
         /** @enum {string} */
         Densidade: "confortavel" | "compacta";
@@ -4841,6 +4869,14 @@ export interface components {
             /** @description Pessoa sugerida pelo importador para os documentos do lote. */
             por_pessoa: components["schemas"]["SugestaoPorPessoa"][];
         };
+        ImportacaoRef: {
+            importacao_id: string;
+            /**
+             * Format: int64
+             * @description Linha no arquivo (1 = primeira).
+             */
+            linha: number;
+        };
         ImportacaoResumida: {
             aplicado_em?: string | null;
             criado_em: string;
@@ -4852,31 +4888,27 @@ export interface components {
             nome_arquivo?: string | null;
         };
         ImportacaoVista: {
-            /** @description Linhas lidas por aba. */
-            abas: components["schemas"]["ContagemAba"][];
             aplicado_em?: string | null;
             aplicado_por?: string | null;
             arquivo_sha256: string;
+            /** @description Avisos da leitura (ex.: colunas desconhecidas). */
+            avisos: string[];
             criado_em: string;
-            /** @description Nome de quem enviou. */
             criado_por?: string | null;
             estado: components["schemas"]["EstadoImportacao"];
-            /** @description Hipóteses que a Direção confirma ao aplicar. */
-            hipoteses: string[];
             id: string;
             linhas: components["schemas"]["LinhaImportada"][];
             nome_arquivo?: string | null;
-            nomes: components["schemas"]["NomeImportado"][];
-            pago_sem_data?: boolean | null;
-            /** @description Quantas decisões faltam, por motivo. */
             pendencias: components["schemas"]["Pendencias"];
             periodo?: components["schemas"]["Periodo"] | null;
+            pessoas: components["schemas"]["PessoaImportada"][];
             /** @description Sem pendências e ainda não aplicado. */
             pode_aplicar: boolean;
-            /** @description Novas (ou importadas, depois de aplicar) por competência da data do evento. */
+            /** @description Novas (ou importadas) por competência do início. */
             por_competencia: components["schemas"]["ContagemCompetencia"][];
             por_tipo: components["schemas"]["ContagemTipo"][];
             resumo: components["schemas"]["ResumoImportacao"];
+            tipos: components["schemas"]["TipoImportado"][];
             /** Format: int64 */
             versao: number;
         };
@@ -5133,21 +5165,6 @@ export interface components {
             valor_centavos: number;
             vinculo_id?: string | null;
         };
-        LegadoVista: {
-            aba: string;
-            /** @description Equipe de plantão (aba Externo). */
-            equipe?: string | null;
-            importacao_id: string;
-            /** Format: int64 */
-            linha: number;
-            /**
-             * @description "Pago" da planilha: `true` = pago, sem data (D34, HIPÓTESE confirmada na importação);
-             *     `false` = não pago; nulo = sem a informação.
-             */
-            pago?: boolean | null;
-            /** @description Texto do tipo na planilha ("Atestado Plantão", "Extra Externo – Cuidador"…). */
-            tipo_legado?: string | null;
-        };
         /** @description O que ligar ao classificar. */
         LigacaoClassificacao: {
             /** @enum {string} */
@@ -5299,8 +5316,8 @@ export interface components {
             fim?: string | null;
             id: string;
             impacto: components["schemas"]["Impacto"];
+            importacao?: components["schemas"]["ImportacaoRef"] | null;
             inicio: string;
-            legado?: components["schemas"]["LegadoVista"] | null;
             /** Format: int64 */
             matricula?: number | null;
             /** Format: int64 */
@@ -5321,30 +5338,31 @@ export interface components {
             vinculo_id?: string | null;
         };
         LinhaImportada: {
-            aba: string;
-            data?: string | null;
             decisao?: components["schemas"]["DecisaoLinha"] | null;
-            /** @description Duplicata exata de outra linha do arquivo (por padrão, ignorada). */
-            duplicata: boolean;
-            equipe?: string | null;
+            fim?: string | null;
+            inicio?: string | null;
             /**
              * Format: int64
-             * @description Linha na planilha (1 = primeira).
+             * @description Linha no arquivo (1 = primeira).
              */
             linha: number;
-            /** @description Texto curto do porquê (erro de leitura, sem vínculo, duplicata…). */
+            /** Format: int64 */
+            minutos?: number | null;
+            /** @description Texto curto do porquê. */
             motivo?: string | null;
             /** Format: int64 */
             n: number;
-            nome?: string | null;
-            nome_busca?: string | null;
+            observacao?: string | null;
             ocorrencia_id?: string | null;
-            pago?: boolean | null;
             pendencia?: components["schemas"]["PendenciaLinha"] | null;
+            pessoa_chave?: string | null;
+            pessoa_texto?: string | null;
+            /** @description Repete outra linha do arquivo (mesma pessoa, tipo e início); por padrão, ignorada. */
+            repetida: boolean;
             situacao: components["schemas"]["SituacaoLinha"];
             tipo_id?: string | null;
-            tipo_legado?: string | null;
             tipo_nome?: string | null;
+            tipo_texto?: string | null;
         };
         /** @description Líder ou supervisora da equipe num período. */
         LinhaLider: {
@@ -5625,17 +5643,6 @@ export interface components {
          * @enum {string}
          */
         Natureza: "credito_va" | "credito_vt" | "adiantamento" | "valor_depositado" | "vale_antecipado" | "diferenca_deposito" | "desconto_marmita" | "extra_holerite" | "extra_por_fora" | "pagamento_contratado" | "compensacao";
-        NomeImportado: {
-            decisao?: components["schemas"]["DecisaoNome"] | null;
-            linhas: number;
-            nome: string;
-            nome_busca: string;
-            pessoa?: components["schemas"]["PessoaRef"] | null;
-            primeira_data?: string | null;
-            situacao: components["schemas"]["SituacaoNome"];
-            /** @description Pessoas parecidas (nome com partes em comum), para escolher. */
-            sugestoes: components["schemas"]["PessoaRef"][];
-        };
         NovaCategoria: {
             classe_sensibilidade: components["schemas"]["ClasseSensibilidade"];
             exige_validade?: boolean;
@@ -6150,11 +6157,6 @@ export interface components {
             papel?: components["schemas"]["Papel"] | null;
         };
         PedidoAplicar: {
-            /**
-             * @description Obrigatório quando há extras com "Pago" = 1: `true` grava "pago, sem data"; `false` importa
-             *     o extra sem a informação de pagamento (D34, HIPÓTESE).
-             */
-            pago_sem_data?: boolean | null;
             /** Format: int64 */
             versao: number;
         };
@@ -6182,9 +6184,11 @@ export interface components {
         };
         PedidoDecisoes: {
             linhas?: components["schemas"]["DecisaoDeLinha"][];
-            nomes?: components["schemas"]["DecisaoNome"][];
-            /** @description Nomes cuja decisão volta ao automático. */
-            nomes_desfeitos?: string[];
+            pessoas?: components["schemas"]["DecisaoPessoa"][];
+            /** @description Pessoas cuja decisão volta ao automático. */
+            pessoas_desfeitas?: string[];
+            tipos?: components["schemas"]["DecisaoTipo"][];
+            tipos_desfeitos?: string[];
             /**
              * Format: int64
              * @description `versao` da importação que a tela leu.
@@ -6342,13 +6346,14 @@ export interface components {
         };
         /** @enum {string} */
         PendenciaLinha: "sem_pessoa" | "pessoa_ambigua" | "sem_tipo" | "sem_vinculo";
-        /** @description Linhas pendentes por motivo; `nomes` conta nomes (não linhas) ainda sem decisão. */
+        /** @description Linhas pendentes por motivo; `pessoas` e `tipos` contam textos (não linhas) sem decisão. */
         Pendencias: {
-            nomes: number;
             pessoa_ambigua: number;
+            pessoas: number;
             sem_pessoa: number;
             sem_tipo: number;
             sem_vinculo: number;
+            tipos: number;
         };
         Periodo: {
             fim: string;
@@ -6438,6 +6443,17 @@ export interface components {
             equipe?: string | null;
             faixas: components["schemas"]["Faixa"][];
             pessoa: components["schemas"]["PessoaDoEvento"];
+        };
+        PessoaImportada: {
+            chave: string;
+            decisao?: components["schemas"]["DecisaoPessoa"] | null;
+            linhas: number;
+            pessoa?: components["schemas"]["PessoaRef"] | null;
+            primeira_data?: string | null;
+            situacao: components["schemas"]["SituacaoPessoa"];
+            sugestoes: components["schemas"]["PessoaRef"][];
+            /** @description Como veio no arquivo (matrícula, CPF ou nome). */
+            texto: string;
         };
         /** @description Uma linha da lista de Pessoas (uma por pessoa). */
         PessoaLinha: {
@@ -6863,14 +6879,10 @@ export interface components {
         };
         ResumoImportacao: {
             erros: number;
-            /** @description Pessoas externas que a aplicação vai criar. */
-            externos_a_criar: number;
             ignoradas: number;
             iguais: number;
             importadas: number;
             novas: number;
-            /** @description Extras com "Pago" = 1 entre as novas: a hipótese (pago, sem data) precisa de confirmação. */
-            pago_sem_data: number;
             pendentes: number;
             total: number;
         };
@@ -6990,13 +7002,13 @@ export interface components {
         SituacaoItem: "gravado" | "sem_mudanca" | "conflito" | "invalido";
         /** @enum {string} */
         SituacaoLinha: "nova" | "igual" | "ignorada" | "pendente" | "erro" | "importada";
-        /** @enum {string} */
-        SituacaoNome: "reconhecido" | "decidido" | "sem_correspondencia" | "ambiguo";
         /**
          * @description Situação do pagamento do extra (D31: sempre PIX). O lançamento financeiro é da F3.
          * @enum {string}
          */
         SituacaoPagamento: "a_pagar" | "pago";
+        /** @enum {string} */
+        SituacaoPessoa: "reconhecida" | "decidida" | "sem_correspondencia" | "ambigua";
         /** @enum {string} */
         SituacaoPessoaFiltro: "ativo" | "desligado";
         /** @enum {string} */
@@ -7145,6 +7157,16 @@ export interface components {
          * @enum {string}
          */
         TipoFeriado: "feriado" | "facultativo";
+        /** @description Um texto da coluna Tipo e o tipo do ZERIS para ele. */
+        TipoImportado: {
+            chave: string;
+            /** @description Escolhido nesta importação (senão, reconhecido pelo nome ou atalho). */
+            decidido: boolean;
+            linhas: number;
+            texto: string;
+            tipo_id?: string | null;
+            tipo_nome?: string | null;
+        };
         /** @enum {string} */
         TipoPendencia: "pendencia" | "aviso" | "negativo" | "revisar_ajuste";
         /**
@@ -13521,7 +13543,7 @@ export interface operations {
             };
         };
     };
-    enviar_importacao_sentinela: {
+    enviar_importacao_ocorrencias: {
         parameters: {
             query?: {
                 /** @description Nome do arquivo, para a lista de importações. */
@@ -13531,7 +13553,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description O XLSX do Relatório Sentinela */
+        /** @description XLSX ou CSV (UTF-8, `;` ou `,`) no modelo do ZERIS */
         requestBody: {
             content: {
                 "application/octet-stream": number[];
@@ -13583,8 +13605,84 @@ export interface operations {
                     "application/json": components["schemas"]["CorpoErro"];
                 };
             };
-            /** @description `planilha_invalida`: não é XLSX, ou sem as abas de eventos */
+            /** @description `planilha_invalida`: não é XLSX nem CSV, ou sem o cabeçalho Pessoa, Tipo e Início */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    modelo_importacao_ocorrencias_csv: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Modelo: só o cabeçalho (`;`, UTF-8 com BOM) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": number[];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só a Direção */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    modelo_importacao_ocorrencias_xlsx: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Modelo: cabeçalho e aba Tipos, sem dados de pessoas */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": number[];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só a Direção */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -13606,7 +13704,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Prévia recalculada agora: nomes, linhas, contagens por tipo, pendências e hipóteses; depois de aplicada, o relatório */
+            /** @description Prévia recalculada agora: pessoas, tipos, linhas, contagens e pendências; depois de aplicada, o relatório */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -13701,15 +13799,6 @@ export interface operations {
             };
             /** @description `importacao_pendente`, `importacao_encerrada` ou `registro_alterado` */
             409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CorpoErro"];
-                };
-            };
-            /** @description `confirmar_pago`: diga se os extras com Pago = 1 entram como pagos sem data */
-            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -13839,7 +13928,7 @@ export interface operations {
                     "application/json": components["schemas"]["CorpoErro"];
                 };
             };
-            /** @description Pessoa, nome, linha ou tipo inexistente; externo sem telefone e PIX */
+            /** @description Pessoa, linha ou tipo inexistente */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -13862,7 +13951,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description CSV (`;`, UTF-8) com o resultado de cada linha da planilha, fórmulas neutralizadas */
+            /** @description CSV (`;`, UTF-8) com o resultado de cada linha do arquivo, fórmulas neutralizadas */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -14784,7 +14873,7 @@ export interface operations {
                 efeito?: string;
                 /** @description Ids de equipe, separados por vírgula (a equipe do vínculo no início da ocorrência). */
                 equipe?: string;
-                /** @description `manual`, `legado_planilha` ou `marqponto`. */
+                /** @description `manual`, `importacao` ou `marqponto`. */
                 origem?: string;
                 /** @description Id da pessoa (Perfil › Ocorrências). */
                 pessoa?: string;

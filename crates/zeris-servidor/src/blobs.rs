@@ -136,7 +136,21 @@ impl ArmazemBlobs {
         Ok(File::open(self.caminho(sha)?)?)
     }
 
-    pub fn gravar(&self, mut leitor: impl Read) -> Result<BlobGravado, ErroBlob> {
+    pub fn gravar(&self, leitor: impl Read) -> Result<BlobGravado, ErroBlob> {
+        self.gravar_como(leitor, None)
+    }
+
+    /// Guarda um arquivo que o chamador já leu e conferiu (ex.: a planilha ou o CSV de uma
+    /// importação), com o tipo dado, sem a detecção por assinatura.
+    pub fn gravar_conferido(&self, leitor: impl Read, mime: &'static str) -> Result<BlobGravado, ErroBlob> {
+        self.gravar_como(leitor, Some(mime))
+    }
+
+    fn gravar_como(
+        &self,
+        mut leitor: impl Read,
+        dado: Option<&'static str>,
+    ) -> Result<BlobGravado, ErroBlob> {
         let caminho_tmp = self.tmp.join(format!("{}.parcial", crate::relogio::novo_id()));
         let mut guarda = GuardaTmp { caminho: Some(caminho_tmp.clone()) };
         let mut arquivo = File::create_new(&caminho_tmp)?;
@@ -166,7 +180,7 @@ impl ArmazemBlobs {
         if total == 0 {
             return Err(ErroBlob::Vazio);
         }
-        let mime = detectar_mime(&cabecalho).ok_or(ErroBlob::TipoNaoPermitido)?;
+        let mime = dado.or_else(|| detectar_mime(&cabecalho)).ok_or(ErroBlob::TipoNaoPermitido)?;
         arquivo.sync_all()?;
         drop(arquivo);
 

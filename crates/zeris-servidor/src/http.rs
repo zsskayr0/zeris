@@ -222,11 +222,13 @@ pub fn rotas(estado: Estado) -> Router {
         )
         .route("/api/v1/paralelo/{competencia}/diferencas.csv", get(crate::rotas_paralelo::csv_paralelo))
         .route(
-            "/api/v1/importacoes/sentinela",
+            "/api/v1/importacoes/ocorrencias",
             post(crate::rotas_importacao::enviar).layer(DefaultBodyLimit::max(
                 usize::try_from(estado.config.limite_upload_bytes).unwrap_or(usize::MAX),
             )),
         )
+        .route("/api/v1/importacoes/ocorrencias/modelo.xlsx", get(crate::rotas_importacao::modelo_xlsx))
+        .route("/api/v1/importacoes/ocorrencias/modelo.csv", get(crate::rotas_importacao::modelo_csv))
         .route("/api/v1/importacoes", get(crate::rotas_importacao::listar))
         .route("/api/v1/importacoes/{id}", get(crate::rotas_importacao::uma))
         .route("/api/v1/importacoes/{id}/decisoes", put(crate::rotas_importacao::decidir))
