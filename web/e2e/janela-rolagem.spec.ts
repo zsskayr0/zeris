@@ -43,6 +43,9 @@ for (const [rotulo, largura, altura] of [["desktop largo", 2000, 840], ["desktop
     await corpo.evaluate((e) => e.scrollTo(0, e.scrollHeight));
     const ultimo = corpo.locator("button:visible, a:visible").last();
     await expect(ultimo).toBeInViewport();
+    // As abas grudam na borda de cima do corpo: nada do conteúdo aparece por cima delas.
+    const folga = await corpo.evaluate((e) => (e.querySelector("[role=tablist]") as HTMLElement).getBoundingClientRect().top - e.getBoundingClientRect().top);
+    expect(Math.abs(folga)).toBeLessThanOrEqual(1);
     // O cabeçalho da janela e as abas não saíram do lugar.
     await expect(janela.getByRole("tab", { name: "Vínculo e contrato" })).toBeInViewport();
     await expect(janela.getByRole("button", { name: "Fechar" })).toBeInViewport();

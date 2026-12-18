@@ -350,7 +350,8 @@ dialog, dialog * { overscroll-behavior: contain; }
 .dialogo.janela[open] { animation: janela-sobe 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
 .dialogo.janela::backdrop { background-color: rgb(0 0 0 / 0.45); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
 /* Janela da pessoa: as abas ficam fixas no alto enquanto o corpo da aba rola por dentro. */
-.dialogo.janela [role="tablist"][aria-label="Seções do perfil"] { position: sticky; top: 0; z-index: 5; margin-top: -0.5rem; padding-top: 0.5rem; background-color: var(--color-superficie); }
+.dialogo.janela [role="tablist"][aria-label="Seções do perfil"] { position: sticky; top: -1rem; z-index: 5; margin-top: -1rem; padding-top: 1.5rem; background-color: var(--color-superficie); }
+@media (min-width: 48rem) { .dialogo.janela [role="tablist"][aria-label="Seções do perfil"] { top: -2.5rem; margin-top: -2.5rem; padding-top: 3rem; } }
 .dialogo.janela .overflow-y-auto { scrollbar-width: thin; }
 .dialogo.janela[data-saindo] { pointer-events: none; animation: janela-desce 180ms cubic-bezier(0.4, 0, 1, 1) forwards; }
 .dialogo.janela[data-saindo]::backdrop { animation: veu-sai 180ms ease-in forwards; }

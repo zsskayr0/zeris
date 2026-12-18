@@ -74,7 +74,8 @@ test("admissões trocadas se corrigem pela tela, terminando com uma linha de car
     await form.getByRole("button", { name: /^Cargo:/ }).click();
     await page.getByRole("option", { name: nomes.c3 }).click();
     await form.getByRole("button", { name: "Salvar linhas" }).click();
-    await expect(page.getByText("Linhas salvas.").last()).toBeVisible();
+    // O formulário some quando o PUT termina (o aviso de uma etapa anterior ainda pode estar na tela).
+    await expect(form).toHaveCount(0);
   });
 
   await test.step("4. o informal volta a ser aberto, de 2024; a tela mostra o que será apagado", async () => {
@@ -93,7 +94,8 @@ test("admissões trocadas se corrigem pela tela, terminando com uma linha de car
     await form.getByRole("button", { name: /^Cargo:/ }).click();
     await page.getByRole("option", { name: nomes.c1 }).click();
     await form.getByRole("button", { name: "Salvar linhas" }).click();
-    await expect(page.getByText("Linhas salvas.").last()).toBeVisible();
+    // O formulário some quando o PUT termina (o aviso de uma etapa anterior ainda pode estar na tela).
+    await expect(form).toHaveCount(0);
   });
 
   await test.step("sem sobras: uma linha de cargo por vínculo, com os cargos certos", async () => {
