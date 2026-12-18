@@ -272,11 +272,11 @@ describe("classe B", () => {
     expect([v.inicio, v.cargo[0]!.inicio]).toEqual(["2001-01-15", "2001-01-15"]);
   });
 
-  it("Corrigir ao lado da admissão no cartão do vínculo, só para a Direção", async () => {
+  it("Editar vínculo no cartão, só para a Direção", async () => {
     const user = userEvent.setup();
     abrir("/pessoas/p-02?aba=vinculo", "direcao");
-    await user.click(await screen.findByRole("button", { name: "Corrigir a admissão do 1º vínculo" }));
-    expect(await screen.findByRole("dialog", { name: "Corrigir admissão" })).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Editar o 1º vínculo" }));
+    expect(await screen.findByRole("dialog", { name: "Editar o 1º vínculo" })).toBeInTheDocument();
   });
 
   it("sem admissão (D47): os períodos dizem desde a admissão e a pendência fica na linha Admissão", async () => {
@@ -292,25 +292,19 @@ describe("classe B", () => {
     expect(screen.getAllByText("desde a admissão").length).toBeGreaterThan(0);
     expect(screen.getAllByText("a confirmar")).toHaveLength(1);
     expect(screen.queryByRole("button", { name: /Admissão a confirmar/ })).not.toBeInTheDocument();
-    await user.click(cartao);
-    await user.click(screen.getByRole("button", { name: /Admissão a confirmar → Corrigir/ }));
-    expect(await screen.findByRole("dialog", { name: "Corrigir admissão" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Editar o 1º vínculo" }));
+    expect(await screen.findByRole("dialog", { name: "Editar o 1º vínculo" })).toBeInTheDocument();
+    // Sem admissão, as linhas das séries esperam por ela.
+    await user.keyboard("{Escape}");
+    expect(screen.getAllByText("Informe a admissão para editar as linhas.").length).toBeGreaterThan(0);
   });
 
-  it("o Administrativo vê o erro de antes da admissão, sem o Corrigir", async () => {
-    const user = userEvent.setup();
+  it("o Administrativo edita as linhas das séries, mas não o vínculo", async () => {
     abrir("/pessoas/p-02?aba=vinculo", "administrativo");
     await screen.findByRole("button", { name: /^1º vínculo/ });
-    expect(screen.queryByRole("button", { name: /Corrigir a admissão/ })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Mudar cargo" }));
-    const balao = await screen.findByRole("dialog", { name: "Mudar cargo" });
-    const data = within(balao).getByRole("textbox", { name: "A partir de" });
-    await user.tripleClick(data);
-    await user.keyboard("15/01/2001");
-    await user.tab();
-    await user.click(within(balao).getByRole("button", { name: /Salvar/ }));
-    expect(await within(balao).findByText(/corrija primeiro a data de admissão/)).toBeInTheDocument();
-    expect(within(balao).queryByRole("button", { name: "Corrigir admissão" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Editar o 1º vínculo/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Editar linhas de cargos" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Mudar cargo" })).not.toBeInTheDocument();
   });
 
   it("valor + Enter + Enter: data futura vira mudança agendada, com chip", async () => {
@@ -365,35 +359,12 @@ describe("visibilidade e revelar", () => {
   });
 });
 
-describe("adicionar período", () => {
-  it("lança o período de cargo numa chamada só, com a prévia da linha do tempo", async () => {
-    const user = userEvent.setup();
-    let corpo: unknown = null;
-    const { banco } = abrir("/pessoas/p-06?aba=vinculo", "administrativo", undefined, {
-      "POST /api/v1/vinculos/:id/cargo/periodo": async (req) => {
-        corpo = await req.json();
-        return { status: 200, corpo: await (await fetch("/api/v1/pessoas/p-06")).json() };
-      },
-    });
-    const cargos = (await (await fetch("/api/v1/cargos")).json()) as Array<{ id: string; nome: string }>;
-    await user.click((await screen.findAllByRole("button", { name: "Adicionar período de cargo" }))[0]!);
-    const dlg = await screen.findByRole("dialog", { name: "Período · Cargo" });
-    await user.click(within(dlg).getByRole("button", { name: "Salvar" }));
-    expect(within(dlg).getByText("Escolha o valor.")).toBeInTheDocument();
-    await user.click(within(dlg).getByRole("button", { name: /^Cargo:/ }));
-    await user.click(await screen.findByRole("option", { name: cargos[0]!.nome }));
-    expect(within(dlg).getByRole("list", { name: "Como fica" })).toHaveTextContent(cargos[0]!.nome);
-    await user.click(within(dlg).getByRole("button", { name: "Salvar" }));
-    expect(await screen.findByText("Período salvo.")).toBeInTheDocument();
-    expect(corpo).toMatchObject({ valor: cargos[0]!.id, inicio: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), versao: expect.any(String) });
-    expect(corpo).not.toHaveProperty("fim");
-    expect(banco.pessoas.length).toBeGreaterThan(0);
-  });
-
-  it("Consulta não vê o botão", async () => {
+describe("séries editáveis", () => {
+  it("Consulta não vê os botões de editar", async () => {
     abrir("/pessoas/p-06?aba=vinculo", "consulta");
     await screen.findByText("Cargos");
-    expect(screen.queryByRole("button", { name: /Adicionar período/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Editar linhas/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Excluir a linha/ })).not.toBeInTheDocument();
   });
 });
 
@@ -479,15 +450,14 @@ describe("classe C, desligar e histórico", () => {
     expect(f).toHaveAccessibleDescription(/Calculada pela data de nascimento/);
   });
 
-  it("desligar pede o motivo e registra o último dia", async () => {
+  it("desligar registra o último dia, com motivo opcional", async () => {
     const user = userEvent.setup();
     const { banco } = abrir("/pessoas/p-01");
     await user.click(await screen.findByRole("button", { name: "Mais ações" }));
     await user.click(await screen.findByRole("menuitem", { name: "Desligar" }));
     const dlg = await screen.findByRole("dialog", { name: "Desligar Alice Fictícia" });
-    await user.click(within(dlg).getByRole("button", { name: "Desligar" }));
-    expect(await within(dlg).findByText("Informe o motivo do desligamento.")).toBeInTheDocument();
-    await user.type(within(dlg).getByRole("textbox", { name: "Motivo" }), "Pedido de demissão");
+    // O motivo é opcional (D53).
+    await user.type(within(dlg).getByRole("textbox", { name: "Motivo (opcional)" }), "Pedido de demissão");
     await user.click(within(dlg).getByRole("button", { name: "Desligar" }));
     expect(await screen.findByText("Desligamento registrado.")).toBeInTheDocument();
     expect(pessoa(banco, "p-01").vinculos[0]!.encerramento).toBe(HOJE);

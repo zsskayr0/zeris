@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { ArrowLeft, ChevronDown, Copy, Ellipsis, GitMerge, TriangleAlert, UserRoundMinus } from "lucide-react";
-import { type KeyboardEvent, type ReactNode, useContext, useEffect, useId, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { eErroApi } from "@/api/cliente";
 import { consultaEu } from "@/api/consultas";
 import { permissoesPagamento } from "@/api/pagamentos";
@@ -42,7 +42,9 @@ import { Dialogo } from "@/componentes/ui/dialogo";
 import { Segmentos } from "@/componentes/ui/segmentos";
 import { TrajetoriaDaPessoa } from "@/componentes/pessoas/LinhaDoTempo";
 import { rotuloDoCampo } from "@/lib/campos";
-import { AdicionarPeriodo } from "@/telas/perfil/Periodo";
+import { EditarVinculo } from "@/telas/perfil/EditarVinculo";
+import { LinhaVinculos } from "@/telas/perfil/LinhaVinculos";
+import { SerieDoVinculo } from "@/telas/perfil/SerieEditavel";
 import { Interruptor } from "@/componentes/ui/interruptor";
 import { ItemMenu, Menu } from "@/componentes/ui/menu";
 import { formatarData, hoje, tempoEntre } from "@/lib/datas";
@@ -318,15 +320,15 @@ function Desligar({ aberto, aoFechar, pessoa, vinculo }: { aberto: boolean; aoFe
   const [data, setData] = useState(hoje());
   const [desconhecida, setDesconhecida] = useState(false);
   const [motivo, setMotivo] = useState("");
+  const [ultima, setUltima] = useState("");
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
 
   async function confirmar() {
-    if (!desconhecida && !motivo.trim()) return setErro("Informe o motivo do desligamento.");
     setSalvando(true);
     setErro(null);
     try {
-      const perfil = await desligar(vinculo.id, desconhecida ? { desconhecida, motivo: motivo.trim() || null } : { data, motivo: motivo.trim() });
+      const perfil = await desligar(vinculo.id, desconhecida ? { desconhecida, motivo: motivo.trim() || null, ultima_informacao: ultima || null } : { data, motivo: motivo.trim() || null });
       qc.setQueryData(chavesPessoas.perfil(pessoa.id), perfil);
       void qc.invalidateQueries({ queryKey: ["pessoas", "lista"] });
       aoFechar();
@@ -358,8 +360,9 @@ function Desligar({ aberto, aoFechar, pessoa, vinculo }: { aberto: boolean; aoFe
           Não se sabe a data (cadastro antigo)
           <Interruptor rotulo="Não se sabe a data" ligado={desconhecida} aoMudar={setDesconhecida} />
         </label>
+        {desconhecida && <CampoData rotulo="Última informação (opcional)" valor={ultima || null} aoMudar={setUltima} />}
         <Campo
-          rotulo={desconhecida ? "Motivo (opcional)" : "Motivo"}
+          rotulo="Motivo (opcional)"
           value={motivo}
           autoComplete="off"
           onChange={(e) => setMotivo(e.target.value)}
@@ -863,13 +866,12 @@ function OutrasMatriculas({ p }: { p: PerfilCompleto }) {
 function Vinculos({ p, podeEditar, podeCorrigirMatricula }: { p: PerfilCompleto; podeEditar: boolean; podeCorrigirMatricula: boolean }) {
   const atual = vinculoAtual(p);
   const [abertos, setAbertos] = useState<string[]>(atual ? [atual.id] : []);
-  const abrirAdmissao = useContext(CorrecaoDeAdmissao);
   return (
     <div className="flex flex-col gap-3">
+      <LinhaVinculos p={p} />
       {p.vinculos.map((v) => {
         const aberto = abertos.includes(v.id);
         const idCorpo = `vinculo-${v.id}`;
-        const editarPeriodo = podeEditar && v.tipo !== "externo_extra";
         return (
           <section key={v.id} className="anima-item overflow-hidden rounded-3xl bg-superficie shadow-suave">
             <h2>
@@ -894,13 +896,15 @@ function Vinculos({ p, podeEditar, podeCorrigirMatricula }: { p: PerfilCompleto;
                 />
               </button>
             </h2>
-            {/* Fechado, o atalho leva direto à pendência; aberto, ela fica só na linha Admissão. */}
-            {!aberto && !v.inicio && v.tipo !== "externo_extra" && abrirAdmissao && (
-              <div className="px-3 pb-3">
-                <Botao variante="fantasma" tamanho="pequeno" className="text-aviso" onClick={() => abrirAdmissao(v.id, "")}>
-                  <TriangleAlert aria-hidden className="size-4" />
-                  Admissão a confirmar → Corrigir
-                </Botao>
+            {podeCorrigirMatricula && (
+              <div className="flex flex-wrap items-center gap-2 px-5 pb-3">
+                {!v.inicio && v.tipo !== "externo_extra" && (
+                  <span className="flex items-center gap-1.5 text-sm font-medium text-aviso">
+                    <TriangleAlert aria-hidden className="size-4" />
+                    Admissão a confirmar
+                  </span>
+                )}
+                <EditarVinculo p={p} v={v} rotulo={`${ordinal(v.numero)} vínculo`} />
               </div>
             )}
             {aberto && (
@@ -922,16 +926,6 @@ function Vinculos({ p, podeEditar, podeCorrigirMatricula }: { p: PerfilCompleto;
                       ) : (
                         <span className="tabular-nums">{formatarData(v.inicio)}</span>
                       )}
-                      {abrirAdmissao && v.tipo !== "externo_extra" && (
-                        <Botao
-                          variante="fantasma"
-                          tamanho="pequeno"
-                          onClick={() => abrirAdmissao(v.id, v.inicio ?? "")}
-                          aria-label={`Corrigir a admissão do ${ordinal(v.numero)} vínculo`}
-                        >
-                          Corrigir
-                        </Botao>
-                      )}
                     </span>
                   </Linha>
                   <Linha rotulo="Encerramento">
@@ -945,53 +939,18 @@ function Vinculos({ p, podeEditar, podeCorrigirMatricula }: { p: PerfilCompleto;
                   </Linha>
                   {v.motivo_encerramento && <Linha rotulo="Motivo">{v.motivo_encerramento}</Linha>}
                   {v.especialidade && <Linha rotulo="Especialidade">{v.especialidade}</Linha>}
-                  <CamposDoVinculo p={p} v={v} podeEditar={podeEditar} />
                   <CamposContrato p={p} v={v} podeEditar={podeEditar} />
                   {p.visivel.remuneracao && v.tipo !== "externo_extra" && <AdicionaisDoVinculo pessoaId={p.id} v={v} podeEditar={podeEditar && emAberto(v)} />}
                 </dl>
                 <div className="flex flex-col gap-4 pt-2">
-                  <Trilha
-                    titulo="Cargos"
-                    acao={editarPeriodo && <AdicionarPeriodo p={p} v={v} serie="cargo" />}
-                    fimVinculo={v.encerramento}
-                    itens={v.cargo.map((x) => ({
-                      id: x.id,
-                      inicio: x.inicio,
-                      fim: x.fim,
-                      texto: x.valor.nome,
-                    }))}
-                  />
-                  <Trilha
-                    titulo="Escala"
-                    acao={editarPeriodo && <AdicionarPeriodo p={p} v={v} serie="escala" />}
-                    fimVinculo={v.encerramento}
-                    itens={v.escala.map((x) => ({
-                      id: x.id,
-                      inicio: x.inicio,
-                      fim: x.fim,
-                      texto: textoEscala(x.valor),
-                    }))}
-                  />
-                  {(v.salario_excecao.length > 0 || (editarPeriodo && p.visivel.remuneracao && v.tipo !== "externo_extra")) && (
-                    <Trilha
-                      titulo="Salário individual"
-                      acao={editarPeriodo && p.visivel.remuneracao && <AdicionarPeriodo p={p} v={v} serie="salario" />}
-                      fimVinculo={v.encerramento}
-                      itens={v.salario_excecao.map((x) => ({
-                        id: x.id,
-                        inicio: x.inicio,
-                        fim: x.fim,
-                        texto: formatarReais(x.valor_centavos),
-                      }))}
-                    />
-                  )}
-                  {(v.departamento.length > 1 || (editarPeriodo && v.departamento.length > 0)) && (
-                    <Trilha
-                      titulo="Departamento"
-                      acao={editarPeriodo && <AdicionarPeriodo p={p} v={v} serie="departamento" />}
-                      fimVinculo={v.encerramento}
-                      itens={v.departamento.map((x) => ({ id: x.id, inicio: x.inicio, fim: x.fim, texto: x.valor.nome }))}
-                    />
+                  {v.tipo !== "externo_extra" && (
+                    <>
+                      <SerieDoVinculo p={p} v={v} serie="cargo" podeEditar={podeEditar} />
+                      <SerieDoVinculo p={p} v={v} serie="escala" podeEditar={podeEditar} />
+                      {p.visivel.remuneracao && <SerieDoVinculo p={p} v={v} serie="salario" podeEditar={podeEditar} />}
+                      <SerieDoVinculo p={p} v={v} serie="departamento" podeEditar={podeEditar} />
+                      {p.visivel.beneficios && <SerieDoVinculo p={p} v={v} serie="elegibilidade" podeEditar={podeEditar} />}
+                    </>
                   )}
                   {v.adicionais.length > 0 && (
                     <Trilha
