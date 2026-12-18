@@ -2,13 +2,13 @@
 // grade com a linha de entrada sempre no fim. No celular, cartões e "Lançar ocorrência" simples. Sem valores de VA/VT.
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { ClipboardPaste, Download, FileSpreadsheet, Plus, ShieldAlert } from "lucide-react";
+import { ClipboardPaste, Download, FileSpreadsheet, Plus, ShieldAlert, X } from "lucide-react";
 import { useState } from "react";
 import { consultaEu } from "@/api/consultas";
 import { salvarArquivo } from "@/api/exportacao";
 import { consultaTiposOcorrencia } from "@/api/ficha";
 import { baixarAnexosAtestados, consultaGrade, type FiltroGrade, type LinhaGrade } from "@/api/ocorrencias";
-import { consultaEquipes } from "@/api/pessoas";
+import { consultaEquipes, consultaPessoa } from "@/api/pessoas";
 import { useAvisar } from "@/componentes/ui/avisos";
 import { Botao } from "@/componentes/ui/botao";
 import { ChipFiltro, NovoFiltro } from "@/componentes/ui/filtros";
@@ -20,7 +20,9 @@ import { ColarLinhas } from "@/telas/ocorrencias/Colar";
 import { SeletorCompetencia } from "@/telas/ocorrencias/Competencia";
 import { rotuloCompetencia } from "@/telas/ocorrencias/entrada";
 import { ListaOcorrencias } from "@/telas/ocorrencias/Lista";
-import { PopupOcorrencia } from "@/telas/ocorrencias/Popup";
+import { DetalheOcorrencia } from "@/telas/ocorrencias/Detalhe";
+import { editavelNoPopup, PopupOcorrencia } from "@/telas/ocorrencias/Popup";
+import { PainelPessoa } from "@/telas/pessoas/Painel";
 
 export type BuscaOcorrencias = {
   competencia?: string | undefined;
@@ -28,6 +30,10 @@ export type BuscaOcorrencias = {
   tipo?: string[] | undefined;
   equipe?: string[] | undefined;
   origem?: string[] | undefined;
+  /** Só as ocorrências desta pessoa. */
+  pessoa?: string | undefined;
+  /** Janela da pessoa aberta por cima da lista (a mesma de Pessoas). */
+  p?: string | undefined;
 };
 type CampoFiltro = "tipo" | "equipe" | "origem";
 
@@ -53,10 +59,12 @@ export function TelaOcorrencias() {
     tipo: busca.tipo,
     equipe: busca.equipe,
     origem: busca.origem,
+    pessoa: busca.pessoa,
     ...(atestados ? { efeito: ["atestado"] } : {}),
   };
   const [colando, setColando] = useState(false);
   const [popup, setPopup] = useState<{ linha: LinhaGrade | null } | null>(null);
+  const [detalhe, setDetalhe] = useState<LinhaGrade | null>(null);
   const { data: doMes } = useQuery(consultaGrade({ competencia }));
   const rotulo = `${atestados ? "Atestados" : "Ocorrências"} de ${rotuloCompetencia(competencia)}`;
 
@@ -90,6 +98,7 @@ export function TelaOcorrencias() {
           />
         )}
         <Chips busca={busca} aoMudar={mudar} semTipo={atestados} />
+        {busca.pessoa && <ChipPessoa id={busca.pessoa} aoTirar={() => mudar({ pessoa: undefined })} />}
         {podeEditar && (
           <div className="ml-auto flex gap-2 max-md:hidden">
             <Botao variante="fantasma" tamanho="pequeno" onClick={() => void navigate({ to: "/ocorrencias/importar" } as never)}>
@@ -108,14 +117,49 @@ export function TelaOcorrencias() {
       {atestados && <ResumoAtestados filtro={filtro} competencia={competencia} podeBaixar={podeEditar} />}
 
       {celular ? (
-        <ListaCelular filtro={filtro} podeEditar={podeEditar} />
+        <ListaCelular filtro={filtro} podeEditar={podeEditar} aoAbrir={setDetalhe} aoPessoa={(pessoa) => mudar({ pessoa })} />
       ) : (
         <>
           <h2 className="sr-only">{rotulo}</h2>
-          <ListaOcorrencias filtro={filtro} podeEditar={podeEditar} aoAbrir={(linha) => setPopup({ linha })} />
+          <ListaOcorrencias filtro={filtro} aoAbrir={setDetalhe} aoPessoa={(pessoa) => mudar({ pessoa })} />
         </>
       )}
+      <DetalheOcorrencia
+        linha={detalhe}
+        podeEditar={podeEditar}
+        editavel={!!detalhe && editavelNoPopup(detalhe)}
+        aoFechar={() => setDetalhe(null)}
+        aoEditar={(linha) => {
+          setDetalhe(null);
+          setPopup({ linha });
+        }}
+        aoVerPessoa={(p) => {
+          setDetalhe(null);
+          mudar({ p });
+        }}
+        aoFiltrarPessoa={(pessoa) => {
+          setDetalhe(null);
+          mudar({ pessoa });
+        }}
+      />
+      {busca.p && <PainelPessoa id={busca.p} em={undefined} aoFechar={() => mudar({ p: undefined })} />}
       <PopupOcorrencia aberto={!!popup} aoFechar={() => setPopup(null)} competencia={competencia} linha={popup?.linha ?? null} linhasDoMes={doMes?.itens ?? []} />
+    </div>
+  );
+}
+
+/** "Pessoa é Ana Exemplo ×": o filtro que "Ocorrências de …" liga, guardado na URL. */
+function ChipPessoa({ id, aoTirar }: { id: string; aoTirar: () => void }) {
+  const { data } = useQuery(consultaPessoa(id));
+  return (
+    <div className="anima-item flex h-8 items-center rounded-full bg-primaria-fundo text-sm text-primaria">
+      <span className="flex h-full items-center gap-1 pr-1 pl-3">
+        <span className="font-normal text-texto-suave">Pessoa é</span>
+        <span className="max-w-48 truncate font-semibold">{data?.nome ?? "…"}</span>
+      </span>
+      <button type="button" aria-label="Tirar o filtro Pessoa" onClick={aoTirar} className="mr-1 grid size-6 place-items-center rounded-full transition-colors hover:bg-primaria/15">
+        <X aria-hidden className="size-3.5" />
+      </button>
     </div>
   );
 }

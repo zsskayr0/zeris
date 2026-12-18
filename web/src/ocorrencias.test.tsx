@@ -47,6 +47,13 @@ const entrada = () => screen.getByRole("row", { name: "Nova ocorrência" });
 const lista = async () => {
   await waitFor(() => expect(screen.queryAllByRole("list", { name: /^Ocorrências de \d\d\/\d\d$/ }).length + screen.queryAllByText(/^Nenhuma ocorrência em /).length + screen.queryAllByRole("button", { name: /em andamento/ }).length).toBeGreaterThan(0));
 };
+/** Clicar na linha abre o detalhe; a edição vem do "Editar" dele. */
+const detalhe = async () => screen.findByRole("dialog", { name: "Detalhe da ocorrência" });
+async function editarPelaLinha(user: ReturnType<typeof userEvent.setup>, linha: RegExp) {
+  await user.click(await screen.findByRole("button", { name: linha }));
+  await user.click(within(await detalhe()).getByRole("button", { name: "Editar" }));
+  return screen.findByRole("dialog", { name: "Ocorrência" });
+}
 const novo = async (user: ReturnType<typeof userEvent.setup>) => {
   await user.click(await screen.findByRole("button", { name: "Nova ocorrência" }));
   return screen.findByRole("dialog", { name: "Nova ocorrência" });
@@ -184,8 +191,7 @@ describe("lista de ocorrências", () => {
     );
 
     // Na alteração, o turno lido volta junto (omitir apagaria).
-    await user.click(await screen.findByRole("button", { name: new RegExp(`^Extra de ${nome}`) }));
-    const edicao = await screen.findByRole("dialog", { name: "Ocorrência" });
+    const edicao = await editarPelaLinha(user, new RegExp(`^Extra de ${nome}`));
     const painel = within(edicao).getByRole("group", { name: "Dados do extra" });
     expect(within(painel).getByRole("radio", { name: "Noite" })).toHaveAttribute("aria-checked", "true");
     await user.clear(within(painel).getByLabelText("Valor (PIX)"));
@@ -212,24 +218,79 @@ describe("lista de ocorrências", () => {
     expect(corpos).toHaveLength(1);
   });
 
-  it("clicar num item abre a edição; Cancelar fecha sem gravar; Excluir tem Desfazer", async () => {
+  it("clicar num item abre o detalhe; Editar abre a edição, Cancelar fecha sem gravar; Excluir confirma e tem Desfazer", async () => {
     const user = userEvent.setup();
     const { corpos } = abrir();
     await lista();
-    await user.click(await screen.findByRole("button", { name: /^Anotação de / }));
-    const dlg = await screen.findByRole("dialog", { name: "Ocorrência" });
+    const dlg = await editarPelaLinha(user, /^Anotação de /);
     expect(within(dlg).getByRole("button", { name: "Salvar" })).toBeInTheDocument();
     await user.click(within(dlg).getByRole("button", { name: "Cancelar" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Ocorrência" })).not.toBeInTheDocument());
     expect(corpos).toHaveLength(0);
 
     await user.click(await screen.findByRole("button", { name: /^Anotação de / }));
-    await user.click(within(await screen.findByRole("dialog", { name: "Ocorrência" })).getByRole("button", { name: "Excluir" }));
+    const det = await detalhe();
+    await user.click(within(det).getByRole("button", { name: "Excluir" }));
+    // Pede confirmação antes de excluir; "Voltar" desiste.
+    await user.click(within(det).getByRole("button", { name: "Voltar" }));
+    expect(within(det).getByRole("button", { name: "Editar" })).toBeInTheDocument();
+    await user.click(within(det).getByRole("button", { name: "Excluir" }));
+    await user.click(within(det).getByRole("button", { name: "Confirmar exclusão" }));
     await screen.findByText(/^Anotação de .* excluída\.$/);
     await waitFor(() => expect(screen.queryByRole("button", { name: /^Anotação de / })).not.toBeInTheDocument());
     await user.click(screen.getByRole("button", { name: "Desfazer" }));
     await screen.findByText("Exclusão desfeita.");
     expect(await screen.findByRole("button", { name: /^Anotação de / })).toBeInTheDocument();
+  });
+
+  it("o detalhe mostra a pessoa, o período, a origem e leva à pessoa; quem só lê não vê Editar", async () => {
+    const user = userEvent.setup();
+    const { banco } = abrir("/ocorrencias", "consulta");
+    await lista();
+    await user.click(await screen.findByRole("button", { name: /^Anotação de / }));
+    const det = await detalhe();
+    expect(within(det).getByText("Origem").nextSibling).toHaveTextContent(/Lançada aqui|Importada|Planilha antiga|Ponto/);
+    expect(within(det).getByText("Período")).toBeInTheDocument();
+    expect(within(det).queryByRole("button", { name: "Editar" })).not.toBeInTheDocument();
+    expect(within(det).queryByRole("button", { name: "Excluir" })).not.toBeInTheDocument();
+    expect(within(det).getByRole("button", { name: "Ver pessoa" })).toBeInTheDocument();
+    expect(banco.pessoas.length).toBeGreaterThan(0);
+  });
+
+  it("Ocorrências de [nome] filtra a lista pela pessoa, com chip na URL; o chip tira o filtro", async () => {
+    const user = userEvent.setup();
+    const { app } = abrir();
+    await lista();
+    await user.click(await screen.findByRole("button", { name: /^Anotação de / }));
+    await user.click(within(await detalhe()).getByRole("button", { name: /^Ocorrências de / }));
+    await waitFor(() => expect((app.router.state.location.search as { pessoa?: string }).pessoa).toBeTruthy());
+    const id = (app.router.state.location.search as { pessoa: string }).pessoa;
+    expect(await screen.findByText("Pessoa é")).toBeInTheDocument();
+    await waitFor(() => {
+      const itens = screen.getAllByRole("button", { name: /^[^,]+ de [^,]+, \d\d\/\d\d/ });
+      expect(itens.length).toBeGreaterThan(0);
+    });
+    // Só da pessoa filtrada: os botões de nome na lista são todos dela.
+    const nomes = new Set(screen.getAllByRole("button", { name: /^Ocorrências de / }).map((b) => b.getAttribute("aria-label")));
+    expect(nomes.size).toBe(1);
+    // O nome na lista também filtra (aqui, a mesma pessoa; vale o atalho).
+    await user.click(screen.getByRole("button", { name: "Tirar o filtro Pessoa" }));
+    await waitFor(() => expect((app.router.state.location.search as { pessoa?: string }).pessoa).toBeUndefined());
+    expect(id).toMatch(/^p-/);
+  });
+
+  it("o nome na lista filtra pela pessoa; Ver pessoa abre a janela da pessoa sem sair de Ocorrências", async () => {
+    const user = userEvent.setup();
+    const { app } = abrir();
+    await lista();
+    await user.click((await screen.findAllByRole("button", { name: /^Ocorrências de / }))[0]!);
+    await waitFor(() => expect((app.router.state.location.search as { pessoa?: string }).pessoa).toBeTruthy());
+    await user.click(await screen.findByRole("button", { name: /^Anotação de |^[A-Z][^,]* de [^,]+, \d\d\/\d\d/ }));
+    await user.click(within(await detalhe()).getByRole("button", { name: "Ver pessoa" }));
+    expect(await screen.findByRole("dialog", { name: "Resumo da pessoa" })).toBeInTheDocument();
+    expect(app.router.state.location.pathname).toBe("/ocorrencias");
+    expect((app.router.state.location.search as { p?: string }).p).toBeTruthy();
+    expect(within(screen.getByRole("dialog", { name: "Resumo da pessoa" })).getByRole("link", { name: "Ocorrências" })).toBeInTheDocument();
   });
 
   it("colar afastamento sem \"até\": a prévia mostra \"sem volta\"; com \"até\", o período", async () => {
@@ -452,6 +513,17 @@ describe("Perfil › Ocorrências e celular", () => {
       vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("max-width"), media: q, addEventListener() {}, removeEventListener() {} }));
     });
     afterEach(() => vi.unstubAllGlobals());
+
+    it("o toque no cartão abre o detalhe numa folha, com o avatar da pessoa", async () => {
+      const user = userEvent.setup();
+      abrir();
+      const lista = await screen.findByRole("list", { name: "Ocorrências de dez/2026" });
+      await waitFor(() => expect(within(lista).getAllByRole("listitem").length).toBeGreaterThan(3));
+      await user.click(within(lista).getAllByRole("button", { name: /, \d\d\/\d\d$/ })[0]!);
+      const det = await detalhe();
+      expect(within(det).getByRole("button", { name: "Ver pessoa" })).toBeInTheDocument();
+      expect(within(det).getByText("Período")).toBeInTheDocument();
+    });
 
     it("lista em cartões, sem a grade, e o lançamento simples", async () => {
       const user = userEvent.setup();

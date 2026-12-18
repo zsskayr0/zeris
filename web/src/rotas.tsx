@@ -244,6 +244,8 @@ const rotaOcorrencias = createRoute({
     tipo: lista(z.string()),
     equipe: lista(z.string()),
     origem: lista(z.string()),
+    pessoa: z.string().max(40).optional().catch(undefined),
+    p: z.string().max(40).optional().catch(undefined),
   }),
   component: TelaOcorrencias,
 });

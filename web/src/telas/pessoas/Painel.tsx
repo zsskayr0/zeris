@@ -2,7 +2,7 @@
 // ficha, sem sair da tabela. Usa só o que a ficha já busca, então o recorte de sensibilidade é o do servidor.
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRight, UserRound, X } from "lucide-react";
+import { ArrowUpRight, ListFilter, UserRound, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { PerfilCompleto } from "@/api/ficha";
 import { consultaGrade } from "@/api/ocorrencias";
@@ -90,7 +90,15 @@ export function PainelPessoa({ id, em, aoFechar }: Props) {
             </>
           )}
         </div>
-        <div className="flex shrink-0 justify-end border-t border-texto/8 px-6 py-5 md:px-16">
+        <div className="flex shrink-0 justify-end gap-3 border-t border-texto/8 px-6 py-5 max-sm:flex-col md:px-16">
+          <Link
+            to="/ocorrencias"
+            search={{ pessoa: id } as never}
+            className="flex h-10 items-center justify-center gap-2 rounded-xl px-5 font-semibold text-texto-suave transition-colors hover:bg-texto/6 hover:text-texto"
+          >
+            <ListFilter aria-hidden className="size-4" />
+            Ocorrências
+          </Link>
           <Link
             to="/pessoas/$id"
             params={{ id }}

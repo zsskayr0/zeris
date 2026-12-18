@@ -110,7 +110,7 @@ test("extra externo de emergência com pessoa nova inline", async ({ page, baseU
 
   await expect(page.getByText("Ocorrência lançada.")).toBeVisible();
   const item = page.getByRole("button", { name: new RegExp(`^Extra de ${nome}`) });
-  await expect(item).toContainText("Emergência · R$ 210,00 · a pagar");
+  await expect(item.locator("xpath=..")).toContainText("Emergência · R$ 210,00 · a pagar");
 
   // A pessoa nova ficou cadastrada como externa e aparece nas sugestões da próxima linha.
   const r = await page.request.get(`${baseURL}/api/v1/ocorrencias/sugestoes?texto=${encodeURIComponent(nome)}&data=2026-12-10`);
@@ -150,4 +150,53 @@ test("colar 5 linhas com 1 nome desconhecido", async ({ page, baseURL }) => {
   await page.getByRole("button", { name: "Desfazer" }).click();
   await expect(page.getByText("Colagem desfeita.")).toBeVisible();
   await expect(lista.getByRole("listitem").filter({ hasText: `Colagem${s}` })).toHaveCount(0);
+});
+
+test("clicar na ocorrência abre o detalhe, filtra pela pessoa e abre a janela dela; no celular, folha de baixo", async ({ page, baseURL }) => {
+  const base = baseURL!;
+  const s = sufixo();
+  const [ana, bia] = [`Detalhe${s} Ana Silva`, `Detalhe${s} Bia Souza`];
+  await entrarComoDirecao(page);
+  const cargo = await postar<{ id: string }>(page.request, base, "/api/v1/cargos", { nome: `Auxiliar Detalhe ${s}` });
+  const pessoas: Record<string, string> = {};
+  for (const [i, nome] of [ana, bia].entries())
+    pessoas[nome] = (await postar<{ id: string }>(page.request, base, "/api/v1/pessoas", { nome, tipo: "clt", inicio: "2026-01-05", cargo_id: cargo.id, tipo_escala: "expediente_5x2", turno: "D" }, `e2e-detalhe-p${i}-${s}`)).id;
+  const falta = (await (await page.request.get(`${base}/api/v1/ocorrencia-tipos`)).json() as Array<{ id: string; nome: string }>).find((t) => t.nome === "Falta")!;
+  for (const [i, nome] of [ana, bia].entries())
+    await postar(page.request, base, "/api/v1/ocorrencias", { pessoa_id: pessoas[nome], tipo_id: falta.id, inicio: `2026-11-1${i + 2}`, fim: null, observacao: null }, `e2e-detalhe-oc-${i}-${s}`);
+
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.goto("/ocorrencias?competencia=2026-11");
+  await test.step("o clique abre o detalhe, não a edição", async () => {
+    await page.getByRole("button", { name: new RegExp(`^Falta de ${ana}, `) }).click();
+    const det = page.getByRole("dialog", { name: "Detalhe da ocorrência" });
+    await expect(det).toContainText(ana);
+    await expect(det).toContainText("Lançada aqui");
+    await expect(page.getByRole("dialog", { name: "Ocorrência", exact: true })).toBeHidden();
+    await det.getByRole("button", { name: "Ver pessoa" }).click();
+    await expect(page.getByRole("dialog", { name: "Resumo da pessoa" })).toContainText(ana);
+    await expect(page).toHaveURL(/\/ocorrencias\?.*p=/);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: "Resumo da pessoa" })).toBeHidden();
+  });
+  await test.step("Ocorrências de [nome] filtra pela pessoa e o chip tira o filtro", async () => {
+    await page.getByRole("button", { name: new RegExp(`^Falta de ${ana}, `) }).click();
+    await page.getByRole("dialog", { name: "Detalhe da ocorrência" }).getByRole("button", { name: /^Ocorrências de / }).click();
+    await expect(page).toHaveURL(new RegExp(`pessoa=${pessoas[ana]}`));
+    await expect(page.getByText("Pessoa é")).toBeVisible();
+    await expect(page.getByRole("button", { name: new RegExp(`^Falta de ${bia}, `) })).toHaveCount(0);
+    await page.getByRole("button", { name: "Tirar o filtro Pessoa" }).click();
+    await expect(page.getByRole("button", { name: new RegExp(`^Falta de ${bia}, `) })).toBeVisible();
+  });
+  await test.step("no celular, o toque abre a folha de detalhe", async () => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.goto("/ocorrencias?competencia=2026-11");
+    await page.getByRole("button", { name: new RegExp(`^Falta de ${bia}, `) }).click();
+    const det = page.getByRole("dialog", { name: "Detalhe da ocorrência" });
+    await expect(det).toContainText(bia);
+    const caixa = (await det.boundingBox())!;
+    expect(caixa.y + caixa.height).toBeGreaterThan(780);
+    const larguras = await page.evaluate(() => ({ pagina: document.documentElement.scrollWidth, janela: window.innerWidth }));
+    expect(larguras.pagina).toBeLessThanOrEqual(larguras.janela);
+  });
 });

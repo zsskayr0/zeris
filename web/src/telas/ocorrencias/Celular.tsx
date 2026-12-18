@@ -6,6 +6,7 @@ import { useRef, useState, useSyncExternalStore } from "react";
 import { consultaTiposOcorrencia } from "@/api/ficha";
 import {
   consultaGrade,
+  type LinhaGrade,
   consultaSugestoes,
   criarOcorrencia,
   desfazerOcorrencia,
@@ -14,6 +15,7 @@ import {
   type PessoaSugerida,
   previaOcorrencia,
 } from "@/api/ocorrencias";
+import { Avatar } from "@/componentes/Avatar";
 import { Aviso } from "@/componentes/ui/aviso";
 import { useAvisar } from "@/componentes/ui/avisos";
 import { Botao } from "@/componentes/ui/botao";
@@ -40,7 +42,20 @@ export function useCelular(): boolean {
   return useSyncExternalStore(assinar, () => globalThis.matchMedia?.(CONSULTA_CELULAR).matches === true);
 }
 
-export function ListaCelular({ filtro, podeEditar, pessoaFixa = null }: { filtro: FiltroGrade; podeEditar: boolean; pessoaFixa?: PessoaSugerida | null }) {
+export function ListaCelular({
+  filtro,
+  podeEditar,
+  pessoaFixa = null,
+  aoAbrir,
+  aoPessoa,
+}: {
+  filtro: FiltroGrade;
+  podeEditar: boolean;
+  pessoaFixa?: PessoaSugerida | null;
+  /** Toque no cartão: abre o detalhe. Sem isso (ficha da pessoa), o cartão é só leitura. */
+  aoAbrir?: (l: LinhaGrade) => void;
+  aoPessoa?: (pessoaId: string) => void;
+}) {
   const pagina = useQuery({ ...consultaGrade(filtro), placeholderData: keepPreviousData });
   const { data: eu } = useQuery(consultaEu);
   const { data: concessoes } = useQuery({ ...consultaConcessoes, enabled: eu?.capacidades.editar_dados === true });
@@ -61,15 +76,32 @@ export function ListaCelular({ filtro, podeEditar, pessoaFixa = null }: { filtro
         {itens.map((l) => {
           const extra = rotuloExtra(l);
           return (
-            <li key={l.id} className="flex flex-col gap-1.5 rounded-2xl bg-superficie px-4 py-3 shadow-suave">
-              <div className="flex items-baseline justify-between gap-3">
-                <span className="font-medium">{l.pessoa_nome ?? l.extra?.fornecedor_nome ?? "—"}</span>
+            <li key={l.id} className="relative flex flex-col gap-1.5 rounded-2xl bg-superficie px-4 py-3 shadow-suave">
+              {aoAbrir && (
+                <button
+                  type="button"
+                  onClick={() => aoAbrir(l)}
+                  aria-label={`${l.tipo_nome} de ${l.pessoa_nome ?? l.extra?.fornecedor_nome ?? "—"}, ${ddmm(l.inicio)}`}
+                  className="absolute inset-0 rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-foco"
+                />
+              )}
+              <div className="pointer-events-none relative flex items-center justify-between gap-3">
+                <span className="flex min-w-0 items-center gap-2.5">
+                  {l.pessoa_id && <Avatar nome={l.pessoa_nome ?? "—"} login={l.pessoa_id} matiz={null} simbolo={null} className="size-9 text-xs" />}
+                  {l.pessoa_id && aoPessoa ? (
+                    <button type="button" onClick={() => aoPessoa(l.pessoa_id!)} className="pointer-events-auto flex min-h-11 min-w-0 items-center truncate rounded font-medium outline-none focus-visible:ring-2 focus-visible:ring-foco">
+                      {l.pessoa_nome}
+                    </button>
+                  ) : (
+                    <span className="truncate font-medium">{l.pessoa_nome ?? l.extra?.fornecedor_nome ?? "—"}</span>
+                  )}
+                </span>
                 <span className="text-sm whitespace-nowrap text-texto-suave tabular-nums">
                   {ddmm(l.inicio)} {diaSemanaCurto(l.inicio)}
                   {l.fim && l.fim !== l.inicio && ` a ${ddmm(l.fim)}`}
                 </span>
               </div>
-              <div className="flex flex-wrap items-center gap-x-2 text-sm">
+              <div className="pointer-events-none relative flex flex-wrap items-center gap-x-2 text-sm">
                 <span>{l.tipo_nome}</span>
                 {extra && <span className="text-texto-fraco">· {extra}</span>}
                 {perdaoDe(concessoes, l.id) && <span className="text-info">· perdoado · {ROTULO_ALCANCE[perdaoDe(concessoes, l.id)!.alcance ?? "beneficios"]}</span>}
@@ -86,7 +118,7 @@ export function ListaCelular({ filtro, podeEditar, pessoaFixa = null }: { filtro
                   </span>
                 )}
               </div>
-              <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-texto-suave">
+              <div className="pointer-events-none relative flex flex-wrap items-center justify-between gap-2 text-sm text-texto-suave">
                 <Impacto texto={[resumoDias(l.impacto), textoImpacto(l.impacto)].filter(Boolean).join(" · ")} avisos={l.avisos} />
                 {l.anexos > 0 ? (
                   <span className="flex items-center gap-1">

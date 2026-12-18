@@ -1,6 +1,6 @@
 // Ocorrências do mês em lista (no lugar da tabela): cada item mostra o ícone do tipo e a data ou o período à esquerda,
 // a pessoa e o que aconteceu no centro, o impacto e o anexo à direita. Agrupa por dia; o que começou antes do mês e
-// continua nele vai para "Em andamento", recolhido. Clicar abre o popup de edição. Sem valores de VA/VT/folha.
+// continua nele vai para "Em andamento", recolhido. Clicar na linha abre o detalhe; o nome e o avatar filtram pela pessoa. Sem valores de VA/VT/folha.
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ArrowLeftRight, ChevronRight, Link2, Paperclip } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -13,7 +13,6 @@ import { mensagemDeErro } from "@/lib/erros";
 import { IconeDoTipo } from "@/lib/ocorrencia-visual";
 import { cn } from "@/lib/utils";
 import { ddmm, diaSemanaCurto, rotuloCompetencia, textoImpacto } from "@/telas/ocorrencias/entrada";
-import { editavelNoPopup } from "@/telas/ocorrencias/Popup";
 import { Impacto, rotuloExtra, SeloLegado } from "@/telas/ocorrencias/Grade";
 
 /** "03/12" no ano da competência; "15/07/25" em outro ano. */
@@ -36,7 +35,7 @@ export function quantidadeNaLista(l: LinhaGrade): string {
   return `${n} ${plantao ? (n === 1 ? "plantão" : "plantões") : n === 1 ? "dia" : "dias"}`;
 }
 
-export function ListaOcorrencias({ filtro, podeEditar, aoAbrir }: { filtro: FiltroGrade; podeEditar: boolean; aoAbrir: (l: LinhaGrade) => void }) {
+export function ListaOcorrencias({ filtro, aoAbrir, aoPessoa }: { filtro: FiltroGrade; aoAbrir: (l: LinhaGrade) => void; aoPessoa: (pessoaId: string) => void }) {
   const pagina = useQuery({ ...consultaGrade(filtro), placeholderData: keepPreviousData });
   const [andamento, setAndamento] = useState(false);
   const competencia = filtro.competencia;
@@ -52,7 +51,7 @@ export function ListaOcorrencias({ filtro, podeEditar, aoAbrir }: { filtro: Filt
   if (pagina.isPending) return <span className="esqueleto h-64 rounded-3xl" />;
   if (pagina.isError) return <Aviso tom="perigo">{mensagemDeErro(pagina.error)}</Aviso>;
 
-  const item = (l: LinhaGrade) => <Item key={l.id} l={l} competencia={competencia} editavel={podeEditar && editavelNoPopup(l)} aoAbrir={aoAbrir} />;
+  const item = (l: LinhaGrade) => <Item key={l.id} l={l} competencia={competencia} aoAbrir={aoAbrir} aoPessoa={aoPessoa} />;
   return (
     <div className="flex flex-col gap-4" aria-busy={pagina.isFetching || undefined}>
       {antes.length > 0 && (
@@ -84,7 +83,7 @@ export function ListaOcorrencias({ filtro, podeEditar, aoAbrir }: { filtro: Filt
   );
 }
 
-function Item({ l, competencia, editavel, aoAbrir }: { l: LinhaGrade; competencia: string; editavel: boolean; aoAbrir: (l: LinhaGrade) => void }) {
+function Item({ l, competencia, aoAbrir, aoPessoa }: { l: LinhaGrade; competencia: string; aoAbrir: (l: LinhaGrade) => void; aoPessoa: (pessoaId: string) => void }) {
   const nome = l.pessoa_nome ?? l.extra?.fornecedor_nome ?? "—";
   const extra = rotuloExtra(l);
   const qtd = quantidadeNaLista(l);
@@ -101,10 +100,22 @@ function Item({ l, competencia, editavel, aoAbrir }: { l: LinhaGrade; competenci
         </span>
       </span>
       <span className="flex min-w-0 flex-1 items-center gap-3">
-        {l.pessoa_id ? <Avatar nome={nome} login={l.pessoa_id} matiz={null} simbolo={null} className="size-9 text-xs" /> : <span aria-hidden className="size-9 shrink-0" />}
+        {l.pessoa_id ? (
+          <button type="button" onClick={() => aoPessoa(l.pessoa_id!)} aria-label={`Ocorrências de ${nome}`} className="pointer-events-auto shrink-0 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-foco">
+            <Avatar nome={nome} login={l.pessoa_id} matiz={null} simbolo={null} className="size-9 text-xs" />
+          </button>
+        ) : (
+          <span aria-hidden className="size-9 shrink-0" />
+        )}
         <span className="flex min-w-0 flex-col">
           <span className="flex items-center gap-2">
-            <span className="truncate font-medium">{nome}</span>
+            {l.pessoa_id ? (
+              <button type="button" onClick={() => aoPessoa(l.pessoa_id!)} className="pointer-events-auto truncate rounded font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-foco">
+                {nome}
+              </button>
+            ) : (
+              <span className="truncate font-medium">{nome}</span>
+            )}
             {l.matricula != null && <span className="font-mono text-xs text-texto-fraco">#{l.matricula}</span>}
             {l.equipe_codigo && <span className="rounded-md bg-texto/6 px-1.5 text-xs text-texto-suave">{l.equipe_codigo}</span>}
           </span>
@@ -130,24 +141,20 @@ function Item({ l, competencia, editavel, aoAbrir }: { l: LinhaGrade; competenci
       </span>
     </>
   );
+  // A linha toda é um botão (cobertura invisível); o conteúdo fica por cima e só o nome e o avatar recebem o clique.
   return (
-    <li className="flex items-center gap-3 rounded-2xl px-3 py-2 transition-colors hover:bg-texto/4 max-sm:flex-wrap">
-      {editavel ? (
-        <button
-          type="button"
-          onClick={() => aoAbrir(l)}
-          aria-label={`${l.tipo_nome} de ${nome}, ${periodoNaLista(l, competencia)}`}
-          className="flex min-w-0 flex-1 items-center gap-3 rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-foco max-sm:flex-wrap"
-        >
-          {corpo}
-        </button>
-      ) : (
-        <div className="flex min-w-0 flex-1 items-center gap-3 max-sm:flex-wrap">{corpo}</div>
-      )}
-      <span className="flex w-64 shrink-0 items-center justify-end gap-3 text-right text-xs text-texto-suave max-sm:w-full max-sm:justify-between max-sm:text-left">
+    <li className="relative flex items-center gap-3 rounded-2xl px-3 py-2 transition-colors hover:bg-texto/4 max-sm:flex-wrap">
+      <button
+        type="button"
+        onClick={() => aoAbrir(l)}
+        aria-label={`${l.tipo_nome} de ${nome}, ${periodoNaLista(l, competencia)}`}
+        className="absolute inset-0 rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-foco"
+      />
+      <div className="pointer-events-none relative flex min-w-0 flex-1 items-center gap-3 max-sm:flex-wrap">{corpo}</div>
+      <span className="pointer-events-none relative flex w-64 shrink-0 items-center justify-end gap-3 text-right text-xs text-texto-suave max-sm:w-full max-sm:justify-between max-sm:text-left">
         <span className="flex min-w-0 flex-col items-end max-sm:items-start">
           <Impacto texto={textoImpacto(l.impacto)} avisos={l.avisos} />
-          <Perdao linha={l} />
+          <span className="pointer-events-auto"><Perdao linha={l} /></span>
         </span>
         <span className="flex shrink-0 items-center gap-1">
           {l.anexos > 0 ? (
@@ -157,7 +164,7 @@ function Item({ l, competencia, editavel, aoAbrir }: { l: LinhaGrade; competenci
               <span className="sr-only">{l.anexos === 1 ? "anexo" : "anexos"}</span>
             </span>
           ) : l.importacao ? (
-            <SeloLegado l={l} />
+            <span className="pointer-events-auto"><SeloLegado l={l} /></span>
           ) : l.sem_anexo ? (
             <span className="whitespace-nowrap text-aviso">sem anexo</span>
           ) : null}
