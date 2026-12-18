@@ -22,6 +22,7 @@ import { rotuloCompetencia } from "@/telas/ocorrencias/entrada";
 import { ListaOcorrencias } from "@/telas/ocorrencias/Lista";
 import { DetalheOcorrencia } from "@/telas/ocorrencias/Detalhe";
 import { editavelNoPopup, PopupOcorrencia } from "@/telas/ocorrencias/Popup";
+import type { Aba } from "@/telas/PessoaPerfil";
 import { PainelPessoa } from "@/telas/pessoas/Painel";
 
 export type BuscaOcorrencias = {
@@ -34,6 +35,7 @@ export type BuscaOcorrencias = {
   pessoa?: string | undefined;
   /** Janela da pessoa aberta por cima da lista (a mesma de Pessoas). */
   p?: string | undefined;
+  ficha?: Aba | undefined;
 };
 type CampoFiltro = "tipo" | "equipe" | "origem";
 
@@ -142,7 +144,7 @@ export function TelaOcorrencias() {
           mudar({ pessoa });
         }}
       />
-      {busca.p && <PainelPessoa id={busca.p} em={undefined} aoFechar={() => mudar({ p: undefined })} />}
+      {busca.p && <PainelPessoa id={busca.p} aba={busca.ficha} aoMudarAba={(ficha) => mudar({ ficha })} aoTrocarPessoa={(p) => mudar({ p })} aoFechar={() => mudar({ p: undefined, ficha: undefined })} />}
       <PopupOcorrencia aberto={!!popup} aoFechar={() => setPopup(null)} competencia={competencia} linha={popup?.linha ?? null} linhasDoMes={doMes?.itens ?? []} />
     </div>
   );

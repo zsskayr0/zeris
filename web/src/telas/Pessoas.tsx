@@ -33,6 +33,7 @@ import { mensagemDeErro } from "@/lib/erros";
 import { cn } from "@/lib/utils";
 import { NovaPessoa } from "@/telas/NovaPessoa";
 import { Exportar } from "@/telas/pessoas/Exportar";
+import type { Aba } from "@/telas/PessoaPerfil";
 import { PainelPessoa } from "@/telas/pessoas/Painel";
 import { AlterarEmLote, BarraSelecao, CaixaSelecao, useSelecao } from "@/telas/pessoas/Lote";
 import { Quadro } from "@/telas/pessoas/Quadro";
@@ -51,6 +52,7 @@ export type BuscaPessoas = {
   quadro?: "organograma" | undefined;
   agrupar?: "plantao" | undefined;
   p?: string | undefined;
+  ficha?: Aba | undefined;
 };
 
 type Coluna = {
@@ -169,7 +171,7 @@ export function TelaPessoas() {
   // Abrir empilha no histórico (o "voltar" fecha a janela); trocar de pessoa substitui.
   const aberta = busca.aba === "quadro" ? undefined : busca.p;
   const abrir = (id: string) => mudar({ p: id }, !!busca.p);
-  const fechar = () => mudar({ p: undefined });
+  const fechar = () => mudar({ p: undefined, ficha: undefined });
 
   const [campoOrdem, direcao] = (busca.ordem ?? "nome:asc").split(":") as [string, "asc" | "desc"];
   const linhas = useMemo(() => {
@@ -407,7 +409,7 @@ export function TelaPessoas() {
         quantas={linhas.length}
       />
       <NovaPessoa aberto={!!busca.novo} aoFechar={() => mudar({ novo: undefined })} rapido={busca.aba === "quadro"} />
-      {aberta && <PainelPessoa id={aberta} em={em} aoFechar={fechar} />}
+      {aberta && <PainelPessoa id={aberta} aba={busca.ficha} aoMudarAba={(ficha) => mudar({ ficha })} aoTrocarPessoa={(p) => mudar({ p })} aoFechar={fechar} />}
     </div>
   );
 }

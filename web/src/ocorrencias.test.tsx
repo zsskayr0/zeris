@@ -287,10 +287,10 @@ describe("lista de ocorrências", () => {
     await waitFor(() => expect((app.router.state.location.search as { pessoa?: string }).pessoa).toBeTruthy());
     await user.click(await screen.findByRole("button", { name: /^Anotação de |^[A-Z][^,]* de [^,]+, \d\d\/\d\d/ }));
     await user.click(within(await detalhe()).getByRole("button", { name: "Ver pessoa" }));
-    expect(await screen.findByRole("dialog", { name: "Resumo da pessoa" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Ficha da pessoa" })).toBeInTheDocument();
     expect(app.router.state.location.pathname).toBe("/ocorrencias");
     expect((app.router.state.location.search as { p?: string }).p).toBeTruthy();
-    expect(within(screen.getByRole("dialog", { name: "Resumo da pessoa" })).getByRole("link", { name: "Ocorrências" })).toBeInTheDocument();
+    expect(within(screen.getByRole("dialog", { name: "Ficha da pessoa" })).getByRole("tab", { name: "Ocorrências" })).toBeInTheDocument();
   });
 
   it("colar afastamento sem \"até\": a prévia mostra \"sem volta\"; com \"até\", o período", async () => {

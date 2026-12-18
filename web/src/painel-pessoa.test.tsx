@@ -26,7 +26,7 @@ function abrir(caminho = "/pessoas") {
 }
 
 const linha = async (nome: string) => within(await screen.findByRole("table", { name: "Pessoas" })).findByRole("link", { name: new RegExp(`^${nome}`) });
-const painel = () => screen.findByRole("dialog", { name: "Resumo da pessoa" });
+const painel = () => screen.findByRole("dialog", { name: "Ficha da pessoa" });
 const p = (app: ReturnType<typeof abrir>["app"]) => (app.router.state.location.search as { p?: string }).p;
 
 beforeEach(() => {
@@ -47,11 +47,13 @@ describe("janela da pessoa", () => {
     expect(app.router.state.location.pathname).toBe("/pessoas");
     const primeiro = p(app);
     expect(primeiro).toBeTruthy();
-    for (const secao of ["Trabalho", "Contato", "Benefícios", "Últimas ocorrências"]) expect(within(a).getByRole("region", { name: secao })).toBeInTheDocument();
+    // A ficha completa: todas as abas, não um resumo.
+    for (const aba of ["Visão geral", "Dados pessoais", "Vínculo e contrato", "Dependentes", "Benefícios", "Escala", "Ocorrências", "Documentos", "Histórico"]) expect(within(a).getByRole("tab", { name: aba })).toBeInTheDocument();
+    expect(within(a).queryByRole("link", { name: "Abrir ficha" })).not.toBeInTheDocument();
     expect((await linha("Alice Fictícia")).closest("tr")).toHaveAttribute("aria-current", "true");
 
     await user.click(within(a).getByRole("button", { name: "Fechar" }));
-    await waitFor(() => expect(screen.queryByLabelText("Resumo da pessoa")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByLabelText("Ficha da pessoa")).not.toBeInTheDocument());
     expect(p(app)).toBeUndefined();
 
     await user.click(await linha("Carla Modelo"));
@@ -68,12 +70,42 @@ describe("janela da pessoa", () => {
     await user.keyboard("{Enter}");
     await painel();
     await user.keyboard("{Escape}");
-    await waitFor(() => expect(screen.queryByLabelText("Resumo da pessoa")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByLabelText("Ficha da pessoa")).not.toBeInTheDocument());
     expect(p(app)).toBeUndefined();
     expect(alice).toHaveFocus();
   });
 
-  it("o endereço com ?p reabre o painel; voltar fecha; Abrir ficha navega", async () => {
+  it("a aba fica na URL (?ficha=), recarregar reabre nela; Esc só fecha o diálogo da ficha, depois a janela", async () => {
+    const user = userEvent.setup();
+    const { app, banco } = abrir();
+    await user.click(await linha("Alice Fictícia"));
+    const a = await painel();
+    await user.click(await within(a).findByRole("tab", { name: "Vínculo e contrato" }));
+    await waitFor(() => expect((app.router.state.location.search as { ficha?: string }).ficha).toBe("vinculo"));
+    expect(app.router.state.location.pathname).toBe("/pessoas");
+    expect(within(a).getByRole("tab", { name: "Vínculo e contrato" })).toHaveAttribute("aria-selected", "true");
+    // Um diálogo da ficha (Desligar) abre por cima; Esc fecha só ele.
+    await user.click(await within(a).findByRole("button", { name: "Mais ações" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Desligar" }));
+    const desligar = await screen.findByRole("dialog", { name: /^Desligar / });
+    // O Esc do navegador é do diálogo de cima; a janela da ficha não fecha por baixo dele.
+    await user.keyboard("{Escape}");
+    expect(screen.getByLabelText("Ficha da pessoa", { selector: "dialog" })).toBeInTheDocument();
+    await user.click(within(desligar).getByRole("button", { name: "Fechar" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: /^Desligar / })).not.toBeInTheDocument());
+    expect(screen.getByLabelText("Ficha da pessoa")).toBeInTheDocument();
+    // Fechar a janela leva a aba junto.
+    screen.getByLabelText("Ficha da pessoa").focus();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByLabelText("Ficha da pessoa")).not.toBeInTheDocument());
+    expect(app.router.state.location.search).not.toHaveProperty("ficha");
+    // Link com ?p e ?ficha abre direto na aba.
+    const id = banco.pessoas.find((x) => x.nome === "Alice Fictícia")!.id;
+    await app.router.navigate({ to: "/pessoas", search: { p: id, ficha: "dependentes" } } as never);
+    expect(await within(await painel()).findByRole("tab", { name: "Dependentes" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("o endereço com ?p reabre o painel; voltar fecha", async () => {
     const user = userEvent.setup();
     const { app, banco } = abrir();
     await user.click(await linha("Alice Fictícia"));
@@ -81,10 +113,9 @@ describe("janela da pessoa", () => {
     const id = banco.pessoas.find((x) => x.nome === "Alice Fictícia")!.id;
     expect(p(app)).toBe(id);
     app.router.history.back();
-    await waitFor(() => expect(screen.queryByLabelText("Resumo da pessoa")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByLabelText("Ficha da pessoa")).not.toBeInTheDocument());
     await app.router.navigate({ to: "/pessoas", search: { p: id } } as never);
-    await user.click(within(await painel()).getByRole("link", { name: "Abrir ficha" }));
-    await waitFor(() => expect(app.router.state.location.pathname).toBe(`/pessoas/${id}`));
+    expect(await within(await painel()).findByRole("heading", { name: "Alice Fictícia" })).toBeInTheDocument();
   });
 
   it("clicar no véu fecha a janela", async () => {
@@ -92,7 +123,7 @@ describe("janela da pessoa", () => {
     const { app } = abrir();
     await user.click(await linha("Alice Fictícia"));
     await user.click(await painel());
-    await waitFor(() => expect(screen.queryByLabelText("Resumo da pessoa")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByLabelText("Ficha da pessoa")).not.toBeInTheDocument());
     expect(p(app)).toBeUndefined();
   });
 
@@ -104,7 +135,7 @@ describe("janela da pessoa", () => {
     await user.keyboard("{Control>}");
     await user.click(alice);
     await user.keyboard("{/Control}");
-    expect(screen.queryByLabelText("Resumo da pessoa")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Ficha da pessoa")).not.toBeInTheDocument();
     expect(p(app)).toBeUndefined();
   });
 });

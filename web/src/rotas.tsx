@@ -194,6 +194,9 @@ const rotaImportacoesDocumentos = createRoute({
 });
 const rotaCruzamento = createRoute({ getParentRoute: () => rotaApp, path: "/documentos/cruzamento", beforeLoad: soQuemClassifica, component: TelaCruzamento });
 
+/** Aba da ficha aberta na janela da pessoa (?ficha=), junto de ?p=. */
+const abaDaFicha = z.enum(["geral", "pessoais", "trabalho", "vinculo", "dependentes", "beneficios", "pagamentos", "ferias", "escala", "ocorrencias", "documentos", "historico"]).optional().catch(undefined);
+
 const lista = <T extends z.ZodType>(t: T) => z.array(t).optional().catch(undefined);
 
 /** Pessoas: o estado da tabela (visão, data, filtros, colunas, ordem) fica na URL, para voltar e compartilhar. */
@@ -215,6 +218,7 @@ const rotaPessoas = createRoute({
     agrupar: z.enum(["plantao"]).optional().catch(undefined),
     /** Pessoa aberta no painel ao lado da lista. */
     p: z.string().max(40).optional().catch(undefined),
+    ficha: abaDaFicha,
   }),
   component: TelaPessoas,
 });
@@ -246,6 +250,7 @@ const rotaOcorrencias = createRoute({
     origem: lista(z.string()),
     pessoa: z.string().max(40).optional().catch(undefined),
     p: z.string().max(40).optional().catch(undefined),
+    ficha: abaDaFicha,
   }),
   component: TelaOcorrencias,
 });

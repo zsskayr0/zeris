@@ -62,7 +62,7 @@ import { EscalaDaPessoa } from "./perfil/Escala";
 import { OcorrenciasDaPessoa } from "./perfil/Ocorrencias";
 import { Trabalho } from "./perfil/Trabalho";
 
-type Aba = "geral" | "pessoais" | "trabalho" | "vinculo" | "dependentes" | "beneficios" | "pagamentos" | "ferias" | "escala" | "ocorrencias" | "documentos" | "historico";
+export type Aba = "geral" | "pessoais" | "trabalho" | "vinculo" | "dependentes" | "beneficios" | "pagamentos" | "ferias" | "escala" | "ocorrencias" | "documentos" | "historico";
 const ABAS_TODAS: Array<{ id: Aba; rotulo: string }> = [
   { id: "geral", rotulo: "Visão geral" },
   { id: "pessoais", rotulo: "Dados pessoais" },
@@ -80,23 +80,11 @@ const ABAS_TODAS: Array<{ id: Aba; rotulo: string }> = [
 
 const ordinal = (n: number) => `${n}º`;
 
-/** Perfil da pessoa (ZERIS-FRONTEND §3.3): cabeçalho, ações e as abas da F1. */
+/** Perfil da pessoa em página inteira (rota /pessoas/$id); o corpo é a mesma ficha da janela flutuante. */
 export function TelaPessoa() {
   const { id } = useParams({ strict: false }) as { id: string };
   const busca = useSearch({ strict: false }) as { aba?: Aba; em?: string; mesclada?: boolean };
   const navigate = useNavigate();
-  const pessoa = useQuery(consultaPessoa(id));
-  const { data: eu } = useQuery(consultaEu);
-  const podeEditar = eu?.capacidades.editar_dados === true;
-  const podeMesclar = eu?.capacidades.administrar_plataforma === true;
-  // Cadastro mesclado: o servidor redireciona (308) para a sobrevivente e o fetch segue sozinho; o id do perfil difere
-  // do pedido. Troca o endereço para o da sobrevivente, com um aviso discreto.
-  const sobrevivente = pessoa.data && pessoa.data.id !== id ? pessoa.data.id : null;
-  useEffect(() => {
-    if (sobrevivente) void navigate({ to: "/pessoas/$id", params: { id: sobrevivente }, search: { mesclada: true }, replace: true } as never);
-  }, [sobrevivente, navigate]);
-  const aba = busca.aba ?? "geral";
-
   const voltar = (
     <Link
       to="/pessoas"
@@ -107,6 +95,49 @@ export function TelaPessoa() {
       Pessoas
     </Link>
   );
+  return (
+    <FichaDaPessoa
+      id={id}
+      aba={busca.aba ?? "geral"}
+      topo={voltar}
+      mesclada={busca.mesclada}
+      aoMudarAba={(a) =>
+        void navigate({ to: "/pessoas/$id", params: { id }, search: (s: object) => ({ ...s, aba: a === "geral" ? undefined : a }), replace: true } as never)
+      }
+      aoSobrevivente={(s) => void navigate({ to: "/pessoas/$id", params: { id: s }, search: { mesclada: true }, replace: true } as never)}
+    />
+  );
+}
+
+/** A ficha (ZERIS-FRONTEND §3.3): cabeçalho, ações e as abas. Usada na página e na janela flutuante de Pessoas e Ocorrências. */
+export function FichaDaPessoa({
+  id,
+  aba,
+  topo,
+  mesclada,
+  aoMudarAba,
+  aoSobrevivente,
+}: {
+  id: string;
+  aba: Aba;
+  /** O que vem antes da ficha (o "voltar" da página); a janela não tem. */
+  topo?: ReactNode;
+  mesclada?: boolean | undefined;
+  aoMudarAba: (a: Aba) => void;
+  /** Cadastro mesclado: o servidor devolveu a sobrevivente; quem hospeda troca o endereço. */
+  aoSobrevivente: (id: string) => void;
+}) {
+  const pessoa = useQuery(consultaPessoa(id));
+  const { data: eu } = useQuery(consultaEu);
+  const podeEditar = eu?.capacidades.editar_dados === true;
+  const podeMesclar = eu?.capacidades.administrar_plataforma === true;
+  // Cadastro mesclado: o servidor redireciona (308) para a sobrevivente e o fetch segue sozinho; o id do perfil difere
+  // do pedido.
+  const sobrevivente = pessoa.data && pessoa.data.id !== id ? pessoa.data.id : null;
+  useEffect(() => {
+    if (sobrevivente) aoSobrevivente(sobrevivente);
+  }, [sobrevivente, aoSobrevivente]);
+  const voltar = topo;
 
   if (pessoa.isError) {
     return (
@@ -135,7 +166,7 @@ export function TelaPessoa() {
   return (
     <div className="flex flex-col gap-6">
       {voltar}
-      {busca.mesclada && (
+      {mesclada && (
         <p role="status" className="-mb-3 flex items-center gap-2 text-sm text-texto-suave">
           <GitMerge aria-hidden className="size-4" />
           O cadastro que você abriu foi mesclado a este.
@@ -146,17 +177,7 @@ export function TelaPessoa() {
         <Abas
           abas={ABAS_TODAS.filter((a) => a.id !== "pagamentos" || permissoesPagamento(eu).ver)}
           atual={aba}
-          aoMudar={(a) =>
-            void navigate({
-              to: "/pessoas/$id",
-              params: { id },
-              search: (s: object) => ({
-                ...s,
-                aba: a === "geral" ? undefined : a,
-              }),
-              replace: true,
-            } as never)
-          }
+          aoMudar={aoMudarAba}
         >
           {aba === "geral" && <VisaoGeral p={p} podeEditar={podeEditar} />}
           {aba === "pessoais" && <Pessoais p={p} podeEditar={podeEditar} />}
@@ -557,6 +578,10 @@ function ComCorrecaoDeAdmissao({ p, podeCorrigir, children }: { p: PerfilComplet
 function Abas({ abas: ABAS, atual, aoMudar, children }: { abas: typeof ABAS_TODAS; atual: Aba; aoMudar: (a: Aba) => void; children: ReactNode }) {
   const id = useId();
   const lista = useRef<HTMLDivElement>(null);
+  // A aba ativa (que pode vir da URL) aparece mesmo quando a lista rola na horizontal.
+  useEffect(() => {
+    lista.current?.querySelector<HTMLElement>(`[data-aba="${atual}"]`)?.scrollIntoView?.({ block: "nearest", inline: "center" });
+  }, [atual]);
   function teclas(e: KeyboardEvent) {
     const i = ABAS.findIndex((a) => a.id === atual);
     const destino = {

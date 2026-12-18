@@ -174,10 +174,10 @@ test("clicar na ocorrência abre o detalhe, filtra pela pessoa e abre a janela d
     await expect(det).toContainText("Lançada aqui");
     await expect(page.getByRole("dialog", { name: "Ocorrência", exact: true })).toBeHidden();
     await det.getByRole("button", { name: "Ver pessoa" }).click();
-    await expect(page.getByRole("dialog", { name: "Resumo da pessoa" })).toContainText(ana);
+    await expect(page.getByRole("dialog", { name: "Ficha da pessoa" })).toContainText(ana);
     await expect(page).toHaveURL(/\/ocorrencias\?.*p=/);
     await page.keyboard.press("Escape");
-    await expect(page.getByRole("dialog", { name: "Resumo da pessoa" })).toBeHidden();
+    await expect(page.getByRole("dialog", { name: "Ficha da pessoa" })).toBeHidden();
   });
   await test.step("Ocorrências de [nome] filtra pela pessoa e o chip tira o filtro", async () => {
     await page.getByRole("button", { name: new RegExp(`^Falta de ${ana}, `) }).click();
