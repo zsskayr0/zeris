@@ -68,7 +68,7 @@ export function PainelPessoa({ id, aba, aoMudarAba, aoTrocarPessoa, aoFechar }: 
       onClick={(e) => {
         if (e.target === e.currentTarget) fechar();
       }}
-      style={celular ? { width: "100vw", height: "100dvh", maxWidth: "none", maxHeight: "none" } : { width: "min(94rem, calc(100vw - 3rem))", maxWidth: "none" }}
+      style={celular ? { width: "100vw", height: "100dvh", maxWidth: "none", maxHeight: "none" } : { width: "min(94rem, calc(100vw - 3rem))", maxWidth: "none", maxHeight: "calc(100dvh - clamp(2rem, 10dvh, 8rem))" }}
       className={`dialogo janela m-auto overflow-hidden border border-texto/10 bg-superficie p-0 text-texto shadow-elevada outline-none ${celular ? "rounded-none" : "rounded-2xl"}`}
     >
       {/* A altura toda da tela, com folga em cima e embaixo (menor em tela baixa); no celular, a tela inteira. */}
@@ -80,7 +80,7 @@ export function PainelPessoa({ id, aba, aoMudarAba, aoTrocarPessoa, aoFechar }: 
             <X aria-hidden className="size-4" />
           </button>
         </div>
-        <div className="sem-barra min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 md:p-10">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 md:p-10">
           <FichaDaPessoa id={id} aba={aba ?? "geral"} aoMudarAba={(a) => aoMudarAba(a === "geral" ? undefined : a)} aoSobrevivente={aoTrocarPessoa} />
         </div>
       </div>

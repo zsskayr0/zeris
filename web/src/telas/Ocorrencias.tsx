@@ -48,8 +48,7 @@ const GRUPOS: Visao[] = ["equipe_atual", "afastados", "externos", "desligados", 
 
 const ORIGENS = [
   { valor: "manual", rotulo: "Lançada aqui" },
-  { valor: "legado_planilha", rotulo: "Planilha antiga" },
-  { valor: "marqponto", rotulo: "Ponto" },
+  { valor: "importacao", rotulo: "Importada" },
 ];
 
 export function TelaOcorrencias() {

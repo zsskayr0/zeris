@@ -349,6 +349,9 @@ dialog, dialog * { overscroll-behavior: contain; }
 /* Janela flutuante (Pessoas): véu mais escuro e desfocado; sobe e assenta, sai mais rápido. */
 .dialogo.janela[open] { animation: janela-sobe 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
 .dialogo.janela::backdrop { background-color: rgb(0 0 0 / 0.45); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+/* Janela da pessoa: as abas ficam fixas no alto enquanto o corpo da aba rola por dentro. */
+.dialogo.janela [role="tablist"][aria-label="Seções do perfil"] { position: sticky; top: 0; z-index: 5; margin-top: -0.5rem; padding-top: 0.5rem; background-color: var(--color-superficie); }
+.dialogo.janela .overflow-y-auto { scrollbar-width: thin; }
 .dialogo.janela[data-saindo] { pointer-events: none; animation: janela-desce 180ms cubic-bezier(0.4, 0, 1, 1) forwards; }
 .dialogo.janela[data-saindo]::backdrop { animation: veu-sai 180ms ease-in forwards; }
 @keyframes janela-sobe { from { opacity: 0; transform: translateY(16px); } }
