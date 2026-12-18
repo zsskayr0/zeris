@@ -279,6 +279,10 @@ enum AcaoVinculos {
         #[arg(long)]
         simular: bool,
     },
+    /// Lista os pares de vínculos CLT, informal ou contrato de uma mesma pessoa que já se
+    /// sobrepõem no tempo (a regra D53 só vale para gravações novas; estes ficam como estão).
+    /// Mostra só matrícula, tipo e período, sem nomes. Só lê.
+    Sobrepostos,
 }
 
 #[derive(Subcommand)]
@@ -602,6 +606,18 @@ fn executar(cli: Cli) -> anyhow::Result<ExitCode> {
                     "pode virar externo (simulação)"
                 }
             );
+        }
+        Comando::Vinculos { acao: AcaoVinculos::Sobrepostos } => {
+            let (banco, _) = abrir(&config)?;
+            let pares = banco.com_conexao_escrita(|c| zeris_servidor::pessoas::vinculos_sobrepostos(c))?;
+            if pares.is_empty() {
+                println!("Nenhum par de vínculos se sobrepõe.");
+            } else {
+                println!("{} par(es) de vínculos se sobrepõem:", pares.len());
+                for p in pares {
+                    println!("  {p}");
+                }
+            }
         }
         Comando::Feriados { acao: AcaoFeriados::Gerar { ano, usuario, simular } } => {
             let (banco, _) = abrir(&config)?;

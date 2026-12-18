@@ -105,11 +105,16 @@ pub const MIGRACOES: &[Migracao] = &[
         nome: "importacao_de_ocorrencias",
         sql: include_str!("../migracoes/0035_importacao_de_ocorrencias.sql"),
     },
+    Migracao {
+        versao: 36,
+        nome: "edicao_de_vinculos",
+        sql: include_str!("../migracoes/0036_edicao_de_vinculos.sql"),
+    },
 ];
 
 /// Migrações que recriam tabela com filhas: rodam com as chaves estrangeiras desligadas
 /// (procedimento do SQLite) e só gravam se `foreign_key_check` vier vazio.
-const SEM_CHAVES_ESTRANGEIRAS: &[i64] = &[18, 23, 24, 30, 35];
+const SEM_CHAVES_ESTRANGEIRAS: &[i64] = &[18, 23, 24, 30, 35, 36];
 
 pub fn versao_suportada() -> i64 {
     MIGRACOES.last().map_or(0, |m| m.versao)
@@ -649,6 +654,72 @@ mod testes {
         assert!(
             conn.execute("UPDATE ocorrencia SET origem = 'legado_planilha' WHERE id = 'o2'", []).is_err()
         );
+    }
+
+    /// A 0036 recria `vinculo`: nada se perde, o que já se sobrepõe fica como está (a regra vale só
+    /// para gravações novas), o motivo do desligamento vira opcional e o vínculo sem uso pode sair.
+    #[test]
+    fn migra_da_0035_com_vinculos_que_ja_se_sobrepoem() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut conn = abrir_conexao(&dir.path().join("z.db"), false).unwrap();
+        garantir_tabela_controle(&conn).unwrap();
+        for m in &MIGRACOES[..35] {
+            aplicar(&mut conn, m, SEM_CHAVES_ESTRANGEIRAS.contains(&m.versao)).unwrap();
+        }
+        conn.execute_batch(
+            "INSERT INTO pessoa (id, nome, nome_busca, criado_em, atualizado_em) VALUES
+                ('p1', 'Ana Exemplo', 'ana exemplo', 't', 't');
+             INSERT INTO vinculo (id, pessoa_id, tipo, inicio, matricula, criado_em, atualizado_em) VALUES
+                ('v1', 'p1', 'clt', '2020-01-02', 7, 't', 't'),
+                ('v2', 'p1', 'informal', '2020-06-01', 8, 't', 't');
+             INSERT INTO matricula_atribuicao (numero, vinculo_id, usada_em) VALUES (7, 'v1', 't'), (8, 'v2', 't');",
+        )
+        .unwrap();
+        migrar(&mut conn, &dir.path().join("snap")).unwrap();
+        let n: i64 = conn.query_row("SELECT count(*) FROM vinculo", [], |r| r.get(0)).unwrap();
+        assert_eq!(n, 2, "o que já se sobrepunha continua lá");
+        // Mexer em outra coisa nos dois não esbarra na regra nova.
+        conn.execute("UPDATE vinculo SET codigo_contabilidade = 'X' WHERE id = 'v2'", []).unwrap();
+        // Mexer nas datas para continuar sobreposto, sim.
+        assert!(conn.execute("UPDATE vinculo SET inicio = '2020-02-01' WHERE id = 'v2'", []).is_err());
+        // Um terceiro por cima é recusado; depois do fim, não.
+        let novo = |id: &str, tipo: &str, inicio: &str, m: i64| {
+            conn.execute(
+                "INSERT INTO vinculo (id, pessoa_id, tipo, inicio, matricula, criado_em, atualizado_em)
+                 VALUES (?1, 'p1', ?2, ?3, ?4, 't', 't')",
+                rusqlite::params![id, tipo, inicio, m],
+            )
+        };
+        assert!(novo("v3", "informal", "2021-01-01", 9).is_err());
+        // Desligamento sem motivo (o CHECK antigo recusava).
+        conn.execute("UPDATE vinculo SET encerramento = '2020-05-31' WHERE id = 'v1'", []).unwrap();
+        conn.execute("UPDATE vinculo SET encerramento = '2020-12-31' WHERE id = 'v2'", []).unwrap();
+        assert!(conn.execute("UPDATE vinculo SET motivo_encerramento = '  ' WHERE id = 'v1'", []).is_err());
+        novo("v3", "informal", "2021-01-01", 9).unwrap();
+        // Externo convive com qualquer um.
+        conn.execute(
+            "INSERT INTO vinculo (id, pessoa_id, tipo, criado_em, atualizado_em) VALUES ('v4', 'p1', 'externo_extra', 't', 't')",
+            [],
+        )
+        .unwrap();
+        // Sem data de início não há como saber; só dois em aberto se sobrepõem.
+        assert!(
+            conn.execute(
+                "INSERT INTO vinculo (id, pessoa_id, tipo, matricula, criado_em, atualizado_em)
+                 VALUES ('v5', 'p1', 'clt', 10, 't', 't')",
+                [],
+            )
+            .is_err(),
+            "o contrato v3 está em aberto"
+        );
+        // Excluir um vínculo sem uso, com matrícula atribuída.
+        conn.execute("DELETE FROM vinculo WHERE id = 'v3'", []).unwrap();
+        // A matrícula zero continua valendo na atribuição.
+        conn.execute(
+            "INSERT INTO matricula_atribuicao (numero, vinculo_id, usada_em) VALUES (0, 'v1', 't')",
+            [],
+        )
+        .unwrap();
     }
 
     /// A 0032 reabre só o afastamento que o colar gravou como um dia (fim = início): criação com

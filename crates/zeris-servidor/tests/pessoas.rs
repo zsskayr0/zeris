@@ -465,13 +465,15 @@ async fn readmissao_com_vinculo_legado_sem_data() {
         .await;
     assert_eq!((s, e["erro"].as_str()), (StatusCode::CONFLICT, Some("vinculo_aberto")));
     let mut com_encerramento = novo.clone();
-    com_encerramento["encerrar_anterior"] = json!({ "vinculo_id": antigo, "desconhecida": true });
+    com_encerramento["encerrar_anterior"] =
+        json!({ "vinculo_id": antigo, "desconhecida": true, "ultima_informacao": "2019-05-01" });
     // Começar antes do fim conhecido do anterior (a última informação) é recusado, e nada muda.
     let mut cedo = com_encerramento.clone();
     cedo["inicio"] = json!("2019-03-01");
     let (s, e) =
         a.pedir_com("administrativo", "POST", &readmitir, Some(cedo), Some("chave-readmissao-00")).await;
-    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY, "{e}");
+    assert_eq!(s, StatusCode::CONFLICT, "{e}");
+    assert_eq!(e["erro"], "vinculos_sobrepostos");
     let (_, busca) = a
         .pedir("administrativo", "POST", "/api/v1/pessoas/readmissao/busca", Some(json!({ "busca": "joao" })))
         .await;
@@ -659,8 +661,8 @@ async fn agendada_correcao_salario_efetivo_e_cadastros() {
         )
         .await;
     assert_eq!((s, e["erro"].as_str()), (StatusCode::CONFLICT, Some("mudanca_agendada_depois")));
-    // Sem motivo: recusa.
-    let (s, _) = a
+    // O motivo é opcional (D53): sem ele, a recusa seguinte é a da mudança agendada, não a do motivo.
+    let (s, e) = a
         .pedir(
             "administrativo",
             "POST",
@@ -668,7 +670,7 @@ async fn agendada_correcao_salario_efetivo_e_cadastros() {
             Some(json!({ "data": "2026-12-31" })),
         )
         .await;
-    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!((s, e["erro"].as_str()), (StatusCode::CONFLICT, Some("mudanca_agendada_depois")));
 }
 
 #[tokio::test]

@@ -190,8 +190,8 @@ pub async fn corrigir_matricula(
         (status = 401, description = "Sem sessão válida", body = CorpoErro),
         (status = 403, description = "Só Direção e Administrativo", body = CorpoErro),
         (status = 404, description = "Vínculo inexistente", body = CorpoErro),
-        (status = 409, description = "`conflito_campo`: outra pessoa alterou este campo depois da versão lida", body = ConflitoCampo),
-        (status = 422, description = "Valor inválido", body = CorpoErro),
+        (status = 409, description = "`conflito_campo`; com tipo/datas também `vinculos_sobrepostos` e `vinculo_aberto` (dados: o outro vínculo e `ajuste.encurtar_vinculo_ate`), `confirmar_apagar` (dados.apagar: as linhas que seriam apagadas; repita com `confirmar: true`) e `vinculo_em_uso`", body = CorpoErro),
+        (status = 422, description = "Valor inválido, ou datas incoerentes", body = CorpoErro),
     ))]
 pub async fn alterar_campo_vinculo(
     State(estado): State<Estado>,
@@ -199,6 +199,10 @@ pub async fn alterar_campo_vinculo(
     Path(id): Path<String>,
     Json(a): Json<AlteracaoCampoVinculo>,
 ) -> Result<Json<PessoaPerfil>, Erro> {
+    // Tipo e datas do vínculo são da Direção, como corrigir a admissão.
+    if a.campo.is_none() {
+        exigir_direcao(&usuario)?;
+    }
     escrever_ficha(estado, usuario, move |tx, u| pessoas::alterar_campo_vinculo(tx, &u.id, &id, &a)).await
 }
 

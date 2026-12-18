@@ -555,9 +555,13 @@ fn linha(tx: &Transaction<'_>, autor: &str, r: &Registro, usados: &mut Usados) -
             (Some(_), _) => Efeito::Igual,
             (None, None) if desconhecido => Efeito::Igual,
             (None, dia) => {
-                let d =
-                    Desligamento { data: dia.clone(), desconhecida: dia.is_none(), motivo: motivo.clone() };
-                pessoas::desligar_como(tx, autor, &vinculo_id, &d, "cli", dia.is_none())?;
+                let d = Desligamento {
+                    data: dia.clone(),
+                    desconhecida: dia.is_none(),
+                    motivo: motivo.clone(),
+                    ultima_informacao: None,
+                };
+                pessoas::desligar(tx, autor, &vinculo_id, &d, "cli")?;
                 Efeito::Completado
             }
         };

@@ -12,6 +12,10 @@ pub struct CorpoErro {
     pub erro: String,
     /// Texto para mostrar ao usuário.
     pub mensagem: String,
+    /// Dados para a interface oferecer o ajuste (ex.: a linha a encurtar e a nova data).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<Object>)]
+    pub dados: Option<serde_json::Value>,
 }
 
 /// Conflito por campo (409 `conflito_campo`): outra pessoa alterou o campo depois da versão
@@ -61,6 +65,10 @@ pub enum Erro {
     /// Pedido recusado (422) com código próprio, para a interface reagir.
     #[error("inválido ({codigo}): {mensagem}")]
     InvalidoCodigo { codigo: &'static str, mensagem: String },
+    /// Recusa que traz dados para a interface oferecer um ajuste (`dados` no corpo). `conflito`:
+    /// 409 se `true`, senão 422.
+    #[error("recusado ({codigo}): {mensagem}")]
+    ComOferta { codigo: &'static str, mensagem: String, dados: serde_json::Value, conflito: bool },
     /// Conflito por campo, com o valor atual (409 `conflito_campo`).
     #[error("conflito no campo {}", .0.campo)]
     ConflitoCampo(Box<ConflitoCampo>),
@@ -112,6 +120,9 @@ impl Erro {
             Erro::Conflito(_) => (StatusCode::CONFLICT, "conflito"),
             Erro::ConflitoCodigo { codigo, .. } => (StatusCode::CONFLICT, codigo),
             Erro::ConflitoCampo(_) => (StatusCode::CONFLICT, "conflito_campo"),
+            Erro::ComOferta { codigo, conflito, .. } => {
+                (if *conflito { StatusCode::CONFLICT } else { StatusCode::UNPROCESSABLE_ENTITY }, codigo)
+            }
             Erro::LinkIndisponivel(m) => (StatusCode::GONE, m.codigo()),
             Erro::Invalido(_) => (StatusCode::UNPROCESSABLE_ENTITY, "invalido"),
             Erro::GrandeDemais(_) => (StatusCode::PAYLOAD_TOO_LARGE, "arquivo_grande_demais"),
@@ -156,6 +167,7 @@ impl Erro {
             | Erro::ConflitoCodigo { mensagem: m, .. }
             | Erro::ImagemRecusada { mensagem: m, .. }
             | Erro::InvalidoCodigo { mensagem: m, .. }
+            | Erro::ComOferta { mensagem: m, .. }
             | Erro::NaoEncontradoCodigo { mensagem: m, .. }
             | Erro::Indisponivel { mensagem: m, .. } => frase(m),
             Erro::ConflitoCampo(c) => frase(&c.mensagem),
@@ -191,7 +203,11 @@ impl IntoResponse for Erro {
         } else {
             self.mensagem_usuario()
         };
-        (status, Json(CorpoErro { erro: codigo.to_string(), mensagem })).into_response()
+        let dados = match &self {
+            Erro::ComOferta { dados, .. } => Some(dados.clone()),
+            _ => None,
+        };
+        (status, Json(CorpoErro { erro: codigo.to_string(), mensagem, dados })).into_response()
     }
 }
 

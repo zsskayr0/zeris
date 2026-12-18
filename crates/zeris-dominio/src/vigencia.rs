@@ -147,6 +147,17 @@ impl<K, T> Linha<K, T> {
     }
 }
 
+/// O que fazer com o espaço que a linha excluída deixa.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lacuna {
+    /// A linha anterior (que termina onde a excluída começa) se estende.
+    Anterior,
+    /// A linha seguinte (que começa onde a excluída termina) passa a começar mais cedo.
+    Seguinte,
+    /// Fica sem valor.
+    Buraco,
+}
+
 /// O que se quer fazer numa série. `valor: None` significa "sem valor a partir de `data`"
 /// (só faz sentido em séries que admitem intervalo vazio, como a exceção de salário).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -165,6 +176,23 @@ pub enum Alteracao<K, T> {
     },
     Remover {
         id: K,
+    },
+    /// Edita uma linha no lugar: nova vigência e, se `valor` vem, novo valor. Não mexe nas outras;
+    /// se sobrepõe alguma, é erro.
+    Editar {
+        id: K,
+        vigencia: Vigencia,
+        valor: Option<T>,
+    },
+    /// Exclui uma linha, escolhendo o que fazer com o espaço.
+    Excluir {
+        id: K,
+        lacuna: Lacuna,
+    },
+    /// A lista final de linhas. As com `id` mantêm a identidade; as sem, são novas; as que
+    /// faltam, saem. Só o resultado é validado.
+    Substituir {
+        linhas: Vec<Linha<K, T>>,
     },
     /// "Pinta" `[inicio, fim)` com o valor (`fim` exclusivo; `None` = até hoje, sem fim). Corta
     /// as linhas que se sobrepõem; o que valia depois do fim continua valendo a partir dele.
@@ -350,6 +378,54 @@ where
                 }
                 novas.push(l);
             }
+        }
+        Alteracao::Editar { id, vigencia, valor } => {
+            let i = linhas
+                .iter()
+                .position(|l| l.id.as_ref() == Some(&id))
+                .ok_or(ErroVigencia::LinhaInexistente)?;
+            if linhas[i].vigencia == vigencia && valor.as_ref().is_none_or(|v| *v == linhas[i].valor) {
+                return Err(ErroVigencia::ValorIgual { data: vigencia.inicio });
+            }
+            for (j, l) in linhas.iter().enumerate() {
+                let mut l = l.clone();
+                if j == i {
+                    l.vigencia = vigencia;
+                    if let Some(v) = valor.clone() {
+                        l.valor = v;
+                    }
+                }
+                novas.push(l);
+            }
+        }
+        Alteracao::Excluir { id, lacuna } => {
+            let i = linhas
+                .iter()
+                .position(|l| l.id.as_ref() == Some(&id))
+                .ok_or(ErroVigencia::LinhaInexistente)?;
+            let b = linhas[i].vigencia;
+            for (j, l) in linhas.iter().enumerate() {
+                if j == i {
+                    continue;
+                }
+                let mut l = l.clone();
+                match lacuna {
+                    Lacuna::Anterior if l.vigencia.fim == Some(b.inicio) => l.vigencia.fim = b.fim,
+                    Lacuna::Seguinte if b.fim == Some(l.vigencia.inicio) => l.vigencia.inicio = b.inicio,
+                    _ => {}
+                }
+                novas.push(l);
+            }
+        }
+        Alteracao::Substituir { linhas: finais } => {
+            for l in &finais {
+                if let Some(id) = &l.id
+                    && !linhas.iter().any(|a| a.id.as_ref() == Some(id))
+                {
+                    return Err(ErroVigencia::LinhaInexistente);
+                }
+            }
+            novas.extend(finais);
         }
         Alteracao::Remover { id } => {
             let i = linhas

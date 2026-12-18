@@ -24,6 +24,13 @@ use zeris_dominio::{
     Centavos, ClasseSensibilidade, Cpf, Papel, Pis, Situacao, TipoVinculo, formatar_data, ler_data,
 };
 
+#[path = "vinculos_edicao.rs"]
+mod edicao;
+pub use edicao::{
+    DatasEditadas, EdicaoLinha, LinhaFinal, SubstituicaoSerie, ValorLinha, vinculos_sobrepostos,
+};
+pub use zeris_dominio::vigencia::Lacuna;
+
 use crate::auditoria::{self, Registro};
 use crate::auth;
 use crate::erro::{ConflitoCampo, Erro};
@@ -913,8 +920,13 @@ impl VinculoBd {
     }
 
     /// Chave para ordenar vínculos de uma pessoa (o externo sem início usa a data do cadastro).
-    fn ordem(&self) -> (String, String) {
-        (self.datas.inicio.map(formatar_data).unwrap_or_else(|| self.criado_em.clone()), self.id.clone())
+    /// Só a data manda; sem data (externo, admissão a confirmar) vai por último.
+    fn ordem(&self) -> (bool, String, String) {
+        (
+            self.datas.inicio.is_none(),
+            self.datas.inicio.map(formatar_data).unwrap_or_else(|| self.criado_em.clone()),
+            self.id.clone(),
+        )
     }
 
     fn limite(&self, serie: Serie) -> Result<Limite, Erro> {
@@ -1643,6 +1655,44 @@ fn rotulo_tipo(t: &str) -> String {
     .to_string()
 }
 
+fn rotulo_serie_historico(s: Serie) -> &'static str {
+    match s {
+        Serie::VinculoCargo => "cargo",
+        Serie::VinculoEscala => "escala",
+        Serie::VinculoSalarioExcecao => "salário individual",
+        Serie::VinculoDepartamento => "departamento",
+        Serie::VinculoElegibilidade => "benefícios",
+        _ => "série",
+    }
+}
+
+fn periodo_historico(inicio: Date, fim_exclusivo: Option<Date>) -> String {
+    let de = if inicio == inicio_a_confirmar() { "admissão a confirmar".to_string() } else { br(inicio) };
+    match fim_exclusivo.and_then(Date::previous_day) {
+        Some(f) => format!("{de}–{}", br(f)),
+        None => format!("{de} em diante"),
+    }
+}
+
+/// "CLT, 07/03/2019–17/08/2019" a partir do JSON de datas gravado na auditoria.
+fn resumo_json_vinculo(j: &Value) -> String {
+    let datas = if j["datas"].is_object() { &j["datas"] } else { j };
+    let tipo = j["tipo"].as_str().map(rotulo_tipo).unwrap_or_default();
+    let dia = |k: &str| datas[k].as_str().and_then(|d| ler_data(d).ok()).map(br);
+    let de = dia("inicio").unwrap_or_else(|| "admissão a confirmar".into());
+    let periodo = if let Some(e) = dia("encerramento") {
+        format!("{de}–{e}")
+    } else if datas["encerramento_desconhecido"].as_bool().unwrap_or(false) {
+        match dia("ultima_informacao") {
+            Some(u) => format!("{de}, desligado sem data (última informação {u})"),
+            None => format!("{de}, desligado sem data"),
+        }
+    } else {
+        format!("{de} em diante")
+    };
+    if tipo.is_empty() { periodo } else { format!("{tipo}, {periodo}") }
+}
+
 fn historico(
     conn: &Connection,
     pessoa_id: &str,
@@ -1702,6 +1752,12 @@ fn historico(
                     None => None,
                 };
             }
+            ("pessoa", _) if depois["evento"] == "vinculo_excluido" => {
+                ev.acao = AcaoHistorico::Exclusao;
+                ev.campo = "vinculo".into();
+                ev.antes = Some(resumo_json_vinculo(&antes));
+                ev.depois = Some("Vínculo excluído".into());
+            }
             ("pessoa", _) => {
                 let campo = depois["campo"].as_str().unwrap_or("").to_string();
                 if !vis.ve(classe_do_campo(&campo)) {
@@ -1740,6 +1796,15 @@ fn historico(
                         data.as_str().and_then(|d| ler_data(d).ok()).map(br).unwrap_or_default()
                     )
                 });
+            }
+            ("vinculo", _) if depois["evento"] == "edicao" => {
+                ev.acao = AcaoHistorico::Correcao;
+                ev.campo = "vinculo".into();
+                ev.antes = Some(resumo_json_vinculo(&antes));
+                ev.depois = Some(resumo_json_vinculo(&depois));
+                if let Some(i) = depois["inicio"].as_str() {
+                    ev.data = i.to_string();
+                }
             }
             ("vinculo", _) if depois["evento"] == "campo" => {
                 let campo = depois["campo"].as_str().unwrap_or("").to_string();
@@ -1806,6 +1871,60 @@ fn historico(
                         let nome_depois = valor_em_json(serie, &depois["linhas"], d, cat);
                         ev.antes = antigo.map(|a| com_inicio(nome_antes.as_deref(), a));
                         ev.depois = Some(com_inicio(nome_depois.as_deref(), d));
+                    }
+                    ("excluir_linha" | "substituir" | "editar_linha", _) => {
+                        ev.acao = AcaoHistorico::Correcao;
+                        let linhas_texto = |lista: &Value| -> Vec<(Date, String)> {
+                            lista
+                                .as_array()
+                                .map(|ls| {
+                                    ls.iter()
+                                        .filter_map(|l| {
+                                            let ini = l["inicio"].as_str().and_then(|s| ler_data(s).ok())?;
+                                            let fim = l["fim"].as_str().and_then(|s| ler_data(s).ok());
+                                            let nome = valor_em_json(serie, &json!([l]), ini, cat)?;
+                                            Some((
+                                                ini,
+                                                format!(
+                                                    "linha de {} {nome} ({})",
+                                                    rotulo_serie_historico(serie),
+                                                    periodo_historico(ini, fim)
+                                                ),
+                                            ))
+                                        })
+                                        .collect()
+                                })
+                                .unwrap_or_default()
+                        };
+                        let excluidas = linhas_texto(&depois["excluidas"]);
+                        if tipo == "editar_linha" {
+                            let id = op["linha_id"].as_str().unwrap_or("");
+                            let achar = |lista: &Value| {
+                                lista.as_array().and_then(|ls| ls.iter().find(|l| l["id"] == id)).cloned()
+                            };
+                            if let (Some(a), Some(d)) = (achar(&antes["linhas"]), achar(&depois["linhas"])) {
+                                ev.antes = linhas_texto(&json!([a])).into_iter().next().map(|x| x.1);
+                                ev.depois = linhas_texto(&json!([d])).into_iter().next().map(|x| {
+                                    ev.data = formatar_data(x.0);
+                                    x.1
+                                });
+                            }
+                        } else if let Some((d, _)) = excluidas.first() {
+                            ev.data = formatar_data(*d);
+                            ev.depois = Some(
+                                excluidas
+                                    .iter()
+                                    .map(|x| format!("{} excluída", x.1))
+                                    .collect::<Vec<_>>()
+                                    .join("; "),
+                            );
+                            if tipo == "excluir_linha" {
+                                ev.antes = valor_em_json(serie, &antes["linhas"], *d, cat);
+                            }
+                        } else {
+                            ev.antes = valor_em_json(serie, &antes["linhas"], hoje, cat);
+                            ev.depois = valor_em_json(serie, &depois["linhas"], hoje, cat);
+                        }
                     }
                     ("remover", _) => {
                         ev.acao = AcaoHistorico::Correcao;
@@ -2216,9 +2335,12 @@ pub struct EncerrarAnterior {
     pub data: Option<String>,
     #[serde(default)]
     pub desconhecida: bool,
-    /// Obrigatório quando há data.
+    /// Opcional.
     #[serde(default)]
     pub motivo: Option<String>,
+    /// Com `desconhecida`: último dia em que se sabe que a pessoa estava ativa (só o informado).
+    #[serde(default)]
+    pub ultima_informacao: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, utoipa::ToSchema)]
@@ -2244,9 +2366,13 @@ pub struct Desligamento {
     /// Encerramento em data desconhecida (legado). Dispensa `data`.
     #[serde(default)]
     pub desconhecida: bool,
-    /// Obrigatório quando há data.
+    /// Opcional (D53).
     #[serde(default)]
     pub motivo: Option<String>,
+    /// Com `desconhecida`: último dia em que se sabe que a pessoa estava ativa. Só vale o que
+    /// for informado; nada é deduzido das datas de início (D53).
+    #[serde(default)]
+    pub ultima_informacao: Option<String>,
 }
 
 fn valor_escala(
@@ -2355,32 +2481,14 @@ fn criar_vinculo(
     };
     // Com o plantão a definir, nem o regime do cargo entra no lugar do que o arquivo disse.
     let tipo_escala = n.tipo_escala.or(regime_cargo).filter(|_| !n.plantao_a_definir);
-    // Um vínculo aberto por tipo; o novo começa depois do fim do anterior do mesmo tipo.
-    type Anterior = (Option<String>, Option<String>, bool, Option<String>);
-    let anteriores: Vec<Anterior> = tx
-        .prepare_cached(
-            "SELECT inicio, encerramento, encerramento_desconhecido, ultima_informacao FROM vinculo
-             WHERE pessoa_id = ?1 AND tipo = ?2",
-        )?
-        .query_map(params![pessoa_id, tipo.como_str()], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
-        .collect::<Result<_, _>>()?;
-    for (_, enc, desconhecido, ultima) in &anteriores {
-        if enc.is_none() && !desconhecido {
-            return Err(Erro::ConflitoCodigo {
-                codigo: "vinculo_aberto",
-                mensagem: "esta pessoa já tem um vínculo aberto deste tipo; encerre-o antes".into(),
-            });
-        }
-        let fim = if *desconhecido { ultima } else { enc };
-        if let (Some(fim), Some(i)) = (fim.as_deref().and_then(|f| ler_data(f).ok()), inicio)
-            && i <= fim
-        {
-            return Err(Erro::Invalido(format!(
-                "o novo vínculo precisa começar depois do fim do anterior ({})",
-                br(fim)
-            )));
-        }
-    }
+    // CLT, informal e contrato da mesma pessoa não coincidem no tempo (D53).
+    edicao::conferir_sem_sobreposicao(
+        tx,
+        pessoa_id,
+        None,
+        tipo,
+        &DatasVinculo { inicio, ..Default::default() },
+    )?;
     let valor_cargo_v = cargo_id
         .map(|c| match n.historico {
             true => Ok(cru_cargo(c, n.cargo_confianca)),
@@ -2563,7 +2671,12 @@ pub fn readmitir(
         if v.pessoa_id != pessoa_id {
             return Err(Erro::NaoEncontrado);
         }
-        let d = Desligamento { data: e.data.clone(), desconhecida: e.desconhecida, motivo: e.motivo.clone() };
+        let d = Desligamento {
+            data: e.data.clone(),
+            desconhecida: e.desconhecida,
+            motivo: e.motivo.clone(),
+            ultima_informacao: e.ultima_informacao.clone(),
+        };
         desligar(tx, usuario_id, &e.vinculo_id, &d, origem)?;
     }
     let vinculo_id = criar_vinculo(tx, usuario_id, pessoa_id, &r.vinculo, "readmissao", origem)?;
@@ -2579,17 +2692,15 @@ pub fn desligar(
     d: &Desligamento,
     origem: &str,
 ) -> Result<String, Erro> {
-    desligar_como(tx, usuario_id, vinculo_id, d, origem, false)
+    desligar_como(tx, usuario_id, vinculo_id, d, origem)
 }
 
-/// `sem_ultima`: desligado sem nenhuma data, nem a da última informação (D47, importação).
-pub(crate) fn desligar_como(
+fn desligar_como(
     tx: &Transaction<'_>,
     usuario_id: &str,
     vinculo_id: &str,
     d: &Desligamento,
     origem: &str,
-    sem_ultima: bool,
 ) -> Result<String, Erro> {
     let v = carregar_vinculo(tx, vinculo_id)?;
     let confirmando = v.datas.encerramento_desconhecido && !d.desconhecida;
@@ -2601,23 +2712,19 @@ pub(crate) fn desligar_como(
     }
     let motivo = opcional(d.motivo.as_deref(), 500, "o motivo")?;
     let (encerramento, ultima, fim_exclusivo) = if d.desconhecida {
-        // Última informação: o início mais recente conhecido (admissão ou linha de vigência).
-        // Sem nenhum, fica sem data e as séries não têm onde fechar.
-        let ultima = [&v.cargo, &v.escala, &v.salario, &v.departamento]
-            .iter()
-            .flat_map(|ls| ls.iter().map(|l| l.vigencia.inicio))
-            .chain(v.datas.inicio)
-            .filter(|d| *d != inicio_a_confirmar())
-            .max()
-            .filter(|_| !sem_ultima);
+        // Última informação: só a que foi informada. Sem ela, fica sem data e as séries não têm
+        // onde fechar.
+        let ultima = data_opcional(d.ultima_informacao.as_deref(), "última informação")?;
+        if let (Some(u), Some(i)) = (ultima, v.datas.inicio)
+            && u < i
+        {
+            return Err(Erro::Invalido("a última informação não pode ser antes da admissão".into()));
+        }
         (None, ultima, ultima.and_then(Date::next_day))
     } else {
         let Some(data) = data_opcional(d.data.as_deref(), "data do desligamento")? else {
             return Err(Erro::Invalido("informe a data do desligamento ou marque como desconhecida".into()));
         };
-        if motivo.is_none() {
-            return Err(Erro::Invalido("o desligamento exige motivo".into()));
-        }
         if v.datas.inicio.is_some_and(|i| data < i) {
             return Err(Erro::Invalido("o desligamento não pode ser antes da admissão".into()));
         }
@@ -2819,31 +2926,7 @@ pub fn corrigir_admissao(
         }
     }
     if informada.is_none_or(|a| novo > a) {
-        let antes_da_admissao: Vec<(String, String)> = tx
-            .prepare_cached(
-                "SELECT t.nome, o.inicio FROM ocorrencia o JOIN ocorrencia_tipo t ON t.id = o.tipo_id
-                 WHERE o.vinculo_id = ?1 AND o.excluida_em IS NULL AND o.inicio < ?2
-                 ORDER BY o.inicio, o.id",
-            )?
-            .query_map(params![vinculo_id, formatar_data(novo)], |r| Ok((r.get(0)?, r.get(1)?)))?
-            .collect::<Result<_, _>>()?;
-        if !antes_da_admissao.is_empty() {
-            let mut itens: Vec<String> = antes_da_admissao
-                .iter()
-                .take(10)
-                .map(|(t, d)| format!("{t} em {}", ler_data(d).map(br).unwrap_or_else(|_| d.clone())))
-                .collect();
-            if antes_da_admissao.len() > 10 {
-                itens.push(format!("e mais {}", antes_da_admissao.len() - 10));
-            }
-            return Err(Erro::ConflitoCodigo {
-                codigo: "ocorrencia_antes_da_admissao",
-                mensagem: format!(
-                    "há ocorrências antes da nova admissão ({}); corrija ou exclua essas ocorrências antes",
-                    itens.join(", ")
-                ),
-            });
-        }
+        conferir_sem_ocorrencias_antes(tx, vinculo_id, novo)?;
     }
     for serie in [
         Serie::VinculoCargo,
@@ -2854,7 +2937,81 @@ pub fn corrigir_admissao(
     ] {
         vigencias::mover_inicio(tx, serie, vinculo_id, antigo, novo, usuario_id, motivo.as_deref())?;
     }
-    // [HIPÓTESE] A experiência que começava na admissão antiga anda junto, com a mesma duração.
+    mover_experiencia(tx, usuario_id, vinculo_id, informada, antigo, novo, motivo.as_deref())?;
+    let versao = v.versao + 1;
+    tx.execute(
+        "UPDATE vinculo SET inicio = ?2, versao = ?3, atualizado_em = ?4 WHERE id = ?1",
+        params![vinculo_id, formatar_data(novo), versao, relogio::agora()],
+    )?;
+    auditoria::registrar(
+        tx,
+        Registro {
+            acao: "correcao",
+            entidade: "vinculo",
+            entidade_id: vinculo_id,
+            usuario_id: Some(usuario_id),
+            antes: Some(json!({ "campo": "inicio", "valor": informada.map(formatar_data) })),
+            depois: Some(json!({ "campo": "inicio", "valor": formatar_data(novo), "versao": versao })),
+            motivo: motivo.as_deref(),
+            origem: "ui",
+            ..Default::default()
+        },
+    )?;
+    refazer_dias_derivados(tx, vinculo_id)?;
+    Ok(v.pessoa_id)
+}
+
+/// A escala mudou no começo do vínculo: os dias afetados das ocorrências são refeitos.
+fn refazer_dias_derivados(tx: &Transaction<'_>, vinculo_id: &str) -> Result<(), Erro> {
+    tx.execute(
+        "UPDATE ocorrencia SET dias_derivados_em = NULL
+         WHERE vinculo_id = ?1 AND excluida_em IS NULL AND dias_manuais = 0",
+        [vinculo_id],
+    )?;
+    ocorrencias::derivar_faltantes(tx)?;
+    Ok(())
+}
+
+/// Ocorrências antes da nova admissão impedem a mudança.
+fn conferir_sem_ocorrencias_antes(tx: &Transaction<'_>, vinculo_id: &str, novo: Date) -> Result<(), Erro> {
+    let antes_da_admissao: Vec<(String, String)> = tx
+        .prepare_cached(
+            "SELECT t.nome, o.inicio FROM ocorrencia o JOIN ocorrencia_tipo t ON t.id = o.tipo_id
+             WHERE o.vinculo_id = ?1 AND o.excluida_em IS NULL AND o.inicio < ?2
+             ORDER BY o.inicio, o.id",
+        )?
+        .query_map(params![vinculo_id, formatar_data(novo)], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<Result<_, _>>()?;
+    if !antes_da_admissao.is_empty() {
+        let mut itens: Vec<String> = antes_da_admissao
+            .iter()
+            .take(10)
+            .map(|(t, d)| format!("{t} em {}", ler_data(d).map(br).unwrap_or_else(|_| d.clone())))
+            .collect();
+        if antes_da_admissao.len() > 10 {
+            itens.push(format!("e mais {}", antes_da_admissao.len() - 10));
+        }
+        return Err(Erro::ConflitoCodigo {
+            codigo: "ocorrencia_antes_da_admissao",
+            mensagem: format!(
+                "há ocorrências antes da nova admissão ({}); corrija ou exclua essas ocorrências antes",
+                itens.join(", ")
+            ),
+        });
+    }
+    Ok(())
+}
+
+/// [HIPÓTESE] A experiência que começava na admissão antiga anda junto, com a mesma duração.
+fn mover_experiencia(
+    tx: &Transaction<'_>,
+    usuario_id: &str,
+    vinculo_id: &str,
+    informada: Option<Date>,
+    antigo: Date,
+    novo: Date,
+    motivo: Option<&str>,
+) -> Result<(), Erro> {
     let dias = (novo - antigo).whole_days();
     let desloca = format!("{dias:+} days");
     let experiencia: Option<(String, String)> = tx
@@ -2887,7 +3044,7 @@ pub fn corrigir_admissao(
                 depois: Some(
                     json!({ "inicio": formatar_data(novo), "termino": novo_termino, "evento": "admissao_corrigida" }),
                 ),
-                motivo: motivo.as_deref(),
+                motivo,
                 origem: "ui",
                 ..Default::default()
             },
@@ -2908,33 +3065,7 @@ pub fn corrigir_admissao(
             });
         }
     }
-    let versao = v.versao + 1;
-    tx.execute(
-        "UPDATE vinculo SET inicio = ?2, versao = ?3, atualizado_em = ?4 WHERE id = ?1",
-        params![vinculo_id, formatar_data(novo), versao, relogio::agora()],
-    )?;
-    auditoria::registrar(
-        tx,
-        Registro {
-            acao: "correcao",
-            entidade: "vinculo",
-            entidade_id: vinculo_id,
-            usuario_id: Some(usuario_id),
-            antes: Some(json!({ "campo": "inicio", "valor": informada.map(formatar_data) })),
-            depois: Some(json!({ "campo": "inicio", "valor": formatar_data(novo), "versao": versao })),
-            motivo: motivo.as_deref(),
-            origem: "ui",
-            ..Default::default()
-        },
-    )?;
-    // A escala mudou no começo do vínculo: os dias afetados das ocorrências são refeitos.
-    tx.execute(
-        "UPDATE ocorrencia SET dias_derivados_em = NULL
-         WHERE vinculo_id = ?1 AND excluida_em IS NULL AND dias_manuais = 0",
-        [vinculo_id],
-    )?;
-    ocorrencias::derivar_faltantes(tx)?;
-    Ok(v.pessoa_id)
+    Ok(())
 }
 
 // =============================================================================================
@@ -3105,6 +3236,12 @@ pub fn alterar_periodo_vinculo(
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Ajuste<'a> {
     pub inicio: Option<&'a str>,
+    /// Novo fim (exclusivo) da linha.
+    pub fim: Option<&'a str>,
+    /// Deixar a linha em aberto.
+    pub aberta: bool,
+    /// Novo valor da linha (séries do vínculo).
+    pub valor: Option<&'a ValorLinha>,
     pub remover: bool,
     pub motivo: Option<&'a str>,
     pub versao_vista: Option<&'a str>,
@@ -3118,7 +3255,19 @@ pub fn ajustar_linha(
     linha_id: &str,
     a: Ajuste<'_>,
 ) -> Result<String, Erro> {
-    let Ajuste { inicio, remover, motivo, versao_vista } = a;
+    let Ajuste { inicio, fim, aberta, valor, remover, motivo, versao_vista } = a;
+    if fim.is_some() || aberta || valor.is_some() {
+        if remover {
+            return Err(Erro::Invalido("editar a linha e removê-la são pedidos diferentes".into()));
+        }
+        return edicao::editar_linha(
+            tx,
+            usuario_id,
+            serie,
+            linha_id,
+            EdicaoLinha { inicio, fim, aberta, valor, motivo, versao_vista },
+        );
+    }
     let dono: String = tx
         .query_row(
             &format!("SELECT {} FROM {} WHERE id = ?1", serie.dono(), serie.tabela()),
@@ -3147,6 +3296,35 @@ pub fn ajustar_linha(
         Pedido { serie, dono_id: &dono, alteracao, limite, motivo, versao_vista, usuario_id, origem: "ui" },
     )?;
     Ok(dono)
+}
+
+/// Exclui uma linha da série; `lacuna` diz o que fazer com o espaço. Devolve o dono da série.
+pub fn excluir_linha_serie(
+    tx: &Transaction<'_>,
+    usuario_id: &str,
+    serie: Serie,
+    linha_id: &str,
+    lacuna: Lacuna,
+    motivo: Option<&str>,
+    versao_vista: Option<&str>,
+) -> Result<String, Erro> {
+    edicao::excluir_linha(tx, usuario_id, serie, linha_id, lacuna, motivo, versao_vista)
+}
+
+/// Troca a lista de linhas de uma série do vínculo (só o resultado é validado).
+pub fn substituir_serie_vinculo(
+    tx: &Transaction<'_>,
+    usuario_id: &str,
+    vinculo_id: &str,
+    serie: Serie,
+    s: &SubstituicaoSerie,
+) -> Result<String, Erro> {
+    edicao::substituir_serie(tx, usuario_id, vinculo_id, serie, s)
+}
+
+/// Exclui um vínculo sem uso. Devolve a pessoa.
+pub fn excluir_vinculo(tx: &Transaction<'_>, usuario_id: &str, vinculo_id: &str) -> Result<String, Erro> {
+    edicao::excluir_vinculo(tx, usuario_id, vinculo_id)
 }
 
 /// Pessoa dona de um vínculo.
@@ -3756,14 +3934,31 @@ impl CampoVinculo {
     }
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize, utoipa::ToSchema)]
+#[derive(Debug, Clone, Default, Deserialize, Serialize, utoipa::ToSchema)]
 pub struct AlteracaoCampoVinculo {
-    pub campo: CampoVinculo,
+    /// Um campo da ficha do vínculo (com `valor`). Sem `campo`, vale a edição de tipo e datas.
+    #[serde(default)]
+    pub campo: Option<CampoVinculo>,
     /// `null` apaga. Sim/não: `true`/`false`; valor e percentual: inteiros.
     #[serde(default)]
     pub valor: Option<ValorCampo>,
     /// `versao` do vínculo lida no perfil.
     pub versao: i64,
+    /// Novo tipo do vínculo (D53). Para externo, apaga as linhas de cargo, escala etc.
+    #[serde(default)]
+    pub tipo: Option<TipoVinculo>,
+    /// Novas datas (bloco inteiro: admissão, encerramento, desconhecido, última informação, motivo).
+    #[serde(default)]
+    pub datas: Option<DatasEditadas>,
+    /// Ao deixar de ser externo: a matrícula (senão, a próxima livre).
+    #[serde(default)]
+    pub matricula: Option<i64>,
+    /// Motivo da correção, para a auditoria.
+    #[serde(default)]
+    pub motivo: Option<String>,
+    /// Aceita apagar o que a mudança apaga (a resposta 409 `confirmar_apagar` lista o que é).
+    #[serde(default)]
+    pub confirmar: bool,
 }
 
 /// Altera um campo do vínculo. Devolve o id da pessoa.
@@ -3773,8 +3968,13 @@ pub fn alterar_campo_vinculo(
     vinculo_id: &str,
     a: &AlteracaoCampoVinculo,
 ) -> Result<String, Erro> {
+    let Some(campo) = a.campo else {
+        return edicao::editar_vinculo(tx, usuario_id, vinculo_id, a);
+    };
+    if a.tipo.is_some() || a.datas.is_some() || a.matricula.is_some() {
+        return Err(Erro::Invalido("informe um campo ou o tipo e as datas, não os dois".into()));
+    }
     let v = carregar_vinculo(tx, vinculo_id)?;
-    let campo = a.campo;
     let novo = campo.normalizar(tx, a.valor.as_ref())?;
     if campo == CampoVinculo::Especialidade && v.tipo == TipoVinculo::Contrato && novo == Sql::Null {
         return Err(Erro::Invalido("o contrato exige a especialidade".into()));
@@ -4274,7 +4474,12 @@ pub(crate) fn completar_campo_vinculo(
     if !vazio {
         return Ok(Efeito::Diverge);
     }
-    let pedido = AlteracaoCampoVinculo { campo, valor: Some(valor), versao: v.versao };
+    let pedido = AlteracaoCampoVinculo {
+        campo: Some(campo),
+        valor: Some(valor),
+        versao: v.versao,
+        ..Default::default()
+    };
     alterar_campo_vinculo(tx, usuario_id, vinculo_id, &pedido)?;
     Ok(Efeito::Completado)
 }

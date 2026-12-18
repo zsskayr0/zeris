@@ -125,9 +125,15 @@ pub fn rotas(estado: Estado) -> Router {
         .route("/api/v1/pessoas/{id}/documentos", get(ficha::listar_documentos).post(ficha::criar_documento))
         .route("/api/v1/listas", get(ficha::listas))
         .route("/api/v1/matriculas/sugestao", get(ficha::sugerir_matricula))
-        .route("/api/v1/vinculos/{id}", patch(ficha::alterar_campo_vinculo))
-        .route("/api/v1/vinculos/{id}/departamento", post(pessoas::alterar_departamento_vinculo))
-        .route("/api/v1/vinculos/{id}/elegibilidade", post(pessoas::alterar_elegibilidade_vinculo))
+        .route("/api/v1/vinculos/{id}", patch(ficha::alterar_campo_vinculo).delete(pessoas::excluir_vinculo))
+        .route(
+            "/api/v1/vinculos/{id}/departamento",
+            post(pessoas::alterar_departamento_vinculo).put(pessoas::substituir_departamentos),
+        )
+        .route(
+            "/api/v1/vinculos/{id}/elegibilidade",
+            post(pessoas::alterar_elegibilidade_vinculo).put(pessoas::substituir_elegibilidades),
+        )
         .route(
             "/api/v1/vinculos/{id}/experiencia",
             put(ficha::definir_experiencia).delete(ficha::excluir_experiencia),
@@ -304,16 +310,28 @@ pub fn rotas(estado: Estado) -> Router {
         .route("/api/v1/documentos/{id}/arquivo", get(ficha::abrir_arquivo))
         .route("/api/v1/vinculos/{id}/desligar", post(pessoas::desligar))
         .route("/api/v1/vinculos/{id}/admissao", post(pessoas::corrigir_admissao))
-        .route("/api/v1/vinculos/{id}/cargo", post(pessoas::alterar_cargo_vinculo))
-        .route("/api/v1/vinculos/{id}/escala", post(pessoas::alterar_escala_vinculo))
-        .route("/api/v1/vinculos/{id}/salario", post(pessoas::alterar_salario_vinculo))
+        .route(
+            "/api/v1/vinculos/{id}/cargo",
+            post(pessoas::alterar_cargo_vinculo).put(pessoas::substituir_cargos),
+        )
+        .route(
+            "/api/v1/vinculos/{id}/escala",
+            post(pessoas::alterar_escala_vinculo).put(pessoas::substituir_escalas),
+        )
+        .route(
+            "/api/v1/vinculos/{id}/salario",
+            post(pessoas::alterar_salario_vinculo).put(pessoas::substituir_salarios),
+        )
         .route("/api/v1/linha-do-tempo", get(pessoas::linha_do_tempo))
         .route("/api/v1/linha-do-tempo/faixas", get(pessoas::linha_do_tempo_faixas))
         .route("/api/v1/vinculos/{id}/cargo/periodo", post(pessoas::periodo_cargo_vinculo))
         .route("/api/v1/vinculos/{id}/escala/periodo", post(pessoas::periodo_escala_vinculo))
         .route("/api/v1/vinculos/{id}/departamento/periodo", post(pessoas::periodo_departamento_vinculo))
         .route("/api/v1/vinculos/{id}/salario/periodo", post(pessoas::periodo_salario_vinculo))
-        .route("/api/v1/vigencias/{tabela}/{id}", patch(pessoas::ajustar_linha))
+        .route(
+            "/api/v1/vigencias/{tabela}/{id}",
+            patch(pessoas::ajustar_linha).delete(pessoas::excluir_linha),
+        )
         .route("/api/v1/cargos", get(pessoas::listar_cargos).post(pessoas::criar_cargo))
         .route("/api/v1/cargos/{id}", patch(pessoas::alterar_cargo))
         .route("/api/v1/cargos/{id}/salario", post(pessoas::alterar_salario_cargo))
@@ -457,6 +475,7 @@ async fn conferir_origem(State(estado): State<Estado>, req: Request, next: Next)
                 Json(CorpoErro {
                     erro: "origem_recusada".into(),
                     mensagem: "Origem da requisição não permitida.".into(),
+                    dados: None,
                 }),
             )
                 .into_response();

@@ -554,6 +554,7 @@ fn popular_duplicada(tx: &Transaction<'_>, autor: &str, cargos: &[String]) -> Re
             data: Some("2021-08-31".into()),
             desconhecida: false,
             motivo: Some("fim do contrato (fictício)".into()),
+            ultima_informacao: None,
         },
         "sintetico",
     )?;
@@ -778,6 +779,7 @@ fn popular_pessoas(
                     data: Some("2021-06-30".into()),
                     desconhecida: false,
                     motivo: Some(MOTIVOS_DESLIGAMENTO[0].into()),
+                    ultima_informacao: None,
                 };
                 pessoas::desligar(tx, autor, &vid, &fim, "sintetico")?;
                 let readmissao = Date::from_calendar_date(2024, Month::March, 1).expect("data fixa");
@@ -804,7 +806,8 @@ fn popular_pessoas(
                     TipoAlteracao::Mudanca,
                     None,
                 )?;
-                let fim = Desligamento { data: None, desconhecida: true, motivo: None };
+                let fim =
+                    Desligamento { data: None, desconhecida: true, motivo: None, ultima_informacao: None };
                 pessoas::desligar(tx, autor, &vid, &fim, "sintetico")?;
             }
             Roteiro::Desligada => {
@@ -814,6 +817,7 @@ fn popular_pessoas(
                     data: Some(formatar_data(ultimo)),
                     desconhecida: false,
                     motivo: Some(MOTIVOS_DESLIGAMENTO[i % MOTIVOS_DESLIGAMENTO.len()].into()),
+                    ultima_informacao: None,
                 };
                 pessoas::desligar(tx, autor, &vid, &fim, "sintetico")?;
             }

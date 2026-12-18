@@ -14,7 +14,7 @@ use rusqlite::{Connection, Transaction};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use time::Date;
-use zeris_dominio::vigencia::{self, Alteracao, Linha, Passo, Vigencia};
+use zeris_dominio::vigencia::{self, Alteracao, ErroVigencia, Lacuna, Linha, Passo, Vigencia};
 use zeris_dominio::{formatar_data, ler_data};
 
 use crate::auditoria::{self, Registro};
@@ -312,19 +312,68 @@ impl Limite {
             Limite::Dentro { inicio, fim } => vigencia::validar_dentro(linhas, inicio, fim),
             Limite::Livre => Ok(()),
         };
-        r.map_err(|e| match e {
-            // Séries do vínculo: o limite é a admissão.
-            vigencia::ErroVigencia::AntesDoInicio { data, inicio } => Erro::InvalidoCodigo {
-                codigo: "antes_da_admissao",
-                mensagem: format!(
-                    "o vínculo começa em {}; para valer a partir de {}, corrija primeiro a data de admissão",
-                    vigencia::br(inicio),
-                    vigencia::br(data)
-                ),
-            },
-            e => Erro::Invalido(e.to_string()),
-        })
+        r.map_err(oferta)
     }
+}
+
+fn dia(d: Date) -> String {
+    formatar_data(d)
+}
+
+fn periodo_json(v: Vigencia) -> Value {
+    json!({ "inicio": dia(v.inicio), "fim": v.fim.map(dia) })
+}
+
+/// Erro de vigência com a oferta de ajuste no corpo (`dados`), para a interface propor a saída.
+pub(crate) fn oferta(e: ErroVigencia) -> Erro {
+    let texto = e.to_string();
+    let (codigo, mensagem, dados) = match e {
+        ErroVigencia::Sobreposicao { a, b } => {
+            let (antes, depois) = if a.inicio <= b.inicio { (a, b) } else { (b, a) };
+            (
+                "vigencias_sobrepostas",
+                format!(
+                    "{texto}. Encurtar a que começa em {} para terminar na véspera de {}?",
+                    vigencia::br(antes.inicio),
+                    vigencia::br(depois.inicio)
+                ),
+                json!({
+                    "linhas": [periodo_json(antes), periodo_json(depois)],
+                    "ajuste": {
+                        "encurtar_linha_que_comeca_em": dia(antes.inicio),
+                        "ultimo_dia": depois.inicio.previous_day().map(dia),
+                    },
+                }),
+            )
+        }
+        ErroVigencia::Buraco { de, ate } => (
+            "serie_com_buraco",
+            format!("{texto}. Estender a linha anterior até lá?"),
+            json!({ "de": dia(de), "ate": ate.map(dia), "ajuste": { "estender_linha_anterior_ate": ate.map(dia) } }),
+        ),
+        ErroVigencia::ForaDoPeriodo { data } => (
+            "fora_do_periodo",
+            format!("{texto}. Cortar a linha no fim do vínculo?"),
+            json!({ "a_partir_de": dia(data), "ajuste": { "cortar_em": dia(data) } }),
+        ),
+        ErroVigencia::AntesDoInicio { data, inicio } => (
+            "antes_da_admissao",
+            format!(
+                "o vínculo começa em {}; para valer a partir de {}, mude a data de admissão para essa data ou comece a linha na admissão",
+                vigencia::br(inicio),
+                vigencia::br(data)
+            ),
+            json!({ "linha_comeca_em": dia(data), "admissao": dia(inicio),
+                    "ajuste": { "admissao_para": dia(data), "ou_linha_comecar_em": dia(inicio) } }),
+        ),
+        ErroVigencia::SemValor { inicio } => (
+            "serie_sem_valor",
+            format!("{texto}. Comece a primeira linha na admissão?"),
+            json!({ "admissao": dia(inicio), "ajuste": { "primeira_linha_comecar_em": dia(inicio) } }),
+        ),
+        _ => return Erro::Invalido(texto),
+    };
+    Erro::ComOferta { codigo, mensagem, dados, conflito: false }
 }
 
 /// Correção da data de admissão de `antigo` para `novo`: as linhas que começavam em `antigo`
@@ -432,9 +481,6 @@ pub struct Pedido<'a> {
 pub fn alterar(tx: &Transaction<'_>, p: Pedido<'_>) -> Result<Vec<LinhaSerie>, Erro> {
     let motivo = p.motivo.map(str::trim).filter(|m| !m.is_empty());
     let e_mudanca = p.alteracao.e_mudanca();
-    if p.serie.financeira() && !e_mudanca && motivo.is_none() {
-        return Err(Erro::Invalido("a correção de valor financeiro exige motivo".into()));
-    }
     let antes = carregar(tx, p.serie, p.dono_id)?;
     if let Some(vista) = p.versao_vista
         && vista != versao(&antes)
@@ -447,10 +493,26 @@ pub fn alterar(tx: &Transaction<'_>, p: Pedido<'_>) -> Result<Vec<LinhaSerie>, E
         });
     }
     let descricao = descrever(&p.alteracao);
-    let plano = vigencia::planejar(&antes, p.alteracao).map_err(|e| Erro::Invalido(e.to_string()))?;
+    let plano = vigencia::planejar(&antes, p.alteracao).map_err(oferta)?;
     p.limite.conferir(&plano.resultado)?;
+    // Valor financeiro: o motivo só é obrigatório quando um valor muda (entra, sai ou é trocado);
+    // mover fronteira ou ajustar fim não exige.
+    if p.serie.financeira() && !e_mudanca && motivo.is_none() {
+        let valores = |ls: &[LinhaSerie]| {
+            let mut v: Vec<String> = ls.iter().map(|l| format!("{:?}", l.valor)).collect();
+            v.sort();
+            v.dedup();
+            v
+        };
+        if valores(&antes) != valores(&plano.resultado) {
+            return Err(Erro::Invalido("a correção de valor financeiro exige motivo".into()));
+        }
+    }
     gravar(tx, p.serie, p.dono_id, &plano.passos, motivo)?;
     let depois = carregar(tx, p.serie, p.dono_id)?;
+    // As linhas que saíram, uma a uma, para o histórico dizer o que foi excluído.
+    let excluidas: Vec<LinhaSerie> =
+        antes.iter().filter(|a| !depois.iter().any(|d| d.id.is_some() && d.id == a.id)).cloned().collect();
     auditoria::registrar(
         tx,
         Registro {
@@ -463,6 +525,7 @@ pub fn alterar(tx: &Transaction<'_>, p: Pedido<'_>) -> Result<Vec<LinhaSerie>, E
                 "campo": p.serie.campo(),
                 "operacao": descricao,
                 "linhas": linhas_json(p.serie, &depois),
+                "excluidas": linhas_json(p.serie, &excluidas),
             })),
             motivo,
             origem: p.origem,
@@ -536,6 +599,15 @@ fn descrever(a: &Alteracao<String, Valor>) -> Value {
         Alteracao::MoverInicio { id, inicio } => {
             json!({ "tipo": "mover_inicio", "linha_id": id, "inicio": formatar_data(*inicio) })
         }
+        Alteracao::Editar { id, vigencia, .. } => {
+            json!({ "tipo": "editar_linha", "linha_id": id, "inicio": dia(vigencia.inicio), "fim": vigencia.fim.map(dia) })
+        }
+        Alteracao::Excluir { id, lacuna } => json!({
+            "tipo": "excluir_linha",
+            "linha_id": id,
+            "lacuna": match lacuna { Lacuna::Anterior => "anterior", Lacuna::Seguinte => "seguinte", Lacuna::Buraco => "buraco" },
+        }),
+        Alteracao::Substituir { .. } => json!({ "tipo": "substituir" }),
         Alteracao::Remover { id } => json!({ "tipo": "remover", "linha_id": id }),
         Alteracao::Periodo { inicio, fim, .. } => json!({
             "tipo": "periodo",

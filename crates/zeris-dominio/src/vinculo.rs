@@ -127,6 +127,31 @@ impl DatasVinculo {
         ultimo.and_then(|d| d.next_day())
     }
 
+    /// Último dia coberto: `Some(None)` = sem fim (aberto), `Some(Some(d))` = até `d` (inclusive),
+    /// `None` = nenhum dia (desligado sem nenhuma data).
+    fn ate(&self) -> Option<Option<Date>> {
+        if let Some(e) = self.encerramento {
+            return Some(Some(e));
+        }
+        if self.encerramento_desconhecido {
+            return self.ultima_informacao.map(Some);
+        }
+        Some(None)
+    }
+
+    /// Os dois períodos têm algum dia em comum? É a regra de CLT, informal e contrato da mesma
+    /// pessoa (D53), a mesma dos gatilhos do banco. Sem data de início não há como saber: só
+    /// dois vínculos ambos em aberto se sobrepõem. Fim desconhecido sem última informação não
+    /// cobre dia algum.
+    pub fn sobrepoe(&self, outro: &DatasVinculo) -> bool {
+        let (Some(a), Some(b)) = (self.ate(), outro.ate()) else { return false };
+        if a.is_none() && b.is_none() {
+            return true;
+        }
+        let (Some(i), Some(j)) = (self.inicio, outro.inicio) else { return false };
+        b.is_none_or(|fim| i <= fim) && a.is_none_or(|fim| j <= fim)
+    }
+
     /// Situação na data `d`. `None` se o vínculo ainda não tinha começado.
     pub fn situacao_em(&self, d: Date) -> Option<Situacao> {
         if let Some(i) = self.inicio
@@ -195,6 +220,27 @@ mod testes {
         }
         assert!("ilegal".parse::<TipoVinculo>().is_err());
         assert!(TipoVinculo::Clt.exige_escala() && !TipoVinculo::Informal.exige_escala());
+    }
+
+    #[test]
+    fn sobreposicao_de_periodos() {
+        let ate = |i, f| DatasVinculo { inicio: Some(i), encerramento: Some(f), ..Default::default() };
+        let a = ate(date!(2019 - 03 - 07), date!(2019 - 08 - 17));
+        let aberto = DatasVinculo { inicio: Some(date!(2024 - 01 - 14)), ..Default::default() };
+        assert!(!a.sobrepoe(&aberto) && !aberto.sobrepoe(&a));
+        assert!(a.sobrepoe(&ate(date!(2019 - 08 - 17), date!(2019 - 09 - 01))), "o último dia conta");
+        assert!(!a.sobrepoe(&ate(date!(2019 - 08 - 18), date!(2019 - 09 - 01))));
+        let tarde = DatasVinculo { inicio: Some(date!(2019 - 01 - 01)), ..Default::default() };
+        assert!(tarde.sobrepoe(&a) && tarde.sobrepoe(&aberto));
+        let sem_data = DatasVinculo {
+            inicio: Some(date!(2020 - 01 - 01)),
+            encerramento_desconhecido: true,
+            ..Default::default()
+        };
+        assert!(!sem_data.sobrepoe(&tarde), "desligado sem nenhuma data não cobre dia algum");
+        let sem_inicio = DatasVinculo::default();
+        assert!(sem_inicio.sobrepoe(&aberto), "dois em aberto");
+        assert!(!sem_inicio.sobrepoe(&a), "sem início não há como saber");
     }
 
     #[test]

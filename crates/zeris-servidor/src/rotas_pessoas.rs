@@ -21,7 +21,7 @@ use crate::pessoas::{
     NovaVersao, PedidoRevelar, PessoaLinha, PessoaPerfil, Readmissao, Revelado, TipoAlteracao, TipoEscala,
     Turno, ValorVinculo,
 };
-use crate::pessoas::{Ajuste, ComoAlterar, CorrecaoAdmissao};
+use crate::pessoas::{Ajuste, ComoAlterar, CorrecaoAdmissao, Lacuna, SubstituicaoSerie, ValorLinha};
 use crate::vigencias::Serie;
 
 pub(crate) fn exigir_edicao(u: &UsuarioSessao) -> Result<(), Erro> {
@@ -725,12 +725,187 @@ pub struct AjusteLinha {
     pub inicio: Option<String>,
     #[serde(default)]
     pub remover: bool,
+    /// Novo fim da linha (exclusivo). Com `fim`, `aberta` ou `valor`, a linha é editada no lugar.
+    #[serde(default)]
+    pub fim: Option<String>,
+    /// Deixar a linha em aberto (sem fim).
+    #[serde(default)]
+    pub aberta: bool,
+    /// Novo valor (séries do vínculo).
+    #[serde(default)]
+    pub valor: Option<ValorLinha>,
     /// Obrigatório nas tabelas de salário.
     #[serde(default)]
     pub motivo: Option<String>,
     #[serde(default)]
     pub versao: Option<String>,
 }
+
+/// O que fazer com o espaço que a linha excluída deixa.
+#[derive(Debug, Clone, Copy, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum LacunaDto {
+    /// A linha anterior se estende até onde a excluída terminava.
+    Anterior,
+    /// A linha seguinte passa a começar onde a excluída começava.
+    Seguinte,
+    /// Fica um buraco (só onde a série aceita).
+    Buraco,
+}
+
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ExclusaoLinha {
+    /// Padrão: `anterior`.
+    #[serde(default)]
+    pub lacuna: Option<LacunaDto>,
+    #[serde(default)]
+    pub motivo: Option<String>,
+    #[serde(default)]
+    pub versao: Option<String>,
+}
+
+#[utoipa::path(delete, path = "/api/v1/vigencias/{tabela}/{id}", tag = "vínculos",
+    security(("sessao" = [])),
+    params(
+        ("tabela" = String, Path, description = "`vinculo_cargo`, `vinculo_escala`, `vinculo_salario_excecao`, `vinculo_departamento`, `vinculo_elegibilidade`, `cargo_salario`, `equipe_ancora` ou `equipe_lider`"),
+        ("id" = String, Path, description = "Id da linha"),
+        ExclusaoLinha,
+    ),
+    responses(
+        (status = 204, description = "Excluída; o histórico diz qual linha saiu"),
+        (status = 401, description = "Sem sessão válida", body = CorpoErro),
+        (status = 403, description = "Vínculo: Direção e Administrativo; cargos e equipes: só Direção", body = CorpoErro),
+        (status = 404, description = "Tabela ou linha inexistente", body = CorpoErro),
+        (status = 409, description = "`vigencia_alterada`", body = CorpoErro),
+        (status = 422, description = "O resultado deixaria a série inválida (`serie_com_buraco`, `serie_sem_valor`…, com a oferta de ajuste em `dados`)", body = CorpoErro),
+    ))]
+pub async fn excluir_linha(
+    State(estado): State<Estado>,
+    Autenticado(usuario): Autenticado,
+    Path((tabela, id)): Path<(String, String)>,
+    Query(q): Query<ExclusaoLinha>,
+) -> Result<StatusCode, Erro> {
+    let serie: Serie = tabela.parse()?;
+    match serie {
+        Serie::CargoSalario | Serie::EquipeAncora | Serie::EquipeLider => exigir_direcao(&usuario)?,
+        _ => exigir_edicao(&usuario)?,
+    }
+    let lacuna = match q.lacuna.unwrap_or(LacunaDto::Anterior) {
+        LacunaDto::Anterior => Lacuna::Anterior,
+        LacunaDto::Seguinte => Lacuna::Seguinte,
+        LacunaDto::Buraco => Lacuna::Buraco,
+    };
+    estado
+        .banco
+        .escrever(move |tx| {
+            pessoas::excluir_linha_serie(
+                tx,
+                &usuario.id,
+                serie,
+                &id,
+                lacuna,
+                q.motivo.as_deref(),
+                q.versao.as_deref(),
+            )
+        })
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(delete, path = "/api/v1/vinculos/{id}", tag = "vínculos",
+    security(("sessao" = [])),
+    params(("id" = String, Path, description = "Id do vínculo")),
+    responses(
+        (status = 200, description = "Excluído (e a matrícula liberada); devolve o perfil da pessoa", body = PessoaPerfil),
+        (status = 401, description = "Sem sessão válida", body = CorpoErro),
+        (status = 403, description = "Só Direção", body = CorpoErro),
+        (status = 404, description = "Vínculo inexistente", body = CorpoErro),
+        (status = 409, description = "`vinculo_em_uso` (dados.usos: o que usa o vínculo) ou `ultimo_vinculo`", body = CorpoErro),
+    ))]
+pub async fn excluir_vinculo(
+    State(estado): State<Estado>,
+    Autenticado(usuario): Autenticado,
+    Path(id): Path<String>,
+) -> Result<Json<PessoaPerfil>, Erro> {
+    exigir_direcao(&usuario)?;
+    let papel = usuario.papel;
+    Ok(Json(
+        estado
+            .banco
+            .escrever(move |tx| {
+                let pessoa = pessoas::excluir_vinculo(tx, &usuario.id, &id)?;
+                pessoas::perfil(tx, papel, &pessoa)
+            })
+            .await?,
+    ))
+}
+
+async fn substituir(
+    estado: Estado,
+    usuario: UsuarioSessao,
+    id: String,
+    serie: Serie,
+    s: SubstituicaoSerie,
+) -> Result<Json<PessoaPerfil>, Erro> {
+    exigir_edicao(&usuario)?;
+    let papel = usuario.papel;
+    Ok(Json(
+        estado
+            .banco
+            .escrever(move |tx| {
+                let pessoa = pessoas::substituir_serie_vinculo(tx, &usuario.id, &id, serie, &s)?;
+                pessoas::perfil(tx, papel, &pessoa)
+            })
+            .await?,
+    ))
+}
+
+macro_rules! put_serie {
+    ($nome:ident, $caminho:literal, $serie:expr, $texto:literal) => {
+        #[utoipa::path(put, path = $caminho, tag = "vínculos",
+            security(("sessao" = [])),
+            params(("id" = String, Path, description = "Id do vínculo")),
+            request_body = SubstituicaoSerie,
+            responses(
+                (status = 200, description = concat!("A lista final de linhas de ", $texto, " gravada (só o resultado é validado); devolve o perfil"), body = PessoaPerfil),
+                (status = 401, description = "Sem sessão válida", body = CorpoErro),
+                (status = 403, description = "Só Direção e Administrativo", body = CorpoErro),
+                (status = 404, description = "Vínculo ou linha inexistente", body = CorpoErro),
+                (status = 409, description = "`vigencia_alterada`", body = CorpoErro),
+                (status = 422, description = "Resultado inválido: `vigencias_sobrepostas`, `serie_com_buraco`, `antes_da_admissao`, `fora_do_periodo`, `serie_sem_valor` (com a oferta de ajuste em `dados`)", body = CorpoErro),
+            ))]
+        pub async fn $nome(
+            State(estado): State<Estado>,
+            Autenticado(usuario): Autenticado,
+            Path(id): Path<String>,
+            Json(s): Json<SubstituicaoSerie>,
+        ) -> Result<Json<PessoaPerfil>, Erro> {
+            substituir(estado, usuario, id, $serie, s).await
+        }
+    };
+}
+
+put_serie!(substituir_cargos, "/api/v1/vinculos/{id}/cargo", Serie::VinculoCargo, "cargo");
+put_serie!(substituir_escalas, "/api/v1/vinculos/{id}/escala", Serie::VinculoEscala, "escala");
+put_serie!(
+    substituir_salarios,
+    "/api/v1/vinculos/{id}/salario",
+    Serie::VinculoSalarioExcecao,
+    "salário individual"
+);
+put_serie!(
+    substituir_departamentos,
+    "/api/v1/vinculos/{id}/departamento",
+    Serie::VinculoDepartamento,
+    "departamento"
+);
+put_serie!(
+    substituir_elegibilidades,
+    "/api/v1/vinculos/{id}/elegibilidade",
+    Serie::VinculoElegibilidade,
+    "benefícios"
+);
 
 #[utoipa::path(patch, path = "/api/v1/vigencias/{tabela}/{id}", tag = "vínculos",
     security(("sessao" = [])),
@@ -763,6 +938,9 @@ pub async fn ajustar_linha(
         .escrever(move |tx| {
             let ajuste = Ajuste {
                 inicio: a.inicio.as_deref(),
+                fim: a.fim.as_deref(),
+                aberta: a.aberta,
+                valor: a.valor.as_ref(),
                 remover: a.remover,
                 motivo: a.motivo.as_deref(),
                 versao_vista: a.versao.as_deref(),

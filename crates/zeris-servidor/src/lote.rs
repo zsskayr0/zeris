@@ -174,7 +174,12 @@ impl AlteracaoLote {
                     tx,
                     usuario_id,
                     alvo,
-                    &AlteracaoCampoVinculo { campo: *nome, valor: valor.clone(), versao },
+                    &AlteracaoCampoVinculo {
+                        campo: Some(*nome),
+                        valor: valor.clone(),
+                        versao,
+                        ..Default::default()
+                    },
                 )?;
             }
             AlteracaoLote::Cargo { cargo_id, confianca, vigencia } => {
@@ -689,7 +694,7 @@ fn reverter(tx: &Transaction<'_>, usuario_id: &str, papel: Papel, l: &Linha) -> 
                 tx,
                 usuario_id,
                 &l.entidade_id,
-                &AlteracaoCampoVinculo { campo, valor, versao },
+                &AlteracaoCampoVinculo { campo: Some(campo), valor, versao, ..Default::default() },
             )?;
         }
         "vinculo_adicional" if l.acao == "criacao" => {

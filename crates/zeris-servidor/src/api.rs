@@ -60,6 +60,13 @@ use crate::rotas_pessoas as pessoas;
         pessoas::periodo_departamento_vinculo,
         pessoas::periodo_salario_vinculo,
         pessoas::ajustar_linha,
+        pessoas::excluir_linha,
+        pessoas::excluir_vinculo,
+        pessoas::substituir_cargos,
+        pessoas::substituir_escalas,
+        pessoas::substituir_salarios,
+        pessoas::substituir_departamentos,
+        pessoas::substituir_elegibilidades,
         pessoas::listar_cargos,
         pessoas::criar_cargo,
         pessoas::alterar_cargo,
@@ -231,6 +238,7 @@ use crate::rotas_pessoas as pessoas;
     ),
     // Tipos usados só em parâmetros de query (os de corpo entram sozinhos).
     components(schemas(
+        crate::rotas_pessoas::LacunaDto,
         crate::pessoas::Visao,
         zeris_dominio::TipoVinculo,
         zeris_dominio::Situacao,

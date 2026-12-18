@@ -20,7 +20,7 @@ pub struct Relatorio {
 }
 
 /// O que conta como uso: (o que dizer, SQL que conta as linhas do vínculo `?1`).
-const USOS: &[(&str, &str)] = &[
+pub(crate) const USOS: &[(&str, &str)] = &[
     ("ocorrências (inclusive excluídas)", "SELECT count(*) FROM ocorrencia WHERE vinculo_id = ?1"),
     ("troca de plantão", "SELECT count(*) FROM ocorrencia_troca WHERE substituto_vinculo_id = ?1"),
     ("apuração de benefício", "SELECT count(*) FROM apuracao_item WHERE vinculo_id = ?1"),
@@ -41,12 +41,24 @@ const USOS: &[(&str, &str)] = &[
 ];
 
 /// Tabelas de histórico que o vínculo externo não tem.
-const LIMPAR: &[&str] = &[
+pub(crate) const LIMPAR: &[&str] = &[
     "DELETE FROM vinculo_cargo WHERE vinculo_id = ?1",
     "DELETE FROM vinculo_escala WHERE vinculo_id = ?1",
     "DELETE FROM vinculo_departamento WHERE vinculo_id = ?1",
     "DELETE FROM vinculo_elegibilidade WHERE vinculo_id = ?1",
 ];
+
+/// Os usos de um vínculo (o que impede de apagá-lo ou de torná-lo externo): nome e quantidade.
+pub(crate) fn usos_do_vinculo(conn: &Connection, vinculo_id: &str) -> Result<Vec<(&'static str, i64)>, Erro> {
+    let mut usos = Vec::new();
+    for (nome, sql) in USOS {
+        let n: i64 = conn.query_row(sql, [vinculo_id], |r| r.get(0))?;
+        if n > 0 {
+            usos.push((*nome, n));
+        }
+    }
+    Ok(usos)
+}
 
 pub fn tornar_externo(
     conn: &mut Connection,

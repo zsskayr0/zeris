@@ -14698,6 +14698,117 @@
       }
     },
     "/api/v1/vigencias/{tabela}/{id}": {
+      "delete": {
+        "tags": [
+          "vínculos"
+        ],
+        "operationId": "excluir_linha",
+        "parameters": [
+          {
+            "name": "tabela",
+            "in": "path",
+            "description": "`vinculo_cargo`, `vinculo_escala`, `vinculo_salario_excecao`, `vinculo_departamento`, `vinculo_elegibilidade`, `cargo_salario`, `equipe_ancora` ou `equipe_lider`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id da linha",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lacuna",
+            "in": "query",
+            "description": "Padrão: `anterior`.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/LacunaDto"
+            }
+          },
+          {
+            "name": "motivo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "versao",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Excluída; o histórico diz qual linha saiu"
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Vínculo: Direção e Administrativo; cargos e equipes: só Direção",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Tabela ou linha inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`vigencia_alterada`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "O resultado deixaria a série inválida (`serie_com_buraco`, `serie_sem_valor`…, com a oferta de ajuste em `dados`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      },
       "patch": {
         "tags": [
           "vínculos"
@@ -14796,6 +14907,80 @@
       }
     },
     "/api/v1/vinculos/{id}": {
+      "delete": {
+        "tags": [
+          "vínculos"
+        ],
+        "operationId": "excluir_vinculo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id do vínculo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Excluído (e a matrícula liberada); devolve o perfil da pessoa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PessoaPerfil"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vínculo inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`vinculo_em_uso` (dados.usos: o que usa o vínculo) ou `ultimo_vinculo`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      },
       "patch": {
         "tags": [
           "vínculos"
@@ -14864,17 +15049,17 @@
             }
           },
           "409": {
-            "description": "`conflito_campo`: outra pessoa alterou este campo depois da versão lida",
+            "description": "`conflito_campo`; com tipo/datas também `vinculos_sobrepostos` e `vinculo_aberto` (dados: o outro vínculo e `ajuste.encurtar_vinculo_ate`), `confirmar_apagar` (dados.apagar: as linhas que seriam apagadas; repita com `confirmar: true`) e `vinculo_em_uso`",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ConflitoCampo"
+                  "$ref": "#/components/schemas/CorpoErro"
                 }
               }
             }
           },
           "422": {
-            "description": "Valor inválido",
+            "description": "Valor inválido, ou datas incoerentes",
             "content": {
               "application/json": {
                 "schema": {
@@ -15188,6 +15373,100 @@
       }
     },
     "/api/v1/vinculos/{id}/cargo": {
+      "put": {
+        "tags": [
+          "vínculos"
+        ],
+        "operationId": "substituir_cargos",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id do vínculo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubstituicaoSerie"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "A lista final de linhas de cargo gravada (só o resultado é validado); devolve o perfil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PessoaPerfil"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vínculo ou linha inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`vigencia_alterada`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Resultado inválido: `vigencias_sobrepostas`, `serie_com_buraco`, `antes_da_admissao`, `fora_do_periodo`, `serie_sem_valor` (com a oferta de ajuste em `dados`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      },
       "post": {
         "tags": [
           "vínculos"
@@ -15380,6 +15659,100 @@
       }
     },
     "/api/v1/vinculos/{id}/departamento": {
+      "put": {
+        "tags": [
+          "vínculos"
+        ],
+        "operationId": "substituir_departamentos",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id do vínculo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubstituicaoSerie"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "A lista final de linhas de departamento gravada (só o resultado é validado); devolve o perfil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PessoaPerfil"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vínculo ou linha inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`vigencia_alterada`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Resultado inválido: `vigencias_sobrepostas`, `serie_com_buraco`, `antes_da_admissao`, `fora_do_periodo`, `serie_sem_valor` (com a oferta de ajuste em `dados`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      },
       "post": {
         "tags": [
           "vínculos"
@@ -15668,6 +16041,100 @@
       }
     },
     "/api/v1/vinculos/{id}/elegibilidade": {
+      "put": {
+        "tags": [
+          "vínculos"
+        ],
+        "operationId": "substituir_elegibilidades",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id do vínculo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubstituicaoSerie"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "A lista final de linhas de benefícios gravada (só o resultado é validado); devolve o perfil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PessoaPerfil"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vínculo ou linha inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`vigencia_alterada`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Resultado inválido: `vigencias_sobrepostas`, `serie_com_buraco`, `antes_da_admissao`, `fora_do_periodo`, `serie_sem_valor` (com a oferta de ajuste em `dados`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      },
       "post": {
         "tags": [
           "vínculos"
@@ -15764,6 +16231,100 @@
       }
     },
     "/api/v1/vinculos/{id}/escala": {
+      "put": {
+        "tags": [
+          "vínculos"
+        ],
+        "operationId": "substituir_escalas",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id do vínculo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubstituicaoSerie"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "A lista final de linhas de escala gravada (só o resultado é validado); devolve o perfil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PessoaPerfil"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vínculo ou linha inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`vigencia_alterada`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Resultado inválido: `vigencias_sobrepostas`, `serie_com_buraco`, `antes_da_admissao`, `fora_do_periodo`, `serie_sem_valor` (com a oferta de ajuste em `dados`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      },
       "post": {
         "tags": [
           "vínculos"
@@ -16412,6 +16973,100 @@
       }
     },
     "/api/v1/vinculos/{id}/salario": {
+      "put": {
+        "tags": [
+          "vínculos"
+        ],
+        "operationId": "substituir_salarios",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id do vínculo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubstituicaoSerie"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "A lista final de linhas de salário individual gravada (só o resultado é validado); devolve o perfil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PessoaPerfil"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vínculo ou linha inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`vigencia_alterada`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Resultado inválido: `vigencias_sobrepostas`, `serie_com_buraco`, `antes_da_admissao`, `fora_do_periodo`, `serie_sem_valor` (com a oferta de ajuste em `dados`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      },
       "post": {
         "tags": [
           "vínculos"
@@ -17001,6 +17656,17 @@
         "type": "object",
         "description": "Correção de uma linha de vigência: mover o início (a fronteira com a anterior) ou remover\n(cancelar uma mudança agendada; a linha anterior se estende).",
         "properties": {
+          "aberta": {
+            "type": "boolean",
+            "description": "Deixar a linha em aberto (sem fim)."
+          },
+          "fim": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Novo fim da linha (exclusivo). Com `fim`, `aberta` ou `valor`, a linha é editada no lugar."
+          },
           "inicio": {
             "type": [
               "string",
@@ -17016,6 +17682,17 @@
           },
           "remover": {
             "type": "boolean"
+          },
+          "valor": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ValorLinha",
+                "description": "Novo valor (séries do vínculo)."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "versao": {
             "type": [
@@ -17096,12 +17773,60 @@
       "AlteracaoCampoVinculo": {
         "type": "object",
         "required": [
-          "campo",
           "versao"
         ],
         "properties": {
           "campo": {
-            "$ref": "#/components/schemas/CampoVinculo"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CampoVinculo",
+                "description": "Um campo da ficha do vínculo (com `valor`). Sem `campo`, vale a edição de tipo e datas."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confirmar": {
+            "type": "boolean",
+            "description": "Aceita apagar o que a mudança apaga (a resposta 409 `confirmar_apagar` lista o que é)."
+          },
+          "datas": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DatasEditadas",
+                "description": "Novas datas (bloco inteiro: admissão, encerramento, desconhecido, última informação, motivo)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "matricula": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Ao deixar de ser externo: a matrícula (senão, a próxima livre)."
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Motivo da correção, para a auditoria."
+          },
+          "tipo": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TipoVinculo",
+                "description": "Novo tipo do vínculo (D53). Para externo, apaga as linhas de cargo, escala etc."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "valor": {
             "oneOf": [
@@ -20106,6 +20831,13 @@
           "mensagem"
         ],
         "properties": {
+          "dados": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Dados para a interface oferecer o ajuste (ex.: a linha a encurtar e a nova data)."
+          },
           "erro": {
             "type": "string",
             "description": "Código estável para a interface decidir o que fazer (ex.: `nao_autenticado`)."
@@ -20702,6 +21434,44 @@
           }
         }
       },
+      "DatasEditadas": {
+        "type": "object",
+        "description": "As datas do vínculo, como a tela as mostra: o bloco inteiro é substituído de uma vez.",
+        "properties": {
+          "encerramento": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Último dia do vínculo. `null` com `encerramento_desconhecido` falso: vínculo aberto."
+          },
+          "encerramento_desconhecido": {
+            "type": "boolean",
+            "description": "Desligado sem saber quando. Exclui `encerramento`."
+          },
+          "inicio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Admissão. `null`: ainda a confirmar."
+          },
+          "motivo_encerramento": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Motivo do desligamento (opcional)."
+          },
+          "ultima_informacao": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Com `encerramento_desconhecido`: último dia em que se sabe que a pessoa estava ativa.\nSó vale o que for informado aqui; nada é deduzido de outras datas."
+          }
+        }
+      },
       "DecisaoDeLinha": {
         "type": "object",
         "required": [
@@ -21101,7 +21871,14 @@
               "string",
               "null"
             ],
-            "description": "Obrigatório quando há data."
+            "description": "Opcional (D53)."
+          },
+          "ultima_informacao": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Com `desconhecida`: último dia em que se sabe que a pessoa estava ativa. Só vale o que\nfor informado; nada é deduzido das datas de início (D53)."
           }
         }
       },
@@ -21814,7 +22591,14 @@
               "string",
               "null"
             ],
-            "description": "Obrigatório quando há data."
+            "description": "Opcional."
+          },
+          "ultima_informacao": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Com `desconhecida`: último dia em que se sabe que a pessoa estava ativa (só o informado)."
           },
           "vinculo_id": {
             "type": "string"
@@ -24346,6 +25130,15 @@
           }
         }
       },
+      "LacunaDto": {
+        "type": "string",
+        "description": "O que fazer com o espaço que a linha excluída deixa.",
+        "enum": [
+          "anterior",
+          "seguinte",
+          "buraco"
+        ]
+      },
       "Lado": {
         "type": "string",
         "enum": [
@@ -25070,6 +25863,37 @@
           },
           "valor": {
             "$ref": "#/components/schemas/Escala"
+          }
+        }
+      },
+      "LinhaFinal": {
+        "type": "object",
+        "description": "Uma linha da lista final de uma série.",
+        "required": [
+          "inicio",
+          "valor"
+        ],
+        "properties": {
+          "fim": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Último dia mais um (exclusivo); `null` = em aberto."
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Id da linha que continua; sem id, a linha é nova."
+          },
+          "inicio": {
+            "type": "string",
+            "description": "Primeiro dia (`YYYY-MM-DD`)."
+          },
+          "valor": {
+            "$ref": "#/components/schemas/ValorLinha"
           }
         }
       },
@@ -31177,6 +32001,35 @@
           }
         }
       },
+      "SubstituicaoSerie": {
+        "type": "object",
+        "description": "A lista final de linhas de uma série do vínculo.",
+        "required": [
+          "linhas"
+        ],
+        "properties": {
+          "linhas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinhaFinal"
+            }
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Motivo (obrigatório no salário individual quando um valor muda)."
+          },
+          "versao": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Versão da série lida (`versao` do perfil); se mudou, 409 `vigencia_alterada`."
+          }
+        }
+      },
       "Sugestao": {
         "type": "object",
         "description": "Pré-preenchimento do vínculo novo, a partir do último (editável, nunca copiado sozinho).",
@@ -32030,6 +32883,78 @@
               {
                 "$ref": "#/components/schemas/Turno",
                 "description": "Fora do plantão."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ValorLinha": {
+        "type": "object",
+        "description": "Valor de uma linha de série do vínculo. Cada série lê só os campos que lhe cabem.",
+        "properties": {
+          "cargo_confianca": {
+            "type": "boolean",
+            "description": "Cargo: de confiança."
+          },
+          "cargo_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cargo."
+          },
+          "departamento_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Departamento."
+          },
+          "elegibilidade": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Elegibilidade",
+                "description": "Benefícios."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "equipe_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Escala 12x36: equipe."
+          },
+          "salario_centavos": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Salário individual, em centavos."
+          },
+          "tipo_escala": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TipoEscala",
+                "description": "Escala."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "turno": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Turno",
+                "description": "Escala: turno."
               },
               {
                 "type": "null"

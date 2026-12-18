@@ -97,6 +97,13 @@ const MATRIZ: &[(&str, &str, Acesso, u16)] = &[
     ("post", "/api/v1/vinculos/{id}/departamento/periodo", Acesso::Edicao, 200),
     ("post", "/api/v1/vinculos/{id}/salario/periodo", Acesso::Edicao, 200),
     ("patch", "/api/v1/vigencias/{tabela}/{id}", Acesso::Edicao, 204),
+    ("delete", "/api/v1/vigencias/{tabela}/{id}", Acesso::Edicao, 204),
+    ("delete", "/api/v1/vinculos/{id}", Acesso::Direcao, 200),
+    ("put", "/api/v1/vinculos/{id}/cargo", Acesso::Edicao, 200),
+    ("put", "/api/v1/vinculos/{id}/escala", Acesso::Edicao, 200),
+    ("put", "/api/v1/vinculos/{id}/salario", Acesso::Edicao, 200),
+    ("put", "/api/v1/vinculos/{id}/departamento", Acesso::Edicao, 200),
+    ("put", "/api/v1/vinculos/{id}/elegibilidade", Acesso::Edicao, 200),
     ("get", "/api/v1/cargos", Acesso::Autenticado, 200),
     ("post", "/api/v1/cargos", Acesso::Direcao, 201),
     ("patch", "/api/v1/cargos/{id}", Acesso::Direcao, 200),
@@ -917,6 +924,87 @@ fn preparar(a: &Ambiente, metodo: &str, caminho: &str, sessao_id: &str, n: usize
             });
             (format!("/api/v1/vigencias/vinculo_cargo/{linha}"), Some(json!({ "inicio": "2026-02-15" })))
         }
+        ("delete", "/api/v1/vigencias/{tabela}/{id}") => {
+            let (_, vinculo) = vinculo_novo(a, n);
+            let outro = cargo_novo(a, n);
+            let linha: String = como_direcao(a, |tx, d| {
+                let como = pessoas::ComoAlterar {
+                    a_partir_de: "2026-03-01",
+                    tipo: pessoas::TipoAlteracao::Mudanca,
+                    motivo: None,
+                    versao_vista: None,
+                };
+                pessoas::alterar_serie_vinculo(
+                    tx,
+                    d,
+                    &vinculo,
+                    pessoas::ValorVinculo::Cargo(Some((outro, false))),
+                    como,
+                )?;
+                Ok(tx.query_row(
+                    "SELECT id FROM vinculo_cargo WHERE vinculo_id = ?1 AND inicio = '2026-03-01'",
+                    [&vinculo],
+                    |r| r.get(0),
+                )?)
+            });
+            (format!("/api/v1/vigencias/vinculo_cargo/{linha}?lacuna=anterior"), None)
+        }
+        ("delete", "/api/v1/vinculos/{id}") => {
+            let (pessoa, primeiro) = vinculo_novo(a, n);
+            let cargo = a.cargo_id.clone();
+            let segundo: String = como_direcao(a, |tx, d| {
+                let fim = pessoas::Desligamento {
+                    data: Some("2026-01-31".into()),
+                    desconhecida: false,
+                    motivo: None,
+                    ultima_informacao: None,
+                };
+                pessoas::desligar(tx, d, &primeiro, &fim, "teste")?;
+                let r: pessoas::Readmissao = serde_json::from_value(
+                    json!({ "tipo": "informal", "inicio": "2026-03-01", "cargo_id": cargo }),
+                )
+                .unwrap();
+                Ok(pessoas::readmitir(tx, d, &pessoa, &r, "teste")?.vinculo_id)
+            });
+            (format!("/api/v1/vinculos/{segundo}"), None)
+        }
+        ("put", "/api/v1/vinculos/{id}/cargo") => (
+            format!("/api/v1/vinculos/{}/cargo", vinculo_novo(a, n).1),
+            Some(json!({ "linhas": [{ "inicio": "2026-01-01", "valor": { "cargo_id": a.cargo_id } }] })),
+        ),
+        ("put", "/api/v1/vinculos/{id}/escala") => (
+            format!("/api/v1/vinculos/{}/escala", vinculo_novo(a, n).1),
+            Some(
+                json!({ "linhas": [{ "inicio": "2026-01-01", "valor": { "tipo_escala": "jornada_programada" } }] }),
+            ),
+        ),
+        ("put", "/api/v1/vinculos/{id}/salario") => (
+            format!("/api/v1/vinculos/{}/salario", vinculo_novo(a, n).1),
+            Some(json!({
+                "linhas": [{ "inicio": "2026-02-01", "valor": { "salario_centavos": 250_000 } }],
+                "motivo": "histórico"
+            })),
+        ),
+        ("put", "/api/v1/vinculos/{id}/departamento") => {
+            let (_, vinculo) = vinculo_novo(a, n);
+            let dep = como_direcao(a, |tx, d| {
+                cadastros::criar_departamento(
+                    tx,
+                    d,
+                    &serde_json::from_value(json!({ "nome": format!("Departamento Lista {n}") })).unwrap(),
+                )
+            });
+            (
+                format!("/api/v1/vinculos/{vinculo}/departamento"),
+                Some(json!({ "linhas": [{ "inicio": "2026-01-01", "valor": { "departamento_id": dep } }] })),
+            )
+        }
+        ("put", "/api/v1/vinculos/{id}/elegibilidade") => (
+            format!("/api/v1/vinculos/{}/elegibilidade", vinculo_novo(a, n).1),
+            Some(json!({
+                "linhas": [{ "inicio": "2026-01-01", "valor": { "elegibilidade": { "va": true, "vt": false, "adiantamento": false } } }]
+            })),
+        ),
         ("post", "/api/v1/cargos") => (caminho.into(), Some(json!({ "nome": format!("Cargo Criado {n}") }))),
         ("patch", "/api/v1/cargos/{id}") => (
             format!("/api/v1/cargos/{}", cargo_novo(a, n)),

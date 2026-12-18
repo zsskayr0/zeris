@@ -192,10 +192,13 @@ fn cobertura_do_vinculo_recusa_buraco_e_inicio_fora() {
     let primeira = ids(&a)[0].clone();
     // Remover a primeira linha deixaria o vínculo sem cargo desde a admissão.
     let e = alterar(&a, Alteracao::Remover { id: primeira.clone() }).unwrap_err();
-    assert!(matches!(e, Erro::Invalido(ref m) if m.contains("01/01/2026")), "{e:?}");
+    assert!(
+        matches!(e, Erro::ComOferta { codigo: "serie_com_buraco", ref mensagem, .. } if mensagem.contains("01/01/2026")),
+        "{e:?}"
+    );
     // Mover a primeira para antes da admissão sai do período.
     let e = alterar(&a, Alteracao::MoverInicio { id: primeira, inicio: date!(2025 - 12 - 01) }).unwrap_err();
-    assert!(matches!(e, Erro::InvalidoCodigo { codigo: "antes_da_admissao", .. }), "{e:?}");
+    assert!(matches!(e, Erro::ComOferta { codigo: "antes_da_admissao", .. }), "{e:?}");
     // Mudança no mesmo dia da linha vigente: é correção.
     let e = alterar(&a, Alteracao::Mudanca { data: MAR, valor: cargo(CUIDADOR) }).unwrap_err();
     assert!(matches!(e, Erro::Invalido(ref m) if m.contains("use correção")), "{e:?}");
