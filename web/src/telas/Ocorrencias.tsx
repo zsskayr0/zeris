@@ -2,7 +2,7 @@
 // grade com a linha de entrada sempre no fim. No celular, cartões e "Lançar ocorrência" simples. Sem valores de VA/VT.
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { ClipboardPaste, Download, FileSpreadsheet, Plus, ShieldAlert, X } from "lucide-react";
+import { CalendarDays, ClipboardPaste, List, Download, FileSpreadsheet, Plus, ShieldAlert, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { consultaEu } from "@/api/consultas";
 import { salvarArquivo } from "@/api/exportacao";
@@ -20,6 +20,7 @@ import { ColarLinhas } from "@/telas/ocorrencias/Colar";
 import { SeletorCompetencia } from "@/telas/ocorrencias/Competencia";
 import { rotuloCompetencia } from "@/telas/ocorrencias/entrada";
 import { ListaOcorrencias } from "@/telas/ocorrencias/Lista";
+import { MesOcorrencias } from "@/telas/ocorrencias/Mes";
 import { DetalheOcorrencia } from "@/telas/ocorrencias/Detalhe";
 import { editavelNoPopup, PopupOcorrencia } from "@/telas/ocorrencias/Popup";
 import type { Aba } from "@/telas/PessoaPerfil";
@@ -35,6 +36,8 @@ export type BuscaOcorrencias = {
   pessoa?: string | undefined;
   /** Situação das pessoas na lista; Ativos por padrão. */
   quem?: Visao | undefined;
+  vista?: "mes" | undefined;
+  modo?: "pessoa" | undefined;
   /** Janela da pessoa aberta por cima da lista (a mesma de Pessoas). */
   p?: string | undefined;
   ficha?: Aba | undefined;
@@ -112,6 +115,26 @@ export function TelaOcorrencias() {
           />
         )}
         <Segmentos
+          rotulo="Vista"
+          opcoes={[
+            { valor: "lista", rotulo: "Lista", icone: <List aria-hidden className="size-4" /> },
+            { valor: "mes", rotulo: "Mês", icone: <CalendarDays aria-hidden className="size-4" /> },
+          ]}
+          valor={busca.vista === "mes" ? "mes" : "lista"}
+          aoMudar={(v) => mudar({ vista: v === "mes" ? "mes" : undefined, modo: undefined })}
+        />
+        {busca.vista === "mes" && !celular && (
+          <Segmentos
+            rotulo="Mês como"
+            opcoes={[
+              { valor: "calendario", rotulo: "Calendário" },
+              { valor: "pessoa", rotulo: "Por pessoa" },
+            ]}
+            valor={busca.modo === "pessoa" ? "pessoa" : "calendario"}
+            aoMudar={(v) => mudar({ modo: v === "pessoa" ? "pessoa" : undefined })}
+          />
+        )}
+        <Segmentos
           rotulo="Quem"
           opcoes={GRUPOS.map((v) => ({ valor: v, rotulo: ROTULO_VISAO[v] }))}
           valor={quem}
@@ -148,6 +171,8 @@ export function TelaOcorrencias() {
 
       {grupo.isPending && quem !== "todos" ? (
         <span className="esqueleto h-48 rounded-3xl" />
+      ) : busca.vista === "mes" ? (
+        <MesOcorrencias filtro={filtro} visivel={visivel} modo={busca.modo} celular={celular} aoAbrir={setDetalhe} />
       ) : celular ? (
         <ListaCelular filtro={filtro} visivel={visivel} podeEditar={podeEditar} aoAbrir={setDetalhe} aoPessoa={(pessoa) => mudar({ pessoa })} />
       ) : (

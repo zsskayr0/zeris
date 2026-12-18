@@ -203,3 +203,35 @@ test("clicar na ocorrência abre o detalhe, filtra pela pessoa e abre a janela d
     expect(larguras.pagina).toBeLessThanOrEqual(larguras.janela);
   });
 });
+
+test("vista Mês: trocar para Mês, abrir um chip, ver Por pessoa e o celular", async ({ page, baseURL }) => {
+  const base = baseURL!;
+  const s = sufixo();
+  const nome = `Mensal${s} Ana Silva`;
+  await entrarComoDirecao(page);
+  const cargo = await postar<{ id: string }>(page.request, base, "/api/v1/cargos", { nome: `Auxiliar Mensal ${s}` });
+  const { id } = await postar<{ id: string }>(page.request, base, "/api/v1/pessoas", { nome, tipo: "clt", inicio: "2026-01-05", cargo_id: cargo.id, tipo_escala: "expediente_5x2", turno: "D" }, `e2e-mensal-p-${s}`);
+  const falta = ((await (await page.request.get(`${base}/api/v1/ocorrencia-tipos`)).json()) as Array<{ id: string; nome: string }>).find((t) => t.nome === "Falta")!;
+  await postar(page.request, base, "/api/v1/ocorrencias", { pessoa_id: id, tipo_id: falta.id, inicio: "2026-11-12", fim: null, observacao: null }, `e2e-mensal-oc-${s}`);
+
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.goto("/ocorrencias?competencia=2026-11");
+  await page.getByRole("radio", { name: "Mês", exact: true }).click();
+  await expect(page).toHaveURL(/vista=mes/);
+  const cal = page.getByRole("grid", { name: "Calendário do mês" });
+  await cal.getByRole("button", { name: `Falta de ${nome}, 12/11` }).click();
+  await expect(page.getByRole("dialog", { name: "Detalhe da ocorrência" })).toContainText(nome);
+  await page.keyboard.press("Escape");
+  await page.getByRole("radio", { name: "Por pessoa" }).click();
+  const tabela = page.getByRole("table", { name: "Ocorrências por pessoa" });
+  await expect(tabela.getByRole("row", { name: new RegExp(nome) })).toBeVisible();
+  await expect(tabela.getByRole("button", { name: `Falta de ${nome}, 12/11` })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Legenda" }).or(page.getByRole("term").first())).toBeVisible();
+
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto("/ocorrencias?competencia=2026-11&vista=mes");
+  await page.getByRole("button", { name: /^qui, 12\/11, \d+ ocorrência/ }).click();
+  await page.getByRole("button", { name: `Falta de ${nome}, 12/11` }).click();
+  await expect(page.getByRole("dialog", { name: "Detalhe da ocorrência" })).toContainText(nome);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});

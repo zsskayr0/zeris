@@ -251,6 +251,9 @@ const rotaOcorrencias = createRoute({
     pessoa: z.string().max(40).optional().catch(undefined),
     /** Situação das pessoas na lista (Ativos por padrão, como em Pessoas). */
     quem: z.enum(["equipe_atual", "afastados", "externos", "desligados", "todos"]).optional().catch(undefined),
+    /** Vista: a lista (padrão) ou o calendário do mês; `modo=pessoa` troca o calendário pela tabela por pessoa. */
+    vista: z.enum(["mes"]).optional().catch(undefined),
+    modo: z.enum(["pessoa"]).optional().catch(undefined),
     p: z.string().max(40).optional().catch(undefined),
     ficha: abaDaFicha,
   }),

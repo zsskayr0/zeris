@@ -315,6 +315,36 @@ describe("lista de ocorrências", () => {
     expect(screen.queryByRole("button", { name: /^Falta de Alice/ })).not.toBeInTheDocument();
   });
 
+  it("vista Mês: calendário com chips; o chip abre o detalhe; o dia abre a lista; Por pessoa traz a tabela com legenda", async () => {
+    const user = userEvent.setup();
+    const { app } = abrir();
+    await lista();
+    await user.click(screen.getByRole("radio", { name: "Mês" }));
+    const cal = await screen.findByRole("grid", { name: "Calendário do mês" });
+    expect((app.router.state.location.search as { vista?: string }).vista).toBe("mes");
+    expect(within(cal).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["seg", "ter", "qua", "qui", "sex", "sáb", "dom"]);
+    // Feriado de exemplo (25/12) marcado no dia.
+    expect(within(cal).getByText("Feriado de exemplo")).toBeInTheDocument();
+    // Um chip abre o detalhe da ocorrência.
+    const chip = (await within(cal).findAllByRole("button", { name: /^[^,]+ de [^,]+, \d\d\/\d\d$/ }))[0]!;
+    await user.click(chip);
+    expect(await detalhe()).toBeInTheDocument();
+    await user.click(within(await detalhe()).getByRole("button", { name: "Fechar" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Detalhe da ocorrência" })).not.toBeInTheDocument());
+    // O número do dia abre a lista daquele dia.
+    const dia = /\d\d\/\d\d$/.exec(chip.getAttribute("aria-label")!)![0];
+    await user.click(within(cal).getByRole("button", { name: `Ocorrências de ${dia}` }));
+    expect(await screen.findByRole("dialog", { name: new RegExp(`Ocorrências de .*${dia}`) })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    // Por pessoa: linhas = pessoas, colunas = dias, letra do tipo e legenda.
+    await user.click(screen.getByRole("radio", { name: "Por pessoa" }));
+    const tabela = await screen.findByRole("table", { name: "Ocorrências por pessoa" });
+    expect((app.router.state.location.search as { modo?: string }).modo).toBe("pessoa");
+    expect(within(tabela).getAllByRole("columnheader").length).toBe(32);
+    expect(within(tabela).getAllByRole("button").length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("term").length).toBeGreaterThan(0);
+  });
+
   it("colar afastamento sem \"até\": a prévia mostra \"sem volta\"; com \"até\", o período", async () => {
     const user = userEvent.setup();
     const { banco } = abrir();
@@ -545,6 +575,19 @@ describe("Perfil › Ocorrências e celular", () => {
       const det = await detalhe();
       expect(within(det).getByRole("button", { name: "Ver pessoa" })).toBeInTheDocument();
       expect(within(det).getByText("Período")).toBeInTheDocument();
+    });
+
+    it("vista Mês no celular: mini-calendário com pontos e a lista do dia escolhido", async () => {
+      const user = userEvent.setup();
+      abrir("/ocorrencias?vista=mes");
+      const mini = await screen.findByRole("group", { name: /^Calendário de dez\/2026/ });
+      expect(screen.queryByRole("radio", { name: "Por pessoa" })).not.toBeInTheDocument();
+      const comOcorrencia = (await within(mini).findAllByRole("button", { name: /ocorrência/ }))[0]!;
+      await user.click(comOcorrencia);
+      expect(comOcorrencia).toHaveAttribute("aria-pressed", "true");
+      const itens = await screen.findByRole("list", { name: /^Ocorrências de \d\d\/\d\d$/ });
+      await user.click(within(itens).getAllByRole("button")[0]!);
+      expect(await detalhe()).toBeInTheDocument();
     });
 
     it("cada cartão leva o avatar com as iniciais e o filtro padrão é Ativos", async () => {
