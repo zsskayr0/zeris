@@ -293,6 +293,28 @@ describe("lista de ocorrências", () => {
     expect(within(screen.getByRole("dialog", { name: "Ficha da pessoa" })).getByRole("tab", { name: "Ocorrências" })).toBeInTheDocument();
   });
 
+  it("por padrão só Ativos; quem saiu fica a um clique (Todos ou Desligados) e o aviso conta as ocultas", async () => {
+    const user = userEvent.setup();
+    const { banco, bo, app } = abrir();
+    const desligada = banco.pessoas[20]!;
+    bo.ocorrencias.push({
+      id: "oc-desl", seq: 900, pessoa_id: desligada.id, origem: "manual", anexos: 0, versao: 1, excluida: false,
+      dados: { pessoa_id: desligada.id, tipo_id: "to-anotacao", inicio: "2026-12-03", fim: null, observacao: null },
+    } as never);
+    await lista();
+    // Ativos é o padrão: a pessoa desligada não aparece e o aviso diz quantas ficaram de fora.
+    expect(await screen.findByText(/fora do filtro Ativos\./)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: new RegExp(`^Anotação de ${desligada.nome},`) })).not.toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Ativos" })).toHaveAttribute("aria-checked", "true");
+    await user.click(screen.getByRole("button", { name: "Ver todas" }));
+    expect(await screen.findByRole("button", { name: new RegExp(`^Anotação de ${desligada.nome},`) })).toBeInTheDocument();
+    expect((app.router.state.location.search as { quem?: string }).quem).toBe("todos");
+    expect(screen.queryByText(/estão fora do filtro|está fora do filtro/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "Desligados" }));
+    expect(await screen.findByRole("button", { name: new RegExp(`^Anotação de ${desligada.nome},`) })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Falta de Alice/ })).not.toBeInTheDocument();
+  });
+
   it("colar afastamento sem \"até\": a prévia mostra \"sem volta\"; com \"até\", o período", async () => {
     const user = userEvent.setup();
     const { banco } = abrir();
@@ -523,6 +545,14 @@ describe("Perfil › Ocorrências e celular", () => {
       const det = await detalhe();
       expect(within(det).getByRole("button", { name: "Ver pessoa" })).toBeInTheDocument();
       expect(within(det).getByText("Período")).toBeInTheDocument();
+    });
+
+    it("cada cartão leva o avatar com as iniciais e o filtro padrão é Ativos", async () => {
+      abrir();
+      const lista = await screen.findByRole("list", { name: "Ocorrências de dez/2026" });
+      await waitFor(() => expect(within(lista).getAllByRole("listitem").length).toBeGreaterThan(3));
+      for (const li of within(lista).getAllByRole("listitem")) expect(li.querySelector("[class*=rounded-full]")?.textContent).toMatch(/^[A-ZÀ-Ý]{1,2}$/);
+      expect(screen.getByRole("radio", { name: "Ativos" })).toHaveAttribute("aria-checked", "true");
     });
 
     it("lista em cartões, sem a grade, e o lançamento simples", async () => {

@@ -2,7 +2,7 @@
 // (teclado, colar, extra com todos os campos) fica no computador. Sem valores de VA/VT/folha.
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeftRight, Link2, Paperclip, Plus } from "lucide-react";
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { consultaTiposOcorrencia } from "@/api/ficha";
 import {
   consultaGrade,
@@ -46,12 +46,15 @@ export function ListaCelular({
   filtro,
   podeEditar,
   pessoaFixa = null,
+  visivel,
   aoAbrir,
   aoPessoa,
 }: {
   filtro: FiltroGrade;
   podeEditar: boolean;
   pessoaFixa?: PessoaSugerida | null;
+  /** Recorte por situação da pessoa (Ativos, Afastados…); sem isso, todas. */
+  visivel?: ((l: LinhaGrade) => boolean) | undefined;
   /** Toque no cartão: abre o detalhe. Sem isso (ficha da pessoa), o cartão é só leitura. */
   aoAbrir?: (l: LinhaGrade) => void;
   aoPessoa?: (pessoaId: string) => void;
@@ -60,7 +63,7 @@ export function ListaCelular({
   const { data: eu } = useQuery(consultaEu);
   const { data: concessoes } = useQuery({ ...consultaConcessoes, enabled: eu?.capacidades.editar_dados === true });
   const [lancando, setLancando] = useState(false);
-  const itens = pagina.data?.itens ?? [];
+  const itens = useMemo(() => (pagina.data?.itens ?? []).filter((l) => !visivel || visivel(l)), [pagina.data, visivel]);
   return (
     <div className="flex flex-col gap-3">
       {podeEditar && (

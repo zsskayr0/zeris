@@ -109,6 +109,9 @@ test("extra externo de emergência com pessoa nova inline", async ({ page, baseU
   await dlg.getByRole("button", { name: "Lançar", exact: true }).click();
 
   await expect(page.getByText("Ocorrência lançada.")).toBeVisible();
+  // Externos ficam fora do padrão (Ativos): o aviso diz, e o segmento Externos mostra.
+  await expect(page.getByRole("status").filter({ hasText: "fora do filtro Ativos" })).toBeVisible();
+  await page.getByRole("radio", { name: "Externos" }).click();
   const item = page.getByRole("button", { name: new RegExp(`^Extra de ${nome}`) });
   await expect(item.locator("xpath=..")).toContainText("Emergência · R$ 210,00 · a pagar");
 

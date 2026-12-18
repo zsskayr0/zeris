@@ -3,12 +3,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ClipboardPaste, Download, FileSpreadsheet, Plus, ShieldAlert, X } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { consultaEu } from "@/api/consultas";
 import { salvarArquivo } from "@/api/exportacao";
 import { consultaTiposOcorrencia } from "@/api/ficha";
 import { baixarAnexosAtestados, consultaGrade, type FiltroGrade, type LinhaGrade } from "@/api/ocorrencias";
-import { consultaEquipes, consultaPessoa } from "@/api/pessoas";
+import { consultaEquipes, consultaPessoa, consultaPessoas, ROTULO_VISAO, type Visao } from "@/api/pessoas";
 import { useAvisar } from "@/componentes/ui/avisos";
 import { Botao } from "@/componentes/ui/botao";
 import { ChipFiltro, NovoFiltro } from "@/componentes/ui/filtros";
@@ -33,11 +33,15 @@ export type BuscaOcorrencias = {
   origem?: string[] | undefined;
   /** Só as ocorrências desta pessoa. */
   pessoa?: string | undefined;
+  /** Situação das pessoas na lista; Ativos por padrão. */
+  quem?: Visao | undefined;
   /** Janela da pessoa aberta por cima da lista (a mesma de Pessoas). */
   p?: string | undefined;
   ficha?: Aba | undefined;
 };
 type CampoFiltro = "tipo" | "equipe" | "origem";
+
+const GRUPOS: Visao[] = ["equipe_atual", "afastados", "externos", "desligados", "todos"];
 
 const ORIGENS = [
   { valor: "manual", rotulo: "Lançada aqui" },
@@ -64,6 +68,14 @@ export function TelaOcorrencias() {
     pessoa: busca.pessoa,
     ...(atestados ? { efeito: ["atestado"] } : {}),
   };
+  // Quem aparece: Ativos por padrão, como em Pessoas. Quem está fora do recorte continua a um clique ("Todos"), e a
+  // linha avisa quantas ocorrências ficaram de fora. Ao filtrar por uma pessoa, nada é recortado.
+  const quem: Visao = busca.pessoa ? "todos" : (busca.quem ?? "equipe_atual");
+  const grupo = useQuery({ ...consultaPessoas({ visao: quem }), enabled: quem !== "todos" });
+  const ids = useMemo(() => (grupo.data ? new Set(grupo.data.map((x) => x.id)) : null), [grupo.data]);
+  const visivel = useMemo(() => (quem === "todos" || !ids ? undefined : (l: LinhaGrade) => (l.pessoa_id ? ids.has(l.pessoa_id) : quem === "externos")), [quem, ids]);
+  const { data: doFiltro } = useQuery(consultaGrade(filtro));
+  const ocultas = visivel && doFiltro ? doFiltro.itens.filter((l) => !visivel(l)).length : 0;
   const [colando, setColando] = useState(false);
   const [popup, setPopup] = useState<{ linha: LinhaGrade | null } | null>(null);
   const [detalhe, setDetalhe] = useState<LinhaGrade | null>(null);
@@ -99,6 +111,13 @@ export function TelaOcorrencias() {
             aoMudar={(v) => mudar({ visao: v === "atestados" ? "atestados" : undefined })}
           />
         )}
+        <Segmentos
+          rotulo="Quem"
+          opcoes={GRUPOS.map((v) => ({ valor: v, rotulo: ROTULO_VISAO[v] }))}
+          valor={quem}
+          aoMudar={(v) => mudar({ quem: v === "equipe_atual" ? undefined : v })}
+          className="max-md:w-full"
+        />
         <Chips busca={busca} aoMudar={mudar} semTipo={atestados} />
         {busca.pessoa && <ChipPessoa id={busca.pessoa} aoTirar={() => mudar({ pessoa: undefined })} />}
         {podeEditar && (
@@ -116,14 +135,25 @@ export function TelaOcorrencias() {
       </div>
       <ColarLinhas aberto={colando} aoFechar={() => setColando(false)} competencia={competencia} />
 
+      {ocultas > 0 && (
+        <p role="status" className="flex flex-wrap items-center gap-x-2 text-sm text-texto-suave">
+          {ocultas} {ocultas === 1 ? "ocorrência de outra situação está fora" : "ocorrências de outras situações estão fora"} do filtro {ROTULO_VISAO[quem]}.
+          <button type="button" onClick={() => mudar({ quem: "todos" })} className="rounded font-medium text-primaria hover:underline">
+            Ver todas
+          </button>
+        </p>
+      )}
+
       {atestados && <ResumoAtestados filtro={filtro} competencia={competencia} podeBaixar={podeEditar} />}
 
-      {celular ? (
-        <ListaCelular filtro={filtro} podeEditar={podeEditar} aoAbrir={setDetalhe} aoPessoa={(pessoa) => mudar({ pessoa })} />
+      {grupo.isPending && quem !== "todos" ? (
+        <span className="esqueleto h-48 rounded-3xl" />
+      ) : celular ? (
+        <ListaCelular filtro={filtro} visivel={visivel} podeEditar={podeEditar} aoAbrir={setDetalhe} aoPessoa={(pessoa) => mudar({ pessoa })} />
       ) : (
         <>
           <h2 className="sr-only">{rotulo}</h2>
-          <ListaOcorrencias filtro={filtro} aoAbrir={setDetalhe} aoPessoa={(pessoa) => mudar({ pessoa })} />
+          <ListaOcorrencias filtro={filtro} visivel={visivel} aoAbrir={setDetalhe} aoPessoa={(pessoa) => mudar({ pessoa })} />
         </>
       )}
       <DetalheOcorrencia

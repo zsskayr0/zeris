@@ -249,6 +249,8 @@ const rotaOcorrencias = createRoute({
     equipe: lista(z.string()),
     origem: lista(z.string()),
     pessoa: z.string().max(40).optional().catch(undefined),
+    /** Situação das pessoas na lista (Ativos por padrão, como em Pessoas). */
+    quem: z.enum(["equipe_atual", "afastados", "externos", "desligados", "todos"]).optional().catch(undefined),
     p: z.string().max(40).optional().catch(undefined),
     ficha: abaDaFicha,
   }),

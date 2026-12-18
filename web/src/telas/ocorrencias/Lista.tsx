@@ -35,11 +35,22 @@ export function quantidadeNaLista(l: LinhaGrade): string {
   return `${n} ${plantao ? (n === 1 ? "plantão" : "plantões") : n === 1 ? "dia" : "dias"}`;
 }
 
-export function ListaOcorrencias({ filtro, aoAbrir, aoPessoa }: { filtro: FiltroGrade; aoAbrir: (l: LinhaGrade) => void; aoPessoa: (pessoaId: string) => void }) {
+export function ListaOcorrencias({
+  filtro,
+  visivel,
+  aoAbrir,
+  aoPessoa,
+}: {
+  filtro: FiltroGrade;
+  /** Recorte por situação da pessoa (Ativos, Afastados…); sem isso, todas. */
+  visivel?: ((l: LinhaGrade) => boolean) | undefined;
+  aoAbrir: (l: LinhaGrade) => void;
+  aoPessoa: (pessoaId: string) => void;
+}) {
   const pagina = useQuery({ ...consultaGrade(filtro), placeholderData: keepPreviousData });
   const [andamento, setAndamento] = useState(false);
   const competencia = filtro.competencia;
-  const itens = pagina.data?.itens ?? [];
+  const itens = useMemo(() => (pagina.data?.itens ?? []).filter((l) => !visivel || visivel(l)), [pagina.data, visivel]);
   const { antes, dias } = useMemo(() => {
     const comeco = `${competencia}-01`;
     const antes = itens.filter((l) => l.inicio < comeco);
