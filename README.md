@@ -7,7 +7,7 @@ Substitui planilhas avulsas e pastas de documentos por:
 - documentos com backup contínuo;
 - um fechamento mensal auditável.
 
-> **Estado:** fase F0 (fundação) em andamento. Ainda não é usado com dados reais.
+> **Estado:** em produção, com dados reais da instituição. O repositório, os testes e o ambiente de desenvolvimento continuam usando só dados sintéticos (ADR 0016).
 
 ## Stack
 - Rust (Axum) com SQLite.
