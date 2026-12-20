@@ -82,7 +82,7 @@ export function TelaOcorrencias() {
   const avisar = useAvisar();
   async function exportar(formato: "csv" | "xlsx") {
     try {
-      const { arquivo, nome } = await exportarOcorrencias(filtro, formato);
+      const { arquivo, nome } = await exportarOcorrencias(filtro, formato, quem);
       salvarArquivo(arquivo, nome);
       avisar(`Arquivo gerado: ${nome}.`, "sucesso");
     } catch (e) {
@@ -159,13 +159,13 @@ export function TelaOcorrencias() {
               <FileSpreadsheet aria-hidden className="size-4" />
               Importar ocorrências
             </Botao>
-            <Dica texto="Exporta o mês com os filtros de tipo, plantão, origem e pessoa" lado="abaixo-fim">
+            <Dica texto="Exporta o mês com os filtros da tela, inclusive Quem" lado="abaixo-fim">
               <Botao variante="fantasma" tamanho="pequeno" onClick={() => void exportar("csv")}>
                 <Download aria-hidden className="size-4" />
                 Exportar CSV
               </Botao>
             </Dica>
-            <Dica texto="Exporta o mês com os filtros de tipo, plantão, origem e pessoa" lado="abaixo-fim">
+            <Dica texto="Exporta o mês com os filtros da tela, inclusive Quem" lado="abaixo-fim">
               <Botao variante="fantasma" tamanho="pequeno" onClick={() => void exportar("xlsx")}>
                 <Download aria-hidden className="size-4" />
                 Exportar planilha

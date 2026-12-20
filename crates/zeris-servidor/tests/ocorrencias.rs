@@ -781,4 +781,32 @@ async fn exportar_ocorrencias_do_mes_em_csv_e_xlsx() {
         .bruto("direcao", "GET", "/api/v1/ocorrencias/exportar?competencia=2026-11&formato=pdf", None, false)
         .await;
     assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // "Quem": Desligados não tem ninguém aqui, então só o cabeçalho; Equipe atual mantém as duas de novembro.
+    let (s, _, b) = a
+        .bruto(
+            "direcao",
+            "GET",
+            "/api/v1/ocorrencias/exportar?competencia=2026-11&quem=desligados",
+            None,
+            false,
+        )
+        .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(String::from_utf8(b).unwrap().trim_end().split("\r\n").count(), 1);
+    let (s, _, b) = a
+        .bruto(
+            "direcao",
+            "GET",
+            "/api/v1/ocorrencias/exportar?competencia=2026-11&quem=equipe_atual",
+            None,
+            false,
+        )
+        .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(String::from_utf8(b).unwrap().trim_end().split("\r\n").count(), 3);
+    let (s, _, _) = a
+        .bruto("direcao", "GET", "/api/v1/ocorrencias/exportar?competencia=2026-11&quem=xis", None, false)
+        .await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
 }

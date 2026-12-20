@@ -250,7 +250,15 @@ pub fn listar(conn: &Connection, vis: Visibilidade, f: &FiltroGrade) -> Result<P
 
 /// Todas as linhas da competência (todas as páginas) para exportar, em CSV ou XLSX, com fórmulas neutralizadas.
 /// Sem valores (extra, VA, VT): só o que a grade mostra. Quem não vê a classe do tipo recebe "Ausência".
-pub fn tabela_exportacao(conn: &Connection, vis: Visibilidade, f: &FiltroGrade) -> Result<Tabela, Erro> {
+///
+/// `quem`: recorte por situação das pessoas, como a tela (ids das pessoas que ficam; sem pessoa = externo avulso,
+/// que só entra com `externos`).
+pub fn tabela_exportacao(
+    conn: &Connection,
+    vis: Visibilidade,
+    f: &FiltroGrade,
+    quem: Option<(&HashSet<String>, bool)>,
+) -> Result<Tabela, Erro> {
     let br = |d: &str| ler_data(d).map(zeris_dominio::vigencia::br).unwrap_or_else(|_| d.to_string());
     let titulos = [
         "Matrícula",
@@ -276,6 +284,11 @@ pub fn tabela_exportacao(conn: &Connection, vis: Visibilidade, f: &FiltroGrade) 
         )?;
         let vazia = p.itens.is_empty();
         for l in p.itens {
+            if let Some((ids, externos)) = quem
+                && !l.pessoa_id.as_ref().map_or(externos, |id| ids.contains(id))
+            {
+                continue;
+            }
             let origem = match l.origem.as_str() {
                 "manual" => "Lançada no ZERIS",
                 "importacao" => "Importada",

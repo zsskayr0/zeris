@@ -10643,6 +10643,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "quem",
+            "in": "query",
+            "description": "Situação das pessoas, como a tela: `equipe_atual`, `afastados`, `externos`, `desligados` ou `todos` (padrão).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {

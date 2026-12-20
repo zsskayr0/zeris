@@ -23,7 +23,7 @@ use crate::http::{Autenticado, Estado};
 use crate::idempotencia;
 use crate::ocorrencias::{self, DadosOcorrencia, OcorrenciaGravada};
 use crate::parametros::{self, Chave, NovoValorParametro, ParametroVista};
-use crate::pessoas::Visibilidade;
+use crate::pessoas::{self, FiltroLista, Visao, Visibilidade};
 use crate::relogio;
 use crate::rotas_documentos::preparar_paginas;
 use crate::rotas_pessoas::{chave_idempotencia, corpo_json, de_json, exigir_direcao, exigir_edicao};
@@ -347,6 +347,8 @@ pub async fn zip_atestados(
 pub struct PedidoExportarOcorrencias {
     /// `csv` (padrão) ou `xlsx`.
     pub formato: Option<String>,
+    /// Situação das pessoas, como a tela: `equipe_atual`, `afastados`, `externos`, `desligados` ou `todos` (padrão).
+    pub quem: Option<String>,
 }
 
 #[utoipa::path(get, path = "/api/v1/ocorrencias/exportar", tag = "ocorrencias", operation_id = "exportar_ocorrencias",
@@ -372,7 +374,25 @@ pub async fn exportar(
     };
     let vis = Visibilidade::de(usuario.papel);
     let comp = f.competencia.clone();
-    let tabela = estado.banco.ler(move |c| grade::tabela_exportacao(c, vis, &f)).await?;
+    let visao = match p.quem.as_deref() {
+        None => Visao::Todos,
+        Some(q) => Visao::de_str(q).ok_or_else(|| Erro::Invalido("quem: visão desconhecida".into()))?,
+    };
+    let papel = usuario.papel;
+    let tabela = estado
+        .banco
+        .ler(move |c| {
+            if visao == Visao::Todos {
+                return grade::tabela_exportacao(c, vis, &f, None);
+            }
+            let ids: std::collections::HashSet<String> =
+                pessoas::listar(c, papel, &FiltroLista { visao, ..Default::default() })?
+                    .into_iter()
+                    .map(|x| x.id)
+                    .collect();
+            grade::tabela_exportacao(c, vis, &f, Some((&ids, visao == Visao::Externos)))
+        })
+        .await?;
     let (bytes, tipo, ext) = if xlsx {
         (
             exportacao::xlsx_com_aba(&tabela, "Ocorrências")?,

@@ -15329,6 +15329,8 @@ export interface operations {
                 por_pagina?: number;
                 /** @description `csv` (padrão) ou `xlsx`. */
                 formato?: string;
+                /** @description Situação das pessoas, como a tela: `equipe_atual`, `afastados`, `externos`, `desligados` ou `todos` (padrão). */
+                quem?: string;
             };
             header?: never;
             path?: never;

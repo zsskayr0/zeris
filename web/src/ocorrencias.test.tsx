@@ -644,6 +644,7 @@ describe("exportar ocorrências", () => {
     expect(pedidos[0]).toContain("competencia=2026-11");
     expect(pedidos[0]).toContain("origem=manual");
     expect(pedidos[0]).toContain("formato=csv");
+    expect(pedidos[0]).toContain("quem=equipe_atual");
     expect(await screen.findByText(/Arquivo gerado: ocorrencias-2026-11.csv/)).toBeInTheDocument();
   });
 

@@ -122,8 +122,9 @@ export const ehExtra = (e: EfeitoOcorrencia | undefined | null) => e === "extra"
 export const COBRIVEIS: EfeitoOcorrencia[] = ["falta", "falta_parcial", "atestado", "afastamento"];
 
 /** Ocorrências da competência, com os filtros da grade, em CSV ou XLSX (só Direção e Administrativo). */
-export function exportarOcorrencias(f: FiltroGrade, formato: "csv" | "xlsx") {
+export function exportarOcorrencias(f: FiltroGrade, formato: "csv" | "xlsx", quem?: string) {
   const q = new URLSearchParams({ competencia: f.competencia, formato });
+  if (quem) q.set("quem", quem);
   const listas: Array<[string, string | undefined]> = [
     ["tipo", lista(f.tipo)],
     ["efeito", lista(f.efeito)],
