@@ -182,6 +182,7 @@ use crate::rotas_pessoas as pessoas;
         crate::rotas_lote::previa_mescla,
         crate::rotas_lote::mesclar,
         crate::rotas_ocorrencias::listar,
+        crate::rotas_ocorrencias::exportar,
         crate::rotas_ocorrencias::criar,
         crate::rotas_ocorrencias::previa,
         crate::rotas_ocorrencias::uma,

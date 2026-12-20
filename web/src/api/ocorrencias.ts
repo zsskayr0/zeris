@@ -1,7 +1,7 @@
 // Grade de ocorrências (F2, fatia 1): lista por competência, prévia de impacto, criar/editar/excluir/desfazer por linha,
 // sugestão de pessoa, colar linhas, anexos, fornecedores e parâmetros dos extras (D31). Nunca valores de VA/VT/folha.
 import { api, chamar, ErroApi, ErroDeRede, type Esquemas } from "@/api/cliente";
-import { nomeDoArquivo } from "@/api/exportacao";
+import { baixarArquivo, nomeDoArquivo } from "@/api/exportacao";
 
 export type EfeitoOcorrencia = Esquemas["EfeitoOcorrencia"];
 export type TipoOcorrencia = Esquemas["OcorrenciaTipoVista"];
@@ -120,6 +120,22 @@ export const PARAMETRO_DA_MODALIDADE: Record<ModalidadeExtra, ChaveParametro> = 
 export const ehExtra = (e: EfeitoOcorrencia | undefined | null) => e === "extra" || e === "extra_externo";
 /** Efeitos que um extra pode cobrir. */
 export const COBRIVEIS: EfeitoOcorrencia[] = ["falta", "falta_parcial", "atestado", "afastamento"];
+
+/** Ocorrências da competência, com os filtros da grade, em CSV ou XLSX (só Direção e Administrativo). */
+export function exportarOcorrencias(f: FiltroGrade, formato: "csv" | "xlsx", quem?: string) {
+  const q = new URLSearchParams({ competencia: f.competencia, formato });
+  if (quem) q.set("quem", quem);
+  const listas: Array<[string, string | undefined]> = [
+    ["tipo", lista(f.tipo)],
+    ["efeito", lista(f.efeito)],
+    ["equipe", lista(f.equipe)],
+    ["origem", lista(f.origem)],
+    ["pessoa", f.pessoa],
+  ];
+  for (const [k, v] of listas) if (v) q.set(k, v);
+  if (f.sem_anexo) q.set("sem_anexo", "true");
+  return baixarArquivo(`/api/v1/ocorrencias/exportar?${q.toString()}`);
+}
 
 /** ZIP dos anexos dos atestados da competência (o servidor registra o acesso com os ids). */
 export async function baixarAnexosAtestados(competencia: string): Promise<{ arquivo: Blob; nome: string }> {

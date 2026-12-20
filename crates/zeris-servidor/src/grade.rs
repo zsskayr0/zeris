@@ -22,6 +22,7 @@ use crate::documentos::{
 };
 use crate::erro::Erro;
 use crate::escala;
+use crate::exportacao::{Tabela, neutralizar};
 use crate::ficha::{auditar, classe_bd};
 use crate::ocorrencias::{
     self, AvisoOcorrencia, DadosOcorrencia, Impacto, OcorrenciaGravada, RefOcorrencia, SituacaoPagamento,
@@ -245,6 +246,76 @@ pub fn listar(conn: &Connection, vis: Visibilidade, f: &FiltroGrade) -> Result<P
         por_pagina,
         competencia_fechada: false,
     })
+}
+
+/// Todas as linhas da competência (todas as páginas) para exportar, em CSV ou XLSX, com fórmulas neutralizadas.
+/// Sem valores (extra, VA, VT): só o que a grade mostra. Quem não vê a classe do tipo recebe "Ausência".
+///
+/// `quem`: recorte por situação das pessoas, como a tela (ids das pessoas que ficam; sem pessoa = externo avulso,
+/// que só entra com `externos`).
+pub fn tabela_exportacao(
+    conn: &Connection,
+    vis: Visibilidade,
+    f: &FiltroGrade,
+    quem: Option<(&HashSet<String>, bool)>,
+) -> Result<Tabela, Erro> {
+    let br = |d: &str| ler_data(d).map(zeris_dominio::vigencia::br).unwrap_or_else(|_| d.to_string());
+    let titulos = [
+        "Matrícula",
+        "Pessoa",
+        "Plantão",
+        "Tipo",
+        "Início",
+        "Fim",
+        "Dias ou plantões",
+        "Origem",
+        "Anexos",
+        "Observação",
+    ]
+    .map(String::from)
+    .to_vec();
+    let mut linhas = Vec::new();
+    let mut pagina = 1;
+    loop {
+        let p = listar(
+            conn,
+            vis,
+            &FiltroGrade { pagina: Some(pagina), por_pagina: Some(POR_PAGINA_MAXIMO), ..f.clone() },
+        )?;
+        let vazia = p.itens.is_empty();
+        for l in p.itens {
+            if let Some((ids, externos)) = quem
+                && !l.pessoa_id.as_ref().map_or(externos, |id| ids.contains(id))
+            {
+                continue;
+            }
+            let origem = match l.origem.as_str() {
+                "manual" => "Lançada no ZERIS",
+                "importacao" => "Importada",
+                outra => outra,
+            };
+            let c = [
+                l.matricula.map(|m| m.to_string()).unwrap_or_default(),
+                l.pessoa_nome
+                    .or_else(|| l.extra.as_ref().and_then(|e| e.fornecedor_nome.clone()))
+                    .unwrap_or_default(),
+                l.equipe_codigo.unwrap_or_default(),
+                l.tipo_nome,
+                br(&l.inicio),
+                l.fim.as_deref().map(br).unwrap_or_default(),
+                l.impacto.resumo,
+                origem.to_string(),
+                if l.sem_anexo { "sem anexo".to_string() } else { l.anexos.to_string() },
+                l.observacao.unwrap_or_default(),
+            ];
+            linhas.push(c.iter().map(|s| neutralizar(s)).collect());
+        }
+        if vazia || i64::from(pagina) * i64::from(POR_PAGINA_MAXIMO) >= p.total {
+            break;
+        }
+        pagina += 1;
+    }
+    Ok(Tabela { titulos, linhas })
 }
 
 /// Uma linha da grade.

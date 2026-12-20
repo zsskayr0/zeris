@@ -7,10 +7,11 @@ import { useMemo, useState } from "react";
 import { consultaEu } from "@/api/consultas";
 import { salvarArquivo } from "@/api/exportacao";
 import { consultaTiposOcorrencia } from "@/api/ficha";
-import { baixarAnexosAtestados, consultaGrade, type FiltroGrade, type LinhaGrade } from "@/api/ocorrencias";
+import { baixarAnexosAtestados, consultaGrade, exportarOcorrencias, type FiltroGrade, type LinhaGrade } from "@/api/ocorrencias";
 import { consultaEquipes, consultaPessoa, consultaPessoas, ROTULO_VISAO, type Visao } from "@/api/pessoas";
 import { useAvisar } from "@/componentes/ui/avisos";
 import { Botao } from "@/componentes/ui/botao";
+import { Dica } from "@/componentes/ui/dica";
 import { ChipFiltro, NovoFiltro } from "@/componentes/ui/filtros";
 import { Segmentos } from "@/componentes/ui/segmentos";
 import { hoje } from "@/lib/datas";
@@ -78,6 +79,16 @@ export function TelaOcorrencias() {
   const visivel = useMemo(() => (quem === "todos" || !ids ? undefined : (l: LinhaGrade) => (l.pessoa_id ? ids.has(l.pessoa_id) : quem === "externos")), [quem, ids]);
   const { data: doFiltro } = useQuery(consultaGrade(filtro));
   const ocultas = visivel && doFiltro ? doFiltro.itens.filter((l) => !visivel(l)).length : 0;
+  const avisar = useAvisar();
+  async function exportar(formato: "csv" | "xlsx") {
+    try {
+      const { arquivo, nome } = await exportarOcorrencias(filtro, formato, quem);
+      salvarArquivo(arquivo, nome);
+      avisar(`Arquivo gerado: ${nome}.`, "sucesso");
+    } catch (e) {
+      avisar(mensagemDeErro(e) ?? "Não foi possível exportar.", "perigo");
+    }
+  }
   const [colando, setColando] = useState(false);
   const [popup, setPopup] = useState<{ linha: LinhaGrade | null } | null>(null);
   const [detalhe, setDetalhe] = useState<LinhaGrade | null>(null);
@@ -148,6 +159,18 @@ export function TelaOcorrencias() {
               <FileSpreadsheet aria-hidden className="size-4" />
               Importar ocorrências
             </Botao>
+            <Dica texto="Exporta o mês com os filtros da tela, inclusive Quem" lado="abaixo-fim">
+              <Botao variante="fantasma" tamanho="pequeno" onClick={() => void exportar("csv")}>
+                <Download aria-hidden className="size-4" />
+                Exportar CSV
+              </Botao>
+            </Dica>
+            <Dica texto="Exporta o mês com os filtros da tela, inclusive Quem" lado="abaixo-fim">
+              <Botao variante="fantasma" tamanho="pequeno" onClick={() => void exportar("xlsx")}>
+                <Download aria-hidden className="size-4" />
+                Exportar planilha
+              </Botao>
+            </Dica>
             <Botao variante="secundaria" tamanho="pequeno" onClick={() => setColando(true)}>
               <ClipboardPaste aria-hidden className="size-4" />
               Colar linhas

@@ -114,7 +114,7 @@ pub enum Visao {
 }
 
 impl Visao {
-    fn de_str(s: &str) -> Option<Self> {
+    pub(crate) fn de_str(s: &str) -> Option<Self> {
         match s {
             "equipe_atual" => Some(Visao::EquipeAtual),
             "externos" => Some(Visao::Externos),

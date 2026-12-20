@@ -12,6 +12,7 @@ use serde::Deserialize;
 
 use crate::auth::UsuarioSessao;
 use crate::erro::{CorpoErro, Erro};
+use crate::exportacao;
 use crate::fornecedores::{self, AlteracaoFornecedor, FornecedorVista, NovoFornecedor};
 use crate::grade::{
     self, AnexoCriado, ColagemGravada, Desfeita, Excluida, FiltroGrade, LinhaGrade, NovaLinha, NovoAnexo,
@@ -22,7 +23,7 @@ use crate::http::{Autenticado, Estado};
 use crate::idempotencia;
 use crate::ocorrencias::{self, DadosOcorrencia, OcorrenciaGravada};
 use crate::parametros::{self, Chave, NovoValorParametro, ParametroVista};
-use crate::pessoas::Visibilidade;
+use crate::pessoas::{self, FiltroLista, Visao, Visibilidade};
 use crate::relogio;
 use crate::rotas_documentos::preparar_paginas;
 use crate::rotas_pessoas::{chave_idempotencia, corpo_json, de_json, exigir_direcao, exigir_edicao};
@@ -333,6 +334,79 @@ pub async fn zip_atestados(
     Ok((
         [
             (header::CONTENT_TYPE, HeaderValue::from_static("application/zip")),
+            (header::CONTENT_DISPOSITION, disposicao),
+            (header::CACHE_CONTROL, HeaderValue::from_static("no-store")),
+        ],
+        bytes,
+    )
+        .into_response())
+}
+
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct PedidoExportarOcorrencias {
+    /// `csv` (padrão) ou `xlsx`.
+    pub formato: Option<String>,
+    /// Situação das pessoas, como a tela: `equipe_atual`, `afastados`, `externos`, `desligados` ou `todos` (padrão).
+    pub quem: Option<String>,
+}
+
+#[utoipa::path(get, path = "/api/v1/ocorrencias/exportar", tag = "ocorrencias", operation_id = "exportar_ocorrencias",
+    security(("sessao" = [])),
+    params(FiltroGrade, PedidoExportarOcorrencias),
+    responses(
+        (status = 200, description = "Ocorrências da competência, com os filtros da grade, em CSV (`;`, UTF-8) ou XLSX; fórmulas neutralizadas e sem valores", content_type = "application/octet-stream", body = Vec<u8>),
+        (status = 401, description = "Sem sessão válida", body = CorpoErro),
+        (status = 403, description = "Só Direção e Administrativo", body = CorpoErro),
+        (status = 422, description = "Competência, filtro ou formato inválido", body = CorpoErro),
+    ))]
+pub async fn exportar(
+    State(estado): State<Estado>,
+    Autenticado(usuario): Autenticado,
+    Query(f): Query<FiltroGrade>,
+    Query(p): Query<PedidoExportarOcorrencias>,
+) -> Result<Response, Erro> {
+    exigir_edicao(&usuario)?;
+    let xlsx = match p.formato.as_deref() {
+        None | Some("csv") => false,
+        Some("xlsx") => true,
+        Some(_) => return Err(Erro::Invalido("formato: csv ou xlsx".into())),
+    };
+    let vis = Visibilidade::de(usuario.papel);
+    let comp = f.competencia.clone();
+    let visao = match p.quem.as_deref() {
+        None => Visao::Todos,
+        Some(q) => Visao::de_str(q).ok_or_else(|| Erro::Invalido("quem: visão desconhecida".into()))?,
+    };
+    let papel = usuario.papel;
+    let tabela = estado
+        .banco
+        .ler(move |c| {
+            if visao == Visao::Todos {
+                return grade::tabela_exportacao(c, vis, &f, None);
+            }
+            let ids: std::collections::HashSet<String> =
+                pessoas::listar(c, papel, &FiltroLista { visao, ..Default::default() })?
+                    .into_iter()
+                    .map(|x| x.id)
+                    .collect();
+            grade::tabela_exportacao(c, vis, &f, Some((&ids, visao == Visao::Externos)))
+        })
+        .await?;
+    let (bytes, tipo, ext) = if xlsx {
+        (
+            exportacao::xlsx_com_aba(&tabela, "Ocorrências")?,
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "xlsx",
+        )
+    } else {
+        (exportacao::csv(&tabela), "text/csv; charset=utf-8", "csv")
+    };
+    let nome = format!("attachment; filename=\"ocorrencias-{}.{ext}\"", comp.replace(['"', '/', '\\'], ""));
+    let disposicao = HeaderValue::from_str(&nome).map_err(|e| Erro::interno(e.to_string()))?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, HeaderValue::from_static(tipo)),
             (header::CONTENT_DISPOSITION, disposicao),
             (header::CACHE_CONTROL, HeaderValue::from_static("no-store")),
         ],
