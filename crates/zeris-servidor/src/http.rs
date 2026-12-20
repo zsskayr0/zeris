@@ -153,6 +153,7 @@ pub fn rotas(estado: Estado) -> Router {
         .route("/api/v1/ocorrencias/sugestoes", get(crate::rotas_ocorrencias::sugestoes))
         .route("/api/v1/ocorrencias/colar", post(crate::rotas_ocorrencias::gravar_colagem))
         .route("/api/v1/ocorrencias/colar/previa", post(crate::rotas_ocorrencias::previa_colagem))
+        .route("/api/v1/ocorrencias/exportar", get(crate::rotas_ocorrencias::exportar))
         .route("/api/v1/ocorrencias/atestados/anexos", get(crate::rotas_ocorrencias::zip_atestados))
         .route(
             "/api/v1/ocorrencias/{id}",

@@ -735,3 +735,50 @@ async fn fim_vazio_e_o_proprio_dia_salvo_afastamento_sem_volta() {
     let dez = a.ok("direcao", "GET", "/api/v1/ocorrencias?competencia=2026-12", None).await;
     assert_eq!(dez["total"], 1, "{dez}");
 }
+
+#[tokio::test]
+async fn exportar_ocorrencias_do_mes_em_csv_e_xlsx() {
+    let a = ambiente();
+    let p = a.pessoa("Exporta Exemplo", Escala::Expediente).await;
+    let q = a.pessoa("=Formula Exemplo", Escala::Expediente).await;
+    a.lancar(json!({ "pessoa_id": p, "tipo_id": ATESTADO, "inicio": "2026-11-05", "fim": "2026-11-06" }))
+        .await;
+    a.lancar(json!({ "pessoa_id": q, "tipo_id": ATESTADO, "inicio": "2026-11-10", "observacao": "=1+1" }))
+        .await;
+    a.lancar(json!({ "pessoa_id": p, "tipo_id": ATESTADO, "inicio": "2026-12-10" })).await;
+
+    let (s, cab, b) = a
+        .bruto("administrativo", "GET", "/api/v1/ocorrencias/exportar?competencia=2026-11", None, false)
+        .await;
+    assert_eq!(s, StatusCode::OK, "{}", String::from_utf8_lossy(&b));
+    assert!(cab[header::CONTENT_TYPE].to_str().unwrap().starts_with("text/csv"));
+    assert!(cab[header::CONTENT_DISPOSITION].to_str().unwrap().contains("ocorrencias-2026-11.csv"));
+    let texto = String::from_utf8(b).unwrap();
+    let linhas: Vec<&str> = texto.trim_end().split("\r\n").collect();
+    assert_eq!(linhas.len(), 3, "{texto}"); // cabeçalho + 2 de novembro; a de dezembro fica fora
+    assert!(linhas[0].contains("Pessoa") && linhas[0].contains("Observação"));
+    assert!(texto.contains("Exporta Exemplo") && texto.contains("05/11/2026"));
+    assert!(texto.contains("'=Formula Exemplo") && texto.contains("'=1+1"), "fórmula neutralizada: {texto}");
+
+    // Filtro por pessoa e XLSX.
+    let (s, cab, b) = a
+        .bruto(
+            "direcao",
+            "GET",
+            &format!("/api/v1/ocorrencias/exportar?competencia=2026-11&pessoa={p}&formato=xlsx"),
+            None,
+            false,
+        )
+        .await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(cab[header::CONTENT_TYPE].to_str().unwrap().contains("spreadsheetml"));
+    assert_eq!(&b[..2], b"PK");
+
+    let (s, _, _) =
+        a.bruto("consulta", "GET", "/api/v1/ocorrencias/exportar?competencia=2026-11", None, false).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+    let (s, _, _) = a
+        .bruto("direcao", "GET", "/api/v1/ocorrencias/exportar?competencia=2026-11&formato=pdf", None, false)
+        .await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+}

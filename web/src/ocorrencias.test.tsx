@@ -619,3 +619,37 @@ describe("Perfil › Ocorrências e celular", () => {
   });
 });
 
+
+describe("exportar ocorrências", () => {
+  it("baixa o mês com os filtros da tela e avisa; a Consulta não vê o botão", async () => {
+    const user = userEvent.setup();
+    const pedidos: string[] = [];
+    const salvos: string[] = [];
+    URL.createObjectURL = () => "blob:falso";
+    URL.revokeObjectURL = () => {};
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      salvos.push(this.download);
+    });
+    abrir("/ocorrencias?competencia=2026-11&origem=%5B%22manual%22%5D");
+    const real = globalThis.fetch;
+    globalThis.fetch = (async (req: Request) => {
+      if (req.url.includes("/ocorrencias/exportar")) {
+        pedidos.push(new URL(req.url).search);
+        return new Response("a;b", { status: 200, headers: { "Content-Disposition": 'attachment; filename="ocorrencias-2026-11.csv"' } });
+      }
+      return real(req);
+    }) as typeof fetch;
+    await user.click(await screen.findByRole("button", { name: "Exportar CSV" }));
+    await waitFor(() => expect(salvos).toEqual(["ocorrencias-2026-11.csv"]));
+    expect(pedidos[0]).toContain("competencia=2026-11");
+    expect(pedidos[0]).toContain("origem=manual");
+    expect(pedidos[0]).toContain("formato=csv");
+    expect(await screen.findByText(/Arquivo gerado: ocorrencias-2026-11.csv/)).toBeInTheDocument();
+  });
+
+  it("a Consulta não vê o botão de exportar", async () => {
+    abrir("/ocorrencias", "consulta");
+    await screen.findByRole("heading", { name: "Ocorrências" });
+    expect(screen.queryByRole("button", { name: "Exportar CSV" })).not.toBeInTheDocument();
+  });
+});

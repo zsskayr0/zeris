@@ -10545,6 +10545,160 @@
         ]
       }
     },
+    "/api/v1/ocorrencias/exportar": {
+      "get": {
+        "tags": [
+          "ocorrencias"
+        ],
+        "operationId": "exportar_ocorrencias",
+        "parameters": [
+          {
+            "name": "competencia",
+            "in": "query",
+            "description": "`YYYY-MM`: ocorrências cujo período se sobrepõe ao mês.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "description": "Ids de tipo, separados por vírgula.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "efeito",
+            "in": "query",
+            "description": "Efeitos, separados por vírgula (ex.: `atestado`).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "equipe",
+            "in": "query",
+            "description": "Ids de equipe, separados por vírgula (a equipe do vínculo no início da ocorrência).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "origem",
+            "in": "query",
+            "description": "`manual`, `importacao` ou `marqponto`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pessoa",
+            "in": "query",
+            "description": "Id da pessoa (Perfil › Ocorrências).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sem_anexo",
+            "in": "query",
+            "description": "Só atestados sem documento ligado (\"Atestados do mês\").",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "por_pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "formato",
+            "in": "query",
+            "description": "`csv` (padrão) ou `xlsx`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ocorrências da competência, com os filtros da grade, em CSV (`;`, UTF-8) ou XLSX; fórmulas neutralizadas e sem valores",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só Direção e Administrativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Competência, filtro ou formato inválido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpoErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ]
+      }
+    },
     "/api/v1/ocorrencias/previa": {
       "post": {
         "tags": [

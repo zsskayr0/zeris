@@ -1844,6 +1844,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ocorrencias/exportar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["exportar_ocorrencias"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ocorrencias/previa": {
         parameters: {
             query?: never;
@@ -15282,6 +15298,72 @@ export interface operations {
                 };
             };
             /** @description Nenhuma linha ou linhas demais */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+        };
+    };
+    exportar_ocorrencias: {
+        parameters: {
+            query: {
+                /** @description `YYYY-MM`: ocorrências cujo período se sobrepõe ao mês. */
+                competencia: string;
+                /** @description Ids de tipo, separados por vírgula. */
+                tipo?: string;
+                /** @description Efeitos, separados por vírgula (ex.: `atestado`). */
+                efeito?: string;
+                /** @description Ids de equipe, separados por vírgula (a equipe do vínculo no início da ocorrência). */
+                equipe?: string;
+                /** @description `manual`, `importacao` ou `marqponto`. */
+                origem?: string;
+                /** @description Id da pessoa (Perfil › Ocorrências). */
+                pessoa?: string;
+                /** @description Só atestados sem documento ligado ("Atestados do mês"). */
+                sem_anexo?: boolean;
+                pagina?: number;
+                por_pagina?: number;
+                /** @description `csv` (padrão) ou `xlsx`. */
+                formato?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ocorrências da competência, com os filtros da grade, em CSV (`;`, UTF-8) ou XLSX; fórmulas neutralizadas e sem valores */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": number[];
+                };
+            };
+            /** @description Sem sessão válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Só Direção e Administrativo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorpoErro"];
+                };
+            };
+            /** @description Competência, filtro ou formato inválido */
             422: {
                 headers: {
                     [name: string]: unknown;

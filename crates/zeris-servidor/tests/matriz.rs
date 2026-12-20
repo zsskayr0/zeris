@@ -236,6 +236,7 @@ const MATRIZ: &[(&str, &str, Acesso, u16)] = &[
     ("post", "/api/v1/ocorrencias/colar", Acesso::Edicao, 201),
     ("post", "/api/v1/ocorrencias/{id}/anexos", Acesso::Edicao, 201),
     ("get", "/api/v1/ocorrencias/atestados/anexos", Acesso::Edicao, 200),
+    ("get", "/api/v1/ocorrencias/exportar", Acesso::Edicao, 200),
     ("get", "/api/v1/fornecedores", Acesso::Autenticado, 200),
     ("post", "/api/v1/fornecedores", Acesso::Edicao, 201),
     ("patch", "/api/v1/fornecedores/{id}", Acesso::Edicao, 200),
@@ -1555,6 +1556,9 @@ fn preparar(a: &Ambiente, metodo: &str, caminho: &str, sessao_id: &str, n: usize
                 grade::anexar(tx, d, vis_total(), &id, &anexo, None)
             });
             ("/api/v1/ocorrencias/atestados/anexos?competencia=2026-04".into(), None)
+        }
+        ("get", "/api/v1/ocorrencias/exportar") => {
+            ("/api/v1/ocorrencias/exportar?competencia=2026-04".into(), None)
         }
         ("post", "/api/v1/fornecedores") => {
             (caminho.into(), Some(json!({ "nome": format!("Fornecedor Exemplo {n}") })))

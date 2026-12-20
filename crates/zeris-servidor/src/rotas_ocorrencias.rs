@@ -12,6 +12,7 @@ use serde::Deserialize;
 
 use crate::auth::UsuarioSessao;
 use crate::erro::{CorpoErro, Erro};
+use crate::exportacao;
 use crate::fornecedores::{self, AlteracaoFornecedor, FornecedorVista, NovoFornecedor};
 use crate::grade::{
     self, AnexoCriado, ColagemGravada, Desfeita, Excluida, FiltroGrade, LinhaGrade, NovaLinha, NovoAnexo,
@@ -333,6 +334,59 @@ pub async fn zip_atestados(
     Ok((
         [
             (header::CONTENT_TYPE, HeaderValue::from_static("application/zip")),
+            (header::CONTENT_DISPOSITION, disposicao),
+            (header::CACHE_CONTROL, HeaderValue::from_static("no-store")),
+        ],
+        bytes,
+    )
+        .into_response())
+}
+
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct PedidoExportarOcorrencias {
+    /// `csv` (padrão) ou `xlsx`.
+    pub formato: Option<String>,
+}
+
+#[utoipa::path(get, path = "/api/v1/ocorrencias/exportar", tag = "ocorrencias", operation_id = "exportar_ocorrencias",
+    security(("sessao" = [])),
+    params(FiltroGrade, PedidoExportarOcorrencias),
+    responses(
+        (status = 200, description = "Ocorrências da competência, com os filtros da grade, em CSV (`;`, UTF-8) ou XLSX; fórmulas neutralizadas e sem valores", content_type = "application/octet-stream", body = Vec<u8>),
+        (status = 401, description = "Sem sessão válida", body = CorpoErro),
+        (status = 403, description = "Só Direção e Administrativo", body = CorpoErro),
+        (status = 422, description = "Competência, filtro ou formato inválido", body = CorpoErro),
+    ))]
+pub async fn exportar(
+    State(estado): State<Estado>,
+    Autenticado(usuario): Autenticado,
+    Query(f): Query<FiltroGrade>,
+    Query(p): Query<PedidoExportarOcorrencias>,
+) -> Result<Response, Erro> {
+    exigir_edicao(&usuario)?;
+    let xlsx = match p.formato.as_deref() {
+        None | Some("csv") => false,
+        Some("xlsx") => true,
+        Some(_) => return Err(Erro::Invalido("formato: csv ou xlsx".into())),
+    };
+    let vis = Visibilidade::de(usuario.papel);
+    let comp = f.competencia.clone();
+    let tabela = estado.banco.ler(move |c| grade::tabela_exportacao(c, vis, &f)).await?;
+    let (bytes, tipo, ext) = if xlsx {
+        (
+            exportacao::xlsx_com_aba(&tabela, "Ocorrências")?,
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "xlsx",
+        )
+    } else {
+        (exportacao::csv(&tabela), "text/csv; charset=utf-8", "csv")
+    };
+    let nome = format!("attachment; filename=\"ocorrencias-{}.{ext}\"", comp.replace(['"', '/', '\\'], ""));
+    let disposicao = HeaderValue::from_str(&nome).map_err(|e| Erro::interno(e.to_string()))?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, HeaderValue::from_static(tipo)),
             (header::CONTENT_DISPOSITION, disposicao),
             (header::CACHE_CONTROL, HeaderValue::from_static("no-store")),
         ],
